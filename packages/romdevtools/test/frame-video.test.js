@@ -130,3 +130,55 @@ test("video: markWhen marks each cue frame; times are frame / fps", () => {
     assert.equal((m.frame + 1 - 45) % 90, 0, `mark at ${m.frame} is not a cue frame`);
   }
 });
+
+// A command target on a host that answers like cartwheel's `screen`: at the start of each frame, about the frame
+// drawn before. With lag 1 every row gets the box of its own frame; with lag 0 (the control) every box is a frame
+// late, which a moving thing shows.
+function fakeChannelHost() {
+  const mem = new Uint8Array(8192);
+  const CMD = 0, REPLY = 1024;
+  const vals = { "dbg.cmd_seq": 0, "dbg.reply_seq": 0, "dbg.reply_len": 0 };
+  let frame = 0, handled = 0;
+  const thingAt = (f) => ({ x: 10 + 3 * f, y: 20, w: 8, h: 6 }); // drawn in frame f
+  return {
+    frame: () => frame,
+    thingAt,
+    readDebugState: () => [{ name: "dbg.cmd", valuePtr: CMD, len: 1024 }, { name: "dbg.reply", valuePtr: REPLY, len: 4096 }, ...Object.keys(vals).map((n) => ({ name: n }))],
+    readDebugValue: (n) => ({ value: vals[n] }),
+    writeDebugValue: (n, v) => { vals[n] = v; },
+    readMemory: (o, n) => mem.slice(o, o + n),
+    writeMemory: (o, b) => mem.set(b, o),
+    stepFrames() {
+      // the frame's start: answer a new request about the frame drawn before, then draw this one
+      if (vals["dbg.cmd_seq"] !== handled) {
+        handled = vals["dbg.cmd_seq"];
+        const text = Buffer.from(mem.slice(CMD, CMD + 1024)).toString("utf8").split("\0")[0];
+        const body = Buffer.from(JSON.stringify({ drawn_frame: frame - 1, request: text, nodes: [{ ...thingAt(frame - 1), visible: true }] }));
+        mem.set(body, REPLY);
+        vals["dbg.reply_len"] = body.length; vals["dbg.reply_seq"] = handled;
+      }
+      frame++;
+    },
+  };
+}
+
+test("command target: lag 1 places each reply on the frame it describes; lag 0 (the control) is a frame late", async () => {
+  const { createTracker, prepareTargets } = await import("../src/host/video/record-video.js");
+  for (const lag of [1, 0]) {
+    const h = fakeChannelHost();
+    h.stepFrames(); // frame 0 drawn
+    const prepared = prepareTargets([{ name: "thing", command: "screen Thing", path: "nodes.0", lag }], h);
+    const tr = createTracker(h, prepared);
+    const rows = [];
+    for (let i = 0; i < 20; i++) {
+      tr.beforeStep(i);
+      h.stepFrames(); // draws frame i + 1, the captured frame i
+      rows.push({ i, targets: tr.read(i, 320, 240) });
+    }
+    tr.fill(rows, 0, 320, 240);
+    // captured frame i is the host's frame i + 1
+    const right = rows.filter((r) => r.targets.thing.x === h.thingAt(r.i + 1).x && !r.targets.thing.staleFrames).length;
+    if (lag === 1) assert.ok(right >= 19, `lag 1: ${right} of 20 rows hold their own frame's box`);
+    else assert.equal(right, 0, `lag 0 must be a frame late on every row, ${right} were not`);
+  }
+});

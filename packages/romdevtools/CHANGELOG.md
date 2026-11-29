@@ -4,6 +4,20 @@ All notable changes to `romdevtools`. Dates are release dates.
 (Published as `romdev-mcp` through 0.11.0; renamed to `romdevtools` in 0.13.0 -
 the `romdev-mcp` bin is kept as an alias.)
 
+## 0.158.0 - 2026-11-29
+
+- **Command targets follow the picture they describe.** A `frame({op:'video'})`
+  command target takes `lag`: the frames its reply trails the picture. cartwheel's
+  new `screen <node>` debug command answers at a frame's start about the frame
+  drawn before, so `{command:'screen Craft0', path:'nodes.0', lag:1}` gives every
+  frame its own box. Command boxes are placed once the range ends; a reply object
+  with `visible:false` marks the box hidden. Gate: a host that answers like
+  `screen` puts every row on its own frame with lag 1, and every row a frame late
+  with lag 0 (the control).
+- AGENTS.md names cartwheel's `screen watch` (boxes in the debug field
+  `screen.box` at every frame's end) as the exact, request-free way to track
+  nodes on a cartwheel cart.
+
 ## 0.157.0 - 2026-11-29
 
 - **`frame({op:'video'})` records video.** A range of frames in one call,

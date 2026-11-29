@@ -309,7 +309,8 @@ Start point: `seed` (wasmcart: reload the cart from its path as a deterministic 
 **The sidecar** (`sidecar`, default the mp4 path with `.json`) is the data an overlay layer needs; romdev draws nothing on the video. Per frame: `i`, `t` (i / fps, the frame's time in the mp4), `hash`, and for each target `{x, y, w, h, cx, cy, visible}` in video pixels from the top left. Target sources, one each:
 
 - `field:'name'`: a debug field holding the box (`layout` 'xywh' default, 'xyxy', or 'xy' for a point, with `box:{w,h}` to make it a box; `index` for an element of an array field).
-- `command:'...'` with `path`: a debug command posted before each frame and its JSON reply read after it (several command targets take turns, one a frame; `staleFrames` says how old a value is).
+- `command:'...'` with `path`: a debug command posted before each frame and its JSON reply read after it (several command targets take turns, one a frame; `staleFrames` says how old a value is). `lag` is how many frames the reply trails the picture: cartwheel's `screen <node>` answers at a frame's start about the frame drawn before, so `{name:'kart', command:'screen Craft0', path:'nodes.0', lag:1}`. A reply object with `visible:false` marks the box hidden.
+- On cartwheel, `commands:['screen watch Craft0 Marker']` instead boxes the nodes at every frame's end into the debug field `screen.box` (8 numbers a node): `{name:'kart', field:'screen.box', index:0}`, `{name:'marker', field:'screen.box', index:8}`, exact to the frame with no request a frame.
 - `memory:[{region, offset, size, signed, bigEndian}, ...]`: emulator memory (x, y, then w, h or the second corner), for libretro cores.
 - `world:[x,y,z]` or `world:{field, index}` with `viewProj:'field'`: a world point projected through a 16-number world-to-clip matrix the cart publishes (column-major unless `rowMajor:true`), with `box:{w,h}`.
 - `rect:{x,y,w,h}`: a fixed box (a HUD panel).

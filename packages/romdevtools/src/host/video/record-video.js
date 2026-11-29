@@ -90,6 +90,8 @@ export function prepareTargets(targets = [], host) {
     if (layout === "xy" && !t.box && kind !== "rect") { /* a point: reported as a point (w = h = 0) */ }
     const p = { name: t.name, kind, layout, units, divisor, index: t.index ?? 0, box: t.box ?? null, every: t.every ?? 1, spec: t };
     if (!(Number.isInteger(p.index) && p.index >= 0)) throw bad("index must be 0 or more");
+    if (t.lag !== undefined && !(Number.isInteger(t.lag) && t.lag >= 0 && t.lag <= 30)) throw bad("lag must be a whole number of frames 0..30 (1 for cartwheel's screen command, which answers about the frame drawn before)");
+    if (t.lag !== undefined && kind !== "command") throw bad("lag applies to a command target only");
     if (kind === "field") {
       if (typeof t.field !== "string") throw bad("field must be a debug field name");
       fieldValue(host, t.field); // fails fast on a typo
@@ -177,11 +179,13 @@ const r1 = (x) => Math.round(x * 10) / 10;
 /**
  * The tracker: one call per frame, after the frame ran, returning {name: {x, y, w, h, cx, cy, visible}} in OUTPUT
  * video pixels (frame pixels times the video scale). Command targets post their command before a frame
- * (beforeStep) and read the reply after it; with several command targets they take turns, one a frame.
+ * (beforeStep) and read the reply after it; with several command targets they take turns, one a frame. A reply
+ * describes the frame `lag` frames before the one it was read after (cartwheel's `screen` answers at a frame's start
+ * about the frame drawn before: lag 1), so command boxes are placed once the range ends (fill).
  */
 export function createTracker(host, prepared, { scale = 1, busyFrames = new Set() } = {}) {
   const cmds = prepared.filter((t) => t.kind === "command");
-  const last = new Map();
+  const got = new Map(cmds.map((t) => [t.name, []])); // per command target: [{frame, vals, hidden}] in order
   let pending = null; // {target, seq, frame}
   let turn = 0;
   return {
@@ -196,20 +200,19 @@ export function createTracker(host, prepared, { scale = 1, busyFrames = new Set(
         const rep = takeDebugReply(host, pending.seq);
         if (rep !== undefined) {
           if (rep && typeof rep === "object" && typeof rep.error === "string") throw new Error(`${OP}: target '${pending.target.name}': debug command '${pending.target.spec.command}' answered an error: ${rep.error}`);
-          last.set(pending.target.name, { vals: valuesOf(atPath(rep, pending.target.spec.path)), frame: f });
+          const v = atPath(rep, pending.target.spec.path);
+          got.get(pending.target.name).push({ frame: f - (pending.target.spec.lag ?? 0), vals: valuesOf(v), hidden: !!(v && typeof v === "object" && v.visible === false) });
           pending = null;
         } else if (f - pending.frame > 30) throw new Error(`${OP}: target '${pending.target.name}': debug command '${pending.target.spec.command}' had no reply after 30 frames`);
       }
       const out = {};
       for (const t of prepared) {
-        let box = null, front = true, stale;
+        let box = null, front = true;
         if (t.kind === "field") box = boxOf(t, valuesOf(fieldValue(host, t.spec.field)), width, height);
         else if (t.kind === "memory") box = boxOf(t, t.spec.memory.map((e) => readMem(host, e)), width, height);
         else if (t.kind === "rect") box = boxOf({ ...t, layout: "xywh", index: 0 }, [t.spec.rect.x, t.spec.rect.y, t.spec.rect.w, t.spec.rect.h], width, height);
-        else if (t.kind === "command") {
-          const l = last.get(t.name);
-          if (l) { box = boxOf(t, l.vals, width, height); if (l.frame !== f) stale = f - l.frame; }
-        } else if (t.kind === "world") {
+        else if (t.kind === "command") continue; // placed by fill() once the range ends
+        else if (t.kind === "world") {
           const w = t.spec.world;
           const p = Array.isArray(w) ? w : valuesOf(fieldValue(host, w.field)).slice(w.index ?? 0, (w.index ?? 0) + 3);
           const m = fieldValue(host, t.spec.viewProj).map(num);
@@ -220,12 +223,33 @@ export function createTracker(host, prepared, { scale = 1, busyFrames = new Set(
         }
         if (!box || ![box.x, box.y, box.w, box.h].every(Number.isFinite)) { out[t.name] = { visible: false, ...(front ? {} : { behind: true }) }; continue; }
         const onScreen = box.x + box.w >= 0 && box.y + box.h >= 0 && box.x <= width && box.y <= height;
-        const b = { x: box.x * scale, y: box.y * scale, w: box.w * scale, h: box.h * scale };
-        out[t.name] = { x: r1(b.x), y: r1(b.y), w: r1(b.w), h: r1(b.h), cx: r1(b.x + b.w / 2), cy: r1(b.y + b.h / 2), visible: onScreen, ...(stale ? { staleFrames: stale } : {}) };
+        out[t.name] = place(box, onScreen);
       }
       return out;
     },
+    /** Command targets into the rows: each row gets the newest reply about its frame or before (staleFrames: how much
+     *  before); a row before the first reply has none (visible false). */
+    fill(rows, warmup, width, height) {
+      for (const t of cmds) {
+        const list = got.get(t.name);
+        let k = -1;
+        for (const row of rows) {
+          const f = row.i + warmup;
+          while (k + 1 < list.length && list[k + 1].frame <= f) k++;
+          row.targets ??= {};
+          if (k < 0) { row.targets[t.name] = { visible: false, noReply: true }; continue; }
+          const l = list[k], box = boxOf(t, l.vals, width, height);
+          if (!box || ![box.x, box.y, box.w, box.h].every(Number.isFinite)) { row.targets[t.name] = { visible: false }; continue; }
+          const onScreen = !l.hidden && box.x + box.w >= 0 && box.y + box.h >= 0 && box.x <= width && box.y <= height;
+          row.targets[t.name] = { ...place(box, onScreen), ...(l.frame !== f ? { staleFrames: f - l.frame } : {}) };
+        }
+      }
+    },
   };
+  function place(box, visible) {
+    const b = { x: box.x * scale, y: box.y * scale, w: box.w * scale, h: box.h * scale };
+    return { x: r1(b.x), y: r1(b.y), w: r1(b.w), h: r1(b.h), cx: r1(b.x + b.w / 2), cy: r1(b.y + b.h / 2), visible };
+  }
 }
 
 // ── marks (tutorial holds) ──────────────────────────────────────────────────
@@ -406,6 +430,7 @@ export async function runVideo(host, args, extra = {}) {
     for (const f of [part, vpart]) try { fs.rmSync(f, { force: true }); } catch { /* none */ }
     throw e;
   }
+  if (tracker) tracker.fill(frameRows, warmup, width, height);
   if (!ffp || cap.captured < 1) throw new Error(`${OP}: no frame was captured${cap.truncated ? ` (${cap.truncated})` : ""}`);
   // the audio runs exactly as long as the video: a short tail (a cart that queued less) is padded with silence
   const want = Math.round((cap.captured * rate) / fps);
