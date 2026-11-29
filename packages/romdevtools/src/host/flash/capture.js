@@ -89,9 +89,14 @@ export function outputSize(w, h, { downscale, size } = {}) {
  * @param {number} [p.downscale] @param {{width:number,height:number}} [p.size]
  * @param {number} [p.maxMs]
  * @param {(info:{width:number,height:number,ow:number,oh:number,factor:number|null}) => void} [p.onSize]
- * @param {(rgb: Uint8Array, i: number, hostFrame: number) => void} p.onFrame
+ * @param {(rgb: Uint8Array, i: number, hostFrame: number) => (void|Promise<void>)} p.onFrame - awaited, so a consumer
+ *   can hold the range for backpressure (an encoder pipe)
+ * @param {boolean} [p.raw] - hand onFrame the frame at its own size, unfiltered, as {pixels, pitch, ri, gi, bi, width,
+ *   height}: 4-byte pixels with R, G, B at byte offsets ri, gi, bi (frame({op:'video'}))
+ * @param {(f: number) => void} [p.beforeStep] - called before the call's frame f (0 = its first, warmup included) runs
+ * @param {(f: number) => void} [p.afterStep] - called after frame f ran, before it is captured (also on warmup frames)
  */
-export async function captureRange({ host, op, frames, warmup = 0, input, steps, commandsAt = [], commands = [], downscale, size, maxMs = 900_000, onSize, onFrame }) {
+export async function captureRange({ host, op, frames, warmup = 0, input, steps, commandsAt = [], commands = [], downscale, size, maxMs = 900_000, onSize, onFrame, raw = false, beforeStep, afterStep }) {
   if (!host?.status?.loaded && typeof host?.getFramebuffer !== "function") throw new Error(`frame({op:'${op}'}): nothing is loaded in this session - loadMedia first`);
   if (typeof host.getFramebuffer !== "function") throw new Error(`frame({op:'${op}'}): this host cannot hand over its frames`);
   if (input != null && steps != null) throw new Error(`frame({op:'${op}'}): pass input (a press schedule) or steps (input sequence steps), not both`);
@@ -136,9 +141,11 @@ export async function captureRange({ host, op, frames, warmup = 0, input, steps,
       if (key !== held) { applyButtons(host, want); held = key; }
     }
     while (timed.length && timed[0].frame === f) { const c = timed.shift(); pending.push({ ...c, seq: postDebugCommand(host, c.command) }); }
+    beforeStep?.(f);
     let t = performance.now();
     await host.stepFrames(1);
     stepMs += performance.now() - t;
+    afterStep?.(f);
     for (let k = 0; k < pending.length; k++) {
       const rep = takeDebugReply(host, pending[k].seq);
       if (rep === undefined) { if (f - pending[k].frame >= 30) throw new Error(`frame({op:'${op}'}): debug command '${pending[k].command}' at frame ${pending[k].frame}: no reply after 30 frames`); continue; }
@@ -154,6 +161,16 @@ export async function captureRange({ host, op, frames, warmup = 0, input, steps,
     let px = fb.pixels, pitch = fb.pitch, ri = 0, gi = 1, bi = 2;
     if (fb.format === RETRO_PIXEL_FORMAT_XRGB8888) { ri = 2; bi = 0; }
     else if (fb.format !== ROMDEV_PIXEL_FORMAT_RGBA8888) { px = framebufferToRgba(fb.width, fb.height, fb.pixels, fb.pitch, fb.format); pitch = fb.width * 4; }
+    if (raw) {
+      if (!dims) { dims = { width: fb.width, height: fb.height, ow: fb.width, oh: fb.height, factor: 1 }; onSize?.(dims); }
+      else if (fb.width !== dims.width || fb.height !== dims.height) throw new Error(`frame({op:'${op}'}): the frame size changed from ${dims.width}x${dims.height} to ${fb.width}x${fb.height} at captured frame ${captured}; capture a range of one size`);
+      filterMs += performance.now() - t;
+      t = performance.now();
+      await onFrame({ pixels: px, pitch, ri, gi, bi, width: fb.width, height: fb.height }, captured, (host.status?.frameCount ?? 0));
+      useMs += performance.now() - t;
+      captured++;
+      continue;
+    }
     if (!dims) {
       const s = outputSize(fb.width, fb.height, { downscale, size });
       dims = { width: fb.width, height: fb.height, ...s };
@@ -165,7 +182,7 @@ export async function captureRange({ host, op, frames, warmup = 0, input, steps,
     const rgb = filter(px, pitch, ri, gi, bi);
     filterMs += performance.now() - t;
     t = performance.now();
-    onFrame(rgb, captured, (host.status?.frameCount ?? 0));
+    await onFrame(rgb, captured, (host.status?.frameCount ?? 0));
     useMs += performance.now() - t;
     captured++;
   }

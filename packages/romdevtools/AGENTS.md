@@ -282,6 +282,40 @@ Input over the range: `input` (a press schedule, as for timing) or `steps` (inpu
 
 `frame({op:'record', frames, path})` is the same ranged capture with no analysis: every frame into one file in cartwheel's CW_FRAME_DUMP layout (16-byte header `"CWFD"`, u32 width, u32 height, u32 0; then RGB bytes a frame, top row first), with the same `warmup`, `commands`, `input`, `downscale`/`size`. Both work on any host with frames: wasmcart GL and WebGPU carts, libretro cores. A frame size that changes mid-range stops the call with the frame where it changed. `maxSeconds` (900) bounds a call.
 
+## Video recording
+
+`frame({op:'video'})` records a range of play to an mp4 in ONE call: H.264 at the host's native size and fixed rate, and AAC of the game audio from the same run, frame N's samples at frame N's time. Frames stream into ffmpeg through a pipe (no image files on disk); ffmpeg with libx264 must be on the server's PATH (or `ROMDEV_FFMPEG`). Never take a screenshot a frame to make a video.
+
+```text
+loadMedia({platform:'wasmcart', path:'/abs/game.wasc', wgpu:false})          // GL; leave wgpu out for WebGPU
+frame({op:'video', frames:3600, seed:1,                 // seed: reload the cart fresh as a deterministic replay
+       input:'0:start:2,120:right+a:600',               // or steps, as for flash; warmup, commands, commandsAt too
+       path:'/abs/out/lesson1.mp4',
+       targets:[{name:'kart', field:'kart.box'},          // tracked boxes for overlays, per frame, in the sidecar
+                {name:'score', rect:{x:20, y:12, w:180, h:40}}],
+       markWhen:[{field:'game.boost', equals:1, kind:'freeze', seconds:1.5, label:'boost'}]})
+```
+
+```text
+{ op:'video', path, bytes, fileSha256, frames:3600, fps:60, duration:60, width, height, source:[w,h], scale,
+  framesHash,                                   // sha256 of every frame's pixels: same cart + seed + schedule, same hash
+  audio:{sampleRate, channels:2, samples, seconds, hash, peak, silent, paddedSamples, samplesPerFrame},
+  sidecar:{path, targets, marks}, start:{reloaded, seed, gpu, hostFrame}, encoder:{ffmpeg, video, audio},
+  timing:{totalMs, captureFps, stepMs, encoderWaitMs, encoderFinishMs} }
+```
+
+Start point: `seed` (wasmcart: reload the cart from its path as a deterministic replay with that seed, keeping its GPU API and load options), `fresh:true` (the same reload without a seed), or `startState` (an emulator savestate path). With none, recording starts from wherever the session stands. `video:{scale, crf, preset, audioKbps}` sets the encoder (scale: a whole-number nearest-neighbour scale for small retro pictures; crf 18, preset veryfast, 192 kbps by default). Audio a host did not queue for the range's last frames is padded with silence so the track runs as long as the video. `maxSeconds` (900) bounds a call.
+
+**The sidecar** (`sidecar`, default the mp4 path with `.json`) is the data an overlay layer needs; romdev draws nothing on the video. Per frame: `i`, `t` (i / fps, the frame's time in the mp4), `hash`, and for each target `{x, y, w, h, cx, cy, visible}` in video pixels from the top left. Target sources, one each:
+
+- `field:'name'`: a debug field holding the box (`layout` 'xywh' default, 'xyxy', or 'xy' for a point, with `box:{w,h}` to make it a box; `index` for an element of an array field).
+- `command:'...'` with `path`: a debug command posted before each frame and its JSON reply read after it (several command targets take turns, one a frame; `staleFrames` says how old a value is).
+- `memory:[{region, offset, size, signed, bigEndian}, ...]`: emulator memory (x, y, then w, h or the second corner), for libretro cores.
+- `world:[x,y,z]` or `world:{field, index}` with `viewProj:'field'`: a world point projected through a 16-number world-to-clip matrix the cart publishes (column-major unless `rowMajor:true`), with `box:{w,h}`.
+- `rect:{x,y,w,h}`: a fixed box (a HUD panel).
+
+`units` are 'px' (frame pixels, default), 'norm' (0..1 from the top left) or 'ndc' (-1..1, y up); `divisor` divides stored values (1000 for x1000). `marks:[{frame, kind, seconds, frames, rate, label}]` and `markWhen:[{field, equals|atLeast|atMost, ...}]` (placed on each frame the condition turns true) tell the tutorial layer where to hold (`freeze`), slow down (`slow`, rate 0.5 by default) or label (`note`); the game is not changed.
+
 ## If a human is watching, open playtest early
 
 If a human is with you, open the playtest window as soon as the first build succeeds: `playtest()` opens a native SDL window that runs the ROM live with USB gamepads and returns immediately. Every other tool keeps working on the same live host, and rebuilds update the window in place. The human should be playing while you iterate.

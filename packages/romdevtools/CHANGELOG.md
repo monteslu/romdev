@@ -4,6 +4,37 @@ All notable changes to `romdevtools`. Dates are release dates.
 (Published as `romdev-mcp` through 0.11.0; renamed to `romdevtools` in 0.13.0 -
 the `romdev-mcp` bin is kept as an alias.)
 
+## 0.157.0 - 2026-11-29
+
+- **`frame({op:'video'})` records video.** A range of frames in one call,
+  encoded to an mp4: H.264 at the host's native size and fixed rate, and AAC of
+  the game audio the same run queued, frame N's samples at frame N's time.
+  Frames stream into ffmpeg through a pipe; no image files are written. It takes
+  the ranged capture's input schedule or steps, warmup, commands and commandsAt,
+  and a start point: `seed` reloads a wasmcart cart fresh as a deterministic
+  replay (its GPU API and load options kept), `fresh` reloads it without a seed,
+  `startState` restores an emulator savestate. The result gives the path,
+  frames, fps, duration, `framesHash` (sha256 of every frame's pixels),
+  `fileSha256`, the audio's length and hash, and the capture rate. Works on
+  wasmcart 2D, GL and WebGPU carts and on the libretro cores. Needs ffmpeg with
+  libx264 on the server (`ROMDEV_FFMPEG` names another).
+- **A sidecar for overlays.** Beside the mp4 goes a JSON with every frame's time
+  and hash and the screen box of each tracked target in video pixels, read from
+  what the cart already exposes: a debug field, a debug command's reply,
+  emulator memory, a world point through a view-projection field, or a fixed
+  rectangle. `marks` and `markWhen` (a debug field condition turning true) tell
+  a tutorial where to freeze, slow down or label, with no change to the game.
+- **Gates.** `test/frame-video.test.js` on a new fixture cart (`avsync`): the
+  same seed and schedule twice give the same frames hash and the same file, and a
+  different schedule must not; a cue that lights a square and starts a tone on
+  the same frame lands within one frame in the decoded mp4, and the same file
+  with its audio 5 frames late must fail; the tracked kart's box holds the kart
+  on the decoded frames while it moves, and the box moved 40 px or fixed where the
+  kart started must fail.
+- The ranged capture (`frame({op:'flash'|'record'})`) awaits its frame
+  consumer and takes per-frame hooks, for the encoder's backpressure; flash and
+  record are unchanged.
+
 ## 0.156.3 - 2026-11-17
 
 - **wasmcart ^0.41.2.** A cart directory answers an asset named with the asset

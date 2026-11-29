@@ -325,6 +325,9 @@ export class WasmcartHost {
   async loadMedia({ platform, path: mediaPath, bytes, glBackend, deterministic, presentWindow, gpuPower, wgpu, wgpuFeatureLevel, gpuTiming, preferredSize, firstCommand, beforeSettle } = {}) {
     const source = bytes ?? mediaPath;
     if (!source) throw new Error("WasmcartHost.loadMedia: provide `path` or `bytes`.");
+    // The load options that shape the run, so frame({op:'video', seed}) can reload the same cart
+    // fresh on the same GPU API, adapter and size.
+    this.loadOptions = { gpuPower, wgpu, wgpuFeatureLevel, gpuTiming, preferredSize };
 
     this.cart = new CartHost();
     this._keysHeld = new Set(); // a fresh cart starts with no key down
