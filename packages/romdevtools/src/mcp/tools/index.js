@@ -159,6 +159,8 @@ function hostCapabilities(host) {
         kind: nativeCaps.kind,                     // 'wasmcart'
         wasmIntrospection: true,                   // wasm({op}) tool applies
         wasmMemoryBytes: (() => { try { return host.wasmMemorySize(); } catch { return 0; } })(),
+        // size now (= peak: wasm memory never shrinks), declared maxPages, headroom; wasm({op:'info'}) has the same
+        wasmMemory: (() => { try { return host.wasmMemoryInfo?.() ?? null; } catch { return null; } })(),
         wasmExportCount: (() => { try { return host.wasmExports().length; } catch { return 0; } })(),
         audioCapture: !!nativeCaps.hasAudio,       // audioDebug({op:'record'})
       }

@@ -22,6 +22,8 @@ import vm from "node:vm";
 import fs from "node:fs";
 import path from "node:path";
 import { readFields, parseStopWhen, stepUntil } from "./step-fields.js";
+import { parseLooks, LookRunner } from "./looks.js";
+import { runDebugCommands } from "../../host/debug-channel.js";
 
 const TOOL = "input({op:'policy'})";
 export const POLICY_DEFAULTS = { every: 6, delay: 0, seed: 1, timeoutMs: 250 };
@@ -47,7 +49,7 @@ const STEP = `(() => {
   __hist.push(JSON.parse(__in));
   while (__hist.length > __delay) __hist.shift();
   const r = __policy(f, h, t);
-  if (r && typeof r.then === "function") throw new Error("the policy returned a promise: it must return {ports, hold?, stop?, log?, shot?, result?} synchronously");
+  if (r && typeof r.then === "function") throw new Error("the policy returned a promise: it must return {ports, pointer?, commands?, hold?, stop?, log?, shot?, result?} synchronously");
   return r === undefined ? "null" : JSON.stringify(r);
 })()`;
 
@@ -130,6 +132,16 @@ function validPorts(ports, look) {
   return ports;
 }
 
+/** A pointer the script returned ({x, y, left?, right?, id?, active?}, as input({op:'pointer'})), checked and normalised. */
+function validPointer(p, look) {
+  if (!p || typeof p !== "object" || Array.isArray(p) || !Number.isFinite(p.x) || !Number.isFinite(p.y)) {
+    throw new Error(`${TOOL}: look ${look}: \`pointer\` must be {x, y, left?, right?, id?, active?} in cart pixels (id 0 = mouse, 1-9 = touch fingers; active:false lifts a finger)`);
+  }
+  const id = p.id == null ? 0 : p.id;
+  if (!Number.isInteger(id) || id < 0 || id > 9) throw new Error(`${TOOL}: look ${look}: pointer \`id\` must be 0-9 (0 = mouse, 1-9 = touch fingers)`);
+  return { id, x: Math.round(p.x), y: Math.round(p.y), left: !!p.left, right: !!p.right, active: p.active !== false };
+}
+
 /**
  * Run a policy on `host`.
  * @param {object} host  a host with stepFrames, setInput and readDebugValue
@@ -152,11 +164,15 @@ export async function runPolicy(host, args, hooks = {}) {
   const sh = parseShots(args.shots);
   if (sh) fs.mkdirSync(sh.dir, { recursive: true });
   const policy = compilePolicy(args.script, { seed, timeoutMs, delay });
+  // looks at fixed frames of the run (looks.js), and the script's own commands (replies in the next look's t.replies)
+  const lookPlan = parseLooks(args.looks, TOOL, { maxFrame: maxFrames });
+  const looker = new LookRunner(host, lookPlan, TOOL);
+  let pendingReplies = null, commandFrames = 0;
 
   const startFrame = host.status?.frameCount ?? 0;
   const t0 = performance.now();
   const logs = [], shots = [];
-  let logsDropped = 0, framesRun = 0, looks = 0, stopped = null, result, held = null, keysHeld = null, keyReport = null, nPorts = 2;
+  let logsDropped = 0, framesRun = 0, looks = 0, stopped = null, result, held = null, keysHeld = null, keyReport = null, nPorts = 2, pointer = null, pointerSets = 0;
 
   const shoot = (why) => {
     if (!sh) throw new Error(`${TOOL}: a shot (${why}) needs \`shots:{dir}\`, the directory to write it to`);
@@ -167,26 +183,38 @@ export async function runPolicy(host, args, hooks = {}) {
     shots.push({ frame: framesRun, frameCount: host.status?.frameCount ?? null, path: p, why });
   };
 
-  /* step `n` frames, stopping at scheduled shots and on stopWhen */
+  /* run the looks due now; their command frames are frames of the run */
+  const fireLooks = async () => {
+    looker.pos = framesRun;
+    await looker.fireDue();
+    framesRun = looker.pos;
+  };
+  /* step `n` frames (frames a look's commands run count toward them), stopping at scheduled shots, looks and on stopWhen */
   const run = async (n) => {
-    let left = n;
-    while (left > 0) {
+    const end = framesRun + n;
+    while (framesRun < end) {
+      await fireLooks();
+      if (framesRun >= end) break;
       const shotAt = nextShot(sh, framesRun);
-      const chunk = Math.min(left, shotAt - framesRun);
+      const chunk = Math.min(end - framesRun, shotAt - framesRun, looker.nextFrame() - framesRun);
       const r = await stepUntil(host, chunk, sw);
-      framesRun += r.framesRun; left -= r.framesRun;
+      framesRun += r.framesRun;
       if (r.stopped) return { stopped: { reason: "stopWhen", field: r.stopped.field, value: r.stopped.value } };
       if (r.framesRun < chunk) return { stopped: { reason: "paused", note: "the host ran fewer frames than asked (paused or ended)" } };
       if (framesRun === shotAt) shoot("scheduled");
+      await fireLooks();
     }
     return {};
   };
 
   if (sh && sh.at.includes(0)) shoot("scheduled");
+  await fireLooks();
   for (;;) {
     if (framesRun >= maxFrames) { stopped = { reason: "maxFrames" }; break; }
     const fields = readFields(host, names);
-    const out = policy.decide(fields, { look: looks, frame: framesRun, frameCount: host.status?.frameCount ?? null, every, maxFrames });
+    const t = { look: looks, frame: framesRun, frameCount: host.status?.frameCount ?? null, every, maxFrames };
+    if (pendingReplies) { t.replies = pendingReplies; pendingReplies = null; }
+    const out = policy.decide(fields, t);
     looks++;
     if (out && typeof out !== "object") throw new Error(`${TOOL}: look ${looks - 1}: the script returned ${typeof out}; return {ports, hold?, stop?, log?, shot?, result?} (or nothing to keep holding)`);
     const o = out ?? {};
@@ -194,9 +222,11 @@ export async function runPolicy(host, args, hooks = {}) {
     if (o.log !== undefined) { if (logs.length < MAX_LOGS) logs.push({ look: looks - 1, frame: framesRun, log: o.log }); else logsDropped++; }
     if (o.shot) shoot("script");
     if (o.stop) { stopped = { reason: "script", ...(o.stop !== true ? { value: o.stop } : {}) }; break; }
-    if (o.ports !== undefined || o.keys !== undefined) {
+    if (o.ports !== undefined || o.keys !== undefined || o.pointer !== undefined) {
       const input = {};
       if (o.ports !== undefined) { held = validPorts(o.ports, looks - 1); nPorts = held.length; input.ports = held; }
+      else if (held) input.ports = held; // a pointer-only answer keeps the pads held (setInput sets the pads every call)
+      if (o.pointer !== undefined && o.pointer !== null) { pointer = validPointer(o.pointer, looks - 1); input.pointer = pointer; pointerSets++; }
       if (hooks.keysFor) {
         const kb = hooks.keysFor(host, o.keys ?? keysHeld ?? undefined, "policy");
         if (o.keys !== undefined) keysHeld = o.keys;
@@ -207,11 +237,25 @@ export async function runPolicy(host, args, hooks = {}) {
     }
     const hold = o.hold ?? every;
     if (!Number.isInteger(hold) || hold < 1) throw new Error(`${TOOL}: look ${looks - 1}: \`hold\` must be a whole number of frames, 1 or more`);
-    const r = await run(Math.min(hold, maxFrames - framesRun));
+    // the script's commands: posted now, each answered before the next (their frames are the first of the hold,
+    // with the ports just chosen held); the replies reach the script as the next look's t.replies
+    let cmdFrames = 0;
+    if (o.commands !== undefined) {
+      if (!Array.isArray(o.commands) || o.commands.some((c) => typeof c !== "string")) throw new Error(`${TOOL}: look ${looks - 1}: \`commands\` must be an array of debug command strings`);
+      if (o.commands.length) {
+        const cr = await runDebugCommands(host, o.commands, 8, `${TOOL}: look ${looks - 1}`);
+        framesRun += cr.framesRun; commandFrames += cr.framesRun; cmdFrames = cr.framesRun;
+        pendingReplies = cr.replies;
+      }
+    }
+    const r = await run(Math.max(0, Math.min(hold - cmdFrames, maxFrames - framesRun)));
     if (r.stopped) { stopped = r.stopped; break; }
   }
   const finalFields = names.length ? readFields(host, names) : undefined;
-  if (args.release !== false) host.setInput({ ports: Array.from({ length: nPorts }, () => ({})) });
+  if (args.release !== false) {
+    // released: the pads, and a pointer the script left down comes up where it is
+    host.setInput({ ports: Array.from({ length: nPorts }, () => ({})), ...(pointer && (pointer.left || pointer.right) ? { pointer: { ...pointer, left: false, right: false } } : {}) });
+  }
   if (sh?.end) shoot("end");
   return {
     framesRun,
@@ -220,10 +264,13 @@ export async function runPolicy(host, args, hooks = {}) {
     ...(finalFields ? { fields: finalFields } : {}),
     ...(result !== undefined ? { result } : {}),
     ports: held,
+    ...(pointerSets ? { pointer, pointerSets } : {}),
     released: args.release !== false,
     ...(logs.length ? { logs } : {}),
     ...(logsDropped ? { logsDropped } : {}),
     ...(shots.length ? { shots } : {}),
+    ...(lookPlan ? looker.report() : {}),
+    ...(commandFrames ? { commandFrames } : {}),
     ...(keyReport ?? {}),
     startFrame,
     frameCount: host.status?.frameCount ?? null,

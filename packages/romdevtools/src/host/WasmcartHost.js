@@ -24,6 +24,7 @@ import { installTimestampFeature, TIMESTAMP_ADAPTER_OPTION, WgpuFrameTimer } fro
 import { GlFrameTimer } from "./gpu-timing/gl-timer.js";
 import { postDebugCommand, takeDebugReply } from "./debug-channel.js";
 import { keyScancodes, modifiersOf } from "./wasmcart-keys.js";
+import { parseWasmMemoryLimits, memoryReport } from "./wasm-memory.js";
 
 // ── Headless GL for GL carts ─────────────────────────────────────────────────
 // wasmcart takes glBackend as a FACTORY invoked only when the cart's wasm
@@ -330,6 +331,7 @@ export class WasmcartHost {
     this.loadOptions = { gpuPower, wgpu, wgpuFeatureLevel, gpuTiming, preferredSize };
 
     this.cart = new CartHost();
+    this._captureWasmBytes(this.cart);
     this._keysHeld = new Set(); // a fresh cart starts with no key down
     // Deterministic replay (wasmcart 0.5.0+): {seed, stepMs?}. Feature-detect
     // via the constructor field - an older CartHost would silently ignore the
@@ -502,6 +504,9 @@ export class WasmcartHost {
       ...(preferredSize ? { preferredWidth: preferredSize.width | 0, preferredHeight: preferredSize.height | 0 } : {}),
     });
     if (glBackend && this.cart.usesGL) this._gl = glBackend;
+    this._memLimits = this._wasmBytes ? parseWasmMemoryLimits(this._wasmBytes) : null;
+    this._wasmBytes = null; // only the limits are kept
+    this._memAtLoad = this.wasmMemorySize();
     this._guardHostWrites();
     // Surfaced in status: are this GL cart's draws real pixels or stubs?
     // "stubbed" is no longer reachable: the factory either supplies a context
@@ -753,11 +758,13 @@ export class WasmcartHost {
     if (this._glCtx) _claimCurrent(this._glCtx);
     else if (this._gl && this._gl === _offscreenGl) _claimCurrent(_offscreenCtx);
     let r = null;
-    for (let i = 0; i < n; i++) {
-      r = this.cart.runFrame(this._inputPorts);
-      this.status.frameCount++;
-      this._pushAudio(r);
-    }
+    try {
+      for (let i = 0; i < n; i++) {
+        r = this.cart.runFrame(this._inputPorts);
+        this.status.frameCount++;
+        this._pushAudio(r);
+      }
+    } catch (e) { throw this._annotateTrap(e); }
     this._afterCpuBurst(r);
     return n;
   }
@@ -863,7 +870,7 @@ export class WasmcartHost {
   async _wgpuBurst(n) {
     if (!this.cart) return n;
     WasmcartHost.activeBursts++;
-    try { return await this._wgpuBurstInner(n); } finally { WasmcartHost.activeBursts--; }
+    try { return await this._wgpuBurstInner(n); } catch (e) { throw this._annotateTrap(e); } finally { WasmcartHost.activeBursts--; }
   }
 
   async _wgpuBurstInner(n) {
@@ -1285,6 +1292,46 @@ export class WasmcartHost {
   wasmMemorySize() {
     if (!this.cart?.memory) return 0;
     return this.cart.memory.buffer.byteLength;
+  }
+
+  /**
+   * The cart's linear memory: size now (also its peak: wasm memory never
+   * shrinks), declared ceiling (maxPages, from the module's bytes), headroom.
+   * wasm({op:'info'}), catalog status and the `wasm.memory` field report it.
+   */
+  wasmMemoryInfo() {
+    if (!this.cart?.memory) return null;
+    return memoryReport(this.wasmMemorySize(), this._memLimits ?? null, this._memAtLoad ?? null);
+  }
+
+  /** Keep the module bytes the cart's loader returns (only long enough to read its memory limits). */
+  _captureWasmBytes(cart) {
+    this._wasmBytes = null;
+    for (const m of ["_loadFromWasc", "_loadFromWascBuffer", "_loadFromDirectory"]) {
+      const orig = cart[m];
+      if (typeof orig !== "function") continue;
+      cart[m] = (...a) => {
+        const r = orig.apply(cart, a);
+        const keep = (b) => { if (b instanceof Uint8Array || b instanceof ArrayBuffer) this._wasmBytes = b instanceof Uint8Array ? b : new Uint8Array(b); return b; };
+        return r && typeof r.then === "function" ? r.then(keep) : keep(r);
+      };
+    }
+  }
+
+  /**
+   * A trap in the cart's frame says what its memory was: an `unreachable`
+   * at the ceiling is almost always an allocator that could not grow.
+   */
+  _annotateTrap(e) {
+    if (!(e instanceof WebAssembly.RuntimeError) || e._romdevMemory) return e;
+    let m = null;
+    try { m = this.wasmMemoryInfo(); } catch { /* the memory is gone too */ }
+    if (!m) return e;
+    e._romdevMemory = m;
+    const mb = (b) => (b / 1048576).toFixed(1);
+    e.message = `${e.message} (wasm trap in the cart's frame at frame ${this.status.frameCount}; its memory then: ${mb(m.bytes)} MB, ${m.pages} pages of ${m.maxPages ?? "?"} max${m.maxBytes ? ` (${mb(m.maxBytes)} MB), ${mb(m.headroomBytes)} MB left` : ""}` +
+      (m.nearCeiling ? "; AT THE CEILING: a failed memory.grow in the cart's allocator usually ends as this trap" : "") + ")";
+    return e;
   }
 
   /**

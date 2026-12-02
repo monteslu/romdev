@@ -6,6 +6,7 @@ import { attachObserverFrame } from "./watch-memory.js";
 import { keyScancodes, keyName } from "../../host/wasmcart-keys.js";
 import { readFields, parseStopWhen, stepUntil } from "./step-fields.js";
 import { runPolicy } from "./policy.js";
+import { parseLooks, LookRunner, looksSchema } from "./looks.js";
 
 /**
  * The keyboard half of a pad set: `keys` (SDL scancode names or numbers) on a
@@ -241,13 +242,19 @@ async function inputPressCore({ button, frames = 2, port: p = 0 }, sessionKey) {
  * `fields` are read after the last frame run; `stopWhen` ends the sequence
  * early (the step it stopped in, and the frames run, are reported).
  */
-async function inputSequenceCore({ steps, fields, stopWhen }, sessionKey) {
+async function inputSequenceCore({ steps, fields, stopWhen, looks }, sessionKey) {
       const host = getHost(sessionKey);
       if (!Array.isArray(steps) || !steps.length) throw new Error("input({op:'sequence'}): `steps` must be a non-empty array of {input:{ports:[...], keys?:[...]}, frames}.");
       const sw = parseStopWhen(stopWhen, "input({op:'sequence'})");
       const names = fields == null ? [] : fields;
       if (!Array.isArray(names) || names.some((n) => typeof n !== "string")) throw new Error("input({op:'sequence'}): `fields` must be an array of debug field names (['cue.arrow', 'game.done']).");
-      let total = 0, stopped = null, keyReport = null;
+      let stopped = null, keyReport = null, short = false;
+      // looks: frames count from the sequence's first frame; a look's command frames are frames of the
+      // schedule (the step they fall in holds its input through them), so step ends stay absolute
+      const totalFrames = steps.reduce((a, st) => a + (Number.isInteger(st?.frames) && st.frames > 0 ? st.frames : 0), 0);
+      const plan = parseLooks(looks, "input({op:'sequence'})", { maxFrame: totalFrames });
+      const runner = new LookRunner(host, plan, "input({op:'sequence'})");
+      let end = 0;
       for (let i = 0; i < steps.length; i++) {
         const step = steps[i];
         if (!step || typeof step !== "object") throw new Error(`input({op:'sequence'}): step ${i} is not an object.`);
@@ -261,15 +268,19 @@ async function inputSequenceCore({ steps, fields, stopWhen }, sessionKey) {
         if (kb.report.keyboard !== undefined && keyReport?.keyboard !== false) keyReport = { keyboard: kb.report.keyboard, ...(kb.report.note ? { note: kb.report.note } : {}) };
         host.setInput({ ...input, ...kb.input });
         if (!frames) continue;
+        end += frames;
         // await: a WebGPU cart steps asynchronously (an event-loop turn per
         // frame), so the next step's input must wait for this burst to end
-        const r = await stepUntil(host, frames, sw);
-        total += r.framesRun;
+        const r = await runner.runTo(end, (k) => stepUntil(host, k, sw));
         if (r.stopped) { stopped = { ...r.stopped, step: i, frameCount: host.status.frameCount }; break; }
+        if (r.short) { short = true; stopped = null; break; }
       }
+      if (!stopped && !short) await runner.fireDue(); // looks at the last frame
       return {
         stepsRun: stopped ? stopped.step + 1 : steps.length,
-        framesRun: total,
+        framesRun: runner.pos,
+        ...(short ? { short: true, note: "the host ran fewer frames than asked (paused?)" } : {}),
+        ...(plan ? runner.report() : {}),
         frameCount: host.status.frameCount,
         ...(sw ? { stopped: stopped ?? false } : {}),
         ...(names.length ? { fields: readFields(host, names) } : {}),
@@ -452,7 +463,8 @@ export function registerInputTools(server, z, sessionKey) {
     "button was already held by a prior set.\n" +
     "'sequence': scripted frame-by-frame `steps:[{input:{ports, keys?}, frames}]` for replays/tests and bots: `fields` returns named debug fields after the last frame and `stopWhen:{field, equals}` ends the range early, so a bot looks at the cart in the SAME request that moved it (one request per decision, never a step then a read).\n" +
     "WASMCART KEYBOARD: `keys:['space','w']` (SDL scancode names, or scancode numbers) on 'set' and on each 'sequence' step holds those keys while the step holds, delivered as a real host's keyboard (key down/up events with modifiers, the held mask every frame); a step or set without `keys` releases them, as it releases unnamed buttons. The result says `keyboard:false` when the cart never asked for a keyboard.\n" +
-    "'policy': a REACTIVE bot in ONE call, for input that depends on what the cart shows (a range cannot say that): every `every` frames (default 6) the host reads the debug `fields`, calls `script` (JS source of a function (fields, history, t) => ({ports, hold?, stop?, log?, shot?, result?}); an IIFE returning it keeps state in its closure) with the last `delay` looks as `history` (oldest first: a reaction time) and t = {look, frame, frameCount}, and holds the returned ports for `hold` frames (default `every`; no ports = keep holding). Stops on `stopWhen`, on stop:true, or at `maxFrames` (required). Sandboxed (node:vm: no I/O, no clock, no eval; `timeoutMs` a look, default 250); rng() and Math.random are seeded by `seed`, so a run repeats exactly. `shots:{dir, at?:[frames], every?, end?}` writes PNGs. Returns {framesRun, looks, stopped:{reason}, fields, result, logs, shots}. A gate that looped a step and a read per look is one call per run with this.\n" +
+    "'policy': a REACTIVE bot in ONE call, for input that depends on what the cart shows (a range cannot say that): every `every` frames (default 6) the host reads the debug `fields`, calls `script` (JS source of a function (fields, history, t) => ({ports, hold?, stop?, log?, shot?, result?}); an IIFE returning it keeps state in its closure) with the last `delay` looks as `history` (oldest first: a reaction time) and t = {look, frame, frameCount}, and holds the returned ports for `hold` frames (default `every`; no ports = keep holding). Stops on `stopWhen`, on stop:true, or at `maxFrames` (required). Sandboxed (node:vm: no I/O, no clock, no eval; `timeoutMs` a look, default 250); rng() and Math.random are seeded by `seed`, so a run repeats exactly. `shots:{dir, at?:[frames], every?, end?}` writes PNGs. The script may also return pointer:{x, y, left?, right?, id?, active?} (a tap or drag at cart pixels; a pointer-only answer keeps the pads) and commands:[...] (debug commands answered at once, replies in the next look's t.replies). Returns {framesRun, looks, stopped:{reason}, fields, result, logs, shots, pointer, lookResults}. A gate that looped a step and a read per look is one call per run with this.\n" +
+    "'sequence' and 'policy' (and frame({op:'step'})) take looks:[{frame, shot?, fields?, commands?:['notes', {shot}, ...]}]: debug commands, screenshots and reads at chosen frames inside the one range, every reply returned in lookResults.\n" +
     "'navigate': walk a menu by advancing on SCREEN CHANGE - `steps:[{button, holdFrames?, maxWaitFrames?, " +
     "settleFrames?}]`; reports `consumed` per step (false = the screen never reacted: wrong screen / press dropped / " +
     "game polls on a specific frame).\n" +
@@ -498,6 +510,7 @@ export function registerInputTools(server, z, sessionKey) {
       keys: z.array(z.union([z.string(), z.number().int().min(0).max(255)])).optional().describe("op=set (wasmcart): keyboard keys held from the next frame on, SDL scancode names ('space', 'w', 'return', 'left', 'lshift', 'f1', ...) or USB HID scancode numbers; omitted = no key held. Released by the next set/sequence step that does not name them."),
       fields: z.array(z.string()).optional().describe("op=sequence/policy: debug field names (policy: read at EVERY look and handed to the script; also returned at the end). op=sequence: debug field names (wasm({op:'debugState'}) names, e.g. ['cue.arrow', 'game.done']) read from the cart after the last frame run, returned as `fields:{name: value}` (a number, an array, or a bytes field's text). One request per decision for a bot: the step and the look together."),
       stopWhen: z.object({ field: z.string(), equals: z.any().optional(), atLeast: z.number().optional(), atMost: z.number().optional(), index: z.number().int().min(0).optional(), every: z.number().int().min(1).optional() }).optional().describe("op=sequence/policy: end the sequence (or the policy run) as soon as a debug field meets the condition ({field:'game.done', equals:1}; or atLeast / atMost; `index` picks an element of an array field; `every` = frames between checks, default 1). The result's `stopped` is {field, value, step, frameCount} or false, and framesRun counts the frames actually run."),
+      looks: looksSchema(z, "op=sequence/policy (frames count from the sequence's or the policy run's first frame)"),
       // policy
       script: z.string().optional().describe("op=policy: JS source of a function (fields, history, t) => ({ports:[{...}], hold?, stop?, log?, shot?, result?}), or an expression (an IIFE) that returns one; runs sandboxed, seeded, synchronously."),
       every: z.number().int().min(1).optional().describe("op=policy: frames between looks when the script names no `hold` (default 6)."),

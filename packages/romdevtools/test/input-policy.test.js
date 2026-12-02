@@ -194,3 +194,39 @@ test("on wasmcart's test cart: the script reads cart fields through the debug AB
     assert.deepEqual(held.slice(1), [true, false, true, false, true, false, true], "the cart saw the pad the script chose at the look before");
   } finally { clearHost(sk); host.destroy(); }
 });
+
+test("pointer: the script taps and drags at cart coordinates; a pointer-only answer keeps the pads; the control without a pointer taps nothing", async () => {
+  // fake host: what setInput got
+  const h = fakeGame({ goal: 1e9 });
+  const script = `(() => { let n = 0; return () => { n++;
+    if (n === 1) return { ports: [{ right: true }] };
+    if (n === 2) return { pointer: { x: 40.4, y: 20, left: true, id: 2 } };
+    return { pointer: { x: 60, y: 20, left: true, id: 2 } };
+  }; })()`;
+  const r = await runPolicy(h, { script, fields: ["g.x"], every: 2, maxFrames: 8 });
+  const ptrSets = h.sets.filter((s) => s.pointer);
+  assert.deepEqual(ptrSets[0].pointer, { id: 2, x: 40, y: 20, left: true, right: false, active: true });
+  assert.ok(ptrSets.slice(0, 3).every((s) => s.ports?.[0]?.right === true), "the pads held with the pointer answers");
+  assert.equal(r.fields["g.x"], 8, "right stayed held through the pointer-only looks");
+  assert.deepEqual(r.pointer, { id: 2, x: 60, y: 20, left: true, right: false, active: true });
+  assert.equal(r.pointerSets, 3);
+  assert.equal(h.sets.at(-1).pointer.left, false, "the release lifts a pointer left down");
+  await assert.rejects(runPolicy(fakeGame(), { script: "() => ({ pointer: { x: 1 } })", maxFrames: 4 }), /`pointer` must be \{x, y/);
+  await assert.rejects(runPolicy(fakeGame(), { script: "() => ({ pointer: { x: 1, y: 1, id: 12 } })", maxFrames: 4 }), /`id` must be 0-9/);
+
+  // the test cart reports its pointer slots (ptr.x, ptr.buttons): a press, a drag and a lift reach it; the control, the
+  // same run answering pads only, must see no button
+  const sk = "policy-pointer-cart";
+  const host = new WasmcartHost();
+  await host.loadMedia({ platform: "wasmcart", path: TESTCART });
+  _setHostForTest(sk, host);
+  try {
+    const call = tools(sk);
+    const look = "log: [f['ptr.x'][1], f['ptr.y'][1], f['ptr.buttons'][1]]";
+    const tap = `(f, h, t) => t.look === 0 ? { pointer: { id: 1, x: 50, y: 40, left: true }, ${look} } : t.look === 1 ? { pointer: { id: 1, x: 70, y: 44, left: true }, ${look} } : t.look === 2 ? { pointer: { id: 1, x: 70, y: 44, left: false }, ${look} } : { ${look} }`;
+    const r1 = await call("input", { op: "policy", script: tap, fields: ["ptr.x", "ptr.y", "ptr.buttons"], every: 3, maxFrames: 12 });
+    assert.deepEqual(r1.logs.map((l) => l.log).slice(1), [[50, 40, 1], [70, 44, 1], [70, 44, 0]], "pressed at (50,40), dragged to (70,44), lifted: what the cart saw at each next look");
+    const ctl = await call("input", { op: "policy", script: `(f) => ({ ports: [{}], ${look} })`, fields: ["ptr.x", "ptr.y", "ptr.buttons"], every: 3, maxFrames: 12 });
+    assert.ok(ctl.logs.every((l) => l.log[2] === 0), "control: no pointer answer, no button down");
+  } finally { clearHost(sk); host.destroy(); }
+});

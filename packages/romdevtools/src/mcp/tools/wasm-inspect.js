@@ -10,7 +10,8 @@
 
 import { getHost } from "../state.js";
 import { jsonContent, safeTool, parseHexBytes } from "../util.js";
-import { runDebugCommand } from "../../host/debug-channel.js";
+import { runDebugCommand, runDebugCommands } from "../../host/debug-channel.js";
+import { bytesText } from "./step-fields.js";
 
 const INLINE_HEX_LIMIT = 4096;
 
@@ -38,8 +39,12 @@ function renderBytes(v, cap = Infinity) {
 /** Decode a named debug field to {value} or {values}/{bytes}, dropping the
  *  redundant name/type the caller already has from the field descriptor. */
 function decodeName(host, fieldName) {
-  const v = renderBytes(host.readDebugValue(fieldName), BYTES_LIST_CAP); /* the debugState listing */
+  const raw = host.readDebugValue(fieldName);
+  const v = renderBytes(raw, BYTES_LIST_CAP); /* the debugState listing */
   const { name: _n, type: _t, ...rest } = v;
+  // a bytes field's `value` is its text, exactly as `fields` on the range ops reads it (step-fields.js:
+  // UTF-8 up to the last non-zero byte, '' when empty), so the listing and a range read agree
+  if (raw && raw.bytes instanceof Uint8Array) rest.value = bytesText(raw.bytes.length > BYTES_LIST_CAP ? raw.bytes.subarray(0, BYTES_LIST_CAP) : raw.bytes);
   return rest;
 }
 
@@ -66,7 +71,7 @@ export function registerWasmInspectTools(server, z, sessionKey) {
     "resolution vs actual? manifest shape) → {conforms, issues[]} with each issue naming the fix. The one failure " +
     "you can't diagnose from your own source (the code compiled; the cart still won't run). Language-agnostic - the " +
     "wasmcart analogue of 'is this a valid iNES header'.\n" +
-    "• 'info' - the running instance's WCInfo (abi, width, height, fbPtr, savePtr/saveSize): manifest-vs-reality.\n" +
+    "• 'info' - the running instance's WCInfo (abi, width, height, fbPtr, savePtr/saveSize): manifest-vs-reality; and `memory`: the cart's linear memory now (bytes, pages; also its peak, wasm memory never shrinks), its declared ceiling (maxPages, maxBytes), headroomBytes and nearCeiling. A cart that traps `unreachable` near its ceiling has usually failed a memory.grow; a trap in a step names the memory it had. Over a range: fields:['wasm.memory'] on frame({op:'step'}) and the other range ops.\n" +
     "• 'exports' - the module's exported functions/globals/memory/tables (+ abiComplete): 'did my build produce the " +
     "right ABI surface'.\n" +
     "• 'debugState' - the cart's OPT-IN named debug table (wasmcart debug ABI): the values the cart chose to expose " +
@@ -86,12 +91,14 @@ export function registerWasmInspectTools(server, z, sessionKey) {
     "and `dbg.reply` plus u32 fields `dbg.cmd_seq`, `dbg.reply_seq`, `dbg.reply_len` in its debug table; this op writes " +
     "`text` to dbg.cmd, bumps dbg.cmd_seq, steps frames until dbg.reply_seq catches up (the cart answers at the start of " +
     "its next frame, so ONE frame runs per command; pause the game first if that matters), and returns the reply " +
-    "(parsed as JSON when it is JSON). `help` lists a cart's commands. Only carts built with a debug channel answer.\n" +
+    "(parsed as JSON when it is JSON). `help` lists a cart's commands. Only carts built with a debug channel answer. " +
+    "`texts:[...]` sends several in ONE call, in order (replies[] back, stopping at the first error reply); never a call per command.\n" +
     "REFUSES on an emulator host (use disasm/symbols/memory there).",
     {
       op: z.enum(["conformance", "info", "exports", "debugState", "events", "read", "write", "save", "command"])
         .describe("conformance = spec-validation verdict; info = running WCInfo; exports = module export list; debugState = the cart's opt-in named debug fields; events = drain the frame-stamped wc_log/wc_debug_mark trace; read/write = a named debug field (`name`) OR the raw heap (`offset`); save = declared save-data bytes; command = send `text` over the cart's debug channel and return its reply."),
       text: z.string().optional().describe("op=command: the request, e.g. 'tree', 'get /root/Level/Player position', 'set /root/Level/Player position vec3(0, 2, 0)', 'help'."),
+      texts: z.array(z.string()).min(1).max(1000).optional().describe("op=command: SEVERAL requests in ONE call, in order, each answered before the next (a frame or so each, counted): ['pause', 'hud', 'hud labels 0', 'resume']. Returns replies[{text, reply, framesRun}] and the total framesRun. Stops at the first reply that is an error ({error}) and fails naming that text and the replies before it. Screenshots or reads between commands at chosen frames: the looks option of frame({op:'step'}) / input({op:'sequence'}) / input({op:'policy'})."),
       maxFrames: z.number().int().min(1).max(600).default(8).describe("op=command: frames to step at most while waiting for the reply."),
       name: z.string().optional().describe("op=read/write: a debug field name from debugState (resolves to offset+type, reads/writes DECODED). Preferred over `offset` when the cart exposes debug state."),
       value: z.number().optional().describe("op=write: the value to write to the named scalar debug field (use with `name`)."),
@@ -101,11 +108,15 @@ export function registerWasmInspectTools(server, z, sessionKey) {
       base64: z.string().optional().describe("op=write: bytes as base64 (alternative to hex) - raw-offset write."),
       inline: z.boolean().default(false).describe(`op=read: for reads >${INLINE_HEX_LIMIT}B, return hex in the response anyway.`),
     },
-    safeTool(async ({ op, name, value, offset, length, hex, base64, inline, text, maxFrames }) => {
+    safeTool(async ({ op, name, value, offset, length, hex, base64, inline, text, texts, maxFrames }) => {
       const host = requireWasmHost(sessionKey);
 
+      if (op === "command" && texts != null) {
+        if (text != null) throw new Error("wasm({op:'command'}): pass `text` (one request) OR `texts` (several in order), not both.");
+        return jsonContent(await runDebugCommands(host, texts, maxFrames, "wasm({op:'command'})"));
+      }
       if (op === "command") {
-        if (text == null) throw new Error("wasm({op:'command'}): pass `text` (try 'help').");
+        if (text == null) throw new Error("wasm({op:'command'}): pass `text` (try 'help'), or `texts` for several requests in one call.");
         try {
           return jsonContent(await runDebugCommand(host, text, maxFrames));
         } catch (e) {
@@ -123,7 +134,7 @@ export function registerWasmInspectTools(server, z, sessionKey) {
       if (op === "info") {
         const info = host.getInfo();
         if (!info) throw new Error("wasm({op:'info'}): no WCInfo - is a cart loaded and stepped once?");
-        return jsonContent({ info, manifest: host.getManifest?.() ?? null });
+        return jsonContent({ info, memory: host.wasmMemoryInfo?.() ?? null, manifest: host.getManifest?.() ?? null });
       }
 
       if (op === "exports") {
@@ -170,7 +181,8 @@ export function registerWasmInspectTools(server, z, sessionKey) {
       }
 
       if (op === "read" && name != null) {
-        return jsonContent({ ...renderBytes(host.readDebugValue(name)) });
+        const raw = host.readDebugValue(name);
+        return jsonContent({ ...renderBytes(raw), ...(raw && raw.bytes instanceof Uint8Array ? { value: bytesText(raw.bytes) } : {}) });
       }
       if (op === "write" && name != null && value == null && (hex != null || base64 != null)) {
         // A bytes field written by name: the descriptor bounds the write, so a

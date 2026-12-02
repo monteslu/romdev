@@ -4,6 +4,52 @@ All notable changes to `romdevtools`. Dates are release dates.
 (Published as `romdev-mcp` through 0.11.0; renamed to `romdevtools` in 0.13.0 -
 the `romdev-mcp` bin is kept as an alias.)
 
+## 0.160.0 - 2026-12-02
+
+- **Looks inside one range.** `frame({op:'step'})`, `input({op:'sequence'})`
+  and `input({op:'policy'})` take `looks:[{frame, shot?, fields?, commands?,
+  maxFrames?}]`: at each chosen frame of the call the host takes the shot
+  (an absolute PNG path, or `{path, crop}`), reads the fields, then runs the
+  debug commands in order, each answered before the next; `{shot}` and
+  `{fields}` items in `commands` take a picture or read at that point (labels
+  off, a shot, labels on). The cart answers at the start of its next frame, so
+  a reply describes the frame the shot shows. Command frames are frames of the
+  range, so the schedule stays absolute. Every look comes back in
+  `lookResults[{look, frame, frameCount, shots, fields, replies[{text, reply,
+  framesRun}], reads}]` (`looksNotReached` when `stopWhen` ended the range
+  first). An error reply, or a look at a frame the earlier looks' commands
+  already ran past, fails the call naming it. A gate that stepped, took a
+  screenshot and sent a command per look is one request per schedule.
+- **`wasm({op:'command', texts:[...]})`** sends several debug commands in one
+  call, in order, and returns `replies[]` and the total `framesRun`; the first
+  error reply stops it, naming its text and the replies before it.
+- **The policy script can tap and send commands.** It may return
+  `pointer:{x, y, left?, right?, id?, active?}` (the shape of
+  `input({op:'pointer'})`; a pointer-only answer keeps the pads held, and a
+  pointer left down is lifted when the run releases) and `commands:[...]`,
+  whose replies reach it as the next look's `t.replies`.
+- **The cart's wasm memory is reported.** `wasm({op:'info'})` returns
+  `memory:{bytes, pages, peakBytes, initialPages, maxPages, maxBytes,
+  maxDeclared, headroomBytes, usedOfMax, shared, imported, grownSinceLoadBytes,
+  nearCeiling, note}`, the limits read from the module's own bytes (its memory
+  import or memory section); wasm memory never shrinks, so the size is also the
+  peak since the load. `catalog({op:'status'})` carries it as
+  `capabilities.wasmMemory`, and `fields:['wasm.memory']` (or
+  `'wasm.memory.bytes'`) reads it in any range. A wasm trap in a step now
+  names the memory the cart had and says when it was at the ceiling (an
+  `unreachable` there is usually an allocator whose memory.grow failed).
+- **A bytes debug field reads the same everywhere.** The
+  `wasm({op:'debugState'})` listing and `wasm({op:'read', name})` give it a
+  `value`: its text, `''` when empty, as `fields` on the range ops already
+  returned (the listing's value stops at its 256-byte cap).
+- Gate: test/range-looks.test.js (a look schedule's replies at their exact
+  frames, with the control a schedule one frame later that sees other frames;
+  item order; error replies, passed looks, stopWhen; looks in a sequence and a
+  policy; `texts`; memory limits from built modules with the near-ceiling
+  control; a trap's message; the test cart's memory; bytes fields read three
+  ways) and test/input-policy.test.js (a pointer press, drag and lift reach the
+  test cart; the control answering pads only sees no button).
+
 ## 0.159.0 - 2026-12-02
 
 - **`input({op:'policy'})` runs a reactive bot inside the host.** A bot whose

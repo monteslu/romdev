@@ -69,3 +69,41 @@ export async function runDebugCommand(host, text, maxFrames = 8) {
   }
   return { framesRun: frames, reply };
 }
+
+/** Is a reply the cart's error answer ({error: "..."})? */
+export function isErrorReply(reply) {
+  return !!reply && typeof reply === "object" && !Array.isArray(reply) && reply.error != null && reply.error !== false;
+}
+
+/**
+ * Several commands in order, each answered before the next (the frames each
+ * takes are run and counted). Stops at the first error reply, or the first
+ * request the cart does not answer, and throws naming its text and index,
+ * with the replies before it.
+ * @param {object} host
+ * @param {string[]} texts
+ * @param {number} [maxFrames]  frames to wait for each reply
+ * @param {string} [tool]  the caller, for the error text
+ * @returns {Promise<{framesRun:number, replies:{text:string, reply:any, framesRun:number}[]}>}
+ */
+export async function runDebugCommands(host, texts, maxFrames = 8, tool = "debug commands") {
+  if (!Array.isArray(texts) || !texts.length || texts.some((t) => typeof t !== "string")) {
+    throw new Error(`${tool}: \`texts\` must be a non-empty array of command strings (['pause', 'hud', 'resume']).`);
+  }
+  const replies = [];
+  let framesRun = 0;
+  for (let i = 0; i < texts.length; i++) {
+    let r;
+    try {
+      r = await runDebugCommand(host, texts[i], maxFrames);
+    } catch (e) {
+      throw new Error(`${tool}: texts[${i}] '${texts[i]}': ${e.message}${replies.length ? ` (answered before it: ${JSON.stringify(replies).slice(0, 2000)})` : ""}`);
+    }
+    framesRun += r.framesRun;
+    replies.push({ text: texts[i], reply: r.reply, framesRun: r.framesRun });
+    if (isErrorReply(r.reply)) {
+      throw new Error(`${tool}: texts[${i}] '${texts[i]}' answered an error: ${JSON.stringify(r.reply).slice(0, 1000)}; ${framesRun} frames ran${i ? `; the ${i} before it answered: ${JSON.stringify(replies.slice(0, -1)).slice(0, 2000)}` : ""}`);
+    }
+  }
+  return { framesRun, replies };
+}

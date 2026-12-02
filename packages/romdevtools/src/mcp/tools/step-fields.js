@@ -6,24 +6,34 @@
 // fields). `stopWhen` ends the range as soon as a field has a value, checked
 // every `every` frames (default 1), so a bot that holds a direction for 12
 // frames stops the moment the goal field flips instead of overrunning it.
+// Two names are the host's, not the cart's: `wasm.memory` (the cart's linear
+// memory report: bytes, peak, maxPages, headroom) and `wasm.memory.bytes`.
 
 /** The value of a debug field as a bot wants it: a number, an array of numbers, or the text of a bytes field. */
 export function fieldValue(host, name) {
+  // the host's own fields, on any cart (no debug table needed): the wasm memory report, or its size in bytes
+  if (name === "wasm.memory" || name === "wasm.memory.bytes") {
+    const m = typeof host?.wasmMemoryInfo === "function" ? host.wasmMemoryInfo() : null;
+    if (!m) throw new Error(`fields: '${name}' needs a wasm cart (wasmcart) with its memory; this host has none`);
+    return name === "wasm.memory" ? m : m.bytes;
+  }
   if (typeof host?.readDebugValue !== "function") {
     throw new Error(`fields: this host has no debug fields (a wasmcart cart with WC_FLAG_DEBUG and wc_debug_state(), or a host that exposes readDebugValue); '${name}' cannot be read`);
   }
   const v = host.readDebugValue(name);
   if (v == null) throw new Error(`fields: no debug field '${name}' (wasm({op:'debugState'}) lists the cart's fields)`);
-  if (v.bytes) {
-    const b = v.bytes;
-    let end = b.length;
-    while (end > 0 && b[end - 1] === 0) end--;
-    return Buffer.from(b.subarray ? b.subarray(0, end) : b.slice(0, end)).toString("utf8");
-  }
+  if (v.bytes) return bytesText(v.bytes);
   if (Array.isArray(v.values)) return v.values.map(num);
   if ("value" in v) return num(v.value);
   if (typeof v.text === "string") return v.text;
   return v;
+}
+
+/** A bytes field as text: UTF-8 up to its last non-zero byte ('' when empty). The debugState listing's `value` is the same. */
+export function bytesText(b) {
+  let end = b.length;
+  while (end > 0 && b[end - 1] === 0) end--;
+  return Buffer.from(b.subarray ? b.subarray(0, end) : b.slice(0, end)).toString("utf8");
 }
 
 function num(x) { return typeof x === "bigint" ? Number(x) : x; }
