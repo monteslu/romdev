@@ -59,7 +59,7 @@ Send a stable `x-romdev-agent` header (HTTP) or `dev.romdev/agentHandle` in `_me
 
 `host({op:'play', seconds})` runs your session in real time on the server (the core's own frame rate, default 60 s, max 600) and returns at once; `/livestream` shows it moving. Set held input first with `input({op:'set'})`, or let a self-playing cart play. The run ends when its time elapses, on `host({op:'stop'})` (which reports `framesRun`), on any other tool call on that session (`catalog` status reads excepted), or when the media goes away. `catalog({op:'status'})` shows a running one as `play {framesRun, fps, secondsLeft}`. Never keep the stream alive with a scripted loop of `frame({op:'step'})` calls; an idle stream between real changes is fine.
 
-A session averaging more than about 20 requests per second gets an extra advisory item in results (HTTP: `floodWarning`) naming the bulk form of what it is doing.
+A session averaging more than about 20 requests per second, or making about 500 calls in 10 minutes at any rate, gets an extra advisory item in results (HTTP: `floodWarning`) naming the bulk form of what it is doing: ranges, and `input({op:'policy'})` for a bot that reacts to what it reads.
 
 ## Reporting defects
 

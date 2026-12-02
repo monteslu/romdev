@@ -4,6 +4,34 @@ All notable changes to `romdevtools`. Dates are release dates.
 (Published as `romdev-mcp` through 0.11.0; renamed to `romdevtools` in 0.13.0 -
 the `romdev-mcp` bin is kept as an alias.)
 
+## 0.159.0 - 2026-12-02
+
+- **`input({op:'policy'})` runs a reactive bot inside the host.** A bot whose
+  next input depends on what it reads (a newcomer gate, a shooter or racer bot
+  that steers by the screen) is one call for a whole stretch of play instead of
+  a step and a read per look. Every `every` frames (default 6) the host reads
+  the debug `fields` and calls `script`, JS source of
+  `(fields, history, t) => ({ports, hold?, stop?, log?, shot?, result?})` (or
+  an IIFE returning one, keeping the bot's state in its closure), with the last
+  `delay` looks as `history`, oldest first, for a reaction delay. The returned
+  ports are held for `hold` frames (default `every`), no `ports` keeps the pad,
+  and the run ends on `stopWhen`, on `stop`, or at `maxFrames`, releasing the
+  pads. It returns `{framesRun, looks, stopped:{reason}, fields, result, logs,
+  shots}`; `shots:{dir, at, every, end}` writes PNGs. The script runs in a
+  node:vm sandbox (no require, process, timers, clock, eval or Function from
+  strings; `timeoutMs` a look, default 250) with `rng()` and `Math.random`
+  seeded by `seed`, so a run repeats exactly. Gate: a steering bot reaches its
+  goal and stopWhen ends the run on the exact frame, the reversed bot (the
+  control) spends its budget; history, holds, stops, shots, the sandbox, the
+  seed and the errors on a fake host; on wasmcart's test cart the script reads
+  the cart's fields and the cart sees the pad the script chose.
+- **A slow loop of small calls is warned too.** A session that makes 500 calls
+  in 10 minutes, at any rate, gets a note in its responses (HTTP:
+  `floodWarning`) naming ranges with `fields`/`stopWhen` and the policy op. The
+  20 requests a second warning stays; a look loop at a few requests a second
+  never reached it.
+- AGENTS.md: "Drive with ranges; reactive bots use the policy op".
+
 ## 0.158.0 - 2026-11-29
 
 - **Command targets follow the picture they describe.** A `frame({op:'video'})`

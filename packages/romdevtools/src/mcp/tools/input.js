@@ -5,6 +5,7 @@ import { humanCoDriveWarning } from "./playtest.js";
 import { attachObserverFrame } from "./watch-memory.js";
 import { keyScancodes, keyName } from "../../host/wasmcart-keys.js";
 import { readFields, parseStopWhen, stepUntil } from "./step-fields.js";
+import { runPolicy } from "./policy.js";
 
 /**
  * The keyboard half of a pad set: `keys` (SDL scancode names or numbers) on a
@@ -441,7 +442,7 @@ export function registerInputTools(server, z, sessionKey) {
   const port = buttonShape(z);
   server.tool(
     "input",
-    "Drive the controller. `op`: 'set' | 'press' | 'sequence' | 'navigate' | 'layout'.\n" +
+    "Drive the controller. `op`: 'set' | 'press' | 'sequence' | 'policy' | 'navigate' | 'layout'.\n" +
     "'set': hold controller state (persists until changed) via `ports:[{a:true,...},{...}]`. " +
     "The held state is honored by frame({op:'step'}) AND by watch/breakpoint runs that have NO `pressDuring` " +
     "schedule (they inherit it). If a watch/breakpoint IS given `pressDuring`, that schedule OWNS the pad for " +
@@ -451,6 +452,7 @@ export function registerInputTools(server, z, sessionKey) {
     "button was already held by a prior set.\n" +
     "'sequence': scripted frame-by-frame `steps:[{input:{ports, keys?}, frames}]` for replays/tests and bots: `fields` returns named debug fields after the last frame and `stopWhen:{field, equals}` ends the range early, so a bot looks at the cart in the SAME request that moved it (one request per decision, never a step then a read).\n" +
     "WASMCART KEYBOARD: `keys:['space','w']` (SDL scancode names, or scancode numbers) on 'set' and on each 'sequence' step holds those keys while the step holds, delivered as a real host's keyboard (key down/up events with modifiers, the held mask every frame); a step or set without `keys` releases them, as it releases unnamed buttons. The result says `keyboard:false` when the cart never asked for a keyboard.\n" +
+    "'policy': a REACTIVE bot in ONE call, for input that depends on what the cart shows (a range cannot say that): every `every` frames (default 6) the host reads the debug `fields`, calls `script` (JS source of a function (fields, history, t) => ({ports, hold?, stop?, log?, shot?, result?}); an IIFE returning it keeps state in its closure) with the last `delay` looks as `history` (oldest first: a reaction time) and t = {look, frame, frameCount}, and holds the returned ports for `hold` frames (default `every`; no ports = keep holding). Stops on `stopWhen`, on stop:true, or at `maxFrames` (required). Sandboxed (node:vm: no I/O, no clock, no eval; `timeoutMs` a look, default 250); rng() and Math.random are seeded by `seed`, so a run repeats exactly. `shots:{dir, at?:[frames], every?, end?}` writes PNGs. Returns {framesRun, looks, stopped:{reason}, fields, result, logs, shots}. A gate that looped a step and a read per look is one call per run with this.\n" +
     "'navigate': walk a menu by advancing on SCREEN CHANGE - `steps:[{button, holdFrames?, maxWaitFrames?, " +
     "settleFrames?}]`; reports `consumed` per step (false = the screen never reacted: wrong screen / press dropped / " +
     "game polls on a specific frame).\n" +
@@ -463,7 +465,7 @@ export function registerInputTools(server, z, sessionKey) {
     "when ITS code polls; re-apply immediately before the consuming frame step and verify via the held-buttons RAM " +
     "byte, not this echo.",
     {
-      op: z.enum(["set", "press", "sequence", "timeline", "navigate", "layout", "pressKey", "typeText", "joyport", "pointer", "wheel"]).describe("set/hold buttons; press one button; run a sequence; navigate a menu; get the input layout. WASMCART: pointer (absolute mouse/touch - position the cursor at an exact {x,y} and click; for carts that declare FLAG_POINTER), wheel (scroll delta for the frame). C64-ONLY: pressKey/typeText/joyport."),
+      op: z.enum(["set", "press", "sequence", "timeline", "policy", "navigate", "layout", "pressKey", "typeText", "joyport", "pointer", "wheel"]).describe("set/hold buttons; press one button; run a sequence; policy = a closed-loop bot run inside the host (a sandboxed JS function picks the pad from debug fields every few frames, for a whole range in ONE call); navigate a menu; get the input layout. WASMCART: pointer (absolute mouse/touch - position the cursor at an exact {x,y} and click; for carts that declare FLAG_POINTER), wheel (scroll delta for the frame). C64-ONLY: pressKey/typeText/joyport."),
       // pointer (wasmcart absolute cursor)
       x: z.number().int().optional().describe("op=pointer: cursor X in cart pixels."),
       y: z.number().int().optional().describe("op=pointer: cursor Y in cart pixels."),
@@ -494,8 +496,17 @@ export function registerInputTools(server, z, sessionKey) {
       // sequence
       steps: z.array(z.any()).optional().describe("op=sequence: [{input:{ports:[...], keys?:['space']}, frames}] (keys: wasmcart only; `keys` may also sit on the step itself). op=navigate: [{button, holdFrames?, maxWaitFrames?, settleFrames?}]. (Two distinct step shapes by op.)"),
       keys: z.array(z.union([z.string(), z.number().int().min(0).max(255)])).optional().describe("op=set (wasmcart): keyboard keys held from the next frame on, SDL scancode names ('space', 'w', 'return', 'left', 'lshift', 'f1', ...) or USB HID scancode numbers; omitted = no key held. Released by the next set/sequence step that does not name them."),
-      fields: z.array(z.string()).optional().describe("op=sequence: debug field names (wasm({op:'debugState'}) names, e.g. ['cue.arrow', 'game.done']) read from the cart after the last frame run, returned as `fields:{name: value}` (a number, an array, or a bytes field's text). One request per decision for a bot: the step and the look together."),
-      stopWhen: z.object({ field: z.string(), equals: z.any().optional(), atLeast: z.number().optional(), atMost: z.number().optional(), index: z.number().int().min(0).optional(), every: z.number().int().min(1).optional() }).optional().describe("op=sequence: end the sequence as soon as a debug field meets the condition ({field:'game.done', equals:1}; or atLeast / atMost; `index` picks an element of an array field; `every` = frames between checks, default 1). The result's `stopped` is {field, value, step, frameCount} or false, and framesRun counts the frames actually run."),
+      fields: z.array(z.string()).optional().describe("op=sequence/policy: debug field names (policy: read at EVERY look and handed to the script; also returned at the end). op=sequence: debug field names (wasm({op:'debugState'}) names, e.g. ['cue.arrow', 'game.done']) read from the cart after the last frame run, returned as `fields:{name: value}` (a number, an array, or a bytes field's text). One request per decision for a bot: the step and the look together."),
+      stopWhen: z.object({ field: z.string(), equals: z.any().optional(), atLeast: z.number().optional(), atMost: z.number().optional(), index: z.number().int().min(0).optional(), every: z.number().int().min(1).optional() }).optional().describe("op=sequence/policy: end the sequence (or the policy run) as soon as a debug field meets the condition ({field:'game.done', equals:1}; or atLeast / atMost; `index` picks an element of an array field; `every` = frames between checks, default 1). The result's `stopped` is {field, value, step, frameCount} or false, and framesRun counts the frames actually run."),
+      // policy
+      script: z.string().optional().describe("op=policy: JS source of a function (fields, history, t) => ({ports:[{...}], hold?, stop?, log?, shot?, result?}), or an expression (an IIFE) that returns one; runs sandboxed, seeded, synchronously."),
+      every: z.number().int().min(1).optional().describe("op=policy: frames between looks when the script names no `hold` (default 6)."),
+      delay: z.number().int().min(0).max(1000).optional().describe("op=policy: how many earlier looks the script gets as `history` (oldest first), for a reaction delay (default 0)."),
+      maxFrames: z.number().int().min(1).max(10_000_000).optional().describe("op=policy: the frame budget (required); the run stops there if nothing stops it before."),
+      seed: z.number().int().optional().describe("op=policy: seeds the sandbox's rng() and Math.random (default 1)."),
+      timeoutMs: z.number().int().min(1).max(10000).optional().describe("op=policy: time limit on one look's script call, ms (default 250)."),
+      shots: z.object({ dir: z.string(), at: z.array(z.number().int().min(0)).optional(), every: z.number().int().min(1).optional(), end: z.boolean().optional(), prefix: z.string().optional() }).optional().describe("op=policy: screenshots to `dir` (absolute) at run frames `at`, every `every` frames, and at the `end`; the script can also return shot:true."),
+      release: z.boolean().optional().describe("op=policy: release the pads when the run ends (default true)."),
       // layout
       platform: z.string().optional().describe("op=layout: platform id (nes, gb, snes, genesis, ...)."),
       // C64 keyboard
@@ -577,6 +588,12 @@ export function registerInputTools(server, z, sessionKey) {
         case "timeline": {
           if (!args.timeline) throw new Error("input({op:'timeline'}): `timeline` is required - [{frame, buttons:[...], until?|holdFrames?, port?}].");
           return attachObserverFrame(jsonContent(await inputTimelineCore(args, sessionKey)), getHost(sessionKey), "input timeline");
+        }
+        case "policy": {
+          if (!args.script) throw new Error("input({op:'policy'}): `script` is required: JS source of (fields, history, t) => ({ports, hold?, stop?, log?, shot?, result?}).");
+          const host = getHost(sessionKey);
+          const r = await runPolicy(host, args, { keysFor });
+          return attachObserverFrame(jsonContent({ ...r, ...coDriveFields(sessionKey) }), host, `policy ${r.looks} looks`);
         }
         case "navigate": {
           if (!args.steps) throw new Error("input({op:'navigate'}): `steps` is required.");
