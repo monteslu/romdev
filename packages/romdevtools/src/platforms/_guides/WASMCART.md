@@ -55,7 +55,7 @@ Without it, a GL cart's frames are read back to the CPU so SDL can draw them, wh
 ## Looking inside a cart: the `wasm` tool
 
 - `conformance`: validates the cart against the wasmcart spec (required exports, manifest ABI vs the instance, declared vs actual resolution, manifest shape) and returns `{conforms, issues[]}`, each issue naming the fix.
-- `info`, `exports`, `save`: the running WCInfo, the module's exports, the declared save bytes.
+- `info`, `exports`, `save`: the running WCInfo, the module's exports, the declared save bytes. In a range, `fields:['save']` (hex) or `['save[8:12]']` (numbers) reads them with the other fields. A cart's save is kept by path for the server's life: a `loadMedia` of the same cart, after a reload or a `host({op:'shutdown'})`, starts from it (the load result's `saveRestored`).
 - `debugState`: the cart's opt-in named debug table (`WC_FLAG_DEBUG` plus `wc_debug_state()`), each field with type and value. Bytes fields render as `{length, hex, text}`, capped at 256 bytes.
 - `read` / `write`: a named debug field (`name`, with `value`, or `hex` for a bytes field) or raw linear memory (`offset`).
 - `events`: drains the frame-stamped `wc_log` / `wc_debug_mark` trace since the last drain.

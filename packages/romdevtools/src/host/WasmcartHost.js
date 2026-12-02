@@ -14,6 +14,8 @@
 // clock so frame N is reproducible (setFixedStep), matching how romdev steps a core.
 
 import fs from "node:fs";
+import os from "node:os";
+import crypto from "node:crypto";
 import path from "node:path";
 import zlib from "node:zlib";
 import { CartHost, BUTTON, noteGlCurrent as _noteGlCurrent } from "wasmcart";
@@ -480,7 +482,9 @@ export class WasmcartHost {
     // though the bytes it writes mid-session are real and readable. See
     // _sramCache's comment for why this is a memory cache, not a `<path>.sav`.
     const cacheKey = typeof mediaPath === "string" && mediaPath ? path.resolve(mediaPath) : null;
-    const savedData = cacheKey ? WasmcartHost._sramCache.get(cacheKey) : undefined;
+    const savedData = cacheKey ? (WasmcartHost._sramCache.get(cacheKey) ?? WasmcartHost._readSramSpill(cacheKey)) : undefined;
+    // said in the load result, so a gate that restarts a cart sees whether its save came back
+    this.status.saveRestored = !!savedData;
     // A WebGPU cart gets wasmcart's default: a core device where the GPU has
     // one, else compatibility mode. wgpuFeatureLevel forces one.
     const featureLevel = wgpu === false ? null : wgpuFeatureLevel;
@@ -1252,9 +1256,31 @@ export class WasmcartHost {
    * loadMedia of a tracked .wasc would otherwise leave an untracked .sav next
    * to it in the repo on every run). Explicit persistence to disk is still
    * available and unaffected: state({op:'exportSram'/'importSram'}).
-   * Process-lifetime only, same as everything else a session holds in memory.
+   * Server-lifetime: each session's host runs in its own runner process, and
+   * host({op:'shutdown'}) ends that process, so a runner also spills the
+   * bytes to a directory of the SERVER's (os tmpdir, keyed by the server pid,
+   * never next to the cart) and the next runner reads them back. Without it a
+   * shutdown and a fresh loadMedia started the cart from a zeroed save.
    */
   static _sramCache = new Map();
+
+  /** The server's spill directory when this host runs in a host runner process, else null. */
+  static _sramSpillDir() {
+    if (process.env.ROMDEV_HOST_RUNNER !== "1" || !process.ppid) return null;
+    return path.join(os.tmpdir(), `romdev-sram-${process.ppid}`);
+  }
+
+  static _sramSpillPath(key) {
+    const dir = WasmcartHost._sramSpillDir();
+    return dir ? path.join(dir, crypto.createHash("sha1").update(key).digest("hex") + ".sav") : null;
+  }
+
+  /** A save another runner of this server spilled for this cart, or undefined. */
+  static _readSramSpill(key) {
+    const p = WasmcartHost._sramSpillPath(key);
+    if (!p) return undefined;
+    try { return new Uint8Array(fs.readFileSync(p)); } catch { return undefined; }
+  }
 
   /** Cache key for the currently loaded cart, or null with nothing to key by
    *  (loaded from bytes - no path to distinguish one cart from another). */
@@ -1277,6 +1303,8 @@ export class WasmcartHost {
       const sram = this.cart.getSaveData();
       if (!sram) return; // cart declares no save region
       WasmcartHost._sramCache.set(key, Uint8Array.from(sram));
+      const spill = WasmcartHost._sramSpillPath(key);
+      if (spill) { fs.mkdirSync(path.dirname(spill), { recursive: true }); fs.writeFileSync(spill, Uint8Array.from(sram)); }
     } catch { /* best-effort - never let a save stash break teardown/reload */ }
   }
 

@@ -207,11 +207,23 @@ export async function runPolicy(host, args, hooks = {}) {
     return {};
   };
 
+  // commands: posted at EVERY look before the script runs, each answered before the next (one frame each, counted
+  // in the run and taken from the hold, so looks keep their cadence); the replies are the script's fields 'cmd:<text>'
+  const lookCommands = args.commands ?? [];
+  if (!Array.isArray(lookCommands) || lookCommands.some((c) => typeof c !== "string")) throw new Error(`${TOOL}: \`commands\` must be an array of debug command strings, posted at every look (their replies are the fields 'cmd:<text>')`);
+  try {
   if (sh && sh.at.includes(0)) shoot("scheduled");
   await fireLooks();
   for (;;) {
     if (framesRun >= maxFrames) { stopped = { reason: "maxFrames" }; break; }
-    const fields = readFields(host, names);
+    let lookCmdFrames = 0;
+    const cmdFields = {};
+    if (lookCommands.length) {
+      const cr = await runDebugCommands(host, lookCommands, 8, `${TOOL}: look ${looks} (frame ${framesRun}) commands`);
+      framesRun += cr.framesRun; commandFrames += cr.framesRun; lookCmdFrames = cr.framesRun;
+      for (const x of cr.replies) cmdFields[`cmd:${x.text}`] = x.reply;
+    }
+    const fields = { ...readFields(host, names), ...cmdFields };
     const t = { look: looks, frame: framesRun, frameCount: host.status?.frameCount ?? null, every, maxFrames };
     if (pendingReplies) { t.replies = pendingReplies; pendingReplies = null; }
     const out = policy.decide(fields, t);
@@ -248,8 +260,15 @@ export async function runPolicy(host, args, hooks = {}) {
         pendingReplies = cr.replies;
       }
     }
-    const r = await run(Math.max(0, Math.min(hold - cmdFrames, maxFrames - framesRun)));
+    const r = await run(Math.max(0, Math.min(hold - cmdFrames - lookCmdFrames, maxFrames - framesRun)));
     if (r.stopped) { stopped = r.stopped; break; }
+  }
+  } catch (e) {
+    // never an empty error: what ended the run, and how far it got
+    const msg = String(e?.message ?? "") || `${e?.name || typeof e} with no message (${String(e?.stack ?? e).split("\n").slice(0, 2).join(" | ")})`;
+    const err = new Error(`${msg.startsWith(TOOL) ? "" : `${TOOL}: `}${msg} [the run stopped at look ${looks}, frame ${framesRun} of ${maxFrames}, frameCount ${host.status?.frameCount ?? "?"}]`);
+    err.cause = e;
+    throw err;
   }
   const finalFields = names.length ? readFields(host, names) : undefined;
   if (args.release !== false) {

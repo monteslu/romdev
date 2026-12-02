@@ -107,6 +107,7 @@ export function registerLifecycleTools(server, z, sessionKey) {
         ...(host.status.glRenderer ? { glRenderer: host.status.glRenderer } : {}),
         // the reply to firstCommand, answered in the cart's first frame
         ...(host.status.firstCommandReply !== undefined ? { firstCommandReply: host.status.firstCommandReply } : {}),
+        ...(host.status.saveRestored !== undefined ? { saveRestored: host.status.saveRestored } : {}),
         ...(deterministicSeed !== undefined ? { deterministicSeed: host.status.deterministicSeed } : {}),
         // A cart whose WCInfo leaves inputPtr/timePtr at 0 gets no input or
         // clock (the host refuses to write them over linear offset 0). Say so

@@ -4,6 +4,32 @@ All notable changes to `romdevtools`. Dates are release dates.
 (Published as `romdev-mcp` through 0.11.0; renamed to `romdevtools` in 0.13.0 -
 the `romdev-mcp` bin is kept as an alias.)
 
+## 0.161.0 - 2026-12-02
+
+- **A policy bot steers by a command's reply.** `input({op:'policy', commands:[...]})`
+  posts the debug commands at every look before the script runs, each answered
+  before the next; each reply is the script's field `'cmd:<text>'` at that same
+  look. Each costs one frame, counted in `framesRun` and `commandFrames` and
+  taken from the hold, so looks keep their cadence.
+- **Save bytes in a range.** `fields:['save']` reads a cart's save region as
+  hex, `'save[8:12]'` those bytes as numbers, on `frame({op:'step'})`,
+  `input({op:'sequence'})`, the policy op and looks (a cart debug field of the
+  same name wins).
+- **Fix: a save survives `host({op:'shutdown'})` again.** Since each session's
+  host runs in its own process, a shutdown ended the in-memory save cache with
+  it and the next `loadMedia` of the cart started from a zeroed save. A runner
+  now also keeps the save in a directory of its server's (the system temp
+  directory, keyed by the server pid; never next to the cart), and the next
+  runner reads it back. The load result says `saveRestored`.
+- **No empty errors.** A tool error whose message is empty names the error's
+  type and the top of its stack, and a policy run that fails says where it
+  stopped (look, frame, frameCount) with the cause.
+- Gate: test/range-looks.test.js (policy commands read at the same look, with
+  the control that has no reply to read; save fields on the test cart; an empty
+  error) and test/sram-across-runners.test.js (two runner processes: the second
+  starts from the first one's save, counted by the test cart's boot counter;
+  the control without runners starts over).
+
 ## 0.160.0 - 2026-12-02
 
 - **Looks inside one range.** `frame({op:'step'})`, `input({op:'sequence'})`

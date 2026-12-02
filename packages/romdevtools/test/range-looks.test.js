@@ -298,3 +298,44 @@ test("a bytes field reads the same in the debugState listing, a read by name and
     assert.equal((by["three.named"].value || 0) === 0, false);
   } finally { clearHost(sk); }
 });
+
+test("policy commands: posted at every look before the script runs, the replies its fields 'cmd:<text>' at the SAME look, the frames taken from the hold", async () => {
+  const sk = "looks-policy-cmds";
+  _setHostForTest(sk, fakeCart());
+  try {
+    const call = tools(sk);
+    const script = "(f, h, t) => ({ ports: [{}], log: [t.frame, f['cmd:frame'].frame, f['g.frame']] })";
+    const r = await call("input", { op: "policy", script, fields: ["g.frame"], commands: ["frame"], every: 6, maxFrames: 24 });
+    assert.deepEqual(r.logs.map((l) => l.log), [[1, 0, 1], [7, 6, 7], [13, 12, 13], [19, 18, 19]], "each look's reply describes the frame the look began on; looks stay 6 apart");
+    assert.equal(r.commandFrames, 4);
+    assert.equal(r.framesRun, 24);
+    // the control: without the commands the script has no reply to read and the run fails naming the look
+    await assert.rejects(call("input", { op: "policy", script, fields: ["g.frame"], every: 6, maxFrames: 24 }), /threw at look 0.*the run stopped at look 0, frame 0 of 24/);
+    await assert.rejects(call("input", { op: "policy", script, commands: ["boom"], maxFrames: 6 }), /look 0 \(frame 0\) commands: texts\[0\] 'boom' answered an error/);
+  } finally { clearHost(sk); }
+});
+
+test("never an empty error: a thrown Error('') still names what it was", async () => {
+  const { errorContent } = await import("../src/mcp/util.js");
+  const t = errorContent(new Error("")).content[0].text;
+  assert.match(t, /^Error with no message/);
+  assert.match(errorContent(undefined).content[0].text, /undefined with no message/);
+  assert.equal(errorContent(new Error("real cause")).content[0].text, "real cause");
+});
+
+test("save bytes as a range field: 'save' (hex) and 'save[a:b]' (numbers) on the test cart", async () => {
+  const sk = "looks-save";
+  const host = new WasmcartHost();
+  await host.loadMedia({ platform: "wasmcart", path: TESTCART });
+  _setHostForTest(sk, host);
+  try {
+    const call = tools(sk);
+    const save = Buffer.from(host.getSaveData());
+    assert.ok(save.length >= 12, "the test cart declares a save");
+    const r = await call("frame", { op: "step", frames: 1, fields: ["save", "save[8:12]"] });
+    const now = Buffer.from(host.getSaveData());
+    assert.equal(r.fields.save, now.toString("hex"));
+    assert.deepEqual(r.fields["save[8:12]"], Array.from(now.subarray(8, 12)));
+    await assert.rejects(call("frame", { op: "step", frames: 1, fields: [`save[0:${now.length + 1}]`] }), /inside the \d+-byte save/);
+  } finally { clearHost(sk); host.destroy(); }
+});

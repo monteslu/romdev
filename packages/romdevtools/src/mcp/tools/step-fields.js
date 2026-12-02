@@ -7,7 +7,8 @@
 // every `every` frames (default 1), so a bot that holds a direction for 12
 // frames stops the moment the goal field flips instead of overrunning it.
 // Two names are the host's, not the cart's: `wasm.memory` (the cart's linear
-// memory report: bytes, peak, maxPages, headroom) and `wasm.memory.bytes`.
+// memory report: bytes, peak, maxPages, headroom) and `wasm.memory.bytes`; `save` / `save[from:to]` read the
+// cart's save region (hex, or the bytes as numbers).
 
 /** The value of a debug field as a bot wants it: a number, an array of numbers, or the text of a bytes field. */
 export function fieldValue(host, name) {
@@ -16,6 +17,18 @@ export function fieldValue(host, name) {
     const m = typeof host?.wasmMemoryInfo === "function" ? host.wasmMemoryInfo() : null;
     if (!m) throw new Error(`fields: '${name}' needs a wasm cart (wasmcart) with its memory; this host has none`);
     return name === "wasm.memory" ? m : m.bytes;
+  }
+  // the cart's save bytes (its declared save region, as state({op:'exportSram'}) writes it): 'save' is the
+  // whole region as hex, 'save[8:12]' bytes 8 to 11 as numbers. A cart debug field of the same name wins.
+  const sm = /^save(?:\[(\d+):(\d+)\])?$/.exec(name);
+  if (sm && !(host?.readDebugState?.() ?? []).some((f) => f.name === name)) {
+    if (typeof host?.getSaveData !== "function") throw new Error(`fields: '${name}' reads a cart's save region; this host has none`);
+    const b = host.getSaveData();
+    if (!b || !b.length) throw new Error(`fields: '${name}': the cart declares no save data (savePtr/saveSize 0)`);
+    if (!sm[1]) return Buffer.from(b).toString("hex");
+    const from = Number(sm[1]), to = Number(sm[2]);
+    if (to <= from || to > b.length) throw new Error(`fields: '${name}': the range must be inside the ${b.length}-byte save (from < to <= ${b.length})`);
+    return Array.from(b.subarray ? b.subarray(from, to) : b.slice(from, to));
   }
   if (typeof host?.readDebugValue !== "function") {
     throw new Error(`fields: this host has no debug fields (a wasmcart cart with WC_FLAG_DEBUG and wc_debug_state(), or a host that exposes readDebugValue); '${name}' cannot be read`);

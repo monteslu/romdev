@@ -172,7 +172,7 @@ async function runToolInner(tool, args, sessionKey) {
     try { platform = getHostOrNull(sessionKey)?.status?.platform ?? platform; } catch { /* keep */ }
     // Unwrap the MCP content envelope to plain JSON for HTTP clients.
     if (r && r.isError) {
-      const text = r.content?.[0]?.text ?? "tool error";
+      const text = r.content?.[0]?.text || "tool error with no message";
       emit({ ok: false, error: text });
       return { ok: false, error: text };
     }

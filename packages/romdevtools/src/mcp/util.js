@@ -99,9 +99,12 @@ export function errorContent(err) {
       content: [{ type: "text", text }],
     };
   }
+  // never an empty error: a thrown Error("") or a bare value still names what it was
+  let text = String(err?.message ?? err ?? "");
+  if (!text.trim()) text = `${err?.name || err?.constructor?.name || typeof err} with no message${err?.stack ? ` (${String(err.stack).split("\n").slice(0, 3).map((l) => l.trim()).join(" | ")})` : ""}`;
   return {
     isError: true,
-    content: [{ type: "text", text: String(err?.message ?? err) }],
+    content: [{ type: "text", text }],
   };
 }
 
