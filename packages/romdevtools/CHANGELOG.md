@@ -4,6 +4,18 @@ All notable changes to `romdevtools`. Dates are release dates.
 (Published as `romdev-mcp` through 0.11.0; renamed to `romdevtools` in 0.13.0 -
 the `romdev-mcp` bin is kept as an alias.)
 
+## 0.161.1 - 2026-12-07
+
+- **Fix: an evicted host gives its memory back.** Evicting a host (idle past
+  `ROMDEV_HOST_IDLE_MS`, or the oldest at the `ROMDEV_MAX_HOSTS` cap) now ends
+  its host process. Before, the process stayed alive without its host for 30
+  more minutes and kept 1 to 1.7 GB, because a dropped host does not hand its
+  wasm memory, heap or GPU device back to the system: a probe that opened a new
+  session every 90 s held 16 such processes and 19.5 GB. The next call starts a
+  fresh process with the same "No ROM loaded ... evicted" hint, and saves are
+  kept. `ROMDEV_RUNNER_IDLE_MS` (a process that never loaded anything) now
+  defaults to the host idle time; `ROMDEV_SESSION_IDLE_MS` no longer sets it.
+
 ## 0.161.0 - 2026-12-02
 
 - **A policy bot steers by a command's reply.** `input({op:'policy', commands:[...]})`

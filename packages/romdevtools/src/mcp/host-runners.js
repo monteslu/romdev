@@ -25,8 +25,14 @@
 //     never returns from a frame) is killed after ROMDEV_RUNNER_WEDGE_MS.
 //   - Host lifetime is the same policy as state.js: hosts idle past
 //     ROMDEV_HOST_IDLE_MS are evicted, at most ROMDEV_MAX_HOSTS live, a
-//     playtest window is never evicted. A child with no host is ended after
-//     the session idle time, and at most ROMDEV_MAX_HOST_RUNNERS run at once.
+//     playtest window is never evicted. Evicting a host ENDS its child: a
+//     dropped host does not hand its wasm memory, V8 heap or GPU device back
+//     to the OS, so a child kept alive without a host still held 1 to 1.7 GB
+//     (16 of them held 19.5 GB on 2026-12-07). The session's lastMedia and
+//     saves live in the front, so the next call starts a fresh child with the
+//     same "No ROM loaded ... evicted" hint. A child that never loaded a host
+//     ends after ROMDEV_RUNNER_IDLE_MS (the host idle time by default), and
+//     at most ROMDEV_MAX_HOST_RUNNERS run at once.
 //
 // ROMDEV_HOST_WORKERS=0 (or --no-host-workers) runs every host in the server
 // process instead, exactly as before.
@@ -55,7 +61,7 @@ export function hostWorkersEnabled(argv = process.argv, env = process.env) {
 
 const HOST_IDLE_MS = Number(process.env.ROMDEV_HOST_IDLE_MS ?? 10 * 60 * 1000);
 const MAX_HOSTS = Number(process.env.ROMDEV_MAX_HOSTS ?? 10);
-const RUNNER_IDLE_MS = Number(process.env.ROMDEV_RUNNER_IDLE_MS ?? process.env.ROMDEV_SESSION_IDLE_MS ?? 30 * 60 * 1000);
+const RUNNER_IDLE_MS = Number(process.env.ROMDEV_RUNNER_IDLE_MS ?? HOST_IDLE_MS);
 const MAX_RUNNERS = Number(process.env.ROMDEV_MAX_HOST_RUNNERS ?? MAX_HOSTS + 6);
 const WEDGE_MS = Number(process.env.ROMDEV_RUNNER_WEDGE_MS ?? 10 * 60 * 1000);
 const STATUS_WAIT_MS = Number(process.env.ROMDEV_RUNNER_STATUS_WAIT_MS ?? 1500);
@@ -297,14 +303,6 @@ export function createHostRunnerPool() {
     return n;
   }
 
-  /** Ask a runner to drop its host(s), keeping the process (and the session's other state). */
-  function evict(key) {
-    const r = runners.get(key);
-    if (!r) return;
-    send(r, { t: "evict" });
-    r.snap = { ...r.snap, hostLive: false, hostBLive: false, loaded: false };
-  }
-
   /** End a session's runner: tell it to shut down, kill it if it does not. */
   function retire(key, reason = "session ended") {
     const r = runners.get(key);
@@ -323,7 +321,7 @@ export function createHostRunnerPool() {
       const candidates = hostKeys().filter((k) => k !== incomingKey && !isProtected(k) && !isBusy(runners.get(k)));
       const victim = pickEvictionVictim(candidates, (k) => runners.get(k)?.lastUsed ?? 0);
       if (!victim) break;
-      evict(victim);
+      retire(victim, "host evicted at the host cap");
       evicted.push(victim);
     }
     if (evicted.length) log.debug(`[mcp] host cap: evicted ${evicted.join(", ")}`);
@@ -349,8 +347,8 @@ export function createHostRunnerPool() {
     for (const [key, r] of [...runners]) {
       if (isProtected(key) || isBusy(r)) continue;
       const idle = now - r.lastUsed;
-      if (idle > RUNNER_IDLE_MS) { retire(key, "idle"); if (r.snap?.hostLive) evicted.push(key); continue; }
-      if (r.snap?.hostLive && idle > HOST_IDLE_MS) { evict(key); evicted.push(key); }
+      if (r.snap?.hostLive && idle > HOST_IDLE_MS) { retire(key, "host idle"); evicted.push(key); continue; }
+      if (!r.snap?.hostLive && idle > RUNNER_IDLE_MS) retire(key, "idle");
     }
     return evicted;
   }

@@ -187,7 +187,14 @@ test("host runners: eviction, session shutdown and the host cap behave as in-pro
   const srv = await startServer({ ROMDEV_MAX_HOSTS: "1" });
   try {
     await must(srv.port, "first", "loadMedia", { platform: "nes", path: NES });
+    const st0 = await must(srv.port, "first", "catalog", { op: "status" });
+    const firstPid = st0.json.serverHealth.hostRunners.find((x) => x.session === "first").pid;
     await must(srv.port, "second", "loadMedia", { platform: "nes", path: NES });
+    // the evicted host's process ends: a process kept without its host
+    // never gave its memory back (16 of them held 19.5 GB, 2026-12-07)
+    const alive = (pid) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+    for (let i = 0; i < 50 && alive(firstPid); i++) await new Promise((r) => setTimeout(r, 100));
+    assert.throws(() => process.kill(firstPid, 0), /ESRCH/, `evicted runner pid ${firstPid} is still alive`);
     // the cap evicted the older host; its session self-heals with the hint
     const evicted = await tool(srv.port, "first", "frame", { op: "step", frames: 1 });
     assert.equal(evicted.status, 400);
