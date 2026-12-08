@@ -196,7 +196,12 @@ export function mountHttpToolRoutes(app, opts = {}) {
     }
     // echo the session id back (convenience for clients that log it)
     res.setHeader(SESSION_HEADER, sessionKey);
-    const out = await runTool(tool, req.body, sessionKey);
+    // The caller hanging up (a killed job, a client timeout) aborts the call:
+    // with host processes that ends the session's process, instead of leaving
+    // it to finish (or spin in a cart's load) for nobody until the watchdog.
+    const gone = new AbortController();
+    res.on("close", () => { if (!res.writableFinished) gone.abort(); });
+    const out = await runTool(tool, req.body, sessionKey, { signal: gone.signal });
     // A DECLARED agent opening a NEW session gets reminded of what it already
     // holds. This is the fixable half of "an agent keeps minting sessions and
     // forgetting them": the server cannot know intent, but it can put the

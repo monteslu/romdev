@@ -4,6 +4,16 @@ All notable changes to `romdevtools`. Dates are release dates.
 (Published as `romdev-mcp` through 0.11.0; renamed to `romdevtools` in 0.13.0 -
 the `romdev-mcp` bin is kept as an alias.)
 
+## 0.161.2 - 2026-12-08
+
+- **Fix: a call whose caller hangs up ends its host process.** When the HTTP
+  client of a `/tool/<name>` call disconnects (a killed job, a client timeout),
+  or an MCP request is cancelled, while the call still runs, the session's host
+  process is ended. Before, the call ran on for nobody (a cart's load, a long
+  step) until the 10-minute watchdog, taking a CPU from the next job. A
+  playtest window's process is never ended this way. The next call gets the
+  usual "No ROM loaded ... evicted" hint; saves are kept.
+
 ## 0.161.1 - 2026-12-07
 
 - **Fix: an evicted host gives its memory back.** Evicting a host (idle past

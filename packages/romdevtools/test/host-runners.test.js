@@ -311,3 +311,29 @@ test("host runners: the MCP transport runs tools in the runner with the same res
     assert.equal(j.serverHealth.hostRunners.length, 1);
   } finally { await srv.stop(); }
 });
+
+test("host runners: a call whose caller hangs up ends its host process (no work left running for nobody)", { timeout: 180000 }, async () => {
+  const srv = await startServer();
+  try {
+    await must(srv.port, "hangup", "loadMedia", { platform: "nes", path: NES });
+    const frames = await framesFor(srv.port, "hangup", 20000);
+    const st = await must(srv.port, "probe", "catalog", { op: "status" });
+    const pid = st.json.serverHealth.hostRunners.find((x) => x.session === "hangup").pid;
+    // a client that gives up after 1 s (a killed job, a client timeout)
+    await new Promise((resolve) => {
+      const req = http.request({ host: "127.0.0.1", port: srv.port, path: "/tool/frame", method: "POST",
+        headers: { "content-type": "application/json", "x-romdev-session": "hangup" } }, () => resolve());
+      req.on("error", () => resolve());
+      req.end(JSON.stringify({ op: "step", frames }));
+      setTimeout(() => { req.destroy(); resolve(); }, 1000);
+    });
+    const alive = (p) => { try { process.kill(p, 0); return true; } catch { return false; } };
+    for (let i = 0; i < 50 && alive(pid); i++) await new Promise((r) => setTimeout(r, 100));
+    assert.ok(!alive(pid), `host process ${pid} still runs a ${frames}-frame step nobody waits for`);
+    // the server and the session carry on: the next call gets the usual recovery hint
+    const again = await tool(srv.port, "hangup", "frame", { op: "step", frames: 1 });
+    assert.equal(again.status, 400);
+    assert.match(again.json?.error ?? again.text, /No ROM loaded in this session - the host was evicted[\s\S]*nestest\.nes/);
+    await must(srv.port, "hangup", "loadMedia", { platform: "nes", path: NES });
+  } finally { await srv.stop(); }
+});

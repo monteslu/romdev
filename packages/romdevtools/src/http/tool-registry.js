@@ -95,13 +95,18 @@ export function buildToolRegistry(sessionKey, opts = {}) {
  * @param {object} args  the request body
  * @returns {Promise<{ok:true, result:any}|{ok:false, error:string}>}
  */
-export async function runTool(tool, args, sessionKey) {
+/**
+ * @param {{signal?: AbortSignal}} [extra] signal: aborts when the caller is gone
+ *   (the HTTP route ties it to the request's connection), so a host process
+ *   still running a call nobody waits for is ended instead of burning a CPU.
+ */
+export async function runTool(tool, args, sessionKey, extra = {}) {
   // A timing run elsewhere holds other sessions' calls here (mcp/exclusive-gate.js).
   const leave = await enterCall(sessionKey ?? "http", tool.name);
-  try { return await runToolInner(tool, args, sessionKey); } finally { leave(); }
+  try { return await runToolInner(tool, args, sessionKey, extra); } finally { leave(); }
 }
 
-async function runToolInner(tool, args, sessionKey) {
+async function runToolInner(tool, args, sessionKey, extra = {}) {
   const a = args ?? {};
   const startedAt = Date.now();
   // A real-time host({op:'play'}) run on this session ends when the agent
@@ -165,7 +170,7 @@ async function runToolInner(tool, args, sessionKey) {
     effectiveArgs = parsed.data;
   }
   try {
-    const r = await tool.handler(effectiveArgs, {});
+    const r = await tool.handler(effectiveArgs, extra.signal ? { signal: extra.signal } : {});
     // Re-resolve the platform AFTER the handler: a call like loadMedia /
     // build({output:'run'}) sets it during the call, so the post-call value
     // correctly labels this call's event + frame (the pre-call value was null).

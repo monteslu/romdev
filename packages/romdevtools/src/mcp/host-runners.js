@@ -237,14 +237,23 @@ export function createHostRunnerPool() {
    * Run one tool call in the session's host runner. Resolves to the tool's
    * MCP result (the same object the handler returned in-process).
    */
-  async function call(key, tool, args) {
+  async function call(key, tool, args, signal) {
     const r = ensure(key);
     r.lastUsed = Date.now();
     const op = args && typeof args === "object" && typeof args.op === "string" ? args.op : undefined;
+    // The caller is gone (HTTP connection closed, MCP request cancelled) while
+    // the call runs: end the process. A cart's work cannot be interrupted from
+    // outside its thread, and left alone it ran on for nobody until the
+    // watchdog's 10 minutes, taking a CPU from the next job (bazzite,
+    // 2026-12-08: leftover Ember loads cascading into 600 s hangs). A playtest
+    // window's process is never ended this way.
+    const onGone = () => { if (runners.get(key) === r && !isProtected(key)) { retire(key, "its caller went away"); } };
+    if (signal?.aborted) onGone(); else signal?.addEventListener("abort", onGone, { once: true });
     let result;
     try {
       result = await request(r, { t: "call", tool, args }, "call", { tool, op });
     } finally {
+      signal?.removeEventListener("abort", onGone);
       r.lastUsed = Date.now();
     }
     const note = crashNotes.get(key);
@@ -462,7 +471,7 @@ export function installHostForwarding(server, sessionKey, pool) {
     const i = rest.findLastIndex((x) => typeof x === "function");
     if (i < 0) return orig(name, ...rest);
     const forwarded = rest.slice();
-    forwarded[i] = async (args) => pool.call(sessionKey, name, args);
+    forwarded[i] = async (args, extra) => pool.call(sessionKey, name, args, extra?.signal);
     return orig(name, ...forwarded);
   };
   return server;
