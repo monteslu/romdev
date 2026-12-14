@@ -4,6 +4,15 @@ All notable changes to `romdevtools`. Dates are release dates.
 (Published as `romdev-mcp` through 0.11.0; renamed to `romdevtools` in 0.13.0 -
 the `romdev-mcp` bin is kept as an alias.)
 
+## 0.162.1 - 2026-12-14
+
+- **Fix: PS1 programs start.** `romdev-core-beetle-psx-hw` 0.3.3 is built
+  with `scripts/patches/beetle-psx-exe-openbios-shell-hook.patch`: the core
+  hooks the BIOS shell call where the embedded OpenBIOS makes it, so a PS-X
+  EXE starts instead of stopping at the BIOS screen. Every PS1 build was
+  affected, so the PS1 genre examples now run, and the PS1 cases of
+  `ps1-n64-examples` run instead of skipping (they skip on 0.3.2).
+
 ## 0.162.0 - 2026-12-14
 
 - **The PS1 and N64 genre examples are real 3D games.** Each genre is the
@@ -41,7 +50,7 @@ the `romdev-mcp` bin is kept as an alias.)
   PS-X EXE never starts. The fix is committed as
   `scripts/patches/beetle-psx-exe-openbios-shell-hook.patch` and ships with
   the next build of that core; the PS1 cases of `ps1-n64-examples` skip
-  until then.
+  until then. Fixed in 0.162.1.
 - The README points to romdev.org, whose `llms.txt` has setup steps for
   coding agents.
 
