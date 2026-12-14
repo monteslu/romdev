@@ -545,7 +545,7 @@ export function registerToolchainTools(server, z, sessionKey) {
       return jsonContent(payload);
   }
 
-  async function runSourceImpl({ platform, language, source, sourcePath, sources, sourcesPaths, includes, binaryIncludes, binaryIncludePaths, includePaths, includeDirs, exclude, runtime, maxmod, rebuildSdk, crt0, crt0Path, codeLoc, dataLoc, linkerConfig, linkerConfigPath, inesHeader, options, defines, entry, path: projPath, frames = 60, holdInputs, screenshotPath, projectName }) {
+  async function runSourceImpl({ platform, language, source, sourcePath, sources, sourcesPaths, includes, binaryIncludes, binaryIncludePaths, includePaths, includeDirs, exclude, runtime, maxmod, rebuildSdk, crt0, crt0Path, codeLoc, dataLoc, linkerConfig, linkerConfigPath, inesHeader, options, defines, entry, path: projPath, frames = 60, holdInputs, screenshotPath, projectName, asmIncludes, asmIncludePaths }) {
       const { buildForPlatform } = await import("../../toolchains/index.js");
       // Merge `defines` ({_VER:1}) into `options` (--define) just like the project/rom paths,
       // so a project-dir RUN honors them too.
@@ -567,6 +567,10 @@ export function registerToolchainTools(server, z, sessionKey) {
         const r = await readProjectDir(projPath, platform, { entry, exclude });
         includes = { ...(includes ?? {}), ...r.includes };
         binaryIncludes = { ...(binaryIncludes ?? {}), ...r.binaryIncludes };
+        // ca65 .include files (GameTank's modules_enabled.inc): output:'project'
+        // and 'rom' forward them, and a run that drops them fails in the per-TU
+        // ca65 pass with "Cannot open include file".
+        if (Object.keys(r.asmIncludes ?? {}).length) asmIncludes = { ...r.asmIncludes, ...(asmIncludes ?? {}) };
         if (r.crt0 != null) crt0 = r.crt0;
         if (r.codeLoc != null) codeLoc = r.codeLoc;
         if (r.dataLoc != null && dataLoc == null) dataLoc = r.dataLoc;
@@ -664,6 +668,12 @@ export function registerToolchainTools(server, z, sessionKey) {
         }
         crt0Rel2 = asm.rel;
       }
+      // ca65 .include files, by value or by path (the same contract as output:'rom').
+      let resolvedAsmIncludes2 = asmIncludes ? { ...asmIncludes } : undefined;
+      if (asmIncludePaths) {
+        resolvedAsmIncludes2 = resolvedAsmIncludes2 ?? {};
+        for (const [name, p] of Object.entries(asmIncludePaths)) resolvedAsmIncludes2[name] = await readFile(p, "utf-8");
+      }
       const build = await buildForPlatform({
         platform,
         language,
@@ -680,6 +690,7 @@ export function registerToolchainTools(server, z, sessionKey) {
         codeLoc,
         dataLoc,
         options: mergedOptions.length ? mergedOptions : undefined,
+        ...(resolvedAsmIncludes2 ? { asmIncludes: resolvedAsmIncludes2 } : {}),
       });
       logBuildResult("build:run", platform, build);
       if (!build.ok || !build.binary) {
