@@ -1,10 +1,8 @@
 /* n64.h - N64 (R4300) helper lib with a software 3D pipeline, for romdev.
  *
- * The N64 is a 3D machine; this is a real software 3D engine (identical fixed-point
- * math to the PS1 lib, so games port directly) with an N64 framebuffer backend: a
- * 320x240 16-bit (RGBA5551) framebuffer in RDRAM that the Video Interface scans out,
- * and a software triangle rasterizer (the RDP is far more complex; direct FB writes
- * are portable + reliable). Big-endian.
+ * The CPU projects triangles and emits RDP fill rectangles for their spans.
+ * HLE plugins read the list directly. Under LLE an RSP program forwards the
+ * commands to the RDP for drawing into the 320x240 RGBA5551 framebuffer.
  *
  * Build: build({ platform:"n64", language:"c" }) → a self-booting .z64 (our clean
  * IPL3 DMAs the game to RDRAM and jumps in). main() loops forever.

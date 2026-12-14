@@ -16,7 +16,11 @@ The #1 N64 bug - almost always **software-framebuffer drawing instead of the GPU
 2. **You hand-built a display list with the wrong OSTask.** The RSP-HLE only routes a
    task to glide64 when the OSTask `type` (DMEM 0xFC0) == 1, and glide64 only accepts
    it if the task's ucode region CRC-matches a known ucode. The helper sets both (a
-   3072-byte blob summing to an F3DEX2 CRC); if you roll your own, match that.
+   3072-byte code image summing to the F3DEX2 checksum). GLideN64 also needs
+   the graphics identifier in the separate task data. If an old ROM renders in
+   romdev but stays black elsewhere, rebuild with the latest helper and check
+   whether the game overrides it. Under LLE the RSP must execute the helper’s
+   program and receive only native RDP commands before the final G_ENDDL.
 3. **You forgot `n64_flip()`** - the display list isn't submitted to the RSP until
    flip kicks the task. Confirm with `frame({op:'verify'})` (nearlyBlank).
 
