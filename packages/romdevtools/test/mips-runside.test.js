@@ -39,7 +39,12 @@ test("N64: a toolchain-built homebrew boots + RENDERS on the GPU (glide64 GBI dl
       n64_init(); n64_camera(0,0,FIX(-5),0,0);
       for(;;){ a+=FIX(2); n64_model(0,0,0,a); n64_clear(RGB(10,10,40));
         n64_quad3d(v[0],v[1],v[2],v[3],RGB(220,40,40)); n64_quad3d(v[1],v[5],v[6],v[2],RGB(40,220,40));
-        n64_quad3d(v[4],v[5],v[1],v[0],RGB(40,40,220)); n64_rect(20,20,40,40,RGB(240,240,40)); n64_flip(); } }`;
+        n64_quad3d(v[4],v[5],v[1],v[0],RGB(40,40,220)); n64_rect(20,20,40,40,RGB(240,240,40)); n64_flip();
+        // Expose the submitted OSTask's ucode_data address and size in RDRAM.
+        volatile unsigned *task = (volatile unsigned *)0xA4000FC0;
+        volatile unsigned *probe = (volatile unsigned *)0xA0300000;
+        probe[0] = task[6]; probe[1] = task[7];
+      } }`;
   const built = await buildForPlatform({ platform: "n64", source: src, sourceName: "main.c" });
   assert.ok(built.ok, `homebrew builds: ${(built.log || "").slice(-200)}`);
   assert.equal(built.binary[0], 0x80, "valid .z64 header magic (0x80371240)");
@@ -51,6 +56,16 @@ test("N64: a toolchain-built homebrew boots + RENDERS on the GPU (glide64 GBI dl
     await host.loadMedia({ platform: "n64", bytes: built.binary, virtualName: "/game.z64" });
     assert.ok(host.hwRender?.active, "glide64 GL engaged through native-gles (hwActive)");
     for (let i = 0; i < 180; i++) host.stepFrames(1);
+
+    // GLideN64 selects F3DEX2 from the task data even when Glide64's checksum matches.
+    // The parallel_n64 core exposes RDRAM as little-endian 32-bit words.
+    const probe = Buffer.from(host.readMemory("system_ram", 0x300000, 8));
+    const data = probe.readUInt32LE(0);
+    assert.equal(probe.readUInt32LE(4), 0x800);
+    const id = Buffer.from(host.readMemory("system_ram", data, 36)).swap32().toString("ascii");
+    assert.equal(id.slice(0, 7), "RSP Gfx");
+    assert.equal(id.slice(14, 17), "F3D");
+    assert.equal(id[31], "2");
 
     // The homebrew's GBI display list renders on the GPU - assert non-black + multiple
     // distinct colors (clear + the three cube faces + the yellow rect).

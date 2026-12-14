@@ -90,6 +90,11 @@ static void dl_begin(void)
     dl_w((G_SETOTHERMODE_H << 24) | ((32 - 20 - 2) << 8) | (2 - 1), 3u << 20);
 }
 
+/* GLideN64 reads the task data separately from Glide64's code checksum.
+   Its F3DEX2 parser expects F3D at byte 14 and the major version at byte 31. */
+static const char task_format[2048] __attribute__((aligned(16))) =
+    "RSP Gfx ucode F3DEX2           2.08";
+
 /* End the list with sync + ENDDL, then ship it to the RSP/RDP as a GFX OSTask. */
 static void dl_end_and_run(void)
 {
@@ -104,8 +109,8 @@ static void dl_end_and_run(void)
     task[3] = 0;          /* 0xFCC ucode_boot_size */
     task[4] = UC_ADDR;    /* 0xFD0 ucode (CRC-summed by glide64) */
     task[5] = 0xC00;      /* 0xFD4 ucode_size (>= 3072 so the full CRC region reads) */
-    task[6] = UC_ADDR;    /* 0xFD8 ucode_data */
-    task[7] = 0x800;      /* 0xFDC ucode_data_size */
+    task[6] = (unsigned int)task_format & 0x1FFFFFFFu; /* 0xFD8 ucode_data */
+    task[7] = sizeof(task_format); /* 0xFDC ucode_data_size */
     task[8] = 0;          /* 0xFE0 dram_stack */
     task[9] = 0x400;      /* 0xFE4 dram_stack_size */
     task[10] = 0;         /* 0xFE8 output_buff */

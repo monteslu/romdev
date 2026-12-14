@@ -23,6 +23,11 @@ treats an OSTask with `type==1` as graphics, and glide64 picks its command table
 CRC-summing the task's "ucode" region - so the helper embeds a 3072-byte blob that
 *sums* to a real F3DEX2 CRC (the bytes are never executed under HLE).
 
+Mupen64Plus-Next with GLideN64 and RSP HLE also reads the F3DEX2 identifier
+from the task's separate `ucode_data` block. Rebuild older ROMs with the updated
+helper if they show a black screen with audio in GLideN64. The helper still
+requires high-level emulation because it supplies no executable RSP microcode.
+
 If the screen is black, the usual cause is software-framebuffer drawing instead of the
 helper's display-list path - see TROUBLESHOOTING. Confirm with `frame({op:'verify'})`.
 
