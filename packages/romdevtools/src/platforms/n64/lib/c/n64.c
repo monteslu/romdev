@@ -1,21 +1,9 @@
-/* n64.c - N64 helpers with a GPU (RDP/GBI) drawing backend.
+/* n64.c - N64 display lists for high- and low-level graphics emulation.
  *
- * WHY THIS IS NOT A SOFTWARE RASTERIZER: the shipping N64 core renders through
- * glide64 (a GL HLE plugin) - it presents the game's RDP/GBI **display lists** on
- * the real GPU, NOT a raw CPU-written framebuffer. A software rasterizer that pokes
- * pixels into RDRAM shows BLACK on glide64 (and would be <1fps even if it didn't).
- * So this lib builds a GBI display list each frame and kicks the RSP/RDP; glide64
- * HLEs it onto the GPU.
- *
- * HOW glide64 ACCEPTS OUR LIST (no Nintendo microcode shipped):
- *  - The RSP-HLE treats an OSTask with type==1 (M_GFXTASK) as a graphics task and
- *    hands the display list to glide64.
- *  - glide64 picks its command table by CRC-summing 3072 bytes of the task's
- *    "ucode" region and matching a known-ucode CRC. The bytes are NEVER executed
- *    (HLE), only summed - so we embed a 3072-byte blob that SUMS to a real F3DEX2
- *    CRC (0x5d3099f1). glide64 then interprets our list as standard F3DEX2.
- *  - We emit standard F3DEX2 GBI: set color image / scissor / fill rectangles for
- *    clear+rects, and shaded vertex triangles for tri2d/tri3d. Solid colors only.
+ * The CPU turns triangles into horizontal fill rectangles. All commands up to
+ * the final G_ENDDL are native RDP commands. HLE plugins interpret the list
+ * as F3DEX2. Under LLE our small RSP program passes the same RDRAM range to
+ * the RDP, stopping before G_ENDDL. It performs no geometry processing.
  */
 #include "n64.h"
 
@@ -31,8 +19,9 @@
 #define SP_STATUS    4
 
 #define FB_ADDR 0x00200000u     /* 320x240x16bpp color image in RDRAM */
+#define FB_ALT  0x00230000u     /* second 320x240x16bpp image, below DL_ADDR */
 #define DL_ADDR 0x00280000u     /* the GBI display list buffer (room for many spans) */
-#define UC_ADDR 0x00290000u     /* the fake "ucode" blob (CRC bait) */
+#define SP_PC   (*(volatile unsigned int*)0xA4080000u)
 
 /* uncached pointers (kseg1) into those RDRAM regions */
 #define U16P(a) ((volatile unsigned short*)(0xA0000000u | (a)))
@@ -40,10 +29,11 @@
 
 static volatile unsigned int *dl;   /* write cursor into the display list */
 static unsigned int dl_count;       /* words written */
+static unsigned int back_buffer;
 
 /* ── GBI / F3DEX2 command opcodes (the ones the fill-rect path uses) ── */
 #define G_ENDDL          0xDF
-#define G_SETOTHERMODE_H 0xE3
+#define G_RDPSETOTHERMODE 0xEFu
 #define G_RDPPIPESYNC    0xE7
 #define G_RDPFULLSYNC    0xE9
 #define G_SETSCISSOR     0xED
@@ -54,9 +44,38 @@ static unsigned int dl_count;       /* words written */
 static inline void dl_w(unsigned int w0, unsigned int w1)
 { dl[dl_count++] = w0; dl[dl_count++] = w1; }
 
+/* Keep task code outside the display list even when a scene spans many rows. */
+static unsigned int task_code[3072/4] __attribute__((aligned(16)));
+
+static void init_rsp(void)
+{
+    static const unsigned int program[] = {
+        0x8c080ff0, /* lw t0, task.data_ptr(zero) */
+        0x8c090ff4, /* lw t1, task.data_size(zero) */
+        0x240a0005, /* addiu t2, zero, 5 */
+        0x408a5800, /* mtc0 t2, DPC_STATUS (RDRAM, unfreeze) */
+        0x01094821, /* addu t1, t0, t1 */
+        0x2529fff8, /* addiu t1, t1, -8 (omit G_ENDDL) */
+        0x40884000, /* mtc0 t0, DPC_START */
+        0x40894800, /* mtc0 t1, DPC_END */
+        0x0000000d, /* break */
+    };
+    /* The RSP executes IMEM. Glide64 sums the separate RDRAM image,
+       including the adjustment word after BREAK, to select F3DEX2. */
+    volatile unsigned int *uc = U32P((unsigned int)task_code);
+    volatile unsigned int *imem = U32P(0x04001000);
+    unsigned int balance = 0x5d3099f1u;
+    unsigned int i;
+    for (i = 0; i < sizeof(program)/sizeof(program[0]); i++) {
+        imem[i] = uc[i] = program[i];
+        balance -= program[i];
+    }
+    uc[i++] = balance;
+    for (; i < sizeof(task_code)/sizeof(task_code[0]); i++) uc[i] = 0;
+}
+
 void n64_init(void)
 {
-    int i;
     /* NTSC 320x240 16bpp VI setup, scanning out FB_ADDR - glide64 reads our color
        image from the SetColorImage GBI cmd, but the VI must still be programmed so
        there is a valid display target. */
@@ -65,13 +84,9 @@ void n64_init(void)
     VI(9)  = 0x006C02EC; VI(10)= 0x002501FF; VI(11)= 0x000E0204;
     VI(12) = 0x00000200; VI(13)= 0x00000400;
     VI(1)  = FB_ADDR;
+    back_buffer = FB_ALT;
 
-    /* Build the CRC-bait "ucode": 3072 bytes that SUM (as u32 words) to the
-       F3DEX2 microcode CRC glide64 expects (0x5d3099f1 in its ucode table).
-       All words 0 except one. */
-    { volatile unsigned int *uc = U32P(UC_ADDR);
-      for (i = 0; i < 3072/4; i++) uc[i] = 0;
-      uc[0] = 0x5d3099f1u; }
+    init_rsp();
 }
 
 /* Begin a fresh display list for this frame: sync + set the color image + scissor +
@@ -81,14 +96,21 @@ static void dl_begin(void)
     dl = U32P(DL_ADDR);
     dl_count = 0;
     dl_w((G_RDPPIPESYNC << 24), 0);
+    /* Initialize both combiner cycles to primitive color. glN64 needs a
+       defined combiner even though RDP fill mode bypasses it. */
+    dl_w(0xfcffffffu, 0xfffdf6fbu);
     /* SetColorImage: fmt=0(RGBA) size=2(16b) width-1=319, addr=FB */
-    dl_w((G_SETCIMG << 24) | (0 << 21) | (2 << 19) | 319, FB_ADDR);
+    dl_w((G_SETCIMG << 24) | (0 << 21) | (2 << 19) | 319, back_buffer);
     /* SetScissor: (0,0)-(320,240) in 10.2 fixed (<<2) */
     dl_w((G_SETSCISSOR << 24) | (0 << 12) | 0, (320 << 14) | (240 << 2));
-    /* SetOtherMode_H: cycle type = FILL (3<<20 within the H word). F3DEX2 form:
-       shift=0x14(20) len=2 → set the 2 cycle-type bits to 3 (G_CYC_FILL). */
-    dl_w((G_SETOTHERMODE_H << 24) | ((32 - 20 - 2) << 8) | (2 - 1), 3u << 20);
+    /* Set fill cycle directly. G_SETOTHERMODE_H needs a GBI interpreter. */
+    dl_w((G_RDPSETOTHERMODE << 24) | (3u << 20), 0);
 }
+
+/* GLideN64 reads the task data separately from Glide64's code checksum.
+   Its F3DEX2 parser expects F3D at byte 14 and the major version at byte 31. */
+static const char task_format[2048] __attribute__((aligned(16))) =
+    "RSP Gfx ucode F3DEX2           2.08";
 
 /* End the list with sync + ENDDL, then ship it to the RSP/RDP as a GFX OSTask. */
 static void dl_end_and_run(void)
@@ -102,10 +124,10 @@ static void dl_end_and_run(void)
     task[1] = 0;          /* 0xFC4 flags */
     task[2] = 0;          /* 0xFC8 ucode_boot */
     task[3] = 0;          /* 0xFCC ucode_boot_size */
-    task[4] = UC_ADDR;    /* 0xFD0 ucode (CRC-summed by glide64) */
-    task[5] = 0xC00;      /* 0xFD4 ucode_size (>= 3072 so the full CRC region reads) */
-    task[6] = UC_ADDR;    /* 0xFD8 ucode_data */
-    task[7] = 0x800;      /* 0xFDC ucode_data_size */
+    task[4] = (unsigned int)task_code & 0x1FFFFFFFu; /* 0xFD0 ucode */
+    task[5] = sizeof(task_code); /* 0xFD4 ucode_size */
+    task[6] = (unsigned int)task_format & 0x1FFFFFFFu; /* 0xFD8 ucode_data */
+    task[7] = sizeof(task_format); /* 0xFDC ucode_data_size */
     task[8] = 0;          /* 0xFE0 dram_stack */
     task[9] = 0x400;      /* 0xFE4 dram_stack_size */
     task[10] = 0;         /* 0xFE8 output_buff */
@@ -115,12 +137,8 @@ static void dl_end_and_run(void)
     task[14] = 0;         /* 0xFF8 yield_data_ptr */
     task[15] = 0;         /* 0xFFC yield_data_size */
 
-    /* Kick the RSP. The SP status-write handler runs the task only when BOTH HALT
-       and BROKE are clear after the write: bit0 (0x1) clears HALT, bit2 (0x4) clears
-       BROKE. Setting interrupt-on-break (0x100) makes the task signal completion.
-       The RSP-HLE then reads the OSTask at DMEM 0xFC0, sees type==1, and forwards
-       our display list to glide64. (SP_PC at 0xA4080000 is irrelevant under HLE -
-       the ucode never executes; only the OSTask fields + the CRC matter.) */
+    /* Restart at the first IMEM instruction after the previous BREAK. */
+    SP_PC = 0;
     SP(SP_STATUS) = 0x00105;   /* clear HALT (0x1) + clear BROKE (0x4) + intr-on-break (0x100) */
 }
 
@@ -193,22 +211,41 @@ void n64_tri2d(int x0,int y0,int x1,int y1,int x2,int y2,unsigned short col)
 void n64_flip(void)
 {
     dl_end_and_run();
-    /* wait for the frame to scan out + the RDP to drain. */
+    /* Keep the current frame pacing. The RSP can finish before the RDP
+       has fetched all commands, so check both before reusing the list. */
     { volatile int i; for (i = 0; i < 100000; i++) { } }
+    while (!(SP(SP_STATUS) & 1u)) { } /* SP halted */
+    while (DP(3) & 0x100u) { }        /* DPC_STATUS DMA busy */
+    /* Some graphics plugins use a change in VI origin to present a frame. */
+    VI(1) = back_buffer;
+    back_buffer = back_buffer == FB_ADDR ? FB_ALT : FB_ADDR;
 }
 
 /* ── input: read controller port 0 via the SI/PIF JoyBus poll. ── */
 static unsigned int read_pad(void)
 {
-    volatile unsigned int *pif = (volatile unsigned int *)0xBFC007C0;
-    volatile unsigned int *si  = (volatile unsigned int *)0xA4800000;
-    unsigned int buttons;
-    pif[0] = 0xFF010401; pif[1] = 0xFFFFFFFF; pif[2] = 0xFFFFFFFF;
-    pif[3] = 0xFE000000; pif[4] = 0; pif[5] = 0; pif[6] = 0; pif[7] = 1;
-    si[1] = 0x1FC007C0;
-    { volatile int t; for (t = 0; t < 5000; t++) { } }
-    buttons = pif[1] >> 16;
-    return (~0u) & buttons;
+    static unsigned int block[16] __attribute__((aligned(16)));
+    volatile unsigned int *cmd = U32P((unsigned int)block);
+    volatile unsigned int *si = U32P(0x04800000);
+    unsigned int addr = (unsigned int)block & 0x1FFFFFFFu;
+    int i;
+    /* One channel-0 button request, then end the JoyBus list. */
+    cmd[0] = 0xff010401;
+    cmd[1] = 0;
+    cmd[2] = 0xfe000000;
+    for (i = 3; i < 15; i++) cmd[i] = 0;
+    cmd[15] = 1;
+
+    /* SI transfers a full 64-byte block in each direction. */
+    si[0] = addr;
+    si[4] = 0x1fc007c0; /* WR64B: RDRAM to PIF */
+    while (si[6] & 3u) { }
+    si[6] = 0;
+    si[0] = addr;
+    si[1] = 0x1fc007c0; /* RD64B: PIF to RDRAM */
+    while (si[6] & 3u) { }
+    si[6] = 0;
+    return (cmd[0] & 0xc000u) ? 0 : cmd[1] >> 16;
 }
 unsigned int n64_pad(void) { return read_pad(); }
 int n64_pressed(unsigned int mask) { return (n64_pad() & mask) ? 1 : 0; }

@@ -14,14 +14,21 @@ by building a **GBI (F3DEX2) display list** each frame and kicking the RSP, the 
 real game does; glide64 HLEs it onto the GPU. A software framebuffer (poking pixels
 into RDRAM) shows **black** on glide64 and would be <1fps - so don't do that.
 
-**Use the bundled `n64.c` helper** - it does the GPU path for you: `n64_clear`/`n64_rect`
-emit GPU **fill rectangles**, `n64_tri2d`/`n64_tri3d`/`n64_quad3d` scan-convert into
-GPU fill-rect spans (still GPU-rasterized, not CPU pixels), and `n64_flip` ships the
-display list as a GFX OSTask. `#include "n64.h"` and it just works (auto-bundled). How
-it gets glide64 to accept the list without shipping Nintendo microcode: the RSP-HLE
-treats an OSTask with `type==1` as graphics, and glide64 picks its command table by
-CRC-summing the task's "ucode" region - so the helper embeds a 3072-byte blob that
-*sums* to a real F3DEX2 CRC (the bytes are never executed under HLE).
+**Use the bundled `n64.c` helper** via `#include "n64.h"`. It projects triangles on
+the CPU and emits horizontal fill rectangles. The list uses native RDP commands
+through the final full sync, followed by a single F3DEX2 end marker.
+The helper alternates 320x240 RGBA5551 images at physical addresses
+`0x200000` and `0x230000` so plugins can detect a new frame by VI origin.
+
+- With high-level emulation, Glide64 chooses its F3DEX2 decoder by summing the
+  task's 3072-byte code image. GLideN64 reads the separate `ucode_data` identifier.
+- With low-level emulation, the RSP executes a small program installed by
+  `n64_init`. It submits the list to the RDP without the end marker. It cannot
+  process F3DEX2 vertex, matrix or other geometry commands.
+
+Rebuild older games with the updated helper to pick up these changes. Games
+that provide their own task submission code must update it separately.
+The emulator boot path does not establish physical console compatibility.
 
 If the screen is black, the usual cause is software-framebuffer drawing instead of the
 helper's display-list path - see TROUBLESHOOTING. Confirm with `frame({op:'verify'})`.
@@ -48,7 +55,7 @@ don't write the header/IPL3 - the toolchain does (`wrapN64Rom`).
 
 Homebrew reads controllers from **hardware** (the PIF/JoyBus), not via injection. The
 host's `input({op:'set'})` / `build({output:'run', holdInputs})` drive the emulated pad; the game polls JoyBus and
-sees them. The helper lib exposes a `pad_read()`.
+sees them. The helper exchanges a 64-byte JoyBus block over SI DMA. Use `n64_pad()` for the button mask or `n64_pressed(mask)` to test buttons.
 
 ## Sound
 
@@ -79,7 +86,7 @@ endian libs, then `wrapN64Rom` produces the bootable image. `#include` the bundl
 
 ## What's NOT bundled / hardware limits
 
-- No custom RSP microcode path (glide64 HLEs the standard F3DEX-style display lists).
+- The RSP program only forwards the helper’s native RDP commands.
 - No real-hardware Expansion Pak detection beyond the standard 4/8 MB split.
 - `background({view:'renderState'})` is N/A (3D, no tile VDP).
 
