@@ -4,6 +4,47 @@ All notable changes to `romdevtools`. Dates are release dates.
 (Published as `romdev-mcp` through 0.11.0; renamed to `romdevtools` in 0.13.0 -
 the `romdev-mcp` bin is kept as an alias.)
 
+## 0.162.0 - 2026-12-14
+
+- **The PS1 and N64 genre examples are real 3D games.** Each genre is the
+  same game on both consoles: racing (POLE BENDER, an endless road over
+  textured hills with fog, traffic and checkpoint arches that add time),
+  platformer (BLOCK HOP, floating and sliding islands, coins, lives),
+  shoot-'em-up (STARFALL, a banking rail shooter with three enemy types and
+  a shield), sports (SLAM COURT, air hockey against a computer mallet, first
+  to 7) and puzzle (DROP GRID, falling trios matched as 3D gems in a stone
+  well, with chains and levels). Before, every one drew a single flat shape.
+  The default `ps1` and `n64` example is now racing. No sound yet.
+- **PS1 helper library (`psx.c`)**: GTE vertex transform with a clipping
+  software path, an ordering table sent by DMA, Gouraud and textured quads,
+  half-transparency, fog, double buffering at 30 fps and a font. The old pad
+  read could hang at boot; fixed.
+- **N64 helper library (`n64.c`)**: real F3DEX2 display lists (matrices,
+  hardware-transformed vertices, Z-buffer, bilinear textures from TMEM,
+  hardware fog, decal and blended modes, textured-rectangle text), a pad
+  with the analog stick, and double buffering. It renders on Glide64 (the
+  bundled core) and on GLideN64 and low-level RSP/RDP emulation in other
+  frontends: the graphics task carries the F3DEX2 identifier GLideN64 looks
+  for, and the flat-colour renderer (`-DROMDEV_N64_LLE`) runs its fill
+  rectangles as native RDP commands. The pad is read with a complete SI DMA
+  exchange, so there are no phantom Start presses.
+- **Test `ps1-n64-examples`**: every PS1 and N64 genre example must build
+  without warnings, draw a detailed title and gameplay frames, respond to
+  START, move under input and hold 30 fps. A single flat quad fails it.
+- **Fix: `build({output:'run', path})` forwards the project folder's `.inc`
+  files to the assembler**, as `output:'rom'` and `'project'` already did.
+  Every forked GameTank example failed its first run with "Cannot open
+  include file 'modules_enabled.inc'". Test `gametank-fork-run`.
+- **Known issue: PS1 programs stop at the BIOS screen with the published
+  `romdev-core-beetle-psx-hw` 0.3.2.** The core hooks the Sony BIOS shell
+  call, and the embedded OpenBIOS makes that call at another address, so a
+  PS-X EXE never starts. The fix is committed as
+  `scripts/patches/beetle-psx-exe-openbios-shell-hook.patch` and ships with
+  the next build of that core; the PS1 cases of `ps1-n64-examples` skip
+  until then.
+- The README points to romdev.org, whose `llms.txt` has setup steps for
+  coding agents.
+
 ## 0.161.2 - 2026-12-08
 
 - **Fix: a call whose caller hangs up ends its host process.** When the HTTP
