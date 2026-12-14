@@ -30,8 +30,17 @@ display list a commercial game would:
 How glide64 accepts the list without shipping Nintendo microcode: the RSP-HLE treats an
 OSTask with `type==1` as graphics, and glide64 picks its command table by summing the
 first 3072 bytes of the task's "ucode" - so the helper builds a block that *sums* to a
-real F3DEX2 checksum (the bytes are never executed under HLE). The same ROM would not
-run on hardware or on a low-level RSP: there is no real microcode in it.
+real F3DEX2 checksum (the bytes are never executed under HLE). GLideN64 uses the separate
+F3DEX2 identifier in the task data. The default renderer needs RSP HLE.
+
+For games using the original flat-colour API, pass
+`options: ["-DROMDEV_N64_LLE"]` to `build` to select the bundled
+`lib/c/lle/n64.h` and `n64.c` instead. Keep `#include "n64.h"` in your game.
+This version projects triangles on the CPU and emits RDP fill rectangles.
+Its RSP program forwards native commands to the RDP under low-level emulation.
+It also supports HLE. It uses 16-bit colours and lacks the default renderer's
+textures, lighting and text API. The current 3D genre examples need the default
+renderer. Neither mode has been verified on physical hardware.
 
 The API is the PS1 lib's with an `n64_` prefix (`n64_clear`, `n64_backdrop`,
 `n64_camera`, `n64_model`, `n64_light`, `n64_fog`, `n64_layer`, `n64_gquad`,

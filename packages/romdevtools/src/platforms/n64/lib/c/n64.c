@@ -36,10 +36,14 @@
 #define VTX_MAX  12000
 typedef struct { short x, y, z; unsigned short flag; short s, t; unsigned char r, g, b, a; } Vtx;
 
-static unsigned short fb[SCREEN_W * SCREEN_H] __attribute__((aligned(64)));   /* colour image */
+static unsigned short fb[2][SCREEN_W * SCREEN_H] __attribute__((aligned(64)));   /* colour image */
 static unsigned short zb[SCREEN_W * SCREEN_H] __attribute__((aligned(64)));   /* depth image */
 static unsigned int dl_buf[DL_WORDS] __attribute__((aligned(16)));
 static Vtx vtx_buf[VTX_MAX] __attribute__((aligned(16)));
+/* GLideN64 reads the task data separately from Glide64's code checksum.
+   Its F3DEX2 parser expects F3D at byte 14 and the major version at byte 31. */
+static const char task_format[2048] __attribute__((aligned(16))) =
+    "RSP Gfx ucode F3DEX2           2.08";
 static unsigned int ucode[3072 / 4] __attribute__((aligned(16)));
 static texel tex_data[TEX_SLOTS][TEX_SIZE * TEX_SIZE] __attribute__((aligned(16)));
 static unsigned char font_tex[64 * 64 / 2] __attribute__((aligned(16)));     /* 4-bit intensity */
@@ -344,7 +348,7 @@ void n64_init(void)
     VI(6)  = 0x0000020D; VI(7) = 0x00000C15; VI(8) = 0x0C150C15;
     VI(9)  = 0x006C02EC; VI(10)= 0x002501FF; VI(11)= 0x000E0204;
     VI(12) = 0x00000200; VI(13)= 0x00000400;
-    VI(1)  = PHYS(fb);
+    VI(1)  = PHYS(fb[1]);
 
     /* the checksum block glide64 identifies the command set by (see the top comment) */
     { unsigned int *uc = (unsigned int *)UNCACHED(ucode);
@@ -414,7 +418,7 @@ static void frame_begin(color c)
     dl_w((G_FILLRECT << 24) | (((SCREEN_W - 1) << 2) << 12) | ((SCREEN_H - 1) << 2), 0);
     dl_w(G_RDPPIPESYNC << 24, 0);
     /* clear the colour image */
-    dl_w((G_SETCIMG << 24) | (2u << 19) | (SCREEN_W - 1), PHYS(fb));
+    dl_w((G_SETCIMG << 24) | (2u << 19) | (SCREEN_W - 1), PHYS(fb[n64_frame & 1]));
     dl_w(G_SETFILLCOLOR << 24, (c16 << 16) | c16);
     dl_w((G_FILLRECT << 24) | (((SCREEN_W - 1) << 2) << 12) | ((SCREEN_H - 1) << 2), 0);
     if (fog_on) {
@@ -439,8 +443,8 @@ void n64_flip(void)
     task[2] = 0; task[3] = 0;       /* boot microcode (none) */
     task[4] = PHYS(ucode);          /* microcode: only its checksum matters here */
     task[5] = 0xC00;
-    task[6] = PHYS(ucode);          /* microcode data */
-    task[7] = 0x800;
+    task[6] = PHYS(task_format);          /* microcode data */
+    task[7] = sizeof(task_format);
     task[8] = 0; task[9] = 0x400;   /* matrix stack */
     task[10] = 0; task[11] = 0;     /* output buffer */
     task[12] = PHYS(dl_buf);        /* the display list */
@@ -456,6 +460,8 @@ void n64_flip(void)
         for (i = 0; i < 4000000 && !(MI_INTR & 0x08); i++) { }
         VI_CURRENT = 0;
     }
+    /* Some HLE plugins present a frame on changes to VI origin. */
+    VI(1) = PHYS(fb[n64_frame & 1]);
     in_frame = 0;
     n64_frame++;
 }
