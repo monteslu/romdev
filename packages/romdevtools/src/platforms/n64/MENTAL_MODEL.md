@@ -17,6 +17,8 @@ into RDRAM) shows **black** on glide64 and would be <1fps - so don't do that.
 **Use the bundled `n64.c` helper** via `#include "n64.h"`. It projects triangles on
 the CPU and emits horizontal fill rectangles. The list uses native RDP commands
 through the final full sync, followed by a single F3DEX2 end marker.
+The helper alternates 320x240 RGBA5551 images at physical addresses
+`0x200000` and `0x230000` so plugins can detect a new frame by VI origin.
 
 - With high-level emulation, Glide64 chooses its F3DEX2 decoder by summing the
   task's 3072-byte code image. GLideN64 reads the separate `ucode_data` identifier.

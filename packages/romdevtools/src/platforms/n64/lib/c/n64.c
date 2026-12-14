@@ -19,6 +19,7 @@
 #define SP_STATUS    4
 
 #define FB_ADDR 0x00200000u     /* 320x240x16bpp color image in RDRAM */
+#define FB_ALT  0x00230000u     /* second 320x240x16bpp image, below DL_ADDR */
 #define DL_ADDR 0x00280000u     /* the GBI display list buffer (room for many spans) */
 #define SP_PC   (*(volatile unsigned int*)0xA4080000u)
 
@@ -28,6 +29,7 @@
 
 static volatile unsigned int *dl;   /* write cursor into the display list */
 static unsigned int dl_count;       /* words written */
+static unsigned int back_buffer;
 
 /* ── GBI / F3DEX2 command opcodes (the ones the fill-rect path uses) ── */
 #define G_ENDDL          0xDF
@@ -82,6 +84,7 @@ void n64_init(void)
     VI(9)  = 0x006C02EC; VI(10)= 0x002501FF; VI(11)= 0x000E0204;
     VI(12) = 0x00000200; VI(13)= 0x00000400;
     VI(1)  = FB_ADDR;
+    back_buffer = FB_ALT;
 
     init_rsp();
 }
@@ -97,7 +100,7 @@ static void dl_begin(void)
        defined combiner even though RDP fill mode bypasses it. */
     dl_w(0xfcffffffu, 0xfffdf6fbu);
     /* SetColorImage: fmt=0(RGBA) size=2(16b) width-1=319, addr=FB */
-    dl_w((G_SETCIMG << 24) | (0 << 21) | (2 << 19) | 319, FB_ADDR);
+    dl_w((G_SETCIMG << 24) | (0 << 21) | (2 << 19) | 319, back_buffer);
     /* SetScissor: (0,0)-(320,240) in 10.2 fixed (<<2) */
     dl_w((G_SETSCISSOR << 24) | (0 << 12) | 0, (320 << 14) | (240 << 2));
     /* Set fill cycle directly. G_SETOTHERMODE_H needs a GBI interpreter. */
@@ -213,6 +216,9 @@ void n64_flip(void)
     { volatile int i; for (i = 0; i < 100000; i++) { } }
     while (!(SP(SP_STATUS) & 1u)) { } /* SP halted */
     while (DP(3) & 0x100u) { }        /* DPC_STATUS DMA busy */
+    /* Some graphics plugins use a change in VI origin to present a frame. */
+    VI(1) = back_buffer;
+    back_buffer = back_buffer == FB_ADDR ? FB_ALT : FB_ADDR;
 }
 
 /* ── input: read controller port 0 via the SI/PIF JoyBus poll. ── */
