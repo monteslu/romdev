@@ -848,102 +848,100 @@ const TEMPLATES = {
     };
   })(),
 
-  // ── PlayStation (mips-elf-gcc R3000) - software 3D engine helper lib + examples ──
-  // The PS1 is a 3D machine: the helper lib (psx.{h,c}) is a real software 3D
-  // pipeline (fixed-point transform + perspective + cull). 4 examples are 3D; the
-  // puzzle is 2D (a flat grid is the right idiom even on 3D hardware).
+  // ── PlayStation (mips-elf-gcc R3000) - 3D helper lib (psx.{h,c}) + five 3D genre examples ──
+  // The helper lib is a small real PS1 renderer: 16.16 front end, GTE transform, packets
+  // linked into an ordering table, DMA to the GPU, textures in VRAM, double buffering.
   ps1: (() => {
-    const PS1_RUNTIME = [
+    const RUNTIME = [
       { src: "lib/c/psx.h", dst: "psx.h" },
       { src: "lib/c/psx.c", dst: "psx.c" },
     ];
-    const mk = (name, describe) => ({ main: `${name}/main.c`, runtime: PS1_RUNTIME, lang: "C (mips-elf-gcc)", ext: ".exe", describe });
+    const mk = (name, describe) => ({ main: `${name}/main.c`, runtime: RUNTIME, lang: "C (mips-elf-gcc)", ext: ".exe", describe });
     return {
-      default: mk("shmup", "STARFALL - the canonical PS1 3D starter: a vertical shooter where enemies fly in from depth and grow under perspective projection. Exercises the whole 3D helper lib (camera, model transform, culled cubes) + SIO pad + HUD. Same as 'shmup'."),
-      shmup: {
-        ...mk("shmup", "STARFALL - a 3D PlayStation vertical shooter. The playfield recedes into the screen; enemy cubes fly in from the far distance and scale up under perspective as they approach. Stream bullets into Z, AABB collision, xorshift wave spawner, parallax starfield, title/play/game-over with score + lives. Built on the software 3D pipeline (psx_camera/psx_model/psx_quad3d, 16.16 fixed point)."),
-        players: "1 (PS1 has two pad ports; a 2P round can hook port 2 later)",
-        sram: "none in this starter - PS1 saves go to a Memory Card via the BIOS; the helper lib keeps hi-score in-session (stated in-file).",
-        mechanics: ["3D perspective playfield", "depth-scaled enemies", "projectile pools", "wave spawner", "AABB collision", "lives + score", "title/play/game-over state machine"],
-        techniques: ["software 3D: fixed-point camera + model transform", "perspective projection + back-face cull", "GPU flat-shaded quads (GP0 0x20/0x60)", "SIO controller polling", "blocky HUD number font"],
-      },
+      default: mk("racing", "POLE BENDER - the canonical PlayStation 3D starter: a checkpoint racer over textured rolling hills with fog, lit box cars, tree billboards, a mountain horizon and a HUD. Exercises the whole helper lib. Same as 'racing'."),
       racing: {
-        ...mk("racing", "POLE BENDER - a 3D PlayStation racer. The road is a ribbon of perspective quads receding to the horizon and bending with a sine curve; you steer a car between the verges as the world scrolls toward you, rival cubes growing as you close on them. The PS1 signature: a real 3D track, not pseudo-3D scaling. Distance score, collision spin-out, title/race/results."),
+        ...mk("racing", "POLE BENDER - a 3D PlayStation checkpoint racer. An endless road winds over rolling hills toward a mountain range: textured grass and tarmac shaded by the slope, depth fog, red and white kerbs, striped marker poles, tree billboards, traffic to pass and checkpoint arches that add time. Chase camera, speed and time HUD, title / race / results. Geometry is GTE-transformed, painter-sorted through an ordering table and sent to the GPU by DMA."),
         players: "1",
-        sram: "none (in-session best time/score; Memory Card path is the real-hardware save).",
-        mechanics: ["3D curved road (perspective quads)", "throttle/brake/steer physics", "rival traffic + collision", "distance scoring", "title/race/results state machine"],
-        techniques: ["receding road segments with depth-driven centerline curve", "no-cull ground-plane quads (psx_quad3d_nc)", "chase camera with downward tilt", "16.16 fixed-point world scroll"],
+        sram: "none (best distance is kept in-session; Memory Card (BIOS) is the real-hardware save path).",
+        mechanics: ["throttle / brake / steer with drag", "grass slows you down", "traffic to overtake, bumps cost speed", "checkpoint arches extend the clock", "distance score + in-session best", "title / race / results"],
+        techniques: ["track as pure functions of distance (road centre + hill height from sines): endless, no level data","near rows short, far rows long (level of detail under fog)","lit box models with blob shadows","cutout billboards","chase camera easing toward the road ahead","GTE (coprocessor 2) vertex transform with a clipping software fallback","ordering-table painter sort + DMA linked list","Gouraud and affine-textured quads from a VRAM texture page","double buffering on vertical blank","SIO pad polling"],
       },
       platformer: {
-        ...mk("platformer", "BLOCK HOP - a 3D PlayStation platformer. A cube hero runs and jumps across floating platforms drawn in perspective; gravity + jump physics in 16.16 fixed point, AABB landing on platform tops, coins to collect, a lethal pit, a chase camera that follows the hero. Title/play/game-over, score + lives."),
+        ...mk("platformer", "BLOCK HOP - a 3D PlayStation platformer. Hop across a chain of floating islands above the sea, collect the coins and reach the beacon; some islands slide, a fall costs a life, each cleared course is followed by a longer one. Box-model hero with a walk cycle and a blob shadow that shows where you will land, textured island tops, spinning coins, cloud billboards, follow camera, HUD. Geometry is GTE-transformed, painter-sorted through an ordering table and sent to the GPU by DMA."),
         players: "1",
-        sram: "none (in-session hi-score; Memory Card is the real save path).",
-        mechanics: ["gravity + jump physics", "platform-top AABB landing", "coin pickups", "lethal pit + lives", "follow camera", "title/play/game-over"],
-        techniques: ["3D platforms as no-cull flat-topped boxes", "culled hero/coin cubes", "smooth-follow camera (psx_camera per frame)", "fixed-point physics"],
+        sram: "none (score is in-session; Memory Card (BIOS) is the real-hardware save path).",
+        mechanics: ["gravity + variable-height jump", "landing test on island tops, with a few frames of grace after an edge", "moving islands carry the hero", "coin pickups", "water = lose a life, respawn on the last island", "courses built by a seeded random walk (always reachable)", "title / play / course clear / game over"],
+        techniques: ["16.16 fixed-point physics","surface layers: island body, textured top, shadow, objects","box models posed by a facing angle","smooth follow camera","half-transparent blob shadow","GTE (coprocessor 2) vertex transform with a clipping software fallback","ordering-table painter sort + DMA linked list","Gouraud and affine-textured quads from a VRAM texture page","double buffering on vertical blank","SIO pad polling"],
+      },
+      shmup: {
+        ...mk("shmup", "STARFALL - a 3D PlayStation rail shooter. Skim a dusk-lit plain in a delta-wing fighter that banks as it turns while drones, weaving darts and three-hit carriers come in from the horizon. Textured scrolling surface with fog, a low moon, side pylons, half-transparent bolts, engine glow and explosions that swell and fade. Shield, score and wave HUD, title / play / game over. Geometry is GTE-transformed, painter-sorted through an ordering table and sent to the GPU by DMA."),
+        players: "1",
+        sram: "none (best score is in-session; Memory Card (BIOS) is the real-hardware save path).",
+        mechanics: ["free flight in a window (x and height)", "auto-repeat fire, bolt pool", "three enemy types with different paths and hit points", "box-overlap collision in 3D", "wave counter speeds the spawner", "shield + score", "title / play / game over"],
+        techniques: ["a model made of Gouraud triangles, rolled by rotating its vertices before drawing","world scroll by moving the camera, ground tiles snapped to a grid","object pools","half-transparent polygons drawn after the solid ones","GTE (coprocessor 2) vertex transform with a clipping software fallback","ordering-table painter sort + DMA linked list","Gouraud and affine-textured quads from a VRAM texture page","double buffering on vertical blank","SIO pad polling"],
       },
       sports: {
-        ...mk("sports", "SLAM COURT - a 3D PlayStation sports game (air-hockey / pong). A perspective court seen down its length; you control the near paddle, the CPU the far one, and the ball bounces in 3D (X across, Z into the screen), its size changing with depth. First to 7. Title/match/game-over."),
-        players: "1 (vs CPU; a 2P split-paddle round can hook port 2 later)",
+        ...mk("sports", "SLAM COURT - 3D PlayStation air hockey. You hold the near mallet, the computer the far one, on a textured table inside an arena with lit boards, goal frames, painted lines and sloped stands with a crowd texture. The puck keeps the speed you hit it with and the mallet's own swing is added to the bounce. First to 7; the match plays itself behind the title. Geometry is GTE-transformed, painter-sorted through an ordering table and sent to the GPU by DMA."),
+        players: "1 (vs computer; a second pad could drive the far mallet)",
         sram: "none (match score is in-session).",
-        mechanics: ["3D ball physics (X/Z)", "player + CPU paddles", "wall bounces + scoring", "tracking CPU AI", "first-to-7 match", "title/match/game-over"],
-        techniques: ["perspective court floor (no-cull quad)", "depth-scaled ball", "paddle/ball cubes at world positions", "capped CPU tracking"],
+        mechanics: ["mallet movement limited to your half", "circle-against-circle collision with the mallet velocity added", "board bounces, goal mouths", "computer opponent that guards, then steps out to strike", "serve / rally / goal / first to 7", "attract mode"],
+        techniques: ["fixed-point vector maths with an integer square root","arena from textured quads and lit boxes","painted lines as a decal layer","blob shadows","GTE (coprocessor 2) vertex transform with a clipping software fallback","ordering-table painter sort + DMA linked list","Gouraud and affine-textured quads from a VRAM texture page","double buffering on vertical blank","SIO pad polling"],
       },
       puzzle: {
-        ...mk("puzzle", "DROP GRID - the one 2D game in the PS1 set (a flat grid is the right idiom even on 3D hardware). A falling-block puzzle: colored blocks drop down a well, full rows clear and score, speed ramps up, stack the top = game over. Drawn with the GPU's 2D rectangle primitive. Title/play/game-over."),
+        ...mk("puzzle", "DROP GRID - a 3D PlayStation falling-gem puzzle. Columns of three gems fall into a stone well; three or more of one colour in a row, column or diagonal shatter, the rest drop, and new lines score chains. Each gem is three Gouraud quads with a bright facet, set in a lit stone frame, seen by a gently drifting camera. Level speed-up, next-column preview, score and best. Geometry is GTE-transformed, painter-sorted through an ordering table and sent to the GPU by DMA."),
         players: "1",
-        sram: "none (in-session hi-score).",
-        mechanics: ["integer grid model", "falling block move/drop", "full-row clear + scoring", "ramping fall speed", "stack-out game over", "title/play/game-over"],
-        techniques: ["2D GPU rectangles (GP0 0x60 variable-size rect)", "integer board logic (no 3D needed)", "SIO pad edge detection", "row-shift clear"],
+        sram: "none (best score is in-session; Memory Card (BIOS) is the real-hardware save path).",
+        mechanics: ["falling column of three, colour cycling", "move with auto-repeat, soft drop", "match scan in four directions", "gravity + chain scoring", "level speed-up", "title / play / well full"],
+        techniques: ["integer board logic kept apart from drawing","a state machine for fall / clear / settle","gems as Gouraud quads with per-vertex highlights","smooth sub-cell falling","GTE (coprocessor 2) vertex transform with a clipping software fallback","ordering-table painter sort + DMA linked list","Gouraud and affine-textured quads from a VRAM texture page","double buffering on vertical blank","SIO pad polling"],
       },
     };
   })(),
 
-  // ── Nintendo 64 (mips-elf-gcc R4300) - software 3D engine helper lib + examples ──
-  // The N64 was a 3D-first machine, so ALL 5 examples are 3D (even the puzzle -
-  // rendered as a 3D well of cubes). Same software-3D lib as PS1 (n64.{h,c}), a
-  // framebuffer backend the VI scans out.
+  // ── Nintendo 64 (mips-elf-gcc R4300) - 3D helper lib (n64.{h,c}) + five 3D genre examples ──
+  // The helper lib builds an F3DEX2 display list each frame (what glide64 renders):
+  // hardware matrices, Z-buffer, TMEM textures, fog, textured-rectangle HUD text.
   n64: (() => {
-    const N64_RUNTIME = [
+    const RUNTIME = [
       { src: "lib/c/n64.h", dst: "n64.h" },
       { src: "lib/c/n64.c", dst: "n64.c" },
     ];
-    const mk = (name, describe) => ({ main: `${name}/main.c`, runtime: N64_RUNTIME, lang: "C (mips-elf-gcc)", ext: ".z64", describe });
+    const mk = (name, describe) => ({ main: `${name}/main.c`, runtime: RUNTIME, lang: "C (mips-elf-gcc)", ext: ".z64", describe });
     return {
-      default: mk("shmup", "STARFALL 64 - the canonical N64 3D starter: a vertical shooter where enemies fly in from depth and scale up under perspective. Exercises the whole software-3D lib (camera, transform, culled cubes) + SI/PIF pad + HUD, presented through the VI scanout. Same as 'shmup'."),
-      shmup: {
-        ...mk("shmup", "STARFALL 64 - a 3D Nintendo 64 vertical shooter (the N64 twin of the PS1 STARFALL). Enemy cubes fly in from the far distance and grow under perspective; stream bullets into Z, AABB collision, xorshift wave spawner, starfield, title/play/game-over with score + lives. Software 3D pipeline (n64_camera/n64_model/n64_quad3d) rendered to an RDRAM framebuffer the VI scans out."),
-        players: "1 (N64 has 4 controller ports; 2-4P can hook the other ports later)",
-        sram: "none in this starter - N64 saves go to Controller Pak / EEPROM / SRAM via the PI; the lib keeps hi-score in-session (stated in-file).",
-        mechanics: ["3D perspective playfield", "depth-scaled enemies", "projectile pools", "wave spawner", "AABB collision", "lives + score", "title/play/game-over state machine"],
-        techniques: ["software 3D: fixed-point camera + model transform", "perspective projection + back-face cull", "software triangle rasterizer → RDRAM framebuffer", "VI scanout (correct VI register setup)", "SI/PIF controller poll"],
-      },
+      default: mk("racing", "POLE BENDER 64 - the canonical Nintendo 64 3D starter: a checkpoint racer over textured rolling hills with fog, lit box cars, tree billboards, a mountain horizon and a HUD. Exercises the whole helper lib. Same as 'racing'."),
       racing: {
-        ...mk("racing", "POLE BENDER 64 - a 3D Nintendo 64 racer. A perspective road ribbon recedes to the horizon and bends with a sine curve; steer between the verges as the world scrolls toward you, rival cubes growing as you close. Distance score, collision spin-out, title/race/results. The N64's 3D heritage on display."),
+        ...mk("racing", "POLE BENDER 64 - a 3D Nintendo 64 checkpoint racer. An endless road winds over rolling hills toward a mountain range: textured grass and tarmac shaded by the slope, depth fog, red and white kerbs, striped marker poles, tree billboards, traffic to pass and checkpoint arches that add time. Chase camera, speed and time HUD, title / race / results. Geometry is sent as an F3DEX2 display list: hardware transform, Z-buffer, perspective-correct bilinear textures, hardware fog."),
         players: "1",
-        sram: "none (in-session best; Controller Pak/EEPROM is the real-hardware save).",
-        mechanics: ["3D curved road (perspective quads)", "throttle/brake/steer", "rival traffic + collision", "distance scoring", "title/race/results"],
-        techniques: ["receding road segments with depth-driven curve", "no-cull ground-plane quads", "chase camera", "16.16 fixed-point world scroll"],
+        sram: "none (best distance is kept in-session; Controller Pak / EEPROM is the real-hardware save path).",
+        mechanics: ["throttle / brake / steer with drag", "grass slows you down", "traffic to overtake, bumps cost speed", "checkpoint arches extend the clock", "distance score + in-session best", "title / race / results"],
+        techniques: ["track as pure functions of distance (road centre + hill height from sines): endless, no level data","near rows short, far rows long (level of detail under fog)","lit box models with blob shadows","cutout billboards","chase camera easing toward the road ahead","F3DEX2 display list built per frame (G_VTX/G_TRI2, matrices, combiner, render modes)","Z-buffer + decal mode for coplanar surfaces","RGBA16 textures loaded to TMEM, bilinear filtered","hardware fog via the two-cycle blender","PIF/JoyBus pad polling (stick folded into the D-pad bits)"],
       },
       platformer: {
-        ...mk("platformer", "BLOCK HOP 64 - a 3D Nintendo 64 platformer. A cube hero runs and jumps across floating platforms in perspective; gravity + jump physics (16.16 fixed point), AABB landing on platform tops, coins, a lethal pit, a follow camera. Title/play/game-over, score + lives."),
+        ...mk("platformer", "BLOCK HOP 64 - a 3D Nintendo 64 platformer. Hop across a chain of floating islands above the sea, collect the coins and reach the beacon; some islands slide, a fall costs a life, each cleared course is followed by a longer one. Box-model hero with a walk cycle and a blob shadow that shows where you will land, textured island tops, spinning coins, cloud billboards, follow camera, HUD. Geometry is sent as an F3DEX2 display list: hardware transform, Z-buffer, perspective-correct bilinear textures, hardware fog."),
         players: "1",
-        sram: "none (in-session hi-score).",
-        mechanics: ["gravity + jump physics", "platform-top AABB landing", "coin pickups", "lethal pit + lives", "follow camera", "title/play/game-over"],
-        techniques: ["3D platforms as flat-topped boxes", "culled hero/coin cubes", "smooth-follow camera", "fixed-point physics"],
+        sram: "none (score is in-session; Controller Pak / EEPROM is the real-hardware save path).",
+        mechanics: ["gravity + variable-height jump", "landing test on island tops, with a few frames of grace after an edge", "moving islands carry the hero", "coin pickups", "water = lose a life, respawn on the last island", "courses built by a seeded random walk (always reachable)", "title / play / course clear / game over"],
+        techniques: ["16.16 fixed-point physics","surface layers: island body, textured top, shadow, objects","box models posed by a facing angle","smooth follow camera","half-transparent blob shadow","F3DEX2 display list built per frame (G_VTX/G_TRI2, matrices, combiner, render modes)","Z-buffer + decal mode for coplanar surfaces","RGBA16 textures loaded to TMEM, bilinear filtered","hardware fog via the two-cycle blender","PIF/JoyBus pad polling (stick folded into the D-pad bits)"],
+      },
+      shmup: {
+        ...mk("shmup", "STARFALL 64 - a 3D Nintendo 64 rail shooter. Skim a dusk-lit plain in a delta-wing fighter that banks as it turns while drones, weaving darts and three-hit carriers come in from the horizon. Textured scrolling surface with fog, a low moon, side pylons, half-transparent bolts, engine glow and explosions that swell and fade. Shield, score and wave HUD, title / play / game over. Geometry is sent as an F3DEX2 display list: hardware transform, Z-buffer, perspective-correct bilinear textures, hardware fog."),
+        players: "1",
+        sram: "none (best score is in-session; Controller Pak / EEPROM is the real-hardware save path).",
+        mechanics: ["free flight in a window (x and height)", "auto-repeat fire, bolt pool", "three enemy types with different paths and hit points", "box-overlap collision in 3D", "wave counter speeds the spawner", "shield + score", "title / play / game over"],
+        techniques: ["a model made of Gouraud triangles, rolled by rotating its vertices before drawing","world scroll by moving the camera, ground tiles snapped to a grid","object pools","half-transparent polygons drawn after the solid ones","F3DEX2 display list built per frame (G_VTX/G_TRI2, matrices, combiner, render modes)","Z-buffer + decal mode for coplanar surfaces","RGBA16 textures loaded to TMEM, bilinear filtered","hardware fog via the two-cycle blender","PIF/JoyBus pad polling (stick folded into the D-pad bits)"],
       },
       sports: {
-        ...mk("sports", "SLAM COURT 64 - a 3D Nintendo 64 sports game (air-hockey / pong). A perspective court down its length; you control the near paddle, the CPU the far, the ball bounces in 3D (X across, Z into the screen) and scales with depth. First to 7. Title/match/game-over."),
-        players: "1 (vs CPU; the N64's extra ports can host 2-4P later)",
+        ...mk("sports", "SLAM COURT 64 - 3D Nintendo 64 air hockey. You hold the near mallet, the computer the far one, on a textured table inside an arena with lit boards, goal frames, painted lines and sloped stands with a crowd texture. The puck keeps the speed you hit it with and the mallet's own swing is added to the bounce. First to 7; the match plays itself behind the title. Geometry is sent as an F3DEX2 display list: hardware transform, Z-buffer, perspective-correct bilinear textures, hardware fog."),
+        players: "1 (vs computer; a second pad could drive the far mallet)",
         sram: "none (match score is in-session).",
-        mechanics: ["3D ball physics (X/Z)", "player + CPU paddles", "wall bounces + scoring", "tracking CPU AI", "first-to-7", "title/match/game-over"],
-        techniques: ["perspective court floor (no-cull quad)", "depth-scaled ball", "paddle/ball cubes", "capped CPU tracking"],
+        mechanics: ["mallet movement limited to your half", "circle-against-circle collision with the mallet velocity added", "board bounces, goal mouths", "computer opponent that guards, then steps out to strike", "serve / rally / goal / first to 7", "attract mode"],
+        techniques: ["fixed-point vector maths with an integer square root","arena from textured quads and lit boxes","painted lines as a decal layer","blob shadows","F3DEX2 display list built per frame (G_VTX/G_TRI2, matrices, combiner, render modes)","Z-buffer + decal mode for coplanar surfaces","RGBA16 textures loaded to TMEM, bilinear filtered","hardware fog via the two-cycle blender","PIF/JoyBus pad polling (stick folded into the D-pad bits)"],
       },
       puzzle: {
-        ...mk("puzzle", "DROP GRID 64 - a 3D Nintendo 64 falling-block puzzle. Unlike the flat-2D PS1 puzzle, this is rendered in 3D (the N64 was a 3D-first machine): the well is a perspective box of cube walls and the blocks are shaded cubes you watch fall in depth. Move/drop, full-row clear + scoring, ramping speed, stack-out = game over. Title/play/game-over."),
+        ...mk("puzzle", "DROP GRID 64 - a 3D Nintendo 64 falling-gem puzzle. Columns of three gems fall into a stone well; three or more of one colour in a row, column or diagonal shatter, the rest drop, and new lines score chains. Each gem is three Gouraud quads with a bright facet, set in a lit stone frame, seen by a gently drifting camera. Level speed-up, next-column preview, score and best. Geometry is sent as an F3DEX2 display list: hardware transform, Z-buffer, perspective-correct bilinear textures, hardware fog."),
         players: "1",
-        sram: "none (in-session hi-score).",
-        mechanics: ["integer grid model", "falling block move/drop", "full-row clear + scoring", "ramping fall speed", "stack-out game over", "title/play/game-over"],
-        techniques: ["3D-rendered well (cube walls + floor)", "blocks as shaded 3D cubes", "tilted camera into the well", "integer board logic", "SI/PIF pad edge detection"],
+        sram: "none (best score is in-session; Controller Pak / EEPROM is the real-hardware save path).",
+        mechanics: ["falling column of three, colour cycling", "move with auto-repeat, soft drop", "match scan in four directions", "gravity + chain scoring", "level speed-up", "title / play / well full"],
+        techniques: ["integer board logic kept apart from drawing","a state machine for fall / clear / settle","gems as Gouraud quads with per-vertex highlights","smooth sub-cell falling","F3DEX2 display list built per frame (G_VTX/G_TRI2, matrices, combiner, render modes)","Z-buffer + decal mode for coplanar surfaces","RGBA16 textures loaded to TMEM, bilinear filtered","hardware fog via the two-cycle blender","PIF/JoyBus pad polling (stick folded into the D-pad bits)"],
       },
     };
   })(),

@@ -11,17 +11,56 @@ a CPU coprocessor for 3D math) + the SPU (24-voice ADPCM sound). romdev runs it 
 PS1 homebrew draws by issuing **GPU primitives** (GP0 command packets) - not by
 writing a raw CPU framebuffer. The core is `beetle_psx_hw`, the **hardware** renderer
 (`hwRender: true`): it rasterizes the GPU command stream on the real GPU via
-GLES3/WebGL2 (through romdev's native-gles bridge), exactly like a console. So the
-bundled `psx.c` helper lib is a small **software-3D front end** (16.16 fixed-point
-transform + project + cull + painter sort) whose **back end emits GP0 flat-poly
-primitives** to the GPU - the GPU does the actual rasterization. (This differs from
-N64, which software-rasterizes into RDRAM; PS1 hands triangles to the GPU.)
+GLES3/WebGL2 (through romdev's native-gles bridge), exactly like a console.
 
-GP0 gotcha that cost real time: **`GP0 0x60` is a variable-size rectangle**, encoded
-as 3 words (color, top-left corner, size) - NOT a 4-vertex polygon. Feeding it
-polygon vertices stretches rects to the screen edge. Use the right command for the
-primitive (triangles = `0x20`/`0x24`/`0x28`/`0x2C` family; rects = `0x60`). Read the
-GP0 encoding carefully.
+The PS1 GPU is a **2D rasterizer**: no matrices, no Z-buffer, no perspective-correct
+texturing. Everything 3D is the program's job, and the bundled `psx.c` helper lib does
+it the way commercial games did:
+
+1. **Transform on the GTE.** The GTE (coprocessor 2) rotates and perspective-projects
+   a 16-bit vertex in about 15 cycles (`RTPS`). The lib subtracts the eye on the CPU,
+   feeds the GTE camera-relative vertices in 1/256 units and reads back screen x/y +
+   depth. Anything the GTE flags as saturated (behind the eye, off its coordinate
+   range) falls back to a 16.16 software path that clips against the frustum.
+2. **Packets in an ordering table.** Each polygon becomes a GP0 packet linked into an
+   **ordering table** (2048 depth buckets, 16 per world unit). Walking it from the far
+   end is the painter sort: there is no other hidden-surface removal.
+3. **One DMA.** Channel 2 in linked-list mode sends the whole table to the GPU.
+4. **Double buffering.** Two 320x240 buffers in VRAM; the display flips on vertical
+   blank. `psx_vsync()` waits two blanks: **30 frames a second**, like most PS1 3D games.
+
+Textures are 32x32, 15-bit, uploaded to a VRAM texture page (16 slots). Texturing is
+**affine and nearest-neighbour**: split big floors into small quads or they swim.
+
+### What the helper gives you (`#include "psx.h"`, auto-bundled)
+
+- frame: `psx_clear`, `psx_backdrop` (gradient bands behind the scene), `psx_vsync`,
+  `psx_frame` (frame counter)
+- 3D state: `psx_camera`, `psx_model` (yaw + translate), `psx_light`, `psx_fog`,
+  `psx_cull`, `psx_blend`, `psx_layer`
+- 3D primitives: `psx_gtri`/`psx_gquad` (Gouraud), `psx_tquad` (textured, cutout),
+  `psx_box` (lit box), `psx_billboard`, `psx_lit`, plus flat `psx_tri3d`/`psx_quad3d`
+- HUD: `psx_rect`, `psx_grect`, `psx_panel` (half-transparent), `psx_text`,
+  `psx_text_big`, `psx_number` (built-in 8x8 font, drawn as textured quads)
+- `psx_texture(slot, texels)`, `psx_pad`, `psx_sin`/`psx_cos`, `psx_rand`
+
+The N64 lib (`n64.h`) has the same calls with an `n64_` prefix, so a game ports by
+renaming them; the five genre examples are the same games on both consoles.
+
+### The polygon budget
+
+The transform is cheap; the rest of a polygon (sorting, fog, packet) is C on a 33 MHz
+CPU. Measured on the core: about **350 to 400 quads fit in a 30 fps frame**; past that
+the frame takes a third blank and the game slows down. A lit box costs about as much
+as 2.5 quads. Polygons rejected off-screen still cost their transform.
+
+### Sorting: use `psx_layer`
+
+Polygons sort by their average depth, so a big floor polygon can land in front of a
+small thing standing on it. `psx_layer(LAYER_GROUND)` pushes floors back in the sort,
+`LAYER_DECAL` is for things painted on them, `LAYER_SHADOW` for blob shadows,
+`LAYER_OBJECT` (default) for everything else. Keep one floor piece under about 5 units
+deep. Half-transparent polygons can be drawn at any point (they are sorted too).
 
 ## CPU / memory map (R3000A, MIPS I, 32-bit, little-endian)
 
@@ -38,22 +77,35 @@ main RAM.
 ## Booting - PS-EXE (no BIOS, no disc)
 
 PS1 boots from a **2048-byte PS-EXE header** (magic `PS-X EXE`, with `pc0` / `t_addr`
-/ `t_size` at fixed offsets). The HLE BIOS loads `t_size` bytes to `t_addr` and jumps
-to `pc0`. romdev's `build`/`cart` wrap a valid PS-EXE around your code (`wrapPsExe`) -
-no CD image, no real BIOS needed. (We never build discs; HLE + PS-EXE is enough for
-homebrew.)
+/ `t_size` at fixed offsets). romdev's `build`/`cart` wrap a valid PS-EXE around your
+code (`wrapPsExe`) - no CD image and no Sony BIOS needed.
+
+How the EXE starts: the core runs the embedded **OpenBIOS**, and where the BIOS would
+launch its shell the core calls a loader stub that copies the EXE into RAM and jumps
+to `pc0`. That hook is a romdev patch to the core
+(`scripts/patches/beetle-psx-exe-openbios-shell-hook.patch`): upstream only knows the
+Sony BIOS offset. **A core built without it never starts the EXE**: you get the
+OpenBIOS shell, a slowly spinning teal cube on dark teal at 640x478, whatever you
+built. See TROUBLESHOOTING.
 
 ## Input
 
 Homebrew reads the pad from **hardware** - the SIO handshake at `0x1F80_1040`
-(transfer `0x01`, `0x42`, read the button halfword). `input({op:'set'})` and
-`build({output:'run', holdInputs})` drive the emulated pad; the game polls SIO. The helper lib has a
-`pad_read()`.
+(send `0x01`, `0x42`, then read the two button bytes, waiting for the pad's ACK after
+each byte). `input({op:'set'})` and `build({output:'run', holdInputs})` drive the
+emulated pad; the game polls SIO with `psx_pad()`. RetroPad to PS1: `b` = CROSS,
+`a` = CIRCLE, `y` = SQUARE, `x` = TRIANGLE, `l`/`r` = L1/R1. The examples use
+`PAD_ACTION` (CROSS, so `b`) and `PAD_ALT` (SQUARE, `y`).
+
+Two details that hang a hand-rolled pad read on this core: the transmit-ready flag is
+`SIO_STAT` bit 0 (bit 2 never sets), and the receiver only arms after `SIO_DATA` has
+been read once, so read it to flush before the first byte.
 
 ## Sound
 
 The SPU (24 ADPCM voices) at `0x1F80_1C00`. Samples are SPU-ADPCM in SPU RAM, keyed on
-via the voice registers. The helper lib has a minimal tone path.
+via the voice registers. The helper lib has no sound calls yet, and the examples are
+silent: write the SPU registers yourself and check with `audioDebug`.
 
 ## MCP debug & inspection tooling - current state
 
@@ -76,7 +128,8 @@ via the voice registers. The helper lib has a minimal tone path.
 `build({platform:'ps1'})` cross-compiles with the from-scratch **mips-elf-gcc → WASM**
 toolchain (little-endian libs; a small `softint.c` supplies 64-bit divide helpers on
 the LE side), then `wrapPsExe` produces the bootable PS-EXE. `#include` the bundled
-`psx.h` for the software-3D front end + GP0 emit + SIO/SPU helpers.
+`psx.h` for the 3D renderer + HUD + pad helpers. A project that has its own `psx.c`
+(every fork does) builds that copy instead of the bundled one, so you can change the lib.
 
 ## What's NOT bundled / hardware limits
 

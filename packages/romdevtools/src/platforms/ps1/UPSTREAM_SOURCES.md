@@ -5,10 +5,10 @@ Trust hierarchy (try in order before filing an issue):
 1. **Bundled examples** (`examples/ps1/{shmup,platformer,puzzle,racing,sports}/main.c` +
    `sprite_move/`) - verified building + rendering on the GPU. Start here.
 2. **Bundled helper lib source** (`src/platforms/ps1/lib/c/psx.c` + `psx.h`) - the GPU
-   front end. Read this when a primitive renders wrong: it shows how the software-3D
-   transform feeds **GP0 GPU primitives** (the real console path - the GPU rasterizes the
-   command stream; this is NOT a software framebuffer). The GP0 `0x60` rect-vs-poly gotcha
-   is in here + TROUBLESHOOTING.
+   front end. Read this when a primitive renders wrong: it shows the GTE transform, the
+   ordering table and the **GP0 GPU primitives** it emits (the real console path - the
+   GPU rasterizes the command stream; this is NOT a software framebuffer). The GP0 `0x60`
+   rect-vs-poly gotcha is in here + TROUBLESHOOTING.
 3. **The core source** (NOT bundled - fetch on demand):
 
    | What | Upstream |

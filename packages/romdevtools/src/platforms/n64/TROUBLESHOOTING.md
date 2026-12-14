@@ -10,9 +10,9 @@ The #1 N64 bug - almost always **software-framebuffer drawing instead of the GPU
 
 1. **You poked pixels into an RDRAM framebuffer yourself.** glide64 only presents GBI
    **display lists** - it never scans out a CPU-written framebuffer. A software
-   rasterizer renders black here (and would be <1fps anyway). **Use the bundled `n64.c`
-   helper** (`n64_clear`/`n64_rect`/`n64_tri*`/`n64_quad3d` + `n64_flip`): it emits a
-   GBI display list glide64 HLEs onto the GPU. `#include "n64.h"` (auto-bundled).
+   rasterizer renders black here. **Use the bundled `n64.c` helper** (`n64_clear`,
+   `n64_gquad`/`n64_tquad`/`n64_box`, `n64_text`, `n64_flip`): it emits a GBI display
+   list glide64 HLEs onto the GPU. `#include "n64.h"` (auto-bundled).
 2. **You hand-built a display list with the wrong OSTask.** The RSP-HLE only routes a
    task to glide64 when the OSTask `type` (DMEM 0xFC0) == 1, and glide64 only accepts
    it if the task's ucode region CRC-matches a known ucode. The helper sets both (a
@@ -28,10 +28,36 @@ all of this - diff your code against it.
 
 ## "Geometry is wrong / triangles inside-out / nothing where expected"
 
-3D pipeline math (the helper transforms + projects to screen space, then scan-converts
-triangles into GPU fill-rect spans). Check: 16.16 fixed-point throughout, back-face
-winding matches your vertex order, perspective divide before the viewport map, and the
-vertices land on-screen. Diff against the helper's draw order.
+Check the winding first: a polygon is visible when its vertices run **clockwise on
+screen** (a floor seen from above: far-left, far-right, near-right, near-left).
+`n64_cull(0)` draws both sides while you find out. A polygon with any vertex further
+than about 127 units from the camera is skipped (16-bit vertices in 1/256 units).
+
+## "Surfaces shimmer where they touch / a shadow flickers"
+
+Z-fighting: two polygons in the same plane. Draw the upper one with
+`n64_layer(LAYER_DECAL)` (or `LAYER_SHADOW`), which selects the RDP decal mode, and go
+back to `LAYER_OBJECT` after.
+
+## "A half-transparent polygon hides what is behind it, or vanishes"
+
+Blended polygons test the Z-buffer but do not write it, and they blend with what is
+already drawn. Draw them AFTER the solid scene (`n64_blend(1)` ... `n64_blend(0)`),
+and the HUD after that. Fog is not applied to blended polygons (the fog amount
+travels in the vertex alpha).
+
+## "The game runs at half or double speed"
+
+`n64_flip()` waits `VI_PER_FRAME` vertical blanks (1, in `n64.c`). This core returns a
+host frame at each buffer swap and each blank, so 1 gives 30 game frames a second.
+If your loop skips `n64_flip()` on some frames, or an emulator counts only blanks,
+the pace changes: measure with the `n64_frame` counter.
+
+## "A libdragon / tiny3d ROM boots but shows nothing"
+
+Expected on this core: those ROMs draw through their own RSP microcode, which a
+high-level graphics plugin cannot interpret. `frame({op:'step'})` runs,
+`frame({op:'screenshot'})` says "no frame produced yet". Not a fault in the ROM.
 
 ## "Build fails: 'relocation truncated to fit'"
 
