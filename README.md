@@ -8,6 +8,8 @@ npx romdevtools
 
 That starts the server on `http://127.0.0.1:7331`. It works the same on Linux, Windows and macOS (Node 24 or newer). The output is a standard ROM (`.nes`, `.gb`, `.md`, `.sfc`, `.gba`, ...) that runs in other emulators, on flash carts and on real hardware.
 
+Or just tell your coding agent you want to use https://romdev.org. The site has the setup steps for agents at [romdev.org/llms.txt](https://romdev.org/llms.txt).
+
 ## What it does
 
 romdev exposes 38 tools over MCP and plain HTTP. Each tool is a verb with an operation axis, such as `memory({op:'search'})` or `disasm({target:'cfg'})`.
