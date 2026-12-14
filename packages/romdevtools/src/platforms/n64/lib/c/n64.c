@@ -218,15 +218,28 @@ void n64_flip(void)
 /* ── input: read controller port 0 via the SI/PIF JoyBus poll. ── */
 static unsigned int read_pad(void)
 {
-    volatile unsigned int *pif = (volatile unsigned int *)0xBFC007C0;
-    volatile unsigned int *si  = (volatile unsigned int *)0xA4800000;
-    unsigned int buttons;
-    pif[0] = 0xFF010401; pif[1] = 0xFFFFFFFF; pif[2] = 0xFFFFFFFF;
-    pif[3] = 0xFE000000; pif[4] = 0; pif[5] = 0; pif[6] = 0; pif[7] = 1;
-    si[1] = 0x1FC007C0;
-    { volatile int t; for (t = 0; t < 5000; t++) { } }
-    buttons = pif[1] >> 16;
-    return (~0u) & buttons;
+    static unsigned int block[16] __attribute__((aligned(16)));
+    volatile unsigned int *cmd = U32P((unsigned int)block);
+    volatile unsigned int *si = U32P(0x04800000);
+    unsigned int addr = (unsigned int)block & 0x1FFFFFFFu;
+    int i;
+    /* One channel-0 button request, then end the JoyBus list. */
+    cmd[0] = 0xff010401;
+    cmd[1] = 0;
+    cmd[2] = 0xfe000000;
+    for (i = 3; i < 15; i++) cmd[i] = 0;
+    cmd[15] = 1;
+
+    /* SI transfers a full 64-byte block in each direction. */
+    si[0] = addr;
+    si[4] = 0x1fc007c0; /* WR64B: RDRAM to PIF */
+    while (si[6] & 3u) { }
+    si[6] = 0;
+    si[0] = addr;
+    si[1] = 0x1fc007c0; /* RD64B: PIF to RDRAM */
+    while (si[6] & 3u) { }
+    si[6] = 0;
+    return (cmd[0] & 0xc000u) ? 0 : cmd[1] >> 16;
 }
 unsigned int n64_pad(void) { return read_pad(); }
 int n64_pressed(unsigned int mask) { return (n64_pad() & mask) ? 1 : 0; }

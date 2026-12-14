@@ -53,7 +53,7 @@ don't write the header/IPL3 - the toolchain does (`wrapN64Rom`).
 
 Homebrew reads controllers from **hardware** (the PIF/JoyBus), not via injection. The
 host's `input({op:'set'})` / `build({output:'run', holdInputs})` drive the emulated pad; the game polls JoyBus and
-sees them. The helper lib exposes a `pad_read()`.
+sees them. The helper exchanges a 64-byte JoyBus block over SI DMA. Use `n64_pad()` for the button mask or `n64_pressed(mask)` to test buttons.
 
 ## Sound
 

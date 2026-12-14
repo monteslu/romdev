@@ -46,6 +46,7 @@ test("N64: a toolchain-built homebrew boots + RENDERS on the GPU (glide64 GBI dl
         probe[0] = task[6]; probe[1] = task[7];
         probe[2] = task[4]; probe[3] = task[12];
         probe[4] = *(volatile unsigned *)0xA4001000;
+        probe[5] = n64_pad();
       } }`;
   const built = await buildForPlatform({ platform: "n64", source: src, sourceName: "main.c" });
   assert.ok(built.ok, `homebrew builds: ${(built.log || "").slice(-200)}`);
@@ -89,6 +90,15 @@ test("N64: a toolchain-built homebrew boots + RENDERS on the GPU (glide64 GBI dl
     }
     assert.ok(nonBlack > 20000, `N64 GBI dlist rendered on the GPU (not black): ${nonBlack} px`);
     assert.ok(colors.size >= 3, `multiple colors (clear + faces + rect): ${colors.size}`);
+
+    const buttons = () => Buffer.from(host.readMemory("system_ram", 0x300014, 4)).readUInt32LE();
+    assert.equal(buttons(), 0, "idle controller");
+    host.setInput({ ports: [{ start: true }] });
+    host.stepFrames(12);
+    assert.equal(buttons(), 0x1000, "Start reaches the game");
+    host.setInput({ ports: [{}] });
+    host.stepFrames(12);
+    assert.equal(buttons(), 0, "Start released");
 
     // cpuState - the R4300 register file (cheat+regsnap-enabled core build).
     if (host.mipsRegsSupported()) {
