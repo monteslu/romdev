@@ -40,6 +40,12 @@ export function packP8({ lua, p8, version = 18, sections = {} } = {}) {
     throw new Error("pico8 build: provide `lua` (the cart's Lua source) or a full `p8`.");
   }
 
+  // A path pasted into source would otherwise package successfully as Lua
+  // and fail later inside FAKE-08. Never read a path implicitly here.
+  if (/^(?:[a-z]:[\\/]|[\\/]|\.\.?[\\/])[^\r\n]+\.(?:p8|lua)$/i.test(lua.trim())) {
+    throw new Error("pico8 build: source looks like a file path. Use sourcePath for a file, path for a project directory, or source for literal Lua or cartridge text.");
+  }
+
   // Validate any extra section names.
   for (const name of Object.keys(sections)) {
     if (!KNOWN_SECTIONS.includes(name)) {

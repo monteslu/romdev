@@ -164,7 +164,22 @@ Any streamable-HTTP MCP client can use `http://127.0.0.1:7331/mcp`. Both the ses
 
 Without MCP, every tool is an HTTP route: `POST /tool/{name}` with a JSON body and an `x-romdev-session` header. `GET /openapi.json` describes them, `GET /documentation` is a browsable console, and `GET /skills/romdev/SKILL.md` is an Agent Skill generated from the running server.
 
-Then describe what you want:
+### Small context windows
+
+Start the server with `ROMDEV_COMPACT=1 npx romdevtools` to shorten MCP descriptions. All tool names, operations and validation rules stay available. Reconnect the client after changing modes. The default skill and connection instructions list supported systems even when a local core is missing. Check the selected system with `platform({op:"list",platform:"nes",slim:true})`.
+
+Use the built-in compiler, emulator, debugger and capture tools. Search before writing a helper.
+
+```js
+catalog({op:"search",query:"take a screenshot"})
+catalog({op:"help",tool:"frame",fields:["path","frames"]})
+frame({op:"screenshot"})
+frame({op:"video",frames:480,path:"/absolute/game.mp4"})
+```
+
+The last two calls use the loaded game. Video uses the server’s ffmpeg integration. For a complete tool description use `catalog({op:"help",tool:"frame",detail:true})`. The full HTTP manual is at `/skills/romdev/SKILL.md?full=1`. Refresh saved skills from `/skills/romdev/SKILL.md` after updating.
+
+Then describe what you want
 
 ```
 > Make me a tiny NES game where a sprite moves around the screen.

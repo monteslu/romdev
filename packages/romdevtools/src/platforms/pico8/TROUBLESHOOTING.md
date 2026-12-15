@@ -4,6 +4,10 @@
 
 Packaging preserves Lua as text. Inspect the first frame, check the reported line against the __lua__ section and reduce to _draw with cls(1) and print("ok",4,4,7). Restore initialization, update and drawing separately. Keep one cartridge header and one __lua__ marker. Use plain .p8 text for this build path.
 
+## FAKE-08 shows its cart browser
+
+If `build({output:"run"})` reports `stage:"run"` with `check:"fake08CartBrowser"`, or `frame({op:"verify"})` lists that issue, the emulator is showing its menu. Check the Lua for syntax errors and missing functions. For example, PICO-8 has no built-in `tri()`. Use `line()` or `rectfill()` to draw the ship. Rebuild, check the HUD, then move the player and inspect the next frame. A saved image alone cannot confirm gameplay.
+
 ## A button does nothing or fires twice
 
 Check `input({op:"layout",platform:"pico8"})`. O is b and X is a. Wait for title input to unlock, hold for several frontend frames, then release explicitly. btnp repeats on long presses. For a hard drop or restart use a rising edge if repeat would be harmful.

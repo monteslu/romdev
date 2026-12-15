@@ -17,9 +17,17 @@ test("the written skill is the served skill, plus its generated stamp", async ()
   const { stop } = mountHttpToolRoutes(app, { version: "9.9.9" });
   try {
     const server = await new Promise((resolve) => { const s = app.listen(0, "127.0.0.1", () => resolve(s)); });
-    const served = await (await fetch(`http://127.0.0.1:${server.address().port}/skills/romdev/SKILL.md`)).text();
+    const port = server.address().port;
+    const url = `http://127.0.0.1:${port}/skills/romdev/SKILL.md`;
+    const served = await (await fetch(url)).text();
+    const full = await (await fetch(url + "?full=1")).text();
     server.close();
-    const written = await liveSkillDoc({ generatedAt: "2026-01-01T00:00:00.000Z" });
+    for (const guide of [served, full]) {
+      assert.ok(guide.includes(`Use http://localhost:${port}.`));
+      assert.ok(guide.includes(`npx romdevtools --port ${port}`));
+    }
+    assert.ok(full.includes(`http://localhost:${port}/skills/romdev/SKILL.md?full=1`));
+    const written = await liveSkillDoc({ port, generatedAt: "2026-01-01T00:00:00.000Z" });
     assert.equal(stripStamp(written), served, "same document apart from the generated lines");
     assert.match(written, /generated: "2026-01-01T00:00:00.000Z"/);
     for (const part of [/NEVER install a host compiler/, /POST \/tool\/\{name\}/, /## Making a game/, /# TOOL REFERENCE/, /never invented/, /op:'ledger'/]) {

@@ -8,6 +8,7 @@
 // the project elsewhere and rebuild with cc65/sdcc directly, every byte
 // that compiles is in the directory.
 
+import { nextActions } from "../discovery.js";
 import { jsonContent, safeTool } from "../util.js";
 import { starterSnippetsCore, copyStarterSnippetsCore } from "./snippets.js";
 
@@ -3176,7 +3177,15 @@ ${buildBlock}
 - No-vision render health: \`frame({op:"verify"})\` - "is the game actually rendering?" in one call.
 - Human eyes: \`playtest({op:"open"})\` - a live window that follows your rebuilds; the emulator stays available to every other tool.
 `;
-  await fs.writeFile(path.join(projPath, "README.md"), readme, "utf-8");
+  const toolGuide = `
+## Capture and debug with romdev
+
+Use the built-in compiler, emulator and debugger. Read [the ${platform} guide](MENTAL_MODEL.md) before editing.
+After a run, use the same session for \`${nextActions.screenshot}\` or \`${nextActions.video}\`.
+Replace the example path with an absolute output path. For debugger and asset tools, try
+\`catalog({op:"search",query:"inspect variables",platform:"${platform}"})\` before writing a helper.
+`;
+  await fs.writeFile(path.join(projPath, "README.md"), readme + toolGuide, "utf-8");
   writtenFiles.push("README.md");
 
   const gitignore = `# Build outputs\n*${romExt}\n${platform === "pico8" ? "!main.p8\n" : ""}*.o\n*.rel\n*.ihx\n*.lst\n*.map\n*.sym\n*.dbg\n\n# Editor\n.vscode/\n.idea/\n*.swp\n.DS_Store\n`;
@@ -3442,7 +3451,10 @@ export function registerProjectTools(server, z) {
           examples.sort((a, b) => (a.kind === b.kind ? a.example.localeCompare(b.example) : a.kind === "game" ? -1 : 1));
           return jsonContent({
             count: examples.length,
-            doctrine: "Fork the example whose CORE LOOP matches your game; op:'show' the others for techniques to graft. " +
+            ...(examples.length ? { fork: {
+              op: "fork", example: examples[0].example, name: "MyGame", path: "/absolute/path/to/MyGame",
+            }} : {}),
+            doctrine: "Replace the fork fields with the closest example ID, your game name and a new absolute project path. Use op:'show' to inspect other examples. " +
               "Ranked: nearest fork alone > fork + one graft > fork + many grafts - prefer the leftmost that gets your game made.",
             uncoveredGenres: UNCOVERED_GENRE_GUIDANCE,
             examples,

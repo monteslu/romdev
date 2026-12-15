@@ -1,3 +1,4 @@
+import { nextActions } from "../discovery.js";
 import { resolveCore, coresFor } from "../../cores/registry.js";
 import { existsSync, readFileSync } from "node:fs";
 import nodePath from "node:path";
@@ -94,6 +95,7 @@ export function registerLifecycleTools(server, z, sessionKey) {
       const caps = host.getCapabilities();
       const result = {
         loaded: true, platform, kind: caps.kind,
+        ...(!slotB ? { nextActions } : {}),
         ...(slotB ? { slot: "b" } : {}),
         mediaKind: host.status.mediaKind,
         ...(bytes ? { bytes: bytes.length } : { path: host.status.mediaPath }),
@@ -233,6 +235,7 @@ export function registerLifecycleTools(server, z, sessionKey) {
     const settleFrames = host.status.settleFramesUsed || 0;
     const payload = jsonContent({
       loaded: true,
+      ...(!slotB ? { nextActions } : {}),
       platform,
       ...(slotB ? { slot: "b" } : {}),
       core: resolved.coreName,

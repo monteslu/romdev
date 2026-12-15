@@ -60,3 +60,13 @@ test("FAKE-08 can collect all five coins and reach the flag using only pad input
   hold(16,{left:true});
   assert.deepEqual([...host.readMemory("system_ram",0x4300,2)], [5,1]);
 });
+
+test("PICO-8 rejects a path in literal source before it reaches the emulator", async () => {
+  for (const source of ["/tmp/Space Courier/main.p8", "./main.lua", "C:\\demo\\game.p8"]) {
+    const built = await buildForPlatform({ platform: "pico8", source });
+    assert.equal(built.ok, false);
+    assert.match(built.log, /sourcePath/);
+  }
+  const valid = await buildForPlatform({ platform: "pico8", source: 'print("/tmp/main.p8")' });
+  assert.equal(valid.ok, true);
+});

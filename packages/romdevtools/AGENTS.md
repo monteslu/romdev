@@ -33,7 +33,11 @@ You drive the work. The human directs: they may want a game, a disassembly, a ro
 
 `platform({op:'docs', platform})` lists what a platform ships; `platform({op:'docs', platform:'guide'})` lists the guides.
 
-## The one hard rule: never install a compiler or emulator
+## Use romdev’s compiler, emulator and debugger
+
+Before writing a helper, try `catalog({op:"search",query:"your task"})`. Use `catalog({op:"help",tool:"frame",fields:["path"]})` for focused help.
+Use `frame({op:"screenshot"})` for PNGs and `frame({op:"video",frames:480,path:"/absolute/game.mp4"})` for video with sound.
+Use `cpu`, `memory`, `watch` and `breakpoint` for debugging. Never install an external debugger for this work.
 
 You never need, and must never install, a compiler or emulator to build or run a ROM here. Every compiler, assembler and linker (cc65, sdcc, gcc and binutils for m68k/arm/mips/sh, tcc, wla, rgbds, asar, dasm), every SDK (SGDK, PVSnesLib, libtonc/libgba, cc65 libs) and every emulator core is bundled as WASM and runs through these tools: `build`, `loadMedia`, `frame`, the inspectors, `playtest`.
 

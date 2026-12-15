@@ -1,0 +1,211 @@
+// Discoverability is independent of installed payloads. Keep this module free
+// of host/toolchain imports so clients can orient before opening a session.
+import { CORES } from "../cores/registry.js";
+
+export function supportedSystems(cores = CORES) {
+  return "Supported systems include those needing extra packages. " +
+    Object.entries(cores).map(([id, core]) => {
+      const name = core.displayName.split(" (")[0];
+      return name === id ? name : id + "=" + name;
+    }).join(", ") + ". Also runs wasmcart and jsgame.";
+}
+
+export const toolSummary = {
+  catalog: "Search tasks, get tool help, recover session status",
+  platform: "Supported systems, available cores, toolchains, hardware guides",
+  examples: "Start a game here. List by platform, then fork with example, name and absolute path. Use show to inspect source.",
+  build: "Compile, assemble and link a ROM. output=run also loads and takes a screenshot",
+  loadMedia: "Load a ROM, disk, game or cart in the built-in emulator",
+  frame: "Screenshot PNG, advance frames, record MP4 with audio, verify output or measure timing",
+  input: "Controller, keyboard, mouse, sequences and reactive bots",
+  host: "Play live, pause, resume, reset or unload",
+  playtest: "Open a playable window for a human",
+  state: "Save, restore and compare states, SRAM and disk files",
+  recordSession: "Sample screenshots and memory over time. For MP4 use frame op=video",
+  regression: "Capture or check a golden reference",
+  cpu: "Read CPU registers, set a register or call a routine",
+  memory: "Read, write, search and compare RAM",
+  symbols: "Look up symbols, addresses and program structure",
+  breakpoint: "Break on execution, reads or writes",
+  watch: "Trace memory, PC, DMA and copies",
+  runUntil: "Advance to a debugger condition",
+  disasm: "Disassemble, find references, decompile or recompile",
+  decomp: "Manage matching decompilation and skill updates",
+  background: "Inspect tilemaps, layers and render state",
+  tiles: "Read or preview tile graphics",
+  sprites: "Inspect, capture and extract sprites",
+  palette: "Read live colors and platform palettes",
+  importArt: "Import assets from editor files or ROMs",
+  encodeArt: "Convert PNG images to tiles, palettes and tilemaps",
+  encodeAudio: "Convert music and sound effects to platform formats",
+  audioDebug: "Inspect sound chips or record audio",
+  videoDebug: "Inspect video hardware and registers",
+  wasm: "Inspect cart ABI, debug state, events and exports",
+  files: "Read, write and list files",
+  cheats: "Look up, apply or make cheat codes",
+  romPatch: "Patch ROM bytes, pointers, headers and graphics",
+  assembleSnippet: "Assemble short code snippets to bytes",
+  cart: "Identify, extract and wrap cartridge or disk formats",
+  pack: "Package wasmcart or jsgame projects",
+  text: "Find, learn and encode game text",
+  feedback: "Record and review romdev feedback",
+};
+
+export const nextActions = {
+  screenshot: 'frame({"op":"screenshot"})',
+  play: 'input({"op":"press","button":"start","frames":2})',
+  video: 'frame({"op":"video","frames":480,"path":"/absolute/game.mp4"})',
+};
+
+export const firstSteps = [
+  "Use romdev first. NEVER install a host compiler, assembler, linker, emulator or debugger for game development. These are built in. Use build, loadMedia, cpu, memory, breakpoint and watch.",
+  "Use frame for screenshots and gameplay video. Never write a capture script, screen grabber, recording pipeline, emulator harness, compiler wrapper, debugger or asset converter for a task romdev supports.",
+  'Before making a helper, search catalog({"op":"search","query":"your task"}). On failure read the error, check catalog({"op":"help","tool":"frame"}) or the platform troubleshooting guide and retry the built-in tool.',
+  "Once loaded, take a PNG with " + nextActions.screenshot + ' or frame({"op":"stepAndShot","frames":60,"path":"/absolute/game.png"}).',
+  "Record an MP4 with game sound using " + nextActions.video + " (8 seconds at 60 Hz). recordSession samples images and memory.",
+  supportedSystems(),
+  'Read only the selected system’s guide before coding. For NES use platform({"op":"doc","platform":"nes","name":"mental_model"}). Check installed support via platform({"op":"list","platform":"nes","slim":true}). A missing core does not mean the system is unsupported.',
+  'Start with examples({"op":"list","platform":"nes"}), fork one, then build({"output":"run","platform":"nes","path":"/absolute/project"}). This returns a screenshot. Use screenshotPath to save it.',
+  'Debug with cpu({"op":"read"}) and memory({"op":"regions"}). Convert PNG graphics with encodeArt, music with encodeAudio. Check fps with frame({"op":"timing","frames":120}).',
+  'Drive input with ' + nextActions.play + '. Open playtest({}) for a human. Use host({"op":"play","seconds":60}) for live playback.',
+  'After losing context use catalog({"op":"status"}). For debugging, assets or music use platform({"op":"doc","platform":"guide","name":"debugging"}) or substitute assets or music. Before a ROM hack read the romhacking playbook.',
+].join("\n");
+
+// Examples use template paths. Search only returns data and never calls a tool.
+const tasks = [
+  ["frame", "screenshot screenshots screen shot capture png look at game grab screen see picture snapshot framebuffer preview", {op:"screenshot", path:"/absolute/game.png"}],
+  ["frame", "advance step frames then screenshot stepandshot", {op:"stepAndShot", frames:60}],
+  ["frame", "record video mp4 footage movie clip gameplay with audio sound recording", {op:"video",frames:480,path:"/absolute/game.mp4"}],
+  ["frame", "performance benchmark timing fps", {op:"timing", frames:120}],
+  ["recordSession", "timeline sample screenshots memory every interval", {frames:120,sampleEvery:30,outputDir:"/absolute/shots"}],
+  ["build", "build compile compiler assemble assembler link linker toolchain run source code", {output:"run",platform:"nes",path:"/absolute/project"}],
+  ["loadMedia", "emulate emulator boot launch load play rom", {platform:"nes",path:"/absolute/game.nes"}],
+  ["input", "controller press button simulate player gamepad start", {op:"press",button:"start",frames:2}],
+  ["input", "automate scripted inputs sequence", {op:"sequence",steps:[{frames:30,ports:[{right:true}]}]}],
+  ["memory", "inspect variables peek read ram memory", {op:"read",region:"system_ram",offset:0,length:16}],
+  ["memory", "poke write ram", {op:"write",region:"system_ram",offset:0,hex:"01"}],
+  ["cpu", "debug debugger registers cpu", {op:"read"}],
+  ["breakpoint", "breakpoint stop execution pc", {on:"pc",address:32768}],
+  ["examples", "starter examples templates sample games create make scaffold fork", {op:"list",platform:"nes"}],
+  ["encodeArt", "convert png image tiles tileset sprite sheet graphics assets", {stage:"tiles",intent:"homebrew",platform:"snes",pngPath:"/absolute/art.png",outputDir:"/absolute/tiles"}],
+  ["encodeAudio", "convert sound effects samples brr pcm", {target:"brr",pcmPath:"/absolute/effect.pcm"}],
+  ["encodeAudio", "music song compose famitone", {target:"famitone",txtPath:"/absolute/music.txt"}],
+  ["audioDebug", "capture record audio sound wav", {op:"record",frames:180,path:"/absolute/audio.wav"}],
+  ["audioDebug", "inspect sound chip audio debugger", {op:"inspect",chip:"nes"}],
+  ["sprites", "extract inspect sprite oam", {op:"inspect"}],
+  ["playtest", "playtest window human", {op:"open"}],
+  ["disasm", "disassemble disassembly", {target:"rom",platform:"nes",path:"/absolute/game.nes",length:32}],
+  ["disasm", "decompile pseudocode", {target:"decompile",platform:"nes",path:"/absolute/game.nes",address:32768}],
+  ["platform", "supported systems available consoles platforms", {op:"list",slim:true}],
+];
+
+const words = text => text.toLowerCase().match(/[a-z0-9]+/g) ?? [];
+const ignore = new Set(words("a an the of to with at i my for how do on and game"));
+const aliases = new Map();
+for (const [id, {displayName,aka}] of Object.entries(CORES)) {
+  const names = [...displayName.split(" (")[0].split(" / "), ...(aka ?? "").split(",")];
+  for (const name of [...names,id]) if (name) aliases.set(words(name).join(""),id);
+}
+for (const id of ["wasmcart","jsgame"]) aliases.set(id,id);
+aliases.set("gameboycolor","gbc");
+
+// Match complete words, preferring Game Boy Color over Game Boy.
+function systemFromQuery(terms) {
+  for (let size = Math.min(terms.length,5); size; size--) {
+    for (let i = 0; i + size <= terms.length; i++) {
+      const id = aliases.get(terms.slice(i,i+size).join(""));
+      if (id) return id;
+    }
+  }
+}
+
+export function searchTasks(query, platform) {
+  const terms = words(query);
+  const tokens = new Set(terms.filter(w => !ignore.has(w)));
+  const system = platform ? aliases.get(words(platform).join("")) : systemFromQuery(terms);
+  if (platform && !system) throw new Error("Unknown system. See platform({op:'list',slim:true}).");
+  if (system) tokens.add(system);
+  const video = ["mp4","movie","video","footage","clip"].some(t => tokens.has(t)) || (tokens.has("gameplay") && tokens.has("record"));
+  const audio = tokens.has("audio") || tokens.has("sound");
+  const candidates = [...tasks];
+  const native = system === "wasmcart" || system === "jsgame";
+  if (system) candidates.push(["platform",system + " hardware docs guide mental model",
+    native ? {op:"docs",platform:"guide"} : {op:"doc",platform:system,name:"mental_model"}]);
+  const ranked = candidates.map(([tool, keywords, args]) => {
+    const tags = new Set(words(keywords));
+    let score = 0;
+    for (const word of tokens) if (tags.has(word)) score += word === system ? 1 : 3;
+    if (tokens.has(tool.toLowerCase())) score += 2;
+    if (args.op === "video" && !video && !tokens.has("record") && !tokens.has("recording")) score = 0;
+    if (args.op === "video" && video && !tokens.has("screenshot") && !tokens.has("png")) score += 4;
+    if (args.op === "screenshot" && (tokens.has("screenshot") || tokens.has("png")) && !tokens.has("convert")) score += 4;
+    if (tool === "encodeArt" && (tokens.has("tiles") || tokens.has("tileset"))) score += 3;
+    if (tool === "encodeAudio" && args.target === "famitone" && tokens.has("music")) score += 2;
+    if (tool === "audioDebug" && args.op === "record" && !video && audio &&
+        (tokens.has("capture") || tokens.has("record"))) score += 5;
+    if (native && ["build","examples","disasm","encodeArt"].includes(tool)) return {score:0};
+    const example = {...args};
+    if (system && "platform" in example) {
+      example.platform = system;
+      if (tool === "loadMedia" || tool === "disasm") example.path = "/absolute/game." + ({
+        snes:"sfc", genesis:"md", c64:"prg", n64:"z64", ps1:"exe", dreamcast:"elf", pico8:"p8",
+        gametank:"gtr", atari2600:"a26", atari7800:"a78", msx:"rom", lynx:"lnx", sync32:"s32", wasmcart:"wasc",
+      }[system] ?? system);
+    }
+    // Avoid presenting a different machine's driver as a recipe for this one.
+    if (system && ((tool === "encodeAudio" && system !== (args.target === "brr" ? "snes" : "nes")) ||
+        (tool === "audioDebug" && args.chip && system !== args.chip))) return {score,tool};
+    return {score, tool, example};
+  });
+  for (const [tool, description] of Object.entries(toolSummary)) {
+    const score = [...tokens].filter(t => words(description).includes(t)).length;
+    if (score || tokens.has(tool.toLowerCase())) ranked.push({tool, score:tokens.has(tool.toLowerCase()) ? 2 : score});
+  }
+  const seen = new Set();
+  const matches = [];
+  for (const {score,tool,example} of ranked.sort((a,b) => b.score-a.score)) {
+    if (!score || seen.has(tool)) continue;
+    seen.add(tool);
+    matches.push({tool, purpose:toolSummary[tool], ...(example ? {example} : {})});
+    if (matches.length === 3) break;
+  }
+  return {matches, hint:matches.length ? "Adapt example paths and parameters. Use catalog({op:'help',tool}) for details." : "Try a tool name or catalog({op:'categories'}) before creating a helper."};
+}
+
+// Keep the full definitions for per-tool help. Only the MCP listing changes.
+// Both SDK generations validate against the original Zod shape.
+const originals = new WeakMap();
+export function compactListing(server, z, {modern = false} = {}) {
+  for (const [name, entry] of Object.entries(server._registeredTools)) {
+    const schema = entry.inputSchema;
+    if (!schema?.meta || !toolSummary[name] || name === "catalog") continue;
+    originals.set(entry, {schema, description:entry.description});
+    entry.description = toolSummary[name];
+    // Match each SDK's schema dialect so tuples keep items vs prefixItems.
+    const target = modern ? "draft-2020-12" : "draft-7";
+    const full = z.toJSONSchema(schema, {io:"input", target});
+    const brief = JSON.parse(JSON.stringify(full, (key, value) =>
+      key === "description" && typeof value === "string" ? undefined : value));
+    entry.inputSchema = schema.meta({properties:brief.properties});
+  }
+}
+
+export function toolHelp(server, z, name, fields, detail) {
+  if (!name || !Object.hasOwn(server._registeredTools ?? {},name)) throw new Error("Choose a registered tool, e.g. catalog({op:'help',tool:'frame'}).");
+  const entry = server._registeredTools[name];
+  const original = originals.get(entry);
+  const schema = z.toJSONSchema(original?.schema ?? entry.inputSchema, {io:"input"});
+  const description = original?.description ?? entry.description;
+  if (detail) return {tool:name, description, schema};
+  const props = schema.properties ?? {};
+  const options = Object.keys(props);
+  for (const field of fields ?? []) {
+    if (!Object.hasOwn(props,field)) throw new Error(`Unknown ${name} field '${field}'. Options: ${options.join(", ")}`);
+  }
+  const examples = tasks.filter(([tool]) => tool === name).map(([, ,args]) => args);
+  const selectors = Object.fromEntries(["op","target","on","output","stage","view","intent","source"]
+    .filter(key => props[key]?.enum).map(key => [key,props[key].enum]));
+  return {tool:name, purpose:toolSummary[name], required:schema.required ?? [], selectors,
+    ...(fields?.length ? {fields:Object.fromEntries(fields.map(f => [f,props[f]]))} : {options,examples}),
+    hint:"Use fields for individual parameters, or detail:true for the full manual and schema."};
+}

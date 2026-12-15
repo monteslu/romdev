@@ -292,7 +292,7 @@ export function mountHttpToolRoutes(app, opts = {}) {
   // decomp({op:'skill', action:'write'}), both through liveSkillDoc().
   const serveSkill = async (req, res) => {
     try {
-      res.type("text/markdown").send(await liveSkillDoc());
+      res.type("text/markdown").send(await liveSkillDoc({full:req.query.full === "1", port:req.socket.localPort}));
     } catch (e) {
       res.status(500).type("text/plain").send(`could not build the skill document: ${e?.message ?? e}`);
     }
