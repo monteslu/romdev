@@ -451,8 +451,14 @@ export async function buildZ80C(args) {
   const banks = isSm83 ? bankedAreas(objects) : [];
   const badBank = banks.find((b) => b < 2 || b > GB_LAST_BANK);
   if (badBank !== undefined) {
-    cb.log += `\n[buildZ80C] bank ${badBank}: switchable ROM banks are 2-${GB_LAST_BANK} (0 and 1 are the fixed 32 KB)\n`;
+    cb.log += `\n[buildZ80C] bank ${badBank}: switchable ROM banks are 2-${GB_LAST_BANK} (0 is fixed and 1 is the startup bank)\n`;
     return { binary: null, log: cb.log, exitCode: 1, stage: "sdld" };
+  }
+  // Older published sdasgb emits XL3. sdld silently truncates bit 24,
+  // so e.g. bank 300 would overwrite bank 44 even on a successful link.
+  if (banks.some(b => b >= 256) && [crt0Rel, ...Object.values(objects)].some(rel => /^XL[23]\b/.test(rel))) {
+    cb.log += "\n[buildZ80C] MBC5 banks 256-511 require XL4 objects. Rebuild with the patched sdasgb (scripts/build-sdcc.sh).\n";
+    return { binary: null, log: cb.log, exitCode: 1, stage: "sdasgb" };
   }
   const link = await runSdld({
     objects,

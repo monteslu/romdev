@@ -144,7 +144,7 @@ void    sound_off(void);
 
 /* ── ROM banks (MBC5: up to 512 x 16 KB). One switchable bank sits at $4000-$7FFF; current_rom_bank says which
  *    (1 at power-on). Switch only through SWITCH_ROM, so SDCC's banked calls (`__banked` functions in a file with
- *    `#pragma codeseg CODE_<n>`, n = 1-255, via ___sdcc_bcall_ehl in crt0) and nested switches return to the right
+ *    `#pragma codeseg CODE_<n>`, n = 2-255, via ___sdcc_bcall_ehl in crt0) and nested switches return to the right
  *    bank. Constants go to bank n with `#pragma constseg CODE_<n>` (n up to 511). Code that switches banks must itself
  *    sit outside $4000-$7FFF. */
 extern volatile uint16_t current_rom_bank;

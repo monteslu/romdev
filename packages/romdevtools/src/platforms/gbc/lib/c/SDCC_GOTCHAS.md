@@ -65,8 +65,9 @@ mid-block decls with the correct file:line before SDCC runs.
 
 ## ROM banks (MBC5): data and code past 32 KB
 
-A cart's first 32 KB are always mapped; anything more lives in switchable 16 KB banks, one at a time at
-`$4000-$7FFF`. The bundled runtime supports it:
+Bank 0 stays at `$0000-$3FFF`. Bank 1 starts at `$4000-$7FFF` and disappears while another bank is selected.
+Keep code that must run during a switch, including interrupt handlers, in bank 0.
+Banks 256–511 need the patched XL4 assembler. An older XL3 build will reject them to prevent data loss.
 
 - **Data:** a file that starts with `#pragma constseg CODE_<n>` (n = 2-511) keeps every constant in it (strings and
   pointer tables too) in bank n. Read it after `SWITCH_ROM(n)` and switch back to the bank you came from

@@ -1,8 +1,6 @@
 --- a/sdas/asgb/gbmch.c
 +++ b/sdas/asgb/gbmch.c
-@@ -748,7 +748,9 @@
-         hilo = 0;
- 
+@@ -750,5 +750,7 @@
          /*
 -         * Address Space
 +         * Address Space: 32 bits, so a switchable ROM bank n can be linked at

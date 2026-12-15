@@ -152,7 +152,7 @@ init::
 ;;     ld e, #<bank>  ;  ld hl, #<function>  ;  call ___sdcc_bcall_ehl
 ;; with the arguments on the stack, where the function looks for them 4
 ;; bytes further up: our return address and the caller's bank. Code banks
-;; are 1-255 (the bank travels in e). The return value (a, bc or debc)
+;; are 2-255 (the bank travels in e). The return value (a, bc or debc)
 ;; passes through untouched. This code must stay in bank 0, which it does
 ;; as part of crt0.
         .area   _DATA
