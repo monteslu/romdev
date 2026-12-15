@@ -1,3 +1,5 @@
+import { pluginFor } from "../../plugins/catalog.js";
+import { ensureInstalled } from "../../plugins/install.js";
 // Platform documentation tools - exposes the MENTAL_MODEL.md and
 // TROUBLESHOOTING.md files that live under src/platforms/<platform>/
 // to the agent via MCP. Templates reference these docs in their
@@ -69,8 +71,13 @@ GUIDES.guides = GUIDES.guide;
  *
  * @returns {Promise<Array<{name: string, file: string, bytes: number}>>}
  */
+async function platformDirectory(platform) {
+  const plugin = pluginFor(platform);
+  if (plugin) return path.join(await ensureInstalled(plugin), "src", "platforms", platform);
+  return path.join(PLATFORMS_ROOT, platform);
+}
 async function listDocsForPlatform(platform) {
-  const dir = path.join(PLATFORMS_ROOT, platform);
+  const dir = await platformDirectory(platform);
   const out = [];
   for (const f of DOC_FILES) {
     const full = path.join(dir, f);
@@ -143,7 +150,7 @@ export async function getPlatformDocCore({ platform, name }) {
         const extras = Object.keys(EXTRA_DOCS[platform] ?? {}).map((n) => `'${n}'`);
         throw new Error(`unknown doc '${name}'. Valid: 'mental_model' | 'troubleshooting' | 'upstream_sources' | 'decomp' (where shipped)${extras.length ? " | " + extras.join(" | ") : ""}.`);
       }
-      const full = path.join(PLATFORMS_ROOT, platform, docFile);
+      const full = path.join(await platformDirectory(platform), docFile);
       try {
         const contents = await readFile(full, "utf-8");
         return jsonContent({ platform, name: lower, file: docFile, contents });

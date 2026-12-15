@@ -67,6 +67,12 @@ The Rizin/Ghidra analysis engine works on all 19 systems except sync32, whatever
 
 To ship something quickly, start with Game Boy, Game Boy Color, Master System, Game Gear, C64 or PICO-8. To modify an existing game, Genesis and Game Boy are the gentlest.
 
+### On-demand platform plugins
+
+Approved plugins appear in the existing platform and example lists before installation. The first request that needs the package installs it and continues on the same server. Subsequent requests reuse the cached release offline. All existing systems stay bundled. The official catalog currently provides a fallback for a missing PICO-8 core.
+
+See the [plugin guide](packages/romdevtools/src/plugins/README.md) for operator approval, offline use and the npm package format.
+
 ## Examples, sound and docs per platform
 
 All 20 retro platforms have five playable examples covering shooters, platformers, puzzles, sports and racing. Fork a game with `examples({op:'fork', example:'nes/platformer', name, path})` and build that directory with `build({output:'run', platform:'nes', path})`. Use `platform({op:'doc', platform, name:'mental_model'})` for machine-specific guidance and `name:'troubleshooting'` for common pitfalls.

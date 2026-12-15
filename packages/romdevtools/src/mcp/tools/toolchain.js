@@ -1,3 +1,5 @@
+import { pluginFor } from "../../plugins/catalog.js";
+import { installed, pluginBuilder } from "../../plugins/install.js";
 import { pico8BootIssue } from "../../platforms/pico8/boot.js";
 import { nextActions } from "../discovery.js";
 import { mkdir, mkdtemp, writeFile, readdir, readFile } from "node:fs/promises";
@@ -8,7 +10,7 @@ import { buildForPlatform, rankIssues } from "../../toolchains/index.js";
 import { resolveLinkerConfig } from "../../toolchains/cc65/preset-resolver.js";
 import { parseBuildLog } from "../../toolchains/parse-errors.js";
 import { inesHeaderSource, charsSource, nromFlatCfg } from "../../toolchains/cc65/ines.js";
-import { resolveCore } from "../../cores/registry.js";
+import { ensureCore } from "../../cores/registry.js";
 import { resetHost, getDisclosure } from "../state.js";
 import { PLATFORM_VIRTUAL_EXT } from "romdev-core-host/LibretroHost.js";
 
@@ -266,7 +268,7 @@ export function listToolchainsCore() {
       displayName: t.displayName,
       platforms: t.platforms,
       tier: t.tier,
-      installed: t.tier === 1, // Tier-1 is always bundled
+      installed: t.tier === "plugin" ? installed(pluginFor(t.platforms[0])) : t.tier === 1,
     })),
   };
 }
@@ -274,6 +276,7 @@ export function listToolchainsCore() {
 /** platform({op:'toolchains', id}) - confirm one toolchain's install status (no-op in v1). */
 export function installToolchainCore({ id }) {
   const t = TOOLCHAINS[id];
+  if (t?.tier === "plugin") return { id, installed: installed(pluginFor(t.platforms[0])) };
   if (!t) throw new Error(`unknown toolchain '${id}'. Use platform({op:'toolchains'}) to see available ids.`);
   if (t.tier === 1) return { id, installed: true, note: `toolchain '${id}' is bundled - nothing to install` };
   throw new Error(`toolchain '${id}' is tier-2 and not yet implemented in v1`);
@@ -561,13 +564,14 @@ export function registerToolchainTools(server, z, sessionKey) {
           ? Object.entries(defines).flatMap(([k, v]) => ["--define", `${k}=${v}`])
           : []),
       ];
-      const resolved = resolveCore(platform);
+      const resolved = await ensureCore(platform);
       if (!resolved) throw new Error(`no core available for platform '${platform}'`);
 
       // PROJECT-DIR run: `build({output:'run', path})` with no explicit sources →
       // read the scaffolded dir via the per-platform recipe (same as
       // output:'project'), then run it. This is the documented "iterate on a dir"
       // happy path; without it, output:'run' + path errored ("requires source").
+      let projectSourceName;
       const noExplicitSources = source == null && sourcePath == null && sources == null && sourcesPaths == null;
       if (projPath && noExplicitSources) {
         const r = await readProjectDir(projPath, platform, { entry, exclude });
@@ -592,7 +596,13 @@ export function registerToolchainTools(server, z, sessionKey) {
           // Leave `source` null and set sourcePath - runSourceImpl reads it +
           // derives sourceName (extension) for language inference. Single-source
           // targets (dasm, genesis asm) require this form, not a `sources` map.
-          sourcePath = path.join(projPath, srcNames[0]);
+          if (pluginFor(platform)) {
+            // Plugin readers may generate a virtual entry point.
+            projectSourceName = srcNames[0];
+            source = r.sources[projectSourceName];
+          } else {
+            sourcePath = path.join(projPath, srcNames[0]);
+          }
         } else {
           sources = r.sources;
         }
@@ -687,7 +697,7 @@ export function registerToolchainTools(server, z, sessionKey) {
         maxmod,
         rebuildSdk,
         source: useSource2,
-        sourceName: sourcePath ? path.basename(sourcePath) : undefined,
+        sourceName: sourcePath ? path.basename(sourcePath) : projectSourceName,
         sources: mergedSources2,
         includes: Object.keys(mergedIncludes).length ? mergedIncludes : undefined,
         binaryIncludes: Object.keys(mergedBinaryIncludes).length ? mergedBinaryIncludes : undefined,
@@ -727,7 +737,7 @@ export function registerToolchainTools(server, z, sessionKey) {
       // a platform-correct extension so shared cores still resolve the system
       // - and so a NODERAWFS core's temp file carries the extension it keys
       // its data directory off (`<name>.s32` → `<name>/`).
-      const virtualName = sanitizeProjectName(projectName ?? "rom") + (VIRTUAL_EXT[platform] ?? "");
+      const virtualName = sanitizeProjectName(projectName ?? "rom") + (VIRTUAL_EXT[platform] ?? pluginFor(platform)?.extension ?? "");
       await host.loadMedia({ platform, bytes: build.binary, virtualName });
       if (holdInputs && holdInputs.length > 0) {
         host.setInput({ ports: holdInputs });
@@ -1200,6 +1210,16 @@ export async function readIncludeDirs(dirs) {
  * @param {{entry?: string, exclude?: string[]}} [opts]  entry: name of the top-level source when it isn't main.*; exclude: names/globs never treated as sources
  */
 export async function readProjectDir(projPath, platform, opts = {}) {
+  if (pluginFor(platform)) {
+    const { readProject } = await pluginBuilder(platform);
+    if (readProject) {
+      const project = await readProject(projPath, opts);
+      if (!project?.sources || !Object.keys(project.sources).length) {
+        throw new Error(`${platform} readProject must return a non-empty sources map`);
+      }
+      return { includes: {}, asmIncludes: {}, binaryIncludes: {}, ...project };
+    }
+  }
   const entries = await readdir(projPath, { withFileTypes: true });
   // `exclude`: project-relative names/globs the build must NOT treat as
   // translation units. A project legitimately holds a second entry point -

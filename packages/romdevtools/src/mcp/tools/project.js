@@ -1,3 +1,5 @@
+import { plugins, pluginFor } from "../../plugins/catalog.js";
+import { ensureInstalled } from "../../plugins/install.js";
 // createProject - write a starter project directory the agent can iterate on.
 //
 // Policy (2026-05-25): no auto-injection at build time. createProject copies
@@ -2624,6 +2626,12 @@ TEMPLATES.atari7800 = {
   },
 };
 
+for (const plugin of plugins) {
+  if (plugin.platform in TEMPLATES || plugin.platform in SIMPLE_STARTERS) throw new Error(`Reserved platform: ${plugin.platform}`);
+  TEMPLATES[plugin.platform] = Object.fromEntries(Object.entries(plugin.templates).map(([id, t]) =>
+    [id, { ...t, lang: plugin.language, ext: plugin.extension }]));
+}
+
 function pickRomExt(platform) {
   if (TEMPLATES[platform]) {
     // A template that declares its own extension is the authority (sync32
@@ -2700,7 +2708,8 @@ export async function createProjectImpl({ platform, name, path: projPath, title,
 
   const __filename = fileURLToPath(import.meta.url);
   const __dirname = path.dirname(__filename);
-  const REPO_ROOT = path.resolve(__dirname, "..", "..", "..");
+  const plugin = pluginFor(platform);
+  const REPO_ROOT = plugin ? await ensureInstalled(plugin) : path.resolve(__dirname, "..", "..", "..");
   // gbc gets its own tree now - color-aware scaffolds,
   // GBC-specific docs, distinct examples/gbc/templates/ + src/platforms/
   // gbc/lib/c/. Same Z80 + APU + most VRAM layout as GB, but BCPS/BCPD
@@ -2786,7 +2795,8 @@ export async function createProjectImpl({ platform, name, path: projPath, title,
       // utf-8 would mangle on copy.
       const srcPath = path.join(PLATFORM_LIB_DIR, src);
       const isBinary = /\.(a|o|obj|bin|pic|pal|lib|xgc|xgm|vgm|brr)$/i.test(src);
-      const contents = await fs.readFile(srcPath, isBinary ? null : "utf-8");
+      const contents = await fs.readFile(srcPath, plugin || isBinary ? null : "utf-8");
+      if (plugin) await fs.mkdir(path.dirname(path.join(projPath, dst)), { recursive: true });
       await fs.writeFile(path.join(projPath, dst), contents);
       writtenFiles.push(dst);
     }
@@ -2893,7 +2903,9 @@ Compiles **C89**, not C99/C11. Stick to:
   const runtimeAsmIncludes = (tmpl?.runtime ?? []).filter((r) => /\.(s|asm)$/i.test(r.dst));
 
   let buildBlock;
-  if (tmpl?.linkerConfig) {
+  if (plugin) {
+    buildBlock = "~~~js\nbuild(" + JSON.stringify({ output: "run", platform, path: projPath, frames: 60 }) + ")\n~~~";
+  } else if (tmpl?.linkerConfig) {
     // NES (cc65 / chr-ram-runtime preset). Build dynamic sourcesPaths so
     // templates that ship extra .s files (e.g. music_demo with FamiTone2)
     // get them listed too.
@@ -3188,7 +3200,7 @@ Replace the example path with an absolute output path. For debugger and asset to
   await fs.writeFile(path.join(projPath, "README.md"), readme + toolGuide, "utf-8");
   writtenFiles.push("README.md");
 
-  const gitignore = `# Build outputs\n*${romExt}\n${platform === "pico8" ? "!main.p8\n" : ""}*.o\n*.rel\n*.ihx\n*.lst\n*.map\n*.sym\n*.dbg\n\n# Editor\n.vscode/\n.idea/\n*.swp\n.DS_Store\n`;
+  const gitignore = `# Build outputs\n*${romExt}\n${mainFilename.endsWith(romExt) ? "!" + mainFilename + "\n" : ""}*.o\n*.rel\n*.ihx\n*.lst\n*.map\n*.sym\n*.dbg\n\n# Editor\n.vscode/\n.idea/\n*.swp\n.DS_Store\n`;
   await fs.writeFile(path.join(projPath, ".gitignore"), gitignore, "utf-8");
   writtenFiles.push(".gitignore");
 
@@ -3518,13 +3530,14 @@ export function registerProjectTools(server, z) {
           const path = await import("node:path");
           const { fileURLToPath } = await import("node:url");
           const baseDir = path.dirname(fileURLToPath(import.meta.url));
-          const exDir = path.resolve(baseDir, "..", "..", "..", "examples");
+          const plugin = pluginFor(platform);
+          const exDir = plugin ? path.join(await ensureInstalled(plugin), "examples") : path.resolve(baseDir, "..", "..", "..", "examples");
           // Default file = the template's `main` source (relative to
           // examples/<platform>/). An explicit `file` resolves the same way.
           const rel = args.file ?? tmpl.main;
           if (!rel) throw new Error(`examples({op:'show'}): example '${platform}/${template}' has no default source - pass the file arg.`);
           const fp = path.resolve(exDir, platform, rel);
-          if (!fp.startsWith(exDir)) throw new Error("examples({op:'show'}): file path escapes the examples directory.");
+          if (!fp.startsWith(path.join(exDir, platform) + path.sep)) throw new Error("examples({op:'show'}): file path escapes the examples directory.");
           let text;
           try { text = await fs.readFile(fp, "utf-8"); }
           catch { throw new Error(`examples({op:'show'}): can't read '${rel}' for ${platform}/${template}.`); }

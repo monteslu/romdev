@@ -1,0 +1,65 @@
+# Platform plugins
+
+Use `platform({op:"list"})` and `examples({op:"list", platform:"tiny8"})` to discover approved platforms and starters without downloading anything. Here and below, `tiny8` is a test platform.
+
+The first build, media load, guide read or example fork for a plugin installs the pinned release and continues the same request. Use `platform({op:"resolve", platform:"tiny8"})` to prefetch it. The same romdev server and viewer handle play, input and screenshots. CPU-specific debugging support requires separate integration.
+
+## Server configuration
+
+- The server reads `official.json` and an optional absolute `ROMDEV_PLUGIN_CATALOG` JSON file at startup. Restart after changing the catalog. Installing a listed release needs no restart.
+- The cache defaults to `~/.romdev/plugins`. Set `ROMDEV_PLUGIN_DIR` to an absolute directory to relocate it. Keep the cache and catalog writable only by trusted users.
+- Set `ROMDEV_PLUGIN_OFFLINE=1` to disable registry downloads. Cached releases and explicitly configured local archives still work.
+- Treat approval as permission to run code with the server's access. Builders and core loaders run as Node modules without sandboxing. Review packages before approving them. Tool arguments cannot supply package names, versions or URLs.
+
+## Package API 1
+
+Ship a self-contained npm package with the following layout. Include any SDK, compiler and dependencies it needs. The installer verifies SHA-512 before extracting regular files and directories. It skips symlinks, dependency resolution and npm lifecycle scripts.
+
+```text
+package.json
+build.mjs
+wasm/fake08_libretro.js
+wasm/fake08_libretro.wasm
+examples/tiny8/start.p8
+src/platforms/tiny8/MENTAL_MODEL.md
+src/platforms/tiny8/TROUBLESHOOTING.md
+```
+
+Include `"romdev":{"api":1,"platform":"tiny8"}` in package.json. The core must support romdev's libretro WASM host. Use named exports in build.mjs. This sample packs a single text cartridge.
+
+```js
+import { readFile } from "node:fs/promises";
+import path from "node:path";
+
+export async function readProject(dir) {
+  const source = await readFile(path.join(dir, "main.p8"), "utf8");
+  return { sources: { "main.p8": source }, includes: {}, binaryIncludes: {} };
+}
+
+export function build({ source }) {
+  if (!source) return { ok: false, log: "Expected a text cartridge" };
+  return { ok: true, binary: Buffer.from(source) };
+}
+```
+
+A builder can be async. Handle `sources` for multiple input files and return a nonempty Uint8Array on success. Omit `readProject(dir, options)` to use the standard project reader. The fork operation renames the entry point to main with its source extension. Optional template `runtime` entries such as `{"src":"lib/data.dat","dst":"assets/data.dat"}` copy files from the platform guide directory into the project.
+
+Run `npm pack --ignore-scripts --json` in the package directory. Put the resulting absolute archive path and integrity value into a trusted catalog like this one. Match the package name and version exactly. Omit `archive` to fetch the pinned release from the public npm registry.
+
+```json
+[
+  {
+    "api": 1, "platform": "tiny8", "displayName": "Tiny Eight",
+    "pkg": "@test/romdev-tiny8", "version": "1.0.0",
+    "archive": "/absolute/path/test-romdev-tiny8-1.0.0.tgz",
+    "integrity": "REPLACE_WITH_NPM_PACK_INTEGRITY",
+    "coreName": "fake08", "extension": ".p8",
+    "language": "lua", "toolchain": "tiny-pack",
+    "templates": {
+      "default": { "main": "start.p8", "describe": "Paint the screen red" }
+    }
+  }
+]
+```
+
+Use unique platform and toolchain IDs. The integration test in `test/platform-plugins.test.js` builds a local package and exercises concurrent installation, project creation, ROM export and playback.

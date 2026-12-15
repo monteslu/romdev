@@ -1,0 +1,64 @@
+// Trust comes from the release or the operator's explicit configuration.
+// Neither MCP arguments nor a game's working directory can add entries.
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { homedir } from "node:os";
+import { z } from "zod";
+
+const id = z.string().regex(/^[a-z][a-z0-9]*$/).refine(s => !(s in Object.prototype));
+const stem = z.string().regex(/^[a-zA-Z0-9_-]+$/).refine(s => !(s in Object.prototype));
+const file = z.string().regex(/^[a-zA-Z0-9_-][a-zA-Z0-9_./-]*$/)
+  .refine(s => s.split("/").every(part => part && part !== "." && part !== ".."));
+const release = z.strictObject({
+  platform: id, coreName: stem,
+  pkg: z.string().regex(/^(?:@[a-z0-9_-]+\/)?[a-z0-9][a-z0-9_-]*$/),
+  version: z.string().regex(/^\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?$/),
+  integrity: z.string().regex(/^sha512-[A-Za-z0-9+/]{86}==$/),
+  archive: z.string().refine(s => path.isAbsolute(s)).optional(),
+});
+const plugin = release.extend({
+  api: z.literal(1),
+  displayName: z.string().min(1).max(100),
+  extension: z.string().regex(/^\.[a-z0-9]+$/),
+  language: stem, toolchain: stem,
+  hwRender: z.boolean().optional(), noderawfs: z.boolean().optional(),
+  templates: z.record(stem, z.strictObject({
+    main: file, describe: z.string(),
+    runtime: z.array(z.strictObject({ src: file, dst: file })).optional(),
+  })).default({}),
+});
+
+export const pluginHome = process.env.ROMDEV_PLUGIN_DIR || path.join(homedir(), ".romdev", "plugins");
+if (!path.isAbsolute(pluginHome)) throw new Error("ROMDEV_PLUGIN_DIR must be absolute");
+
+// A core-only release fills a missing binary for an existing platform.
+// Full plugin releases add a new platform, builder, templates and guides.
+const fallbacks = new Map();
+export const fallbackFor = platform => fallbacks.get(platform);
+const catalog = new Map();
+function register(rows, official) {
+  for (const data of z.array(z.unknown()).parse(rows)) {
+    if (official && data?.kind === "core") {
+      const record = release.extend({ kind: z.literal("core") }).parse(data);
+      fallbacks.set(record.platform, record);
+      continue;
+    }
+    const row = plugin.parse(data);
+    if (catalog.has(row.platform) || ["wasmcart", "jsgame", "guide", "guides", "romhacking"].includes(row.platform)) {
+      throw new Error(`Duplicate or reserved plugin platform: ${row.platform}`);
+    }
+    catalog.set(row.platform, { ...row, official });
+  }
+}
+register(JSON.parse(readFileSync(new URL("./official.json", import.meta.url), "utf8")), true);
+const approved = process.env.ROMDEV_PLUGIN_CATALOG;
+if (approved) {
+  if (!path.isAbsolute(approved)) throw new Error("ROMDEV_PLUGIN_CATALOG must be an absolute, operator-approved file");
+  register(JSON.parse(readFileSync(approved, "utf8")), false);
+}
+export const plugins = [...catalog.values()];
+export const pluginFor = platform => catalog.get(platform);
+export function packageDir(record) {
+  const digest = Buffer.from(record.integrity.slice(7), "base64").toString("base64url");
+  return path.join(pluginHome, record.platform, record.version, digest);
+}

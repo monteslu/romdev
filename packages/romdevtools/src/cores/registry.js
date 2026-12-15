@@ -1,3 +1,5 @@
+import { plugins, pluginFor, fallbackFor } from "../plugins/catalog.js";
+import { coreFiles, ensureInstalled, installed } from "../plugins/install.js";
 // Core registry. Maps platform IDs to their libretro WASM core.
 //
 // The shipped core wasm lives in the per-platform binary packages
@@ -88,6 +90,21 @@ export const CORES = {
   dreamcast: { platform: "dreamcast", coreName: "flycast", pkg: "romdev-core-flycast", displayName: "Sega Dreamcast (Flycast)", aka: "dc", hwRender: true, noderawfs: true },
 };
 
+for (const { platform, coreName, displayName, pkg, hwRender, noderawfs } of plugins) {
+  if (platform in CORES) throw new Error(`A plugin cannot replace built-in platform '${platform}'`);
+  CORES[platform] = { platform, coreName, displayName, pkg, hwRender, noderawfs };
+}
+
+/** Resolve lazily on use. Plain discovery never triggers installation. */
+export async function ensureCore(platform, core) {
+  const found = resolveCore(platform, core);
+  if (found || (core && core !== CORES[platform]?.coreName)) return found;
+  const record = pluginFor(platform) ?? fallbackFor(platform);
+  if (!record) return null;
+  await ensureInstalled(record);
+  return resolveCore(platform, core);
+}
+
 /**
  * Second cores for a platform: not what loadMedia runs by default, but a
  * reference a caller can name (loadMedia core, verifyRecompile referenceCore).
@@ -136,11 +153,16 @@ function resolveCoreFromPackage(pkg, coreName) {
 export function resolveCore(platform, core) {
   const info = core && core !== CORES[platform]?.coreName ? ALT_CORES[platform]?.[core] : CORES[platform];
   if (!info) return null;
+  const plugin = pluginFor(platform);
+  if (plugin) return installed(plugin) ? { ...info, ...coreFiles(plugin) } : null;
   const fromPkg = resolveCoreFromPackage(info.pkg, info.coreName);
   if (fromPkg) return { ...info, ...fromPkg };
   const jsPath = path.join(CORES_DIR, `${info.coreName}_libretro.js`);
   const wasmPath = path.join(CORES_DIR, `${info.coreName}_libretro.wasm`);
-  if (!existsSync(jsPath) || !existsSync(wasmPath)) return null;
+  if (!existsSync(jsPath) || !existsSync(wasmPath)) {
+    const record = fallbackFor(platform);
+    return record && installed(record) ? { ...info, ...coreFiles(record) } : null;
+  }
   return { ...info, jsPath, wasmPath };
 }
 
