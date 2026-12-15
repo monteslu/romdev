@@ -7,8 +7,9 @@ import path from "node:path";
 const work = path.resolve(process.argv[2]);
 const here = fileURLToPath(new URL(".", import.meta.url));
 const packages = path.resolve(here, "../../packages");
+const compiler = path.dirname(fileURLToPath(import.meta.resolve("romdev-toolchain-mips-gcc")));
 const stage = await mkdtemp(path.join(work, "stage-"));
-const pkg = { name: "romdev-ps2-probe", version: "0.1.0", type: "module", private: true,
+const pkg = { name: "romdev-ps2-probe", version: "0.2.0", type: "module", private: true,
   romdev: { api: 1, platform: "ps2" } };
 async function copy(src, dest) {
   const target = path.join(stage, dest);
@@ -18,6 +19,7 @@ async function copy(src, dest) {
 try {
   await writeFile(path.join(stage, "package.json"), JSON.stringify(pkg));
   await copy(path.join(here, "build.mjs"), "build.mjs");
+  await copy(path.join(here, "prism.c"), "examples/ps2/prism.c");
   await copy(path.join(here, "orbit.c"), "examples/ps2/orbit.c");
   await copy(path.join(here, "MENTAL_MODEL.md"), "src/platforms/ps2/MENTAL_MODEL.md");
   await copy(path.join(work, "Play/License.txt"), "Play-LICENSE.txt");
@@ -32,7 +34,7 @@ try {
   for (const tool of ["cc1", "mips-elf-as", "mips-elf-ld"]) {
     for (const ext of ["mjs", "wasm"]) {
       const f = tool + "." + ext;
-      await copy(path.join(packages, "romdev-toolchain-mips-gcc/wasm", f), "wasm/" + f);
+      await copy(path.join(compiler, "wasm", f), "wasm/" + f);
     }
   }
   const [out] = JSON.parse(execFileSync("npm", ["pack", "--json", "--ignore-scripts",
@@ -40,7 +42,12 @@ try {
   const entry = { ...pkg.romdev, displayName: "PS2 experimental EE framebuffer",
     pkg: pkg.name, version: pkg.version, archive: path.join(work, out.filename),
     integrity: out.integrity, coreName: "playprobe", language: "c", extension: ".elf",
-    toolchain: "ee-probe", templates: { default: { main: "orbit.c", describe: "Orbit Run. Steer between rocks and collect gold." } } };
+    toolchain: "ee-probe",
+    templates: {
+      default: { main: "orbit.c", describe: "Orbit Run. Steer between rocks and collect gold." },
+      prism: { main: "prism.c", describe: "Prism Relay. Pilot a 3D racer through twelve rotating hoops." },
+    },
+  };
   await writeFile(path.join(work, "ps2-catalog.json"), JSON.stringify([entry], null, 2));
   console.log(out.filename, out.size, out.integrity);
 } finally {

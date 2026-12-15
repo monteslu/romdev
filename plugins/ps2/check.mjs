@@ -3,8 +3,12 @@
 import assert from "node:assert/strict";
 import { mkdtemp, rm, readFile } from "node:fs/promises";
 import path from "node:path";
+import { playPrism } from "./playthrough.mjs";
 
 const work = path.resolve(process.argv[2]);
+const game = process.argv[3] ?? "orbit";
+assert.ok(["orbit", "prism"].includes(game), "Use orbit or prism");
+const center = game === "orbit" ? 64 : 32;
 const temp = await mkdtemp(path.join(work, "smoke-"));
 process.env.ROMDEV_PLUGIN_CATALOG = path.join(work, "ps2-catalog.json");
 process.env.ROMDEV_PLUGIN_DIR = path.join(temp, "plugins");
@@ -23,12 +27,12 @@ try {
   const project = path.join(temp, "project");
   const status = () => call("platform", { op: "list", platform, slim: true });
   assert.equal((await status()).plugin.installed, false);
-  await call("examples", { op: "fork", example: "ps2/default", name: "Orbit", path: project });
+  await call("examples", { op: "fork", example: game === "orbit" ? "ps2/default" : "ps2/prism", name: game, path: project });
   assert.equal((await status()).plugin.installed, true);
   await call("build", { output: "run", platform, path: project, frames: 4 });
   assert.equal(getHost(key).screenshotRgba().width, 128);
   clearHost(key);
-  const outputPath = path.join(work, "orbit.elf");
+  const outputPath = path.join(work, game + ".elf");
   const built = await call("build", { output: "rom", platform, path: project, outputPath });
   assert.ok(built.ok, built.log);
   const elf = await readFile(outputPath);
@@ -39,25 +43,27 @@ try {
   const word = offset => Buffer.from(host.readMemory("system_ram", 0x200000 + offset, 4)).readUInt32LE();
   const tick = word(0);
   assert.ok(tick > 0);
-  assert.equal(word(4), 64);
+  assert.equal(word(4), center);
   const before = host.screenshotRgba();
   assert.equal(before.width, 128);
   assert.equal(before.height, 96);
-  assert.deepEqual([...before.rgba.slice(0, 4)], [19, 12, 48, 255]);
+  assert.deepEqual([...before.rgba.slice(0, 4)], game === "orbit" ? [19, 12, 48, 255] : [18, 14, 52, 255]);
   const start = performance.now();
   await call("input", { op: "press", button: "left", frames: 6 });
-  assert.ok(word(4) < 64);
+  assert.ok(word(4) < center);
   const left = word(4);
   await call("input", { op: "press", button: "right", frames: 6 });
-  assert.ok(word(4) > left);
+  const right = word(4);
+  assert.ok(right > left);
   const t = word(0);
   host.stepFrames(30);
   assert.equal(word(0), t + 30);
-  assert.equal(word(4), 64);
+  assert.equal(word(4), center);
   const frame = host.screenshotRgba();
   assert.notDeepEqual(frame.rgba, before.rgba);
-  await call("frame", { op: "screenshot", path: path.join(work, "orbit.png") });
-  console.log({ elfBytes: elf.length, tick, left, right: word(4), elapsedMs: performance.now() - start,
+  await call("frame", { op: "screenshot", path: path.join(work, game + ".png") });
+  if (game === "prism") playPrism(host);
+  console.log({ elfBytes: elf.length, tick, left, right, elapsedMs: performance.now() - start,
     lastTick: word(0), peakMiB: process.resourceUsage().maxRSS / 1024 });
 } finally {
   clearHost(key);

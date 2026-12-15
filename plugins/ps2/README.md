@@ -1,6 +1,6 @@
 # PS2 experimental plugin
 
-This local experiment tests [Play!](https://github.com/jpd002/Play-) in the synchronous romdev host. It boots freestanding EE homebrew, runs to vertical blank, routes the libretro joypad to PADMAN, delivers SPU batches and exposes EE RAM. Orbit Run draws its own scene into a 128×96 framebuffer and uploads it with GIF image transfers. It has no music or sound effects. See [the guest notes](MENTAL_MODEL.md) for the supported layout.
+This local experiment tests [Play!](https://github.com/jpd002/Play-) in the synchronous romdev host. It boots freestanding EE homebrew, runs to vertical blank, routes the libretro joypad to PADMAN, delivers SPU batches and exposes EE RAM. Orbit Run draws its own scene into a 128×96 framebuffer and uploads it with GIF image transfers. Prism Relay projects and rasterizes a banking racer, a track and rotating hoops on the EE, then uses the same transfer path. Both examples are silent. See [the guest notes](MENTAL_MODEL.md) for the supported layout.
 
 ## Reproduce
 
@@ -11,9 +11,10 @@ work="$HOME/.romdev-build/ps2"
 bash plugins/ps2/build-core.sh "$work"
 node plugins/ps2/pack.mjs "$work"
 ROM_DEV_WASM_POOL_SIZE=1 node --experimental-vm-modules plugins/ps2/check.mjs "$work"
+ROM_DEV_WASM_POOL_SIZE=1 node --experimental-vm-modules plugins/ps2/check.mjs "$work" prism
 ```
 
-The last command uses an isolated offline plugin cache. It forks the starter, builds and runs it, exports and reloads the ELF, checks input, EE RAM, pixel values and frame stepping, then leaves orbit.elf and orbit.png in the work directory. The archive and ps2-catalog.json are local development outputs. To opt in, set ROMDEV_PLUGIN_CATALOG to the absolute catalog path before launching romdev.
+Each check uses an isolated offline plugin cache. It forks a starter, builds and runs it, exports and reloads the ELF, then checks input, EE RAM, pixel values and frame stepping. The prism check also misses three gates, restarts and flies a perfect run. The ELF and PNG files remain in the work directory. The archive and ps2-catalog.json are local development outputs. To opt in, set ROMDEV_PLUGIN_CATALOG to the absolute catalog path before launching romdev.
 
 ## Limits
 
