@@ -25,18 +25,18 @@
  */
 
 #include <tonc.h>
-#include "gba_sfx.h"
+#include "arcade.h"
 
 /* A simple 8×8 sprite tile - colour 1 filled square. Each row of a
  * 4bpp tile is 4 bytes (8 pixels × 4 bits = 32 bits). All-1s = every
  * pixel uses palette index 1. */
 static const u32 sprite_tile[8] = {
-    0x11111111, 0x11111111, 0x11111111, 0x11111111,
-    0x11111111, 0x11111111, 0x11111111, 0x11111111,
+    0x00011000, 0x00122100, 0x00122100, 0x01111110,
+    0x11122111, 0x12111121, 0x00300300, 0x00200200,
 };
 
 /* ── Backdrop tiles (4bpp) ───────────────────────────────────────────
- * Two solid-colour BG tiles so we can lay a two-tone checkerboard across
+ * Two solid-colour BG tiles so we can lay a starfield across
  * the whole BG0 map. Without a filled backdrop the screen is just the
  * black backdrop colour and one tiny sprite - which reads as "blank". */
 static const u32 bg_tile1[8] = {
@@ -44,8 +44,8 @@ static const u32 bg_tile1[8] = {
     0x11111111, 0x11111111, 0x11111111, 0x11111111,
 };
 static const u32 bg_tile2[8] = {
-    0x22222222, 0x22222222, 0x22222222, 0x22222222,
-    0x22222222, 0x22222222, 0x22222222, 0x22222222,
+    0x11111111, 0x11111111, 0x11112111, 0x11123211,
+    0x11112111, 0x11111111, 0x11111111, 0x11111111,
 };
 
 /* Shadow OAM. Tonc's recommended pattern: allocate your own 128-slot
@@ -55,6 +55,7 @@ static OBJ_ATTR obj_buffer[128];
 
 int main(void) {
     int x = 120, y = 80;
+    unsigned scroll = 0;
 
     /* ── Sprite tile data ─────────────────────────────────────────
      * Upload our tile into the FIRST sprite tile slot (object tile
@@ -66,7 +67,9 @@ int main(void) {
     /* ── Sprite palette ───────────────────────────────────────────
      * pal_obj_mem[i] = colour i in the sprite palette. Index 0 is
      * always transparent for sprites; index 1 = bright cyan. */
-    pal_obj_mem[1] = CLR_CYAN;
+    pal_obj_mem[1] = CLR_WHITE;
+    pal_obj_mem[2] = CLR_CYAN;
+    pal_obj_mem[3] = RGB15(31,13,4);
 
     /* ── OAM shadow init + place sprite 0 at (x, y) ───────────────
      * oam_init clears the 128-slot shadow buffer (hides every
@@ -94,15 +97,16 @@ int main(void) {
         ATTR2_PALBANK(0) | 0);
     obj_set_pos(&obj_buffer[0], x, y);
 
-    /* ── Filled checkerboard backdrop on BG0 ─────────────────────
-     * Lay a two-tone checkerboard across the whole 32x32 BG0 map so the
+    /* ── Filled starfield backdrop on BG0 ─────────────────────
+     * Lay a starfield across the whole 32x32 BG0 map so the
      * frame has real content behind the sprite instead of a flat black
      * backdrop (which reads as "blank"). BG tiles → char-block 0, map →
      * screen-block 28 (the OBJ tiles live in char-block 4, so there's no
      * clash). */
     pal_bg_mem[0] = CLR_BLACK;
-    pal_bg_mem[1] = RGB15(3, 6, 14);   /* deep sky blue */
-    pal_bg_mem[2] = RGB15(2, 4, 9);    /* darker navy   */
+    pal_bg_mem[1] = RGB15(2, 3, 9);   /* deep sky blue */
+    pal_bg_mem[3] = RGB15(21,26,31);
+    pal_bg_mem[2] = RGB15(9, 12, 19);    /* darker navy   */
     tonccpy(&tile_mem[0][1], bg_tile1, sizeof(bg_tile1));
     tonccpy(&tile_mem[0][2], bg_tile2, sizeof(bg_tile2));
     REG_BG0CNT = BG_CBB(0) | BG_SBB(28) | BG_REG_32x32 | BG_4BPP | BG_PRIO(3);
@@ -111,12 +115,12 @@ int main(void) {
         int tx, ty;
         for (ty = 0; ty < 32; ty++)
             for (tx = 0; tx < 32; tx++)
-                map[ty * 32 + tx] = SE_BUILD(1 + ((tx ^ ty) & 1), 0, 0, 0);
+                map[ty * 32 + tx] = SE_BUILD(1 + (((tx*13 + ty*5 + tx*ty) % 29) < 2), 0, 0, 0);
     }
 
     /* ── Display setup ───────────────────────────────────────────
      * DCNT_MODE0  - tiled mode (so BG0..3 are tile maps)
-     * DCNT_BG0    - enable the checkerboard backdrop
+     * DCNT_BG0    - enable the starfield backdrop
      * DCNT_OBJ    - enable sprites
      * DCNT_OBJ_1D - linear OAM tile addressing (vs the 2D matrix
      *               layout that's almost always wrong) */
@@ -129,6 +133,10 @@ int main(void) {
         VBlankIntrWait();
 
         key_poll();
+        scroll += key_held(KEY_A) ? 4 : 1;
+        REG_BG0VOFS = -scroll;
+        groove("10302050300020506050503020102030", 8);
+        if (key_hit(KEY_A)) sfx_tone(1, 1825, 18);
         if (key_held(KEY_LEFT)  && x > 0)   x--;
         if (key_held(KEY_RIGHT) && x < 232) x++;
         if (key_held(KEY_UP)    && y > 0)   y--;

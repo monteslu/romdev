@@ -1,6 +1,6 @@
 /* MSX sprite_move - a joystick-controlled sprite over a screen-2 TILED background.
  *
- * A checkerboard of two tile patterns fills the whole 32x24 screen-2 name table,
+ * A night skyline fills the screen-2 name table,
  * and a 16x16 sprite (four 8x8 cells, VDP "size 1 = 16x16") moves over it with the
  * joystick. The sprite clamps to the visible area. This is the minimal
  * "draw a real tiled background + read input + move a sprite" loop every action
@@ -16,60 +16,50 @@
  */
 #include "msx_hw.h"
 
-/* ── Background tile patterns (8x8, 1bpp; a bit set = foreground colour) ──────
- * tile 0: a framed block (outline) - reads as a grid cell.
- * tile 1: a small centre dot - the alternating checkerboard cell. */
-static const unsigned char TILE_FRAME[8] = {
-    0xFF, 0x81, 0x81, 0x81, 0x81, 0x81, 0x81, 0xFF
-};
-static const unsigned char TILE_DOT[8] = {
-    0x00, 0x00, 0x18, 0x3C, 0x3C, 0x18, 0x00, 0x00
+/* Top-left, bottom-left, top-right, bottom-right quadrants. */
+static const uint8_t rocket[32] = {
+    0,1,1,3,3,7,7,7, 23,55,127,124,115,67,2,4,
+    0,128,128,192,192,224,224,224, 232,236,254,62,206,194,64,32
 };
 
-/* ── Colour bytes (one per 8-pixel tile row): high nibble = fg, low = bg ──────
- * TMS9918 fixed palette: 4=dark blue, 5=light blue, 6=dark red, 14=grey,
- * 15=white, 1=transparent/black. */
-#define COL_FRAME 0xF4   /* white frame on dark-blue field   */
-#define COL_DOT   0x54   /* light-blue dot on dark-blue field */
-
-/* ── 16x16 sprite: a filled blob with an outline, stored as 4 quadrants ───────
- * VDP 16x16 layout = 32 bytes: bytes 0-7 = left half rows 0-7,
- * 8-15 = left half rows 8-15, 16-23 = right half rows 0-7, 24-31 = right rows 8-15. */
-static const unsigned char SPR_BLOB[32] = {
-    /* left half, top    */ 0x07, 0x1F, 0x3F, 0x7F, 0x7F, 0xFF, 0xFF, 0xFF,
-    /* left half, bottom */ 0xFF, 0xFF, 0xFF, 0x7F, 0x7F, 0x3F, 0x1F, 0x07,
-    /* right half, top   */ 0xE0, 0xF8, 0xFC, 0xFE, 0xFE, 0xFF, 0xFF, 0xFF,
-    /* right half, bottom*/ 0xFF, 0xFF, 0xFF, 0xFE, 0xFE, 0xFC, 0xF8, 0xE0
-};
-
-/* Lay a checkerboard of tile 0 / tile 1 across all 32x24 name-table cells. */
-static void draw_background(void) {
-    unsigned char row, col;
-    /* Pattern + colour generators: screen 2 has THREE 256-tile banks (one per
-     * vertical third). We only use tiles 0 and 1, so write them into all three
-     * banks at base + third*0x800 so the whole screen shares the same art. */
-    unsigned char third;
-    for (third = 0; third < 3; third++) {
-        unsigned int poff = (unsigned int)third * 0x800;
-        /* pattern bytes for tile 0 and tile 1 */
-        msx_vram_write((unsigned int)(VRAM_PATTERN + poff +  0), TILE_FRAME, 8);
-        msx_vram_write((unsigned int)(VRAM_PATTERN + poff +  8), TILE_DOT,   8);
-        /* colour bytes - 8 rows each, constant per tile */
-        msx_fill_vram((unsigned int)(VRAM_COLOR + poff +  0), 8, COL_FRAME);
-        msx_fill_vram((unsigned int)(VRAM_COLOR + poff +  8), 8, COL_DOT);
+/* Screen 2 stores each pattern in three banks. Slots 16..20 are free
+ * even in the score demo. A tile can change ink on each pixel row. */
+static void draw_sky(void) {
+    static const uint8_t art[5][8] = {
+        {0,0,0,0,0,0,0,0},
+        {0,0,0x10,0x38,0x10,0,0,0},
+        {0,0,0x18,0x3C,0x7E,0xFF,0xFF,0xFF},
+        {0xFF,0xCC,0xCC,0xFF,0xFF,0x33,0x33,0xFF},
+        {0xFF,0xFF,0x81,0xBD,0x81,0xFF,0xFF,0xFF}
+    };
+    static const uint8_t colors[5][8] = {
+        {0x11,0x11,0x11,0x11,0x11,0x11,0x11,0x11},
+        {0x11,0x11,0x51,0x71,0x51,0x11,0x11,0x11},
+        {0x11,0x11,0x41,0x41,0x41,0x41,0x41,0x41},
+        {0x41,0x45,0x45,0x41,0x41,0x41,0x41,0x41},
+        {0x71,0x51,0x41,0x45,0x41,0x51,0x41,0x11}
+    };
+    uint8_t x, y, line[32];
+    for (y = 0; y < 3; y++) {
+        uint16_t offset = ((uint16_t)y << 11) + 16*8;
+        msx_vram_write(VRAM_PATTERN + offset, art[0], sizeof(art));
+        msx_vram_write(VRAM_COLOR + offset, colors[0], sizeof(colors));
     }
-    /* Name table: checkerboard of tile 0 / tile 1. */
-    for (row = 0; row < 24; row++) {
-        for (col = 0; col < 32; col++) {
-            unsigned int cell = VRAM_NAME + (unsigned int)row * 32 + col;
-            msx_fill_vram(cell, 1, (unsigned char)((row + col) & 1));
+    for (y = 0; y < 24; ++y) {
+        for (x = 0; x < 32; ++x) {
+            uint8_t roof = 18 + ((x*7 + (x >> 2)) & 3);
+            line[x] = ((x*5 + y*7) & 15) ? 16 : 17;
+            if (y == roof) line[x] = 18;
+            if (y > roof) line[x] = 19;
+            if (y == 21) line[x] = 20;
         }
+        msx_vram_write(VRAM_NAME + y*32, line, 32);
     }
 }
 
 void main(void) {
     unsigned char px = 120, py = 88;   /* sprite top-left position */
-    unsigned char dir;
+    unsigned char dir, held = 0, gate = 0;
 
     msx_set_screen2();                 /* 256x192 graphic mode, display on */
     msx_clear_sprites();
@@ -79,8 +69,8 @@ void main(void) {
      * 0xE2 | 0x02 = 0xE2 already has size; set explicitly to be safe. */
     msx_wrtvdp(1, 0xE2);               /* 0x40 disp-on | 0x80 16K | 0x02 16x16 */
 
-    msx_vram_write(VRAM_SPRPAT, SPR_BLOB, 32);  /* 16x16 sprite, pattern #0 */
-    draw_background();
+    msx_vram_write(VRAM_SPRPAT, rocket, 32);  /* 16x16 sprite, pattern #0 */
+    draw_sky();
 
     for (;;) {
         /* Port 1 = the joystick port (port 0 is the keyboard cursor, which an
@@ -93,7 +83,15 @@ void main(void) {
 
         /* Plane 0, pattern 0, colour 15 = white. (16x16 sprite uses pattern *4
          * indices internally; pattern #0 maps to the 32-byte block we uploaded.) */
-        msx_set_sprite(0, px, py, 0, 15);
+        if (gate && !--gate) msx_psg_off(0);
+        if (gttrig(1)) {
+            if (!held) {
+                msx_psg_tone(0, 220 + (uint16_t)py, 11);
+                gate = 10;
+            }
+            held = 1;
+        } else held = 0;
+        msx_set_sprite(0, px, py, 0, held ? 10 : 15);
 
         msx_vblank_wait();
     }

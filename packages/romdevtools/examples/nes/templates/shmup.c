@@ -28,38 +28,64 @@
 /* ── GAME LOGIC (clay - reshape freely) ──────────────────────────────────────
  * Tile art. Each 8x8 tile = 16 bytes: 8 plane-0 rows then 8 plane-1 rows
  * (2bpp - plane0-only pixels use colour 1, both planes = colour 3). */
+
+/* Two phrases of eighth notes. NTSC timer periods, 0 = rest.
+ * Pulse 2 plays a short plucked lead over a triangle bass. Pulse 1
+ * and noise are reserved for effects. The runtime sets length-halt,
+ * so count frames here and silence each channel explicitly. */
+static const uint8_t lead[32] = {
+  126,0,106,94,84,0,94,0,106,0,126,0,142,159,142,0,
+  126,0,106,94,84,0,63,0,70,84,94,106,94,0,142,0
+};
+static const uint16_t bass[8] = { 507, 507, 638, 638, 426, 426, 568, 568 };
+static uint8_t beat, phase, tone_left, noise_left;
+static void cue(uint16_t period, uint8_t volume, uint8_t frames) {
+  sound_play_tone(0, period, volume, frames);
+  tone_left = frames;
+}
+static void impact(uint8_t period, uint8_t volume, uint8_t frames) {
+  sound_play_noise(period, volume, frames);
+  noise_left = frames;
+}
+static void audio_tick(void) {
+  if (tone_left && !--tone_left) *(volatile uint8_t*)0x4000 = 0xB0;
+  if (noise_left && !--noise_left) *(volatile uint8_t*)0x400C = 0x30;
+  if (!phase) {
+    if (lead[beat]) sound_play_tone(1, lead[beat], 5, 4);
+    if (!(beat & 3)) sound_play_tone(2, bass[beat >> 2], 0, 12);
+    if ((beat & 1) && !noise_left) impact((beat & 2) ? 4 : 1, 2, 2);
+    beat = (beat + 1) & 31;
+  }
+  if (phase == 3) *(volatile uint8_t*)0x4004 = 0x72;
+  if (phase == 7) *(volatile uint8_t*)0x4004 = 0x70;
+  if (++phase == 10) phase = 0;
+}
+
 static const uint8_t tile_blank[16] = { 0 };
-static const uint8_t tile_ship[16] = {
-  0x18, 0x3C, 0x7E, 0xFF, 0xFF, 0x7E, 0x3C, 0x18,
-  0,    0,    0,    0,    0,    0,    0,    0,
+static const uint8_t tile_ship[] = {
+  0x18,0x18,0x3C,0x3C,0x5A,0xDB,0xDB,0x81,0x00,0x00,0x18,0x18,0x24,0x24,0x3C,0x5A,
 };
-static const uint8_t tile_bullet[16] = {
-  0x00, 0x18, 0x3C, 0x3C, 0x3C, 0x3C, 0x18, 0x00,
-  0,    0,    0,    0,    0,    0,    0,    0,
+static const uint8_t tile_bullet[] = {
+  0x18,0x18,0x18,0x18,0x00,0x00,0x18,0x00,0x00,0x00,0x24,0x24,0x18,0x18,0x18,0x00,
 };
-static const uint8_t tile_enemy[16] = {
-  0x81, 0x42, 0x24, 0xFF, 0xFF, 0x24, 0x42, 0x81,
-  0,    0,    0,    0,    0,    0,    0,    0,
+static const uint8_t tile_enemy[] = {
+  0x81,0x42,0x3C,0xA5,0x99,0x7E,0x42,0x00,0x00,0x00,0x42,0x7E,0x66,0x99,0x24,0x81,
 };
 /* Starfield BG tiles (BACKGROUND pattern table $1000 - separate from the
  * sprite table at $0000; the runtime's PPUCTRL setup makes that split). */
-static const uint8_t tile_dust[16] = {
-  0x55, 0xAA, 0x55, 0xAA, 0x55, 0xAA, 0x55, 0xAA,
-  0,    0,    0,    0,    0,    0,    0,    0,
+static const uint8_t tile_dust[] = {
+  0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x04,0x00,
 };
-static const uint8_t tile_star[16] = {
-  0x00, 0x08, 0x00, 0x42, 0x00, 0x00, 0x20, 0x01,
-  0,    0,    0,    0,    0,    0,    0,    0,
+static const uint8_t tile_star[] = {
+  0x00,0x00,0x00,0x10,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x10,0x00,0x00,0x00,0x00,
 };
-static const uint8_t tile_brite[16] = {
-  0x00, 0x00, 0x10, 0x38, 0x10, 0x00, 0x00, 0x00,
-  0x00, 0x00, 0x10, 0x38, 0x10, 0x00, 0x00, 0x00,
+static const uint8_t tile_brite[] = {
+  0x00,0x00,0x00,0x10,0x00,0x00,0x00,0x00,0x00,0x00,0x10,0x28,0x10,0x00,0x00,0x00,
 };
 /* A solid tile for the HUD bar - sprite 0 must overlap an OPAQUE BG pixel
  * for the sprite-0 hit to fire (see the split idiom below). */
-static const uint8_t tile_hudbar[16] = {
-  0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
-  0,    0,    0,    0,    0,    0,    0,    0,
+static const uint8_t tile_hudbar[] = {
+  0x00,0xFF,0x00,0x00,0x00,0x00,0x00,0x00,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0x00,
 };
 #define BG_DUST   1
 #define BG_STAR   2
@@ -67,16 +93,11 @@ static const uint8_t tile_hudbar[16] = {
 #define BG_HUDBAR 4
 
 static const uint8_t palette[32] = {
-  /* BG: near-black backdrop, dim white stars; pal 1 = HUD (dark bar) */
-  0x0F, 0x10, 0x20, 0x30,
-  0x0F, 0x00, 0x10, 0x30,
-  0x0F, 0x10, 0x20, 0x30,
-  0x0F, 0x10, 0x20, 0x30,
-  /* Sprites: ship1 blue/white, bullets yellow, enemies red, ship2 green */
-  0x0F, 0x21, 0x32, 0x30,
-  0x0F, 0x37, 0x27, 0x16,
-  0x0F, 0x16, 0x06, 0x36,
-  0x0F, 0x2A, 0x1A, 0x0A,
+  0x0F, 0x30, 0x01, 0x21,
+  0x0F, 0x30, 0x01, 0x21,
+  0x0F, 0x30, 0x01, 0x21,
+  0x0F, 0x30, 0x01, 0x21,
+  0x0F, 0x30, 0x21, 0x12, 0x0F, 0x30, 0x28, 0x16, 0x0F, 0x25, 0x15, 0x37, 0x0F, 0x30, 0x2A, 0x19,
 };
 
 /* ── GAME LOGIC (clay - reshape freely) ──────────────────────────────────────
@@ -100,6 +121,11 @@ static const uint8_t palette[32] = {
  *   row 3+ - the scrolling playfield */
 #define HUD_ROWS     3
 
+/* The cockpit is the hit box. Wing tips are cosmetic. */
+static const uint8_t wings[] = {
+  0x00,0x00,0x00,0x02,0x02,0x07,0x0E,0x10,0x00,0x00,0x02,0x00,0x04,0x08,0x11,0x0F,
+};
+static uint8_t grace[2], burst_x, burst_y, burst;
 static uint8_t bullet_active[MAX_BULLETS];
 static uint8_t bullet_x[MAX_BULLETS];
 static uint8_t bullet_y[MAX_BULLETS];
@@ -140,7 +166,7 @@ static void fire_bullet(uint8_t p) {
       bullet_active[i] = 1;
       bullet_x[i] = ship_x[p];
       bullet_y[i] = ship_y[p] - 4;
-      sound_play_tone(0, 0x100, 6, 4);
+      cue(0x08E, 3, 2);
       return;
     }
   }
@@ -239,24 +265,62 @@ static void draw_hud_labels(void) {
 /* ── GAME LOGIC (clay) - the title screen ──────────────────────────────────
  * Painted with the PPU OFF (text_draw_unsafe = raw VRAM writes; the queued
  * variant would deadlock with rendering disabled - see TROUBLESHOOTING). */
+
+/* The title reserves BG slots 16-31 for a 4x4 emblem, 32-33 for trim. */
+static const uint8_t emblem[] = {
+  0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
+  0x0F,0x0F,0x0F,0x0F,0x0F,0x0F,0x0F,0x0F,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
+  0xF0,0xF0,0xF0,0xF0,0xF0,0xF0,0xF0,0xF0,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
+  0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
+  0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
+  0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0x0F,0x0F,0x0F,0x0F,0x0F,0x0F,0x0F,0x0F,
+  0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xF0,0xF0,0xF0,0xF0,0xF0,0xF0,0xF0,0xF0,
+  0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
+  0x0F,0x0F,0x0F,0x0F,0xFF,0xFF,0xFF,0xFF,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
+  0x0F,0x0F,0x0F,0x0F,0x0F,0x0F,0x0F,0x0F,0xF0,0xF0,0xF0,0xF0,0xF0,0xF0,0xF0,0xF0,
+  0xF0,0xF0,0xF0,0xF0,0xF0,0xF0,0xF0,0xF0,0x0F,0x0F,0x0F,0x0F,0x0F,0x0F,0x0F,0x0F,
+  0xF0,0xF0,0xF0,0xF0,0xFF,0xFF,0xFF,0xFF,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
+  0xFF,0xFF,0xFF,0xFF,0xF0,0xF0,0xF0,0xF0,0x00,0x00,0x00,0x00,0x0F,0x0F,0x0F,0x0F,
+  0x0F,0x0F,0x0F,0x0F,0x00,0x00,0x00,0x00,0xFF,0xFF,0xFF,0xFF,0x0F,0x0F,0x0F,0x0F,
+  0xF0,0xF0,0xF0,0xF0,0x00,0x00,0x00,0x00,0xFF,0xFF,0xFF,0xFF,0xF0,0xF0,0xF0,0xF0,
+  0xFF,0xFF,0xFF,0xFF,0x0F,0x0F,0x0F,0x0F,0x00,0x00,0x00,0x00,0xF0,0xF0,0xF0,0xF0,
+  0,0,255,0,0,0,0,0, 0,255,0,255,255,0,0,0,
+  0,0,0,0,0,0,0,0, 17,34,68,136,17,34,68,136
+};
+static const uint8_t menu_colors[32] = {
+  0x0F,0x30,0x01,0x2C, 0x0F,0x2C,0x01,0x30,
+  0x0F,0x30,0x01,0x2C, 0x0F,0x30,0x01,0x2C,
+  0x0F,0x30,0x01,0x2C, 0x0F,0x30,0x01,0x2C,
+  0x0F,0x30,0x01,0x2C, 0x0F,0x30,0x01,0x2C
+};
 static void paint_title(void) {
-  uint8_t r, c;
+  uint8_t x, y, t;
+  uint16_t addr = 0x2000;
+  uint16_t record = hiscore;
   ppu_off();
-  /* Clear both HUD + field area to the dust backdrop. */
-  for (r = 0; r < 30; r++)
-    for (c = 0; c < 32; c++)
-      vram_unsafe_set((uint16_t)(0x2000 + r * 32 + c), (r == 0 || r == 1) ? 0 : BG_DUST);
-  text_draw_unsafe(0x2000 + 8 * 32 + ((32 - sizeof(GAME_TITLE) + 1) / 2), GAME_TITLE);
-  text_draw_unsafe(0x2000 + 13 * 32 + 8,  "1P START - A");
-  text_draw_unsafe(0x2000 + 15 * 32 + 8,  "2P CO-OP - B");
-  text_draw_unsafe(0x2000 + 20 * 32 + 10, "HI");
-  /* hiscore digits painted by hand (queued text needs rendering on) */
-  {
-    uint16_t v = hiscore;
-    uint8_t d[5], i;
-    for (i = 0; i < 5; i++) { d[i] = v % 10; v /= 10; }
-    for (i = 0; i < 5; i++) vram_unsafe_set((uint16_t)(0x2000 + 20 * 32 + 13 + i), (uint8_t)(0x40 + d[4 - i]));
+  palette_load(menu_colors);
+  chr_ram_upload(0x1100, emblem, sizeof(emblem));
+  for (y = 0; y < 30; ++y) {
+    for (x = 0; x < 32; ++x) {
+      t = 0;
+      if (x < 3 || x > 28 || y < 3 || y > 26) t = 33;
+      else if (y == 11 || y == 19) t = 32;
+      else if (x >= 14 && x < 18 && y >= 4 && y < 8)
+        t = 16 + (y - 4) * 4 + x - 14;
+      vram_unsafe_set(addr++, t);
+    }
   }
+  for (x = 0; x < 64; ++x)
+    vram_unsafe_set(addr++, (x / 8 == 2 || x / 8 == 5) ? 0x55 : 0);
+  text_draw_unsafe(0x2000 + 9 * 32 + ((33 - sizeof(GAME_TITLE)) / 2), GAME_TITLE);
+  text_draw_unsafe(0x2000 + 14 * 32 + 9, "A  1 PLAYER");
+  text_draw_unsafe(0x2000 + 16 * 32 + 9, "B  2P CO-OP");
+  text_draw_unsafe(0x2000 + 21 * 32 + 10, "BEST");
+  for (x = 0; x < 5; ++x) {
+    vram_unsafe_set(0x2000 + 21 * 32 + 20 - x, 0x40 + record % 10);
+    record /= 10;
+  }
+  text_draw_unsafe(0x2000 + 24 * 32 + 8, "A FIRE   B FOCUS");
   ppu_scroll(0, 0);
   oam_clear();
   ppu_on_all();
@@ -266,6 +330,7 @@ static void paint_title(void) {
 static void paint_field(void) {
   uint8_t r, c, tile;
   ppu_off();
+  palette_load(palette);
   for (c = 0; c < 32; c++) {
     vram_unsafe_set((uint16_t)(0x2000 + 0 * 32 + c), 0);          /* row 0: overscan-cropped */
     vram_unsafe_set((uint16_t)(0x2000 + 1 * 32 + c), 0);          /* row 1: HUD text (queued draws fill it) */
@@ -273,10 +338,13 @@ static void paint_field(void) {
   }
   for (r = HUD_ROWS; r < 30; r++) {
     for (c = 0; c < 32; c++) {
-      tile = BG_DUST;
+      tile = ((r * 19 + c * 13) & 3) ? 0 : BG_DUST;
       if (((r * 5 + c * 3) % 7) == 0) tile = BG_STAR;
       if (((r * 3 + c * 7) % 23) == 0) tile = BG_BRITE;
+      /* Vertical mirroring gives two horizontal screens. Populate both
+       * so the split scroll never exposes uninitialized tiles. */
       vram_unsafe_set((uint16_t)(0x2000 + r * 32 + c), tile);
+      vram_unsafe_set((uint16_t)(0x2400 + r * 32 + c), tile);
     }
   }
   ppu_scroll(0, 0);
@@ -294,6 +362,7 @@ static void start_game(uint8_t players) {
   for (i = 0; i < MAX_ENEMIES; i++) enemy_active[i] = 0;
   ship_x[0] = two_player ? 96 : 120; ship_y[0] = 200; ship_alive[0] = 1; fire_cd[0] = 0;
   ship_x[1] = 144;                   ship_y[1] = 200; ship_alive[1] = two_player; fire_cd[1] = 0;
+  grace[0] = grace[1] = burst = 0;
   lives = START_LIVES;
   score = 0;
   spawn_timer = 0;
@@ -317,11 +386,13 @@ static void game_over(void) {
 /* ── GAME LOGIC (clay) - per-player update ── */
 static void update_ship(uint8_t p) {
   uint8_t pad = pad_poll(p);
+  uint8_t speed = (pad & PAD_B) ? 1 : 2;
   if (!ship_alive[p]) return;
-  if ((pad & PAD_LEFT)  && ship_x[p] > 8)   --ship_x[p];
-  if ((pad & PAD_RIGHT) && ship_x[p] < 240) ++ship_x[p];
-  if ((pad & PAD_UP)    && ship_y[p] > (HUD_ROWS * 8 + 8)) --ship_y[p];
-  if ((pad & PAD_DOWN)  && ship_y[p] < 216) ++ship_y[p];
+  if (grace[p]) --grace[p];
+  if ((pad & PAD_LEFT)  && ship_x[p] > 8)   ship_x[p] -= speed;
+  if ((pad & PAD_RIGHT) && ship_x[p] < 240) ship_x[p] += speed;
+  if ((pad & PAD_UP)    && ship_y[p] > (HUD_ROWS * 8 + 8)) ship_y[p] -= speed;
+  if ((pad & PAD_DOWN)  && ship_y[p] < 216) ship_y[p] += speed;
   if ((pad & PAD_A) && fire_cd[p] == 0) {
     fire_bullet(p);
     fire_cd[p] = 8;
@@ -340,6 +411,7 @@ void main(void) {
    * PPUMASK bits - don't poke those registers directly alongside it. */
   ppu_off();
   chr_ram_upload(0x0000, tile_blank,  16);
+  chr_ram_upload(0x0040, wings, 16);
   chr_ram_upload(0x0010, tile_ship,   16);
   chr_ram_upload(0x0020, tile_bullet, 16);
   chr_ram_upload(0x0030, tile_enemy,  16);
@@ -348,7 +420,6 @@ void main(void) {
   chr_ram_upload(0x1030, tile_brite,  16);
   chr_ram_upload(0x1040, tile_hudbar, 16);
   font_upload();
-  palette_load(palette);
   sound_init();
 
   hiscore = hiscore_load();   /* battery SRAM - 0 on first boot */
@@ -360,7 +431,7 @@ void main(void) {
       /* ── GAME LOGIC (clay) - title: A = 1P, B = 2P co-op ── */
       oam_clear();
       ppu_wait_nmi();
-      sound_music_tick();
+      audio_tick();
       pad = pad_poll(0);
       if ((pad & PAD_A) && !(prev_pad & PAD_A)) start_game(0);
       else if ((pad & PAD_B) && !(prev_pad & PAD_B)) start_game(1);
@@ -375,7 +446,7 @@ void main(void) {
       stage_sprite0();
       ppu_wait_nmi();
       split_after_hud();
-      sound_music_tick();
+      audio_tick();
       pad = pad_poll(0);
       if ((pad & (PAD_START | PAD_A)) && !(prev_pad & (PAD_START | PAD_A))) {
         state = ST_TITLE;
@@ -396,7 +467,17 @@ void main(void) {
     oam_clear();
     stage_sprite0();
     for (i = 0; i < 2; i++)
-      if (ship_alive[i]) oam_spr(ship_x[i], ship_y[i], TILE_SHIP, i ? SHIP2_PAL : SHIP1_PAL);
+      if (ship_alive[i] && !(grace[i] & 4)) {
+        uint8_t color = i ? SHIP2_PAL : SHIP1_PAL;
+        oam_spr(ship_x[i], ship_y[i], TILE_SHIP, color);
+        oam_spr(ship_x[i] - 8, ship_y[i], 4, color);
+        oam_spr(ship_x[i] + 8, ship_y[i], 4, color | 0x40);
+      }
+    if (burst) {
+      --burst;
+      oam_spr(burst_x - 8 + burst, burst_y - 8 + burst, TILE_BULLET, 1);
+      oam_spr(burst_x + 8 - burst, burst_y + 8 - burst, TILE_BULLET, 1);
+    }
     for (i = 0; i < MAX_BULLETS; i++)
       if (bullet_active[i]) oam_spr(bullet_x[i], bullet_y[i], TILE_BULLET, BULLET_PAL);
     for (i = 0; i < MAX_ENEMIES; i++)
@@ -404,7 +485,7 @@ void main(void) {
 
     ppu_wait_nmi();
     split_after_hud();          /* the sprite-0 split - every frame */
-    sound_music_tick();
+    audio_tick();
 
     /* ── GAME LOGIC (clay) from here down ── */
     update_ship(0);
@@ -422,7 +503,15 @@ void main(void) {
     for (i = 0; i < MAX_ENEMIES; i++) {
       if (!enemy_active[i]) continue;
       if (enemy_y[i] >= 224) enemy_active[i] = 0;
-      else ++enemy_y[i];
+      else {
+        ++enemy_y[i];
+        /* Alternating slots fly a shallow zigzag. */
+        if ((i & 1) && !(enemy_y[i] & 1)) {
+          if (enemy_y[i] & 32) {
+            if (enemy_x[i] < 240) ++enemy_x[i];
+          } else if (enemy_x[i] > 8) --enemy_x[i];
+        }
+      }
     }
 
     /* Bullets ↔ enemies. */
@@ -435,8 +524,9 @@ void main(void) {
           if (hits(bullet_x[b], bullet_y[b], enemy_x[e], enemy_y[e])) {
             bullet_active[b] = 0;
             enemy_active[e] = 0;
+            burst_x = enemy_x[e]; burst_y = enemy_y[e]; burst = 8;
             ++score;
-            sound_play_noise(8, 8, 6);
+            impact(8, 8, 6);
             draw_hud();
             break;
           }
@@ -450,10 +540,11 @@ void main(void) {
       for (e = 0; e < MAX_ENEMIES; e++) {
         if (!enemy_active[e]) continue;
         for (p = 0; p < 2; p++) {
-          if (!ship_alive[p]) continue;
+          if (!ship_alive[p] || grace[p]) continue;
           if (hits(enemy_x[e], enemy_y[e], ship_x[p], ship_y[p])) {
             enemy_active[e] = 0;
-            sound_play_noise(12, 12, 12);
+            impact(12, 12, 12);
+            grace[p] = 75;
             if (lives > 0) --lives;
             draw_hud();
             if (lives == 0) {
@@ -469,7 +560,7 @@ void main(void) {
     }
 
     ++spawn_timer;
-    if (spawn_timer >= 32) {
+    if (spawn_timer >= (score < 10 ? 32 : 22)) {
       spawn_timer = 0;
       spawn_enemy();
     }

@@ -14,7 +14,7 @@ import { PLATFORM_VIRTUAL_EXT } from "romdev-core-host/LibretroHost.js";
 // source of truth; sync32 is added here so the pinned host version keeps
 // working (its temp file must be `*.s32` - the core derives the cart's data
 // directory from the path with the extension stripped).
-const VIRTUAL_EXT = { ...PLATFORM_VIRTUAL_EXT, sync32: ".s32" };
+const VIRTUAL_EXT = { ...PLATFORM_VIRTUAL_EXT, sync32: ".s32", dreamcast: ".elf" };
 import { imageContent, jsonContent, safeTool } from "../util.js";
 import { isPlaytestRunning } from "./playtest.js";
 import { buildSourceWithDebugCore } from "./symbols.js";
@@ -1236,6 +1236,14 @@ export async function readProjectDir(projPath, platform, opts = {}) {
             `entry is project-relative - pass the path under the repo root (e.g. 'src/main.c').`)
       );
     }
+  }
+
+  // A cart owns all its data sections. Ignore previous output carts in the same directory.
+  if (platform === "pico8") {
+    const name = entrySubAsset?.rel ?? entryName ?? ["main.p8", "main.lua"].find(n => files.some(f => f.name === n));
+    if (!name || !/\.(p8|lua)$/i.test(name)) throw new Error("pico8: expected main.p8, main.lua or an explicit .p8/.lua entry");
+    const cart = await readFile(entrySubAsset?.abs ?? path.join(projPath, name), "utf-8");
+    return { sources: { [name]: cart }, includes: {}, asmIncludes: {}, binaryIncludes: {} };
   }
 
   const hasC = files.some((f) => f.name === "main.c");

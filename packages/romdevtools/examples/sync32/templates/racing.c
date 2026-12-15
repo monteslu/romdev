@@ -44,11 +44,6 @@
 #define IDX_TRANSPARENT 0
 #define RGB(r, g, b) ((uint16_t)((((r) >> 3) << 11) | (((g) >> 2) << 5) | ((b) >> 3)))
 
-#define COL_SPACE   RGB(0x08, 0x0A, 0x14)
-#define COL_STAR    RGB(0x9A, 0xA6, 0xC8)
-#define COL_STAR_HI RGB(0xFF, 0xFF, 0xFF)
-#define COL_HUD     RGB(0xE8, 0xEE, 0xF8)
-#define COL_WARN    RGB(0xFF, 0x6A, 0x3B)
 
 static const uint8_t GLYPH_DIGIT[10][5] = {
     {7,5,5,5,7},{2,6,2,2,7},{7,1,7,4,7},{7,1,7,1,7},{5,5,7,1,1},
@@ -86,6 +81,9 @@ static void draw_text(const sync32_api_t *api, const char *t, int x, int y, int 
 }
 
 
+
+
+
 /* ── HARDWARE IDIOM: persistence ─────────────────────────────────────────────
  * `save_read`/`save_write` take a SLOT index, not a filename. A short read
  * means "nothing saved yet" - not an error. */
@@ -111,6 +109,58 @@ static void hiscore_save(const sync32_api_t *api, uint32_t score, uint32_t *hi) 
 #define COL_LINE  RGB(0xE8, 0xE2, 0xC0)
 #define COL_HUD   RGB(0xF6, 0xF8, 0xFF)
 #define COL_WARN  RGB(0xFF, 0x6A, 0x3B)
+
+/* HARDWARE IDIOM: mix stereo in short batches. Advance the sequencer only
+ * for samples the console has room to accept. One tick is 800 samples. */
+static unsigned fx_hz, fx_left;
+static void chime(unsigned hz) { fx_hz = hz; fx_left = 4800; }
+
+static void soundtrack(const sync32_api_t *api) {
+    static const unsigned lead[] = {294,0,440,587,523,440,349,392,294,349,440,0,523,494,440,330};
+    static unsigned sample, step, melody, bass, effect;
+    static int16_t pcm[1600];
+    const unsigned period = 800 * 6;
+    int n = api->audio_space();
+    if (n > 800) n = 800;
+    for (int i = 0; i < n; i++) {
+        unsigned note = lead[step & 15];
+        melody += note * 89478u; /* 2^32 / 48000 */
+        bass += lead[step & 12] * 22370u;
+        int v = (int)(melody >> 24) - 128;
+        if (v < 0) v = -v;
+        int top = note ? (v - 64) * (int)(period - sample) / 120 : 0;
+        int low = (bass >> 31 ? 1 : -1) * (int)(period - sample) / 4;
+        if (fx_left) {
+            effect += fx_hz * 89478u;
+            low += (effect >> 31 ? 1 : -1) * (int)fx_left--;
+        }
+        pcm[2*i] = low + top;
+        pcm[2*i+1] = low + top * 3 / 4;
+        if (++sample == period) { sample = 0; step = (step + 1) & 15; }
+    }
+    api->audio_push(pcm, n);
+}
+
+#define INK RGB(9,14,36)
+#define SLATE RGB(38,47,86)
+#define MINT RGB(74,226,218)
+#define GOLD RGB(255,206,89)
+
+static void marquee(const sync32_api_t *api, const char *hint) {
+    int len = sizeof(GAME_TITLE)-1, scale = len > 11 ? 3 : 5;
+    int x = (SCR_W - (len*4-1)*scale)/2;
+    api->rect(14, 67, 292, 96, INK);
+    for (int i=0; i<6; i++) {
+        api->rect(18+i*10, 71, 7, 3, GOLD);
+        api->rect(245+i*10, 156, 7, 3, MINT);
+    }
+    draw_text(api, GAME_TITLE, x+2, 85, scale, SLATE);
+    draw_text(api, GAME_TITLE, x, 82, scale, MINT);
+    draw_text(api, "PRESS START", 117, 119, 2, GOLD);
+    int n=0;
+    while (hint[n]) n++;
+    draw_text(api, hint, 161-n*4, 139, 2, COL_HUD);
+}
 
 /* ── GAME LOGIC (clay) ─────────────────────────────────────────────────────
  * Forward-scrolling lane racer: steer between lanes, dodge traffic, speed
@@ -146,6 +196,12 @@ static void car_at(int ox, uint8_t body) {
         int inset = (y < 6 || y > 25) ? 4 : 1;
         for (int x = ox + 6 + inset; x < ox + 26 - inset; x++) sheet[y * SHEET_W + x] = body;
     }
+    for (int y=3;y<29;y++) {
+        sheet[y*SHEET_W+ox+14]=sheet[y*SHEET_W+ox+17]=244;
+        if (y==5 || y==24) for (int x=9;x<23;x++)
+            if (x<13 || x>18) sheet[y*SHEET_W+ox+x]=y==5?243:IDX_HAZ;
+        if (y>=18 && y<22) for (int x=10;x<22;x++) sheet[y*SHEET_W+ox+x]=IDX_GLASS;
+    }
     for (int y = 8; y < 15; y++) for (int x = ox + 9; x < ox + 23; x++) sheet[y * SHEET_W + x] = IDX_GLASS;
     for (int y = 5; y < 11; y++)  { sheet[y * SHEET_W + ox + 5] = IDX_TYRE; sheet[y * SHEET_W + ox + 26] = IDX_TYRE; }
     for (int y = 21; y < 27; y++) { sheet[y * SHEET_W + ox + 5] = IDX_TYRE; sheet[y * SHEET_W + ox + 26] = IDX_TYRE; }
@@ -174,6 +230,10 @@ static void build_palette(const sync32_api_t *api) {
     pal[10] = COL_LINE;
     pal[11] = COL_HUD;
     pal[12] = COL_WARN;
+    pal[241] = RGB(9,14,36);
+    pal[242] = RGB(38,47,86);
+    pal[243] = RGB(74,226,218);
+    pal[244] = RGB(255,206,89);
     api->palette_set(pal);
 }
 
@@ -212,7 +272,7 @@ void game_main(const sync32_api_t *api) {
         uint16_t pressed = (uint16_t)(pad.buttons & ~prev);
 
         if (g.state != ST_PLAY) {
-            if (pressed & (S32_PAD_START | S32_PAD_A)) { reset_run(); g.state = ST_PLAY; }
+            if (pressed & (S32_PAD_START | S32_PAD_A)) { reset_run(); chime(784); g.state = ST_PLAY; }
         } else {
             if ((pressed & S32_PAD_LEFT)  && g.lane > 0) g.lane--;
             if ((pressed & S32_PAD_RIGHT) && g.lane < LANES - 1) g.lane++;
@@ -223,8 +283,10 @@ void game_main(const sync32_api_t *api) {
 
             g.speed += 0.0022f;
             if (g.speed > 9.5f) g.speed = 9.5f;
-            g.stripe += g.speed;
-            g.score += (uint32_t)(g.speed * 0.5f);
+            if (pressed & (S32_PAD_LEFT|S32_PAD_RIGHT)) chime(320);
+            float pace = g.speed + ((pad.buttons & S32_PAD_A) ? 2.4f : 0);
+            g.stripe += pace;
+            g.score += (uint32_t)(pace * 0.5f);
 
             if (--g.spawn_timer <= 0) {
                 spawn(api);
@@ -235,14 +297,14 @@ void game_main(const sync32_api_t *api) {
             float py = (float)(SCR_H - CAR_H - 14);
             for (int i = 0; i < MAX_HAZ; i++) {
                 if (!g.haz[i].alive) continue;
-                g.haz[i].y += g.speed;
+                g.haz[i].y += pace;
                 if (g.haz[i].y > SCR_H) { g.haz[i].alive = 0; g.score += 25; continue; }
                 float hx = lane_center(g.haz[i].lane);
                 if (g.haz[i].y + CAR_H > py && g.haz[i].y < py + CAR_H &&
                     hx + CAR_W > g.lane_x && hx < g.lane_x + CAR_W) {
                     g.haz[i].alive = 0;
                     g.speed *= 0.55f;
-                    if (--g.lives <= 0) { hiscore_save(api, g.score, &g.hiscore); g.state = ST_OVER; }
+                    chime(92); if (--g.lives <= 0) { hiscore_save(api, g.score, &g.hiscore); g.state = ST_OVER; }
                 }
             }
             g.frames++;
@@ -254,6 +316,17 @@ void game_main(const sync32_api_t *api) {
         api->rect(ROAD_X, 0, ROAD_W, SCR_H, COL_ROAD);
         api->rect(ROAD_X - 3, 0, 3, SCR_H, COL_LINE);
         api->rect(ROAD_X + ROAD_W, 0, 3, SCR_H, COL_LINE);
+        for (int y=-48; y<SCR_H; y+=48) {
+            int py=y+((int)g.stripe%48);
+            for (int side=0; side<2; side++) {
+                int x=side ? ROAD_X+ROAD_W : ROAD_X-5;
+                api->rect(x,py,5,24,COL_WARN);
+                x+=side ? 23 : -25;
+                api->rect(x-9,py,20,21,INK);
+                api->rect(x-12,py-3,20,18,SLATE);
+                api->rect(x-9,py-3,12,3,MINT);
+            }
+        }
         for (int l = 1; l < LANES; l++) {
             int lx = ROAD_X + l * LANE_W - 1;
             for (int y = -32; y < SCR_H; y += 32)
@@ -271,15 +344,14 @@ void game_main(const sync32_api_t *api) {
         for (int l = 0; l < g.lives; l++) api->rect(SCR_W - 16 - l * 12, 8, 8, 8, COL_WARN);
 
         if (g.state == ST_TITLE) {
-            api->rect(40, 88, 240, 62, COL_GRASS);
-            draw_text(api, GAME_TITLE, 76, 96, 3, COL_HUD);
-            draw_text(api, "PRESS START", 96, 126, 2, COL_LINE);
+            marquee(api, "LEFT RIGHT   A FOR TURBO");
         } else if (g.state == ST_OVER) {
             api->rect(48, 92, 224, 56, COL_GRASS);
             draw_text(api, "GAME OVER", 84, 104, 3, COL_HUD);
             draw_num(api, g.score, 132, 128, 2, COL_WARN);
         }
 
+        soundtrack(api);
         api->present();
         if ((pad.buttons & S32_PAD_START) && (pad.buttons & S32_PAD_SELECT)) api->exit();
     }

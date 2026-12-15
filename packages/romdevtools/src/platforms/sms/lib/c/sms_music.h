@@ -6,7 +6,7 @@
  * the end of its track it loops back to step 0 - instant continuous
  * music with no need for an asset pipeline.
  *
- * Three tone voices (ch 0/1/2). The noise channel (ch 3) is left alone
+ * Three tone voices (ch 0/2). The noise channel (ch 3) is left alone
  * so a game's sfx layer can keep using sfx_noise for hit/explosion FX.
  *
  * SN76489 frequency divider math (NTSC SMS):
@@ -31,8 +31,8 @@
  *
  *   music_init()              - clear state, silence tone channels
  *   music_play(song_idx)      - start playback at song step 0
- *                               (song_idx reserved for future multi-song
- *                                 banks; current build has one song)
+ *                               (0 = demo, 1..5 = shooter, racer,
+ *                                 platformer, court and puzzle)
  *   music_update()            - call ONCE per frame from the vblank loop
  *   music_stop()              - silence the 3 tone channels, halt playback
  */

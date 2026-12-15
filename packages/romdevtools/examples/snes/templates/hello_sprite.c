@@ -21,6 +21,17 @@
  */
 
 #include <snes.h>
+#include "snes_sfx.c"
+
+/* SPC voice 1. Triplets are duration in ticks and little-endian pitch.
+ * The final zero rewinds the sequence. */
+static const u8 song[] = {
+    14, 76, 4, 7, 188, 5, 7, 112, 6, 14, 58, 7,
+    14, 112, 6, 7, 188, 5, 7, 210, 6, 14, 152, 8,
+    14, 211, 4, 7, 212, 3, 7, 188, 5, 14, 28, 5,
+    14, 58, 7, 7, 112, 6, 7, 211, 4, 14, 28, 5,
+    0
+};
 
 extern char tilfont, palfont;
 extern char tilsprite, palsprite;
@@ -57,8 +68,8 @@ int main(void) {
      * (0x0400) so the wallpaper palette doesn't disturb the console font
      * palette in block 0 (status text stays legible). */
     bgInitTileSet(1, (u8 *)&tilbg, (u8 *)&palbg, 1,
-                  32, 32, BG_16COLORS, 0x2000);
-    for (i = 0; i < 32 * 32; i++) bg_map[i] = 0x0400;
+                  128, 32, BG_16COLORS, 0x2000);
+    for (i = 0; i < 32 * 32; i++) bg_map[i] = 0x0400 + ((i*13 + (i>>5)) % 19 < 3 ? 1 + i%3 : 0);
     bgInitMapSet(1, (u8 *)bg_map, sizeof(bg_map), SC_32x32, 0x4000);
     bgSetEnable(1);
     bgSetDisable(2);
@@ -77,6 +88,12 @@ int main(void) {
     oamSetEx(0, OBJ_SMALL, OBJ_SHOW);
 
     setScreenOn();
+    WaitForVBlank();
+    consoleVblank();
+    if (sfx_init_song(song, sizeof(song)) == 0) {
+        WaitForVBlank();
+        sfx_music_play();
+    }
 
     while (1) {
         u16 pad = padsCurrent(0);
@@ -89,6 +106,7 @@ int main(void) {
         /* Edge-detect START → centre. */
         if ((pad & KEY_START) && !(prev & KEY_START)) {
             x = 120; y = 100;
+            sfx_play(1);
         }
         prev = pad;
 

@@ -22,8 +22,8 @@
  *     freely.
  *
  * What depends on what:
- *   gba_sfx.{h,c} - PSG sound: sfx_tone/sfx_noise one-shots + the music loop
- *     (sfx_music_tick once per frame - forget it and the game is silent).
+ *   arcade.h - OBJ display lettering and a two-bar PSG pattern. Call
+ *     groove each frame. gba_sfx.{h,c} supplies one-shot effects.
  *   libtonc (the build links it) - VBlankIntrWait/key_poll/TTE/tonccpy.
  *
  * HANDHELD, SO SINGLE-PLAYER ONLY (note): 2P versus on the GBA means a
@@ -41,7 +41,7 @@
  */
 
 #include <tonc.h>
-#include "gba_sfx.h"
+#include "arcade.h"
 
 /* The title screen renders this - examples({op:'fork'}) stamps your game's
  * name here automatically. Keep it ≤16 chars of A-Z 0-9 space dash. */
@@ -79,13 +79,13 @@
  * block; its TEAM colour comes from the OBJ PALBANK at draw time (bank 0 = blue,
  * bank 1 = red), so ONE tile serves both paddles. */
 static const u32 tile_paddle[8] = {
-    0x11111111, 0x11111111, 0x11111111, 0x11111111,
-    0x11111111, 0x11111111, 0x11111111, 0x11111111,
+    0x32111123, 0x32111123, 0x32111123, 0x32111123,
+    0x32111123, 0x32111123, 0x32111123, 0x33111133,
 };
 /* The ball: a round white pip with a soft glint (idx 2 highlight, idx 1 body). */
 static const u32 tile_ball[8] = {
-    0x00111100, 0x01122110, 0x11222111, 0x11221111,
-    0x11111111, 0x11111111, 0x01111110, 0x00111100,
+    0x00111100, 0x01112210, 0x31111221, 0x31111121,
+    0x31111111, 0x33111111, 0x03311110, 0x00333300,
 };
 
 /* ── GAME LOGIC (clay) - BG court tiles (regular Mode-0 4bpp BG tiles).
@@ -96,13 +96,13 @@ static const u32 tile_ball[8] = {
 #define BG_NET   3   /* dashed centre net                                  */
 #define BG_PIP   4   /* score pip (a lit cell - see the score-pip idiom)    */
 
-static const u32 bg_tile_floor[8] = {   /* two-green checker, no flat colour  */
-    0x11221122, 0x11221122, 0x22112211, 0x22112211,
-    0x11221122, 0x11221122, 0x22112211, 0x22112211,
+static const u32 bg_tile_floor[8] = {
+    0x11111111, 0x11111111, 0x11111111, 0x11111111,
+    0x11111111, 0x11111111, 0x11111111, 0x21111111,
 };
-static const u32 bg_tile_rail[8] = {    /* solid bright rail                  */
-    0x33333333, 0x33333333, 0x33333333, 0x33333333,
-    0x33333333, 0x33333333, 0x33333333, 0x33333333,
+static const u32 bg_tile_rail[8] = {
+    0x22222222, 0x33334444, 0x44333344, 0x44443333,
+    0x22222222, 0x11111111, 0x11111111, 0x11111111,
 };
 static const u32 bg_tile_net[8] = {     /* dashed vertical net segment        */
     0x00033000, 0x00033000, 0x00000000, 0x00033000,
@@ -287,12 +287,11 @@ static void enter_title(void) {
     state = ST_TITLE;
     paint_court();
     tte_erase_screen();
-    tte_write("#{P:64,40}" GAME_TITLE);
     tte_write("#{P:76,72}PRESS START");
     tte_write("#{P:80,92}RECORD");
     draw_num(132, 92, record, 3);
     tte_write("#{P:24,116}UP DOWN MOVE - 1P VS CPU");
-    tte_write("#{P:36,128}NO LINK CABLE 2P");
+    tte_write("#{P:58,128}HOLD A TO SMASH");
 }
 
 static void enter_play(void) {
@@ -390,6 +389,7 @@ static void update_play(void) {
         bdx = -bdx;
         bx = PADDLE_X1 + 8;
         deflect(p1y);
+        bdx = key_held(KEY_A) ? 4 : 2;
     }
     if (bdx > 0
         && bx + BALL_SIZE >= PADDLE_X2 && bx <= PADDLE_X2 + 8
@@ -397,6 +397,7 @@ static void update_play(void) {
         bdx = -bdx;
         bx = PADDLE_X2 - BALL_SIZE;
         deflect(cpuy);
+        bdx = -2;
     }
 
     /* Off either side → point (loser serves outward). */
@@ -439,8 +440,8 @@ int main(void) {
      * bright rail, a white net, a hot-gold score pip. The GBA's 15-bit RGB
      * gives saturated colours the GB/NES can only hint at. */
     pal_bg_mem[0] = RGB15(1, 4, 2);      /* backdrop / transparent base       */
-    pal_bg_mem[1] = RGB15(4, 18, 6);     /* court green (light)               */
-    pal_bg_mem[2] = RGB15(2, 11, 4);     /* court green (dark)                */
+    pal_bg_mem[1] = RGB15(2, 5, 11);     /* court green (light)               */
+    pal_bg_mem[2] = RGB15(4, 9, 15);     /* court green (dark)                */
     pal_bg_mem[3] = RGB15(28, 30, 31);   /* rail + net (near-white)           */
     pal_bg_mem[4] = RGB15(31, 26, 6);    /* score pip (hot gold)              */
 
@@ -456,18 +457,28 @@ int main(void) {
 
     /* OBJ palettes: bank 0 = blue (you), bank 1 = red (CPU), bank 2 = white
      * ball with a pale-blue glint. One paddle tile, two team colours. */
-    pal_obj_bank[P1_PAL][1]  = RGB15(8, 14, 31);    /* your paddle blue        */
+    pal_obj_bank[P1_PAL][1]  = RGB15(7, 26, 31);    /* your paddle blue        */
     pal_obj_bank[CPU_PAL][1] = RGB15(31, 8, 8);     /* CPU paddle red          */
     pal_obj_bank[BALL_PAL][1] = RGB15(30, 30, 31);  /* ball body white         */
     pal_obj_bank[BALL_PAL][2] = RGB15(20, 26, 31);  /* ball glint pale-blue    */
 
     REG_BG0CNT = BG_CBB(0) | BG_SBB(28) | BG_REG_32x32 | BG_4BPP | BG_PRIO(2);
 
+    pal_obj_bank[P1_PAL][1] = 0x7f47;
+    pal_obj_bank[P1_PAL][2] = 0x7fff;
+    pal_obj_bank[P1_PAL][3] = 0x6645;
+    pal_obj_bank[CPU_PAL][1] = 0x20df;
+    pal_obj_bank[CPU_PAL][2] = 0x6aff;
+    pal_obj_bank[CPU_PAL][3] = 0x2012;
+    pal_obj_bank[BALL_PAL][1] = 0x2fff;
+    pal_obj_bank[BALL_PAL][2] = 0x7fff;
+    pal_obj_bank[BALL_PAL][3] = 0x121c;
     oam_init(obj_buffer, 128);         /* hides all 128                        */
 
     irq_init(NULL);
     irq_add(II_VBLANK, NULL);
 
+    logo_load(GAME_TITLE, 0x67fe, 0x3fe6, 0x2e2a);
     sfx_init();                        /* APU on; music loop ticks below       */
 
     /* TTE text on BG1 (4bpp char block 2, screenblock 30), priority 0 so text
@@ -486,7 +497,7 @@ int main(void) {
          * 4.9ms vblank window). */
         VBlankIntrWait();
         key_poll();
-        sfx_music_tick();              /* forget this → silent game            */
+        groove("50300030204030506050305070605030", 7);              /* forget this → silent game            */
 
         if (state == ST_TITLE) {
             if (key_hit(KEY_START | KEY_A)) enter_play();
@@ -497,6 +508,7 @@ int main(void) {
         }
 
         stage_sprites();
+        logo_show(obj_buffer, sizeof(GAME_TITLE)-1, state == ST_TITLE);
         oam_copy(oam_mem, obj_buffer, 128);
     }
     return 0;

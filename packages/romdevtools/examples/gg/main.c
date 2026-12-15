@@ -1,10 +1,152 @@
-// Minimal SMS ROM. SDCC's stock crt0 boots into Z80 mode; we don't
-// initialize the VDP (a real SMS ROM would call SMS_init / SMS_loadTiles
-// from devkitSMS). This proves the toolchain pipeline works end-to-end:
-// build → load → run → screenshot. The framebuffer will likely be black
-// or whatever the VDP defaults to.
-unsigned char counter;
+/* Sunset Express. Hold button 1 to scroll the skyline. Button 2 reverses
+ * direction. One note sounds as each new column reaches the edge.
+ * This example is self-contained. No external VDP or PSG helpers. */
+#include <stdint.h>
+
+/* ─── GG hardware ports ──────────────────────────────────────────── */
+__sfr __at 0xBE PORT_VDP_DATA;
+__sfr __at 0xBF PORT_VDP_CTRL;
+__sfr __at 0xDC PORT_JOY_A;
+__sfr __at 0x00 PORT_GG_INPUT;       /* bit 7 = START (active low) */
+
+#define VDP_VRAM_WRITE 0x40
+#define VDP_REG_WRITE  0x80
+#define VDP_CRAM_WRITE 0xC0
+#define JOY_B1         0x10
+
+/* ─── GG visible viewport (160×144 centered in 256×192 framebuffer) ─
+ * sprite/OAM coords use the FULL 256×192 hardware coord space, but
+ * only the windowed region below is on-screen on a real GG.
+ *   sprite/OAM:        x ∈ [GG_VIS_X_MIN..GG_VIS_X_MAX],
+ *                      y ∈ [GG_VIS_Y_MIN..GG_VIS_Y_MAX]
+ *   nametable cell:    col ∈ [GG_VIS_COL_MIN..GG_VIS_COL_MAX],
+ *                      row ∈ [GG_VIS_ROW_MIN..GG_VIS_ROW_MAX]
+ *   visible center:    (row 11, col 15)
+ */
+#define GG_VIS_X_MIN     48
+#define GG_VIS_X_MAX    207
+#define GG_VIS_Y_MIN     24
+#define GG_VIS_Y_MAX    167
+#define GG_VIS_COL_MIN    6
+#define GG_VIS_COL_MAX   25
+#define GG_VIS_ROW_MIN    3
+#define GG_VIS_ROW_MAX   20
+
+static void vdp_write_reg(uint8_t reg, uint8_t value) {
+  PORT_VDP_CTRL = value;
+  PORT_VDP_CTRL = VDP_REG_WRITE | reg;
+}
+
+static void vdp_set_addr(uint16_t addr, uint8_t prefix) {
+  PORT_VDP_CTRL = (uint8_t)(addr & 0xFF);
+  PORT_VDP_CTRL = (uint8_t)((addr >> 8) & 0x3F) | prefix;
+}
+
+static void vdp_init(void) {
+  vdp_write_reg(0,  0x36);   /* Mode 4 */
+  vdp_write_reg(1,  0x80);   /* display OFF until we've loaded assets */
+  vdp_write_reg(2,  0xFF);   /* name table at $3800 */
+  vdp_write_reg(3,  0xFF);
+  vdp_write_reg(4,  0xFF);   /* BG tile data at $0000 */
+  vdp_write_reg(5,  0xFF);   /* sprite attr table at $3F00 */
+  vdp_write_reg(6,  0xFB);   /* sprite tile data at $0000 */
+  vdp_write_reg(7,  0x00);
+  vdp_write_reg(8,  0x00);   /* BG X scroll */
+  vdp_write_reg(9,  0x00);   /* BG Y scroll */
+  vdp_write_reg(10, 0xFF);
+}
+
+__sfr __at 0x7F PSG;
+
+static const uint8_t palette[] = {
+  0x11, 0x03, 0xFF, 0x0F, 0x42, 0x06, 0x33, 0x05,
+  0x24, 0x08, 0x44, 0x0A, 0x51, 0x09, 0xA7, 0x0D,
+  0x75, 0x0B, 0xC9, 0x0E, 0xCF, 0x07, 0x9F, 0x05,
+  0x41, 0x06, 0x53, 0x08, 0xD4, 0x0E, 0xFF, 0x0F,
+};
+
+/* Interleaved planes. Upload all tiles before enabling the screen. */
+static const uint8_t tiles[] = {
+  /* twilight */
+  0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
+  0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
+  /* stars */
+  0x00,0x00,0x00,0x00,0x08,0x00,0x08,0x00,0x08,0x00,0x08,0x00,0x3E,0x00,0x36,0x08,
+  0x08,0x00,0x08,0x00,0x08,0x00,0x08,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
+  /* clouds */
+  0x00,0x00,0x00,0x00,0x00,0x00,0x18,0x00,0x00,0x00,0x3C,0x00,0x00,0x00,0x7E,0x00,
+  0x00,0x00,0xFF,0x00,0x00,0x00,0xFF,0x00,0x00,0x00,0x7E,0x00,0x00,0x00,0x00,0x00,
+  /* tower */
+  0x00,0xFF,0xFF,0xFF,0x00,0x91,0x91,0x91,0x20,0xF7,0x91,0xF7,0x00,0x91,0x91,0x91,
+  0x00,0xFF,0xFF,0xFF,0x00,0x91,0x91,0x91,0x60,0xF1,0x91,0xF1,0x00,0x91,0x91,0x91,
+  /* lit sign - H */
+  0x00,0x66,0x00,0x66,0x00,0x66,0x00,0x66,0x00,0x66,0x00,0x66,0x00,0x7E,0x00,0x7E,
+  0x00,0x7E,0x00,0x7E,0x66,0x00,0x66,0x00,0x66,0x00,0x66,0x00,0x00,0x00,0x66,0x00,
+  /* water */
+  0x00,0x00,0x00,0xFF,0x00,0xFF,0xFF,0x00,0x00,0xFF,0xF0,0x00,0x00,0xFF,0x00,0x00,
+  0x00,0xFF,0x10,0x00,0x00,0xFF,0x00,0x00,0x00,0xFF,0x00,0x00,0x00,0xFF,0x00,0x00,
+  /* pier */
+  0x00,0xFF,0x00,0x00,0xFF,0xFF,0x00,0x00,0xFF,0xFF,0x7E,0x00,0xFF,0xFF,0x7E,0x00,
+  0x81,0xFF,0x00,0x00,0xFF,0xFF,0x00,0x00,0x00,0xFF,0x00,0x00,0x00,0x00,0x00,0x00,
+
+};
+
+static void load_palette(void) {
+  uint16_t i;
+  vdp_set_addr(0, VDP_CRAM_WRITE);
+  for (i = 0; i < sizeof(palette); i++) PORT_VDP_DATA = palette[i];
+}
+
+static void load_tiles(void) {
+  uint16_t i;
+  vdp_set_addr(0, VDP_VRAM_WRITE);
+  for (i = 0; i < sizeof(tiles); i++) PORT_VDP_DATA = tiles[i];
+}
+
+static void wait_vblank(void) {
+  while (!(PORT_VDP_CTRL & 0x80)) {}
+}
+
 void main(void) {
-  counter = 42;
-  for (;;) counter++;
+  static const uint8_t skyline[16] = { 9,10,12,12,8,11,9,12,13,11,10,8,10,13,12,10 };
+  static const uint16_t tune[8] = { 339,285,254,214,191,254,285,381 };
+  uint8_t row, col, tile, scroll = 0, pad, step = 0, gate = 0;
+  uint16_t period;
+  vdp_init();
+  load_palette();
+  load_tiles();
+  vdp_set_addr(0x3F00, VDP_VRAM_WRITE);
+  PORT_VDP_DATA = 0xD0; /* no sprites */
+  vdp_set_addr(0x3800, VDP_VRAM_WRITE);
+  for (row = 0; row < 28; row++) {
+    for (col = 0; col < 32; col++) {
+      tile = ((col + 5*row) & 7) ? 0 : 1;
+      if (row == 7 && (col & 7) < 3) tile = 2;
+      if (row >= skyline[col & 15]) tile = 3;
+      if (row == 11 && col == 15) tile = 4;
+      if (row == 15) tile = 6;
+      if (row > 15) tile = 5;
+      PORT_VDP_DATA = tile;
+      PORT_VDP_DATA = 0;
+    }
+  }
+  vdp_write_reg(1, 0xE0); /* Display on. The crt0 keeps CPU IRQs masked for polling. */
+  do {
+    wait_vblank();
+    pad = ~PORT_JOY_A;
+    if (gate && !--gate) PSG = 0x9F;
+    if (pad & 0x30) {
+      if (pad & JOY_B1) ++scroll;
+      else --scroll;
+      vdp_write_reg(8, scroll);
+      if (!(scroll & 7)) {
+        period = tune[step];
+        PSG = 0x80 | (period & 15);
+        PSG = period >> 4;
+        PSG = 0x96;
+        gate = 6;
+        step = (step + 1) & 7;
+      }
+    }
+  } while (1);
 }

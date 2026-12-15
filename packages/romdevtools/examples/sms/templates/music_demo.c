@@ -1,6 +1,6 @@
 /* ── music_demo.c - SMS continuous 3-voice music demo ────────────────
  *
- * Plays a hand-authored 3-voice C-major loop forever via sms_music.{h,c}.
+ * Left/right selects among six loops. The first uses three voices.
  * Voice 0 carries the melody on PSG channel 0, voice 1 the harmony on
  * channel 1, voice 2 the bass on channel 2. Noise channel 3 is left
  * silent so a game built on top of this can still call sfx_noise for
@@ -29,14 +29,12 @@ extern void sms_load_tiles(uint16_t vram_dest, const uint8_t *src, uint16_t byte
 extern void sms_set_tilemap_cell(uint8_t row, uint8_t col, uint8_t tile_idx, uint8_t attr);
 extern void sms_vblank_wait(void);
 
-/* BG palette: backdrop dark blue, fg colour 1 = bright cyan, colour 2 = yellow,
- * colour 3 = navy (the second dither tone behind the text).
- * SMS CRAM is 2-2-2 BGR - 0x20 = blue, 0x3F = white/cyan, 0x0F = yellow. */
 static const uint8_t palette[32] = {
-  0x20, 0x3F, 0x0F, 0x28, 0x00, 0x00, 0x00, 0x00,
-  0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-  0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-  0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+  0x00, 0x3F, 0x14, 0x10, 0x21, 0x25, 0x24, 0x39,
+  0x25, 0x3E, 0x1F, 0x1B, 0x14, 0x24, 0x3D, 0x3F,
+  /* Sprite palette */
+  0x00, 0x3F, 0x0F, 0x13, 0x3D, 0x1E, 0x25, 0x14,
+  0x00, 0x34, 0x0B, 0x39, 0x12, 0x1F, 0x3D, 0x3F,
 };
 
 /* 8×8 4bpp-interleaved tiles. Each tile = 32 bytes (8 rows × 4 planes).
@@ -102,17 +100,12 @@ static const uint8_t font_tiles[] = {
   0xC3,0x00,0x00,0x00, 0xC3,0x00,0x00,0x00,
   0x66,0x00,0x00,0x00, 0x3C,0x00,0x00,0x00,
 
-  /* tile 9 - dithered BG. plane1=0xFF (colour-2 bit always on), plane0
-   * alternates 0xAA/0x55 so pixels flip between colour 2 (yellow) and
-   * colour 3 (navy). Fills the whole field with TWO tones so no single
-   * colour dominates, while the cyan (colour 1) text stays distinct. */
-  0xAA,0xFF,0x00,0x00, 0x55,0xFF,0x00,0x00,
-  0xAA,0xFF,0x00,0x00, 0x55,0xFF,0x00,0x00,
-  0xAA,0xFF,0x00,0x00, 0x55,0xFF,0x00,0x00,
-  0xAA,0xFF,0x00,0x00, 0x55,0xFF,0x00,0x00,
+  /* pulse */
+  0x00,0xFF,0x00,0x00,0x00,0xFF,0xFF,0x00,0x00,0xFF,0xFF,0x7E,0x00,0xFF,0xFF,0x7E,
+  0x00,0xFF,0x81,0x00,0x00,0xFF,0xFF,0x00,0x00,0xFF,0x00,0x00,0x00,0x00,0x00,0x00,
 };
 
-#define T_DITHER 9
+#define T_METER 9
 
 /* Tile indices for each char in our message - 'S' 'M' 'S' ' ' 'M' 'U'
  * 'S' 'I' 'C' ' ' 'D' 'E' 'M' 'O'. 14 cells total. */
@@ -126,11 +119,12 @@ static const uint8_t message[14] = {
 static void clear_name_table(void) {
   uint8_t row;
   uint8_t col;
-  /* Fill with the dithered BG tile (not blank) so the whole screen reads
-   * as a two-tone field and never as a blank backdrop. */
+  /* Frame the song display and leave the rest of the screen clear. */
   for (row = 0; row < 28; row++) {
     for (col = 0; col < 32; col++) {
-      sms_set_tilemap_cell(row, col, T_DITHER, 0);
+      uint8_t edge = row == 7 || row == 15 ||
+                     (row > 7 && row < 15 && (col == 5 || col == 26));
+      sms_set_tilemap_cell(row, col, edge ? T_METER : 0, 0);
     }
   }
 }
@@ -144,7 +138,9 @@ static void draw_message(void) {
   }
 }
 
+extern uint8_t sms_joypad_read(void);
 void main(void) {
+  uint8_t prev = 0, pad, song = 0, phase = 0, beat = 0;
   sms_vdp_init();
   sms_load_palette(palette);
   /* BG tiles at VRAM $0000 (R4 = 0xFF, set by sms_vdp_init). */
@@ -161,5 +157,19 @@ void main(void) {
   do {
     sms_vblank_wait();
     music_update();
+    pad = sms_joypad_read();
+    /* Six tracks. Left/right selects. A light traces the phrase. */
+    if ((pad & ~prev) & (JOY_RIGHT | JOY_LEFT)) {
+      if (pad & JOY_RIGHT) song = song == 5 ? 0 : song + 1;
+      else song = song ? song - 1 : 5;
+      music_play(song);
+    }
+    if (++phase == 10) {
+      phase = 0;
+      sms_set_tilemap_cell(13, 8 + beat, 0, 0);
+      beat = (beat + 1) & 15;
+      sms_set_tilemap_cell(13, 8 + beat, T_METER, 0);
+    }
+    prev = pad;
   } while (1);
 }

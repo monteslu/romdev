@@ -173,15 +173,32 @@
  * palette 1 (P1 blue) or 2 (P2 red). */
 #define PADDLE_H 16
 static const uint8_t GFX_PADDLE[PADDLE_H * 2] = {
-  0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55,
-  0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55,
-  0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55,
-  0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55, 0x55,
+  0x3F,0xFC,
+  0xEA,0xA9,
+  0xE5,0x59,
+  0xE5,0x59,
+  0xE5,0x59,
+  0xE5,0x59,
+  0xE5,0x59,
+  0xE5,0x59,
+  0xE5,0x59,
+  0xE5,0x59,
+  0xE5,0x59,
+  0xE5,0x59,
+  0xE5,0x59,
+  0xE5,0x59,
+  0xEA,0xA9,
+  0x15,0x54,
 };
 
 /* Ball - a 4px-wide (1 byte) colour-3 pip, BALL_H rows tall, palette 3. */
 #define BALL_H 4
-static const uint8_t GFX_BALL[BALL_H] = { 0x55, 0x55, 0x55, 0x55 };
+static const uint8_t GFX_BALL[BALL_H] = {
+  0x14,
+  0x7D,
+  0x7D,
+  0x14,
+};
 
 /* DL mode bytes for the 4-byte (direct) entry form: palette in bits 5-7,
  * width as (32 - width_bytes) in bits 0-4 (must be non-zero - a zero low
@@ -256,6 +273,19 @@ static const uint8_t NIB2[16] = {
  * any SOLID8 address works). */
 #define S16 0x55,0x55,0x55,0x55,0x55,0x55,0x55,0x55,0x55,0x55,0x55,0x55,0x55,0x55,0x55,0x55
 #define S256 S16,S16,S16,S16,S16,S16,S16,S16,S16,S16,S16,S16,S16,S16,S16,S16
+/* MARIA starts an eight-line zone at +7 pages and counts down.
+ * Pad each pattern row to a page, storing the bottom row first. */
+#define MOTIF(a,b,c,d) a,b,c,d,a,b,c,d,a,b,c,d,a,b,c,d,a,b,c,d,a,b,c,d,a,b,c,d,a,b,c,d
+static const uint8_t trim[8][256] = {
+  { MOTIF(0x00,0x00,0x00,0x00) },
+  { MOTIF(0x05,0x50,0x00,0x00) },
+  { MOTIF(0x1A,0xA4,0x00,0x00) },
+  { MOTIF(0x6A,0xA9,0x00,0x00) },
+  { MOTIF(0x6F,0xE9,0x00,0x00) },
+  { MOTIF(0x6F,0xE9,0x00,0x00) },
+  { MOTIF(0x1A,0xA4,0x00,0x00) },
+  { MOTIF(0x05,0x50,0x00,0x00) },
+};
 static const uint8_t SOLID8[2048] = { S256,S256,S256,S256,S256,S256,S256,S256 };
 
 /* Full-width band DL: a DL drawable is at most 32 bytes (128px), so a
@@ -426,20 +456,26 @@ static void canvas_dls(uint8_t* dls, const uint8_t* canvas, uint8_t pal) {
  * voices): when the game fires an effect, sfx_hold mutes the bass for the
  * effect's length, then the bass re-enters on its next note. That
  * steal-and-return is the standard 2-voice arbitration trick. */
-static const uint8_t MEL_F[16] = { 15,17,19,17, 15,19,22,255, 17,19,21,19, 17,15,17,255 };
+static const uint8_t MEL_F[32] = {
+  15,17,19,17, 15,19,22,255, 17,19,21,19, 17,15,17,255,
+  15,19,15,13, 12,15,255,15, 17,21,17,15, 13,12,15,255
+};
 static const uint8_t MEL_L[16] = {  8, 8, 8, 8,  8, 8,16, 8,  8, 8, 8, 8,  8, 8,16, 8 };
 static const uint8_t BAS_F[8]  = { 25,25,29,29, 27,27,23,27 };
 static uint8_t mel_i, mel_t, bas_i, bas_t, sfx_hold;
 
 static void music_tick(void) {
   if (mel_t) --mel_t;
+  /* Gate each note early for articulation. Leave rests silent. */
+  if (MEL_F[mel_i] != 255 && mel_t == 5) AUDV0 = 2;
+  if (mel_t == 2) AUDV0 = 0;
   if (mel_t == 0) {
-    mel_i = (uint8_t)((mel_i + 1) & 15);
-    mel_t = MEL_L[mel_i];
+    mel_i = (uint8_t)((mel_i + 1) & 31);
+    mel_t = MEL_L[mel_i & 15];
     if (MEL_F[mel_i] == 255) {
       AUDV0 = 0;                          /* 255 = rest                   */
     } else {
-      AUDC0 = 4; AUDF0 = MEL_F[mel_i]; AUDV0 = 6;
+      AUDC0 = 4; AUDF0 = MEL_F[mel_i]; AUDV0 = 4;
     }
   }
   if (sfx_hold) {                         /* an effect owns voice 1       */
@@ -448,10 +484,12 @@ static void music_tick(void) {
     return;
   }
   if (bas_t) --bas_t;
+  if (bas_t == 9) AUDV1 = 1;
+  if (bas_t == 5) AUDV1 = 0;
   if (bas_t == 0) {
     bas_i = (uint8_t)((bas_i + 1) & 7);
     bas_t = 16;
-    AUDC1 = 6; AUDF1 = BAS_F[bas_i]; AUDV1 = 5;
+    AUDC1 = 6; AUDF1 = BAS_F[bas_i]; AUDV1 = 3;
   }
 }
 
@@ -580,6 +618,8 @@ static void paint_title(void) {
     point_field_zone((uint8_t)(56 + i), (uint16_t)(uintptr_t)(td + 56 + i * 7));
     point_field_zone((uint8_t)(76 + i), (uint16_t)(uintptr_t)(td + 112 + i * 7));
   }
+  for (i = 0; i < 8; ++i)
+    point_field_zone(100 + i, (uint16_t)(uintptr_t)dl_band_b);
   draw_hud_title();
   state = ST_TITLE;
   CTRL = 0x40;                            /* DMA back on                  */
@@ -732,8 +772,10 @@ void main(void) {
   a = (uint16_t)(uintptr_t)SOLID8;
   dl_band_a[0] = dl_band_a[5] = (uint8_t)(a & 0xFF);
   dl_band_a[2] = dl_band_a[7] = (uint8_t)(a >> 8);
+  a = (uint16_t)(uintptr_t)trim;
   dl_band_b[0] = dl_band_b[5] = (uint8_t)(a & 0xFF);
   dl_band_b[2] = dl_band_b[7] = (uint8_t)(a >> 8);
+  a = (uint16_t)(uintptr_t)SOLID8;
   dl_rail[0] = dl_rail[5] = (uint8_t)(a & 0xFF);
   dl_rail[2] = dl_rail[7] = (uint8_t)(a >> 8);
 
@@ -771,10 +813,13 @@ void main(void) {
   P0C1 = 0x0F;                            /* title text white             */
   P1C1 = 0x96;                            /* P1 paddle blue               */
   P2C1 = 0x46;                            /* P2 / CPU paddle red          */
+  P1C2 = 0x9C; P1C3 = 0x0E; P2C2 = 0x4C; P2C3 = 0x0E; P3C3 = 0x1E;
   P3C1 = 0x0E;                            /* ball white                   */
   P4C1 = 0x1A;                            /* (spare)                      */
   P5C1 = 0xC9;                            /* HUD green / rails / net      */
   P6C1 = 0x84;                            /* decor band deep teal         */
+  *(volatile uint8_t*)0x3E = 0x9A;   /* trim midtone */
+  *(volatile uint8_t*)0x3F = 0x0E;   /* trim highlight */
   P7C1 = 0x88;                            /* decor band brighter teal     */
   CHARBASE = 0;
   OFFSET = 0;                             /* must stay 0 (7800 standard)  */
@@ -836,14 +881,14 @@ void main(void) {
       if (bdx < 0
           && bx <= PADDLE_X1 + 8 && bx + BALL_W >= PADDLE_X1
           && by + BALL_H > pad_y[0] && by < pad_y[0] + PADDLE_H) {
-        bdx = (int8_t)(-bdx);
+        bdx = f1 ? 4 : 2;  /* Hold fire for a smash. */
         bx = PADDLE_X1 + 8;
         deflect(pad_y[0]);
       }
       if (bdx > 0
           && bx + BALL_W >= PADDLE_X2 && bx <= PADDLE_X2 + 8
           && by + BALL_H > pad_y[1] && by < pad_y[1] + PADDLE_H) {
-        bdx = (int8_t)(-bdx);
+        bdx = (two_p && f2) ? -4 : -2;
         bx = PADDLE_X2 - BALL_W;
         deflect(pad_y[1]);
       }

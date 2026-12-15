@@ -17,8 +17,9 @@
  *     freely.
  *
  * What depends on what:
- *   genesis_sfx.{h,c} - PSG sound wrapper (tones + noise + a background
- *     melody loop). For full FM music, see the xgm2_demo template.
+ *   arcade.h - title lettering, a PSG sequencer and effects that use
+ *     genesis_sfx.{h,c}. Edit the hook passed to music_start, then
+ *     call music_frame once per vblank. See xgm2_demo for FM playback.
  *   rom_header.c (SGDK) - the Sega header at $100. Its 'RA' block at $1B0
  *     DECLARES the cartridge SRAM that best_load/save below depend on (see
  *     the SRAM idiom). The build assembles it automatically.
@@ -59,7 +60,7 @@
  */
 
 #include <genesis.h>
-#include "genesis_sfx.h"
+#include "arcade.h"
 
 /* The title screen renders this - examples({op:'fork'}) stamps your game's
  * name here automatically. Keep it ≤16 chars of A-Z 0-9 space dash. */
@@ -99,56 +100,73 @@
 #define T_DIVIDE  (TILE_USER_INDEX + 7)   /* plane A: double center line   */
 #define T_BAND    (TILE_USER_INDEX + 8)   /* plane B: flat band behind HUD */
 #define T_CAR     (TILE_USER_INDEX + 9)   /* sprite: player car, nose up   */
-#define T_TRAFFIC (TILE_USER_INDEX + 10)  /* sprite: slow traffic, tail up */
+#define T_TRAFFIC (TILE_USER_INDEX + 15)  /* sprite: slow traffic, tail up */
 
-static const u32 tile_grass[8] = {        /* speckles make motion visible  */
-    0x11111111, 0x11121111, 0x11111111, 0x21111112,
-    0x11111111, 0x11112111, 0x11111111, 0x12111111,
+static const u32 tile_grass[8] = {
+    0x11111111, 0x11111111, 0x11111111, 0x11111111,
+    0x11111111, 0x11111111, 0x11111111, 0x11111111,
 };
 static const u32 tile_tuft[8] = {
-    0x11111111, 0x11121111, 0x11222111, 0x12222211,
-    0x11222111, 0x11121111, 0x11111111, 0x12111121,
+    0x11111111, 0x11111111, 0x11711171, 0x11177711,
+    0x17171171, 0x11122111, 0x11111111, 0x11111111,
 };
 static const u32 tile_tree[8] = {
-    0x11166111, 0x11666611, 0x16666661, 0x16666661,
-    0x11666611, 0x11122111, 0x11122111, 0x11111111,
+    0x11177111, 0x11777711, 0x17777161, 0x17711661,
+    0x17116661, 0x11666621, 0x11222221, 0x11122211,
 };
-static const u32 tile_asphalt[8] = {      /* a flat colour shifted N px    */
-    0x44444444, 0x44445444, 0x44444444,   /* looks identical to itself -   */
-    0x54444444, 0x44444444, 0x44444454,   /* the speckle is what makes the */
-    0x44444444, 0x44544444,               /* scroll readable               */
+static const u32 tile_asphalt[8] = {
+    0x44444444, 0x44444444, 0x44444444, 0x44444444,
+    0x44444444, 0x44444444, 0x44444444, 0x44444444,
 };
 static const u32 tile_speck[8] = {
     0x44444444, 0x44544444, 0x44455444, 0x44444444,
     0x44444454, 0x45444444, 0x44444444, 0x44445444,
 };
-static const u32 tile_edge[8] = {         /* solid white shoulder stripe   */
-    0x44334444, 0x44334444, 0x44334444, 0x44334444,
-    0x44334444, 0x44334444, 0x44334444, 0x44334444,
+static const u32 tile_edge[8] = {
+    0x26333354, 0x26333354, 0x26333354, 0x26333354,
+    0x26888854, 0x26888854, 0x26888854, 0x26888854,
 };
 static const u32 tile_dash[8] = {         /* 4 px on, 4 off: stacked tiles */
     0x44433444, 0x44433444, 0x44433444,   /* read as a dashed lane line    */
     0x44433444, 0x44444444, 0x44444444,
     0x44444444, 0x44444444,
 };
-static const u32 tile_divide[8] = {       /* double line = 2P territory    */
-    0x43344334, 0x43344334, 0x43344334,   /* border                        */
-    0x43344334, 0x43344334, 0x43344334,
-    0x43344334, 0x43344334,
+static const u32 tile_divide[8] = {
+    0x47744774, 0x47744774, 0x47744774, 0x47744774,
+    0x47744774, 0x47744774, 0x47744774, 0x47744774,
 };
 static const u32 tile_band[8] = {
     0x11111111, 0x11111111, 0x11111111, 0x11111111,
     0x11111111, 0x11111111, 0x11111111, 0x11111111,
 };
-static const u32 tile_car[8] = {          /* nose up; 1 = body, 2 = glass  */
-    0x00111100, 0x01111110, 0x11222211, 0x11111111,
-    0x01111110, 0x11222211, 0x11111111, 0x01100110,
+static const u32 tile_car[48] = {
+    0x00005555, 0x00051111, 0x00571118, 0x00577118,
+    0x05541118, 0x05541118, 0x05546666, 0x05566666,
+    0x00562226, 0x00422222, 0x04121118, 0x04121118,
+    0x00541118, 0x00541118, 0x05541118, 0x05562222,
+    0x05542222, 0x05511118, 0x05511118, 0x00533311,
+    0x00555555, 0x00511111, 0x00555555, 0x00000000,
+    0x55550000, 0x11115000, 0x81117500, 0x81177500,
+    0x81114550, 0x81114550, 0x66664550, 0x66666550,
+    0x62226500, 0x22222400, 0x81112140, 0x81112140,
+    0x81114500, 0x81114500, 0x81114550, 0x22226550,
+    0x22224550, 0x81111550, 0x81111550, 0x11333500,
+    0x55555500, 0x11111500, 0x55555500, 0x00000000,
 };
-static const u32 tile_traffic[8] = {      /* tail up (it's slower traffic  */
-    0x03300330, 0x33333333, 0x33444433,   /* you overtake, so you see its  */
-    0x03333330, 0x33333333, 0x33444433,   /* rear). Colours 3/4, NOT 1/2:  */
-    0x03333330, 0x00333300,               /* it shares PAL2 with the HUD   */
-};                                        /* band, whose dark is index 1.  */
+static const u32 tile_traffic[48] = {
+    0x00005555, 0x00057773, 0x00533333, 0x00543333,
+    0x05543333, 0x05543333, 0x05546666, 0x05562222,
+    0x00562222, 0x00543333, 0x00543333, 0x00543333,
+    0x00543333, 0x00543333, 0x05542222, 0x05542222,
+    0x05543333, 0x05543333, 0x05544777, 0x00533333,
+    0x00555555, 0x00544444, 0x00555555, 0x00000000,
+    0x55550000, 0x37775000, 0x33333500, 0x33334500,
+    0x33334550, 0x33334550, 0x66664550, 0x22226550,
+    0x22226500, 0x33334500, 0x33334500, 0x33334500,
+    0x33334500, 0x33334500, 0x22224550, 0x22224550,
+    0x33334550, 0x33334550, 0x77744550, 0x33333500,
+    0x55555500, 0x44444500, 0x55555500, 0x00000000,
+};
 
 /* ── GAME LOGIC (clay - reshape freely) ──────────────────────────────────────
  * Road geometry. Four 4-cell-wide lanes between shoulders, a double center
@@ -162,7 +180,7 @@ static const u32 tile_traffic[8] = {      /* tail up (it's slower traffic  */
 #define COL_DIVIDER  20
 #define COL_DASH_2   24
 #define COL_EDGE_R   28
-/* Lane center X for the 8px-wide car sprite (lane i spans 32 px). */
+/* Lane center X for the 16px-wide car sprite (lane i spans 32 px). */
 static const s16 lane_x[4] = { 108, 140, 172, 204 };
 
 #define MAX_TRAFFIC  6
@@ -170,9 +188,7 @@ static const s16 lane_x[4] = { 108, 140, 172, 204 };
 #define SPAWN_Y      20        /* traffic entry Y - just below the HUD     */
 #define DESPAWN_Y    216       /* traffic exits past the player            */
 #define START_LIVES  3         /* crashes per run / per player             */
-#define SPAWN_PERIOD 40        /* frames between traffic spawns - traffic
-                                * moves at road speed, so per-meter density
-                                * stays constant whatever the player does   */
+#define SPAWN_PERIOD 40        /* subtract four frames per gear */
 #define SPEED_2P     2         /* fixed road speed in versus (one VDP =
                                 * one scroll = one shared speed)           */
 #define MAX_SPEED    4         /* px/frame - MUST stay under 8: the row
@@ -313,7 +329,7 @@ static u16 rowbuf[64];   /* static - the DMA queue reads it at flush time */
 static u16 road_cell(u16 c) {
     u8 r;
     if (c == COL_EDGE_L || c == COL_EDGE_R)
-        return TILE_ATTR_FULL(PAL1, 0, 0, 0, T_EDGE);
+        return TILE_ATTR_FULL(PAL1, 0, 0, (c == COL_EDGE_R), T_EDGE);
     if (c == COL_DIVIDER)
         return TILE_ATTR_FULL(PAL1, 0, 0, 0, T_DIVIDE);
     if (c == COL_DASH_1 || c == COL_DASH_2)
@@ -321,7 +337,7 @@ static u16 road_cell(u16 c) {
     r = random8();
     if (c > COL_EDGE_L && c < COL_EDGE_R)               /* tarmac          */
         return TILE_ATTR_FULL(PAL1, 0, 0, 0, (r & 7) == 0 ? T_SPECK : T_ASPHALT);
-    if ((r & 31) == 0) return TILE_ATTR_FULL(PAL1, 0, 0, 0, T_TREE);
+    if (c == 9 || c == 31 || (r & 15) == 0) return TILE_ATTR_FULL(PAL1, 0, 0, 0, T_TREE);
     if ((r & 7) == 0)  return TILE_ATTR_FULL(PAL1, 0, 0, 0, T_TUFT);
     return TILE_ATTR_FULL(PAL1, 0, 0, 0, T_GRASS);      /* roadside        */
 }
@@ -460,10 +476,11 @@ static void paint_band(void) {
 static void paint_title(void) {
     VDP_clearPlane(BG_B, TRUE);
     paint_band();
-    VDP_drawTextBG(BG_B, GAME_TITLE, (40 - (sizeof(GAME_TITLE) - 1)) / 2, 6);
+    marquee(BG_B, GAME_TITLE, 6, 0xAEE, 0x48E, 0x24A);
     VDP_drawTextBG(BG_B, "1P RACE - A", 14, 12);
     VDP_drawTextBG(BG_B, "2P VERSUS - B", 13, 14);
     VDP_drawTextBG(BG_B, "STEER L R - GAS A - BRAKE B", 6, 20);
+    VDP_drawTextBG(BG_B, "PASS AT MAX FOR 5", 11, 22);
     draw_hud_title();
 }
 
@@ -496,9 +513,9 @@ static void spawn_traffic(void) {
     }
 }
 
-/* AABB, both boxes 8x8 (s16 math - sprite coords go negative off-screen). */
+/* AABB, trim the bumpers and mirrors for forgiving near misses (s16 math - sprite coords go negative off-screen). */
 static u8 hits(s16 ax, s16 ay, s16 bx, s16 by) {
-    return ax < bx + 8 && ax + 8 > bx && ay < by + 8 && ay + 8 > by;
+    return ax < bx + 12 && ax + 12 > bx && ay < by + 20 && ay + 20 > by;
 }
 
 /* ── GAME LOGIC (clay) - start a run ── */
@@ -527,7 +544,7 @@ static void start_game(u8 versus) {
     VDP_clearPlane(BG_B, TRUE);  /* drop the title card - road shows clear */
     paint_band();
     draw_hud();
-    sfx_tone(0, 523, 10);        /* start jingle (C5)                      */
+    chime(523, 10);        /* start jingle (C5)                      */
     state = ST_PLAY;
 }
 
@@ -538,13 +555,14 @@ static void game_over(void) {
     }
     state = ST_OVER;
     paint_over();
+    VDP_drawTextBG(BG_B, "PASS AT MAX FOR 5", 11, 22);
     draw_hud_title();            /* window shows BEST - may have changed   */
-    sfx_noise(20);
+    impact(20);
 }
 
 /* ── GAME LOGIC (clay) - crash rules ── */
 static void crash(u8 p) {
-    sfx_noise(14);
+    impact(14);
     invuln[p] = 60;              /* blink + no-collide grace               */
     if (!two_player) speed = 1;  /* a wreck kills your momentum            */
     if (crashes_left[p] > 0) --crashes_left[p];
@@ -567,21 +585,21 @@ static void update_player(u8 p) {
     if (!car_active[p]) return;
     if ((pressed & BUTTON_LEFT) && car_lane[p] > lane_min[p]) {
         --car_lane[p];
-        sfx_tone(0, 880, 3);                              /* lane tick     */
+        chime(880, 3);                              /* lane tick     */
     }
     if ((pressed & BUTTON_RIGHT) && car_lane[p] < lane_max[p]) {
         ++car_lane[p];
-        sfx_tone(0, 880, 3);
+        chime(880, 3);
     }
     if (!two_player) {
         if ((pressed & BTN_GAS) && speed < MAX_SPEED) {
             ++speed;
-            sfx_tone(1, (u16)(700 - speed * 120), 8);     /* engine rev    */
+            chime((u16)(700 - speed * 120), 8);     /* engine rev    */
             draw_hud();
         }
         if ((pressed & BTN_BRAKE) && speed > 1) {
             --speed;
-            sfx_tone(1, 220, 5);                          /* brake blip    */
+            chime(220, 5);                          /* brake blip    */
             draw_hud();
         }
     }
@@ -593,21 +611,21 @@ static void update_player(u8 p) {
  * y = -16 (above the screen). NEVER hide with x = -128..0 - a SAT x of 0
  * is the VDP's sprite-masking trigger and silently blanks every lower-
  * priority sprite on those scanlines. */
-#define HIDE_Y (-16)
+#define HIDE_Y (-24)
 static void stage_sprites(void) {
     u16 i;
     u8 p;
     for (p = 0; p < 2; p++) {
         u8 vis = (state == ST_PLAY) && car_active[p] && !(invuln[p] & 2);
         VDP_setSprite(p, lane_x[car_lane[p]], vis ? (s16)CAR_Y : (s16)HIDE_Y,
-                      SPRITE_SIZE(1, 1),
+                      SPRITE_SIZE(2, 3),
                       TILE_ATTR_FULL(p ? PAL3 : PAL0, 1, 0, 0, T_CAR));
     }
     for (i = 0; i < MAX_TRAFFIC; i++) {
         u8 vis = (state == ST_PLAY) && traffic_alive[i];
         VDP_setSprite(2 + i, lane_x[traffic_lane[i]],
                       vis ? traffic_y[i] : (s16)HIDE_Y,
-                      SPRITE_SIZE(1, 1),
+                      SPRITE_SIZE(2, 3),
                       TILE_ATTR_FULL(PAL2, 1, 0, 0, T_TRAFFIC));
     }
     /* ── HARDWARE IDIOM (load-bearing) - CHAIN the sprite list before
@@ -642,21 +660,33 @@ int main(bool hard) {
     /* Palettes: PAL0 P1 car + font, PAL1 road plane, PAL2 traffic + HUD
      * band, PAL3 P2 car. Colours are BGR, 3 bits per channel: 0x0BGR with
      * E = full. */
-    PAL_setColor( 1, 0x0E44);      /* P1 body electric blue  */
+    PAL_setColor( 1, 0x0EA0);      /* P1 body electric blue  */
     PAL_setColor( 2, 0x0420);      /* P1 glass dark          */
     PAL_setColor(15, 0x0EEE);      /* font white (index 15 = SGDK font)    */
-    PAL_setColor(16 + 1, 0x0292);  /* grass green            */
-    PAL_setColor(16 + 2, 0x0161);  /* tuft dark green        */
+    PAL_setColor(16 + 1, 0x0642);  /* grass green            */
+    PAL_setColor(16 + 2, 0x0420);  /* tuft dark green        */
     PAL_setColor(16 + 3, 0x0EEE);  /* road markings white    */
-    PAL_setColor(16 + 4, 0x0444);  /* asphalt grey           */
-    PAL_setColor(16 + 5, 0x0666);  /* asphalt speck          */
-    PAL_setColor(16 + 6, 0x0040);  /* tree foliage deep green*/
+    PAL_setColor(16 + 4, 0x0422);  /* asphalt grey           */
+    PAL_setColor(16 + 5, 0x0644);  /* asphalt speck          */
+    PAL_setColor(16 + 6, 0x0400);  /* tree foliage deep green*/
     PAL_setColor(32 + 1, 0x0202);  /* HUD band near-black    */
     PAL_setColor(32 + 3, 0x022E);  /* traffic body red       */
     PAL_setColor(32 + 4, 0x0CCC);  /* traffic glass light    */
     PAL_setColor(48 + 1, 0x04C4);  /* P2 body green          */
     PAL_setColor(48 + 2, 0x0420);  /* P2 glass dark          */
 
+    PAL_setColor(16+7, 0x4A8);
+    PAL_setColor(16+8, 0x24E);
+    for (i = 0; i < 4; ++i) {
+        if (i == PAL1) continue;
+        PAL_setColor(i*16+3, 0x22E);
+        PAL_setColor(i*16+4, i == PAL2 ? 0x68E : 0xEC6);
+        PAL_setColor(i*16+5, 0x200);
+        PAL_setColor(i*16+6, 0xA86);
+        PAL_setColor(i*16+7, 0xEEE);
+        PAL_setColor(i*16+8, 0xCEE);
+    }
+    PAL_setColor(32+2, 0x420);
     VDP_loadTileData(tile_grass,   T_GRASS,   1, DMA);
     VDP_loadTileData(tile_tuft,    T_TUFT,    1, DMA);
     VDP_loadTileData(tile_tree,    T_TREE,    1, DMA);
@@ -666,11 +696,11 @@ int main(bool hard) {
     VDP_loadTileData(tile_dash,    T_DASH,    1, DMA);
     VDP_loadTileData(tile_divide,  T_DIVIDE,  1, DMA);
     VDP_loadTileData(tile_band,    T_BAND,    1, DMA);
-    VDP_loadTileData(tile_car,     T_CAR,     1, DMA);
-    VDP_loadTileData(tile_traffic, T_TRAFFIC, 1, DMA);
+    VDP_loadTileData(tile_car,     T_CAR,     6, DMA);
+    VDP_loadTileData(tile_traffic, T_TRAFFIC, 6, DMA);
 
     paint_road();              /* plane A: 32 rows, then streamed forever  */
-    sfx_init();                /* PSG: sfx channels + background melody    */
+    music_start(5, "13035031530360301303503170306503");                /* PSG: sfx channels + background melody    */
 
     vs = 0;
     prev_top_row = 0;
@@ -691,7 +721,7 @@ int main(bool hard) {
             if (fresh & (BUTTON_A | BUTTON_C | BUTTON_START)) start_game(0);
             else if (fresh & BUTTON_B) start_game(1);
             else prev_pads[0] = pad;
-            sfx_update();
+            music_frame();
             SYS_doVBlankProcess();
             continue;
         }
@@ -710,7 +740,7 @@ int main(bool hard) {
             } else {
                 prev_pads[0] = pad;
             }
-            sfx_update();
+            music_frame();
             SYS_doVBlankProcess();
             continue;
         }
@@ -721,7 +751,7 @@ int main(bool hard) {
 
         if (start_pause) {             /* green light: freeze gameplay,    */
             --start_pause;             /* keep frames consistent (sprites +    */
-            sfx_update();              /* haze staged)                     */
+            music_frame();              /* haze staged)                     */
             SYS_doVBlankProcess();
             continue;
         }
@@ -741,7 +771,7 @@ int main(bool hard) {
                 if (dist < 65535u) ++dist;
                 draw_u16(WINDOW, dist, 17, 0);
                 if (dist != 0 && (dist & 0xFF) == 0)
-                    sfx_tone(0, 1047, 8);     /* checkpoint chime (C6)     */
+                    chime(1047, 8);     /* checkpoint chime (C6)     */
             }
         }
 
@@ -752,10 +782,15 @@ int main(bool hard) {
             traffic_y[i] += speed;
             if (traffic_y[i] > DESPAWN_Y) {
                 traffic_alive[i] = 0;
-                sfx_tone(1, 660, 2);
+                /* A full-throttle pass pays an extra five metres. */
+                if (!two_player && speed == MAX_SPEED && dist < 65530) {
+                    dist += 5;
+                    draw_hud();
+                    chime(1047, 5);
+                } else chime(660, 2);
             }
         }
-        if (++spawn_timer >= SPAWN_PERIOD) {
+        if (++spawn_timer >= SPAWN_PERIOD - speed*4) {
             spawn_timer = 0;
             spawn_traffic();
         }
@@ -775,7 +810,7 @@ int main(bool hard) {
             }
         }
 
-        sfx_update();
+        music_frame();
         SYS_doVBlankProcess();
     }
     return 0;

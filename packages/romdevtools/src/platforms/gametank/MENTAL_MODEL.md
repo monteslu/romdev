@@ -44,8 +44,8 @@ All five genre examples ship (`gametank/shmup|platformer|puzzle|sports|racing`).
 Fork one, then build the project:
 
 ```js
-examples({ op:'fork', example:'gametank/shmup', name:'mygame', path:'/abs/path/to/projects' })
-build({ output:'project', path:'/abs/path/to/projects/mygame' })
+examples({ op:'fork', example:'gametank/shmup', name:'mygame', path:'/abs/path/to/projects/mygame' })
+build({ platform:'gametank', output:'project', path:'/abs/path/to/projects/mygame' })
 ```
 
 The fork carries the SDK runtime and the example's helper headers
@@ -54,9 +54,8 @@ direct `build()` uses `linkerConfig:"sdk"`.
 
 ## Driving input over MCP
 
-Use `input({op:'press', button:'a'|'b'|'c'})` or the spatial names
-(`north/east/south/west`): both resolve to the physical GameTank button.
-`input({op:'layout', platform:'gametank'})` has the exact map. The C side reads
+Try `input({op:'sequence',steps:[{input:{ports:[{start:true}]},frames:20}]})`
+after the title appears. The C side reads
 `player1_buttons` / `player2_buttons` against the `INPUT_MASK_*` bits in
 `input.h` after `update_inputs()`.
 

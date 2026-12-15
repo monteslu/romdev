@@ -142,8 +142,8 @@ data directory and does not unpack the `archive` tar you would ship.
 project in one call:
 
 ```js
-examples({ op:'fork', example:'sync32/shmup', name:'mygame', path:'/abs/path/to/projects' })
-build({ output:'project', path:'/abs/path/to/projects/mygame' })
+examples({ op:'fork', example:'sync32/shmup', name:'mygame', path:'/abs/path/to/projects/mygame' })
+build({ platform:'sync32', output:'project', path:'/abs/path/to/projects/mygame' })
 ```
 
 ## Inspecting a running cart

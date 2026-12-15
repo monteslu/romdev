@@ -48,6 +48,16 @@
 #include <snes.h>
 #include "snes_sfx.c"
 
+/* SPC voice 1. Triplets are duration in ticks and little-endian pitch.
+ * The final zero rewinds the sequence. */
+static const u8 song[] = {
+    16, 76, 4, 8, 106, 5, 8, 112, 6, 16, 188, 5,
+    16, 152, 8, 8, 58, 7, 8, 112, 6, 16, 210, 6,
+    16, 112, 6, 8, 188, 5, 8, 28, 5, 16, 211, 4,
+    16, 112, 6, 8, 76, 4, 8, 188, 5, 16, 211, 4,
+    0
+};
+
 /* The title screen renders this - examples({op:'fork'}) stamps your game's
  * name here automatically. Keep it ≤16 chars of A-Z 0-9 space dash. */
 #define GAME_TITLE "CRAG CAPER"
@@ -72,9 +82,9 @@ extern u8 telem[];
  *   $4000 level map (BG1), $6800 HUD/console text map (BG0).
  * Sprite tile numbers + the level tile numbers the map painter uses. */
 #define TILE_IDLE  0
-#define TILE_JUMP  1
-#define TILE_COIN  2
-#define TILE_SPIKE 3
+#define TILE_JUMP  2
+#define TILE_COIN  4
+#define TILE_SPIKE 5
 #define BG_CLOUD   1
 #define BG_DIRT    2
 #define BG_GRASS   3   /* also used for floating platforms (grass slabs)    */
@@ -127,7 +137,7 @@ static u16 py_q44;             /* player y, Q4.4 fixed point - gravity adds
                                 * <1 px/frame near the jump apex, so we
                                 * need sub-pixel precision                 */
 static s8  vy_q44;
-static u8  on_ground;
+static u8  on_ground, grace, buffered;
 static u8  scroll_x;           /* level scroll - u8 wraps at 256 = exactly *
                                 * one level loop (seamless)                */
 static u8  dist_sub;           /* sub-counter: 64 px scrolled = +1 pt      */
@@ -233,6 +243,12 @@ static void paint_level(void) {
       if (t == 0 && r >= 14 && r <= 18) {          /* sparse cloud band   */
         if (((r * 7 + c * 5) & 15) == 0) t = BG_CLOUD;
       }
+      if (t == 0 || t == BG_CLOUD) {
+        u8 ridge = 14 + ((c >> 1) & 3);
+        if (r >= ridge) t = r == ridge ? 8 : 9;
+        else if (r < 10) t = r < 2 ? 0 : 3 + (r >> 1);
+        else if (t != BG_CLOUD) t = 7;
+      }
       bg_map[(u16)(r << 5) + c] = t;
     }
   }
@@ -273,7 +289,7 @@ static void stage_actors(void) {
   y8 = (u8)(py_q44 >> 4);
   /* Blink the player during the turn-change breather. */
   if (turn_pause == 0 || (turn_pause & 4))
-    oamSet(0, px, y8, 3, 0, 0, on_ground ? TILE_IDLE : TILE_JUMP, 0);
+    oamSet(0, px-4, y8-8, 3, 0, 0, on_ground ? TILE_IDLE : TILE_JUMP, 0);
   else
     oamSetVisible(0, OBJ_HIDE);
   for (i = 0; i < NUM_COINS; i++)
@@ -306,6 +322,7 @@ static void begin_turn(void) {
   py_q44 = (u16)(GROUND_TOP - 8) << 4;
   vy_q44 = 0;
   on_ground = 1;
+  grace = buffered = 0;
   scroll_x = 0;
   dist_sub = 0;
   coin_x[0] =  88; coin_y[0] = 184;
@@ -331,7 +348,7 @@ static void start_game(u8 players) {
   p_lives[1] = players ? START_LIVES : 0;
   clear_rows(0, 27);
   draw_hud_labels();
-  for (i = 0; i < 24; i += 4) oamSetEx(i, OBJ_SMALL, OBJ_SHOW);
+  for (i = 0; i < 24; i += 4) oamSetEx(i, i == 0 ? OBJ_LARGE : OBJ_SMALL, OBJ_SHOW);
   begin_turn();
   if (sound_ok) sfx_play(1);               /* start blip                  */
   state = ST_PLAY;
@@ -420,7 +437,13 @@ static void play_update(void) {
     else { scroll_x += MOVE_SPEED; delta = MOVE_SPEED; }
   }
   if ((pad & KEY_LEFT) && px > 8) px -= MOVE_SPEED;
-  if ((pad & (KEY_B | KEY_A)) && !(prev_padP & (KEY_B | KEY_A)) && on_ground) {
+  /* Keep a jump for a few frames either side of a landing. */
+  if (on_ground) grace = 6;
+  else if (grace) --grace;
+  if ((pad & (KEY_B | KEY_A)) && !(prev_padP & (KEY_B | KEY_A))) buffered = 6;
+  else if (buffered) --buffered;
+  if (buffered && grace) {
+    buffered = grace = 0;
     vy_q44 = JUMP_VEL_Q44;
     on_ground = 0;
     if (sound_ok) sfx_play(1);                       /* jump blip         */
@@ -544,19 +567,25 @@ int main(void) {
    * block without fighting. BG2 carries power-on garbage in Mode 1 - keep
    * it disabled. */
   paint_level();
-  bgInitTileSet(1, (u8 *)&tilbg, (u8 *)&palbg, 0, 4 * 32, 32, BG_16COLORS, 0x2000);
+  bgInitTileSet(1, (u8 *)&tilbg, (u8 *)&palbg, 0, 10 * 32, 32, BG_16COLORS, 0x2000);
   bgInitMapSet(1, (u8 *)bg_map, sizeof(bg_map), SC_32x32, 0x4000);
   bgSetEnable(1);
   bgSetDisable(2);
 
   /* OBJ: 8x8 sprites (player, coins, spikes) at VRAM $0000. */
-  oamInitGfxSet(&tilsprite, 4 * 32, &palsprite, 32, 0, 0x0000, OBJ_SIZE8_L16);
+  oamInitGfxSet(&tilsprite, 640, &palsprite, 32, 0, 0x0000, OBJ_SIZE8_L16);
 
+  hiscore = hi_load();              /* battery SRAM - 0 on first boot */
+  prev_pad0 = prev_padP = 0;
+  title_enter();
   setScreenOn();
+  /* Put the menu on screen while the SPC is receiving its samples. */
+  WaitForVBlank();
+  consoleVblank();
 
   /* ── HARDWARE IDIOM (load-bearing) - sfx_init AFTER setScreenOn, and CHECK
    * the return: a wedged SPC700 must not take the video down with it. ── */
-  sound_ok = (sfx_init() == 0);
+  sound_ok = (sfx_init_song(song, sizeof(song)) == 0);
   /* ── HARDWARE IDIOM (load-bearing) - one frame between init and the first
    * command. sfx_init returns the instant the SPC echoes the jump command,
    * but the driver then spends ~50 port writes initialising the DSP BEFORE
@@ -565,10 +594,6 @@ int main(void) {
    * WaitForVBlank is thousands of SPC cycles - deterministic cure. ── */
   WaitForVBlank();
   if (sound_ok) sfx_music_play();
-
-  hiscore = hi_load();              /* battery SRAM - 0 on first boot */
-  prev_pad0 = prev_padP = 0;
-  title_enter();
 
   while (1) {
     pad = padsCurrent(0);

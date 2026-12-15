@@ -22,6 +22,9 @@
   processor 6502
   org $F000
 
+INTIM    = $284
+TIM64T   = $296
+
 VSYNC    = $00
 VBLANK   = $01
 WSYNC    = $02
@@ -56,7 +59,7 @@ ALIEN_X  = $81          ; left edge of the alien block (P1 X)
 ALIEN_Y  = $82          ; top scanline of the alien row
 ALIEN_DIR = $83         ; 1 = right, $FF = left
 SHOT_X   = $84
-SHOT_Y   = $85          ; $FF = no shot active
+SHOT_Y   = $85          ; 200 = no shot active
 FRAME    = $86
 MARCH    = $87          ; march timer
 SFX_LEFT = $88
@@ -76,15 +79,15 @@ START:
   STA P_X
   LDA #40
   STA ALIEN_X
-  LDA #60
+  LDA #144
   STA ALIEN_Y
   LDA #1
   STA ALIEN_DIR
-  LDA #$FF
+  LDA #200
   STA SHOT_Y           ; no shot yet
 
   ; Colours
-  LDA #$06             ; dark blue-grey bg
+  LDA #$80             ; deep blue bg
   STA COLUBK
   LDA #$1E             ; yellow cannon
   STA COLUP0
@@ -112,15 +115,13 @@ MAIN:
   STA WSYNC
   LDA #0
   STA VSYNC
+  ; Run input, audio and positioning inside the 37-line blank.
+  LDA #43
+  STA TIM64T
 
   ; ── VBLANK (37 lines) - do all game logic here ──
   LDA #2
   STA VBLANK
-  LDX #37
-.vb:
-  STA WSYNC
-  DEX
-  BNE .vb
 
   ; Player move (every 2nd frame), joystick port A high nibble.
   LDA FRAME
@@ -135,8 +136,9 @@ MAIN:
   INC P_X
   INC P_X
 .nr:
-  ASL                  ; bit6 = P0 Left
-  BCS .nl
+  LDA SWCHA
+  AND #$40
+  BNE .nl
   LDA P_X
   CMP #10
   BCC .nl
@@ -147,15 +149,15 @@ MAIN:
 
   ; Fire on button (INPT4 bit7 active-low) if no shot active.
   LDA SHOT_Y
-  CMP #$FF
+  CMP #200
   BNE .noFire
   BIT INPT4
   BMI .noFire          ; bit7 set = not pressed
   LDA P_X
   CLC
-  ADC #4
+  ADC #7
   STA SHOT_X
-  LDA #180
+  LDA #22
   STA SHOT_Y
   ; pew sfx
   LDA #$04
@@ -168,23 +170,39 @@ MAIN:
   STA SFX_LEFT
 .noFire:
 
-  ; Move shot up 4px/frame; despawn past the aliens.
+  ; Y counts down the screen. A hit on any copy sends the formation
+  ; back to the top. A miss frees the cannon at the top edge.
+  BIT $30                ; CXM0P bit 7 = missile 0 hit player 1
+  BPL .moveShot
+  LDA #154
+  STA ALIEN_Y
+  LDA #8
+  STA AUDC0
+  LDA #21
+  STA AUDF0
+  LDA #9
+  STA AUDV0
+  STA SFX_LEFT
+  JMP .clearShot
+.moveShot:
   LDA SHOT_Y
-  CMP #$FF
+  CMP #200
   BEQ .noShotMove
-  SEC
-  SBC #4
+  CLC
+  ADC #4
   STA SHOT_Y
-  CMP #50
-  BCS .noShotMove
-  LDA #$FF
+  CMP #184
+  BCC .noShotMove
+.clearShot:
+  LDA #200
   STA SHOT_Y
 .noShotMove:
+  STA $2C                ; CXCLR
 
-  ; March the alien block every 24 frames.
+  ; March the alien block every 12 frames.
   INC MARCH
   LDA MARCH
-  CMP #24
+  CMP #12
   BCC .noMarch
   LDA #0
   STA MARCH
@@ -230,49 +248,75 @@ MAIN:
   STA AUDV0
 .sfxDone:
 
-  ; ── Position objects (race-the-beam) ──
-  ; P0 (player) at column P_X.
+  ; Each subtraction takes five CPU cycles (15 colour clocks).
+  ; The signed remainder supplies the fine-motion nibble.
+  LDA P_X
   STA WSYNC
-  STA HMCLR
-  LDX P_X
-  LDA #0
-.p0pos:
-  CPX #15
-  BCC .p0done
   SEC
+.posP0:
   SBC #15
-  TAX
-  JMP .p0pos
-.p0done:
+  BCS .posP0
+  EOR #7
+  ASL
+  ASL
+  ASL
+  ASL
   STA RESP0
-  ; P1 (alien block) at column ALIEN_X.
+  STA HMP0
+  LDA ALIEN_X
   STA WSYNC
-  LDX ALIEN_X
-  LDA #0
-.p1pos:
-  CPX #15
-  BCC .p1done
   SEC
+.posP1:
   SBC #15
-  TAX
-  JMP .p1pos
-.p1done:
+  BCS .posP1
+  EOR #7
+  ASL
+  ASL
+  ASL
+  ASL
   STA RESP1
-  ; M0 (shot) at column SHOT_X.
+  STA HMP1
+  LDA SHOT_X
   STA WSYNC
-  LDX SHOT_X
-  LDA #0
-.m0pos:
-  CPX #15
-  BCC .m0done
   SEC
+.posM0:
   SBC #15
-  TAX
-  JMP .m0pos
-.m0done:
+  BCS .posM0
+  EOR #7
+  ASL
+  ASL
+  ASL
+  ASL
   STA RESM0
+  STA HMM0
+  STA WSYNC
   STA HMOVE
 
+  LDA FRAME
+  AND #15
+  BNE .decay
+  LDA FRAME
+  LSR
+  LSR
+  LSR
+  LSR
+  TAX
+  LDA Scale,X
+  STA $18               ; AUDF1
+  LDA #4
+  STA $16               ; AUDC1
+  STA $1A               ; AUDV1
+.decay:
+  CMP #7
+  BNE .noMute
+  LDA #0
+  STA $1A
+.noMute:
+  ; Synchronize even if the logic took different branches.
+.waitBlank:
+  LDA INTIM
+  BNE .waitBlank
+  STA WSYNC
   LDA #0
   STA VBLANK
 
@@ -313,31 +357,17 @@ MAIN:
   STA GRP1
 .aDone:
 
-  ; Shot: enable M0 for 4 lines around SHOT_Y.
+  ; Keep the final path within the 76-cycle line budget. Clearing
+  ; carry on a visible shot selects ENAM0 bit 1.
   TYA
   SEC
   SBC SHOT_Y
   CMP #4
-  BCS .sBlank
+  LDA #0
+  BCS .shotOff
   LDA #2
+.shotOff:
   STA ENAM0
-  JMP .sDone
-.sBlank:
-  LDA #0
-  STA ENAM0
-.sDone:
-
-  ; Ground line near the very bottom via PF0.
-  CPY #6
-  BCS .noGround
-  LDA #$F0
-  STA PF0
-  JMP .gDone
-.noGround:
-  LDA #0
-  STA PF0
-.gDone:
-
   DEY
   BNE .draw
 
@@ -354,27 +384,30 @@ MAIN:
 
 ; 8-row cannon silhouette (double-width via NUSIZ0).
 SHIP:
-  .byte %00011000
-  .byte %00011000
-  .byte %00111100
+  .byte %11000011
+  .byte %11111111
+  .byte %11111111
   .byte %01111110
-  .byte %11111111
-  .byte %11111111
-  .byte %11111111
-  .byte %11100111
+  .byte %01100110
+  .byte %00111100
+  .byte %00011000
+  .byte %00011000
 
 ; 8-row invader silhouette - drawn via P1 with NUSIZ1=%011 so it
 ; hardware-replicates into 3 medium-spaced aliens from one GRP1 write.
 ALIEN:
-  .byte %00100100
-  .byte %00111100
+  .byte %01000010
+  .byte %10100101
+  .byte %11111111
   .byte %01111110
   .byte %11011011
-  .byte %11111111
-  .byte %01011010
+  .byte %01111110
   .byte %00100100
   .byte %01000010
 
+ ; Voice 1 plays a short muted pulse between effects.
+Scale:
+  .byte 31,23,19,15,23,19,15,11,29,21,17,13,21,17,13,10
   org $FFFA
   .word START
   .word START

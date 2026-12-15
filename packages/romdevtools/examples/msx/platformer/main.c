@@ -136,9 +136,9 @@ static const uint8_t font[NUM_TILES][8] = {
     /* 36 9 */ {0x7C,0xC6,0xC6,0x7E,0x06,0x0C,0x78,0x00},
     /* 37 - */ {0x00,0x00,0x00,0x7E,0x00,0x00,0x00,0x00},
     /* 38 SKY    (all bg)      */ {0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00},
-    /* 39 CLOUD  (soft puff)   */ {0x00,0x00,0x18,0x3C,0x7E,0x00,0x00,0x00},
-    /* 40 GRASS  (grassy top)  */ {0xFF,0xFF,0x00,0x00,0x00,0x00,0x00,0x00},
-    /* 41 DIRT   (solid body)  */ {0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF},
+    /* 39 CLOUD  (soft puff)   */ {0x00,0x0C,0x1E,0x7E,0xFF,0x7E,0x00,0x00},
+    /* 40 GRASS  (grassy top)  */ {0xFF,0xFF,0xB5,0x5A,0x10,0x00,0x00,0x00},
+    /* 41 DIRT   (solid body)  */ {0xFF,0xDF,0xFF,0xF7,0xFF,0x7F,0xFB,0xFF},
     /* 42 HORIZON(solid fg - its COLOR bytes paint the gradient) */
                {0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF},
 };
@@ -175,10 +175,10 @@ static const uint8_t font[NUM_TILES][8] = {
  * The HUD text band (row 0, third 0) gets white-on-blue, distinct from the
  * sky below it, WITHOUT costing any extra tiles. */
 static const uint8_t col_text[3]  = { 0xF4, 0xF1, 0xF1 }; /* HUD/title white-on-blue; mid+near white-on-black */
-static const uint8_t col_sky[3]   = { 0x55, 0x11, 0x18 }; /* the 3 depth bands (bg shows: pattern is all 0)   */
-static const uint8_t col_cloud[3] = { 0xF5, 0xE1, 0x55 }; /* cloud puff per band: white/gray over its band bg */
-static const uint8_t col_grass[3] = { 0xC5, 0xC1, 0xC6 }; /* grassy top: dark-green fg over band bg / over brown */
-static const uint8_t col_dirt[3]  = { 0x66, 0x66, 0x66 }; /* solid dirt body: dark-red/brown everywhere        */
+static const uint8_t col_sky[3]   = {0x44,0x55,0x11}; /* the 3 depth bands (bg shows: pattern is all 0)   */
+static const uint8_t col_cloud[3] = {0xF4,0xF5,0xE1}; /* cloud puff per band: white/gray over its band bg */
+static const uint8_t col_grass[3] = {0xC4,0xC5,0xCA}; /* grassy top: dark-green fg over band bg / over brown */
+static const uint8_t col_dirt[3]  = {0x61,0x61,0x61}; /* solid dirt body: dark-red/brown everywhere        */
 /* T_HORIZON: 8 DIFFERENT color bytes inside ONE tile = an 8-pixel-row glow
  * gradient (dark blue → light blue → cyan → white and back down). The pattern
  * is solid 0xFF so only the fg nibbles show. Drawn as the seam row between the
@@ -258,7 +258,7 @@ static const uint8_t ground_row[32] = {
     NO_GROUND, NO_GROUND,                         /* pit 2 (16 px)            */
     20, 20, 20, 20, 20, 20,                       /* long ledge               */
     NO_GROUND, NO_GROUND, NO_GROUND,              /* pit 3 (24 px)            */
-    20, 20, 20, 20, 20, 20,                       /* finish ledge             */
+    20, 20, 20, 20, 20, 20, 20,                   /* finish ledge             */
 };
 static const uint8_t plat_row[32] = {
     0, 0, 0, 0, 0, 0,
@@ -273,9 +273,9 @@ static const uint8_t plat_row[32] = {
 /* ── GAME LOGIC (clay - reshape freely) - sprites ────────────────────────────
  * 8x8 one-color hardware sprites. Plane layout (lower plane = on top):
  *   0 player, 1 coin, 2-3 spikes. */
-static const uint8_t spr_player_idle[8] = {0x18,0x3C,0x7E,0x7E,0xFF,0xFF,0x66,0x66};
-static const uint8_t spr_player_jump[8] = {0x18,0x7E,0xFF,0xE7,0xC3,0x81,0x42,0x24};
-static const uint8_t spr_coin[8]        = {0x3C,0x7E,0xDB,0xFF,0xFF,0xDB,0x7E,0x3C};
+static const uint8_t spr_player_idle[8] = {0x3C,0x7E,0x6B,0x6B,0x7F,0x3C,0x66,0x26};
+static const uint8_t spr_player_jump[8] = {0x3C,0x7E,0xEB,0xEB,0x7F,0x3C,0x66,0xC3};
+static const uint8_t spr_coin[8]        = {0x3C,0x7E,0xDB,0xDB,0xDB,0xDB,0x7E,0x3C};
 static const uint8_t spr_spike[8]       = {0x10,0x10,0x38,0x38,0x7C,0x7C,0xFE,0xFE};
 #define PAT_IDLE    0
 #define PAT_JUMP    1
@@ -319,7 +319,7 @@ static const uint8_t spr_spike[8]       = {0x10,0x10,0x38,0x38,0x7C,0x7C,0xFE,0x
 static uint8_t  px;                 /* player screen x (pixels)             */
 static uint16_t py_q44;             /* player y, Q4.4 fixed point           */
 static int8_t   vy_q44;
-static uint8_t  on_ground;
+static uint8_t  on_ground, grace, pending;
 static uint8_t  coin_x, coin_y, coin_live;
 static uint8_t  spike_x[NUM_SPIKES];
 static int8_t   spike_vx[NUM_SPIKES];
@@ -365,27 +365,36 @@ static uint8_t next_rand(void) {
  *
  * The tune: one period entry per half-beat, 0 = rest. AY period =
  * 1789773 / (16 * freq) - e.g. A4 (440Hz) -> 254. Ticked once per frame; a
- * note advances every 8 frames. The lib's built-in demo loop (msx_music_tick)
+ * note advances on the tempo below. The lib's built-in demo loop (msx_music_tick)
  * also uses channel C, so we switch it OFF in main() and run THIS table
  * instead - edit this table to rescore. */
-static const uint16_t tune[32] = {
-    427, 0, 339, 0, 285, 0, 339, 0,   /* C4 E4 G4 E4  (bright major bounce)   */
-    254, 0, 285, 339, 285, 0,   0, 0, /* A4 G4 E4 G4 rest                     */
-    320, 0, 285, 0, 254, 0, 285, 0,   /* F4 G4 A4 G4                          */
-    339, 0, 285, 0, 427, 0,   0, 0,   /* E4 G4 C4 rest                        */
+/* Eight bars. The melody uses AY channel C. Channel A plays bass
+ * between effects. A zero in the treble part leaves a gap. */
+static const uint16_t roots[8] = { 855, 509, 570, 640, 855, 640, 570, 509 };
+static const uint16_t tune[64] = {
+    170, 143,   0, 127,   0, 143, 170, 191,
+    214, 127,   0, 214,   0, 170,   0, 143,
+    113, 191,   0, 143,   0, 113, 127, 143,
+    127, 214,   0, 160,   0, 127,   0,   0,
+    170, 143,   0, 127,   0, 143, 170, 191,
+    160, 127,   0, 214,   0, 127,   0, 160,
+    143, 191,   0, 113, 143, 191,   0, 113,
+    127,   0, 170,   0, 214,   0, 191, 170,
 };
 static uint8_t music_step, music_timer;
 static uint8_t sfx_a_t, sfx_b_t;     /* frames left on the A/B SFX channels  */
 
 static void music_tick(void) {
     if (music_timer == 0) {
-        uint16_t p = tune[music_step & 31];
-        if (p) msx_psg_tone(2, p, 9);
-        else   msx_psg_off(2);
-        music_step++;
+        uint16_t p = tune[music_step];
+        if (p) msx_psg_tone(2, p, (music_step & 1) ? 9 : 11);
+        else msx_psg_off(2);
+        if (!sfx_a_t && !(music_step & 1))
+            msx_psg_tone(0, roots[music_step >> 3], 8);
+        music_step = (music_step + 1) & 63;
     }
-    music_timer++;
-    if (music_timer >= 8) music_timer = 0;
+    if (music_timer == 10) msx_psg_off(2);
+    if (++music_timer >= 13) music_timer = 0;
 }
 
 static void sfx_tick(void) {
@@ -444,13 +453,36 @@ static void paint_field(void) {
 /* ── GAME LOGIC (clay - reshape freely) - screens ──────────────────────────
  * Title rows land in third 1 (white-on-black) and third 2 - the same glyph
  * tiles as the HUD, recolored for free by the thirds idiom. */
+/* The title occupies rows 5 and 6 in the first screen-2 bank.
+ * Double each scanline of a font glyph and shade it with sixteen color
+ * bytes. Tiles 64..95 hold up to sixteen letters from GAME_TITLE. */
+static void logo(uint8_t col) {
+    static const uint8_t ink[16] = {
+        0xF1,0xF1,0xF1,0xF1,0x71,0x71,0x71,0x51,
+        0xB1,0xB1,0xB1,0xA1,0x91,0x91,0x61,0x11
+    };
+    uint8_t tile = 64, letter, r, rows[16];
+    const char *name = GAME_TITLE;
+    while (*name) {
+        char c = *name++;
+        if (c >= 'A' && c <= 'Z') letter = T_A + c - 'A';
+        else if (c >= '0' && c <= '9') letter = T_0 + c - '0';
+        else letter = c == '-' ? T_DASH : T_SPACE;
+        for (r = 0; r < 16; ++r) rows[r] = font[letter][r >> 1];
+        msx_vram_write(VRAM_PATTERN + tile*8, rows, 16);
+        msx_vram_write(VRAM_COLOR + tile*8, ink, 16);
+        put_tile(col, 5, tile++);
+        put_tile(col++, 6, tile++);
+    }
+}
+
 static void paint_title(void) {
     uint8_t len = 0, col;
     const char *p = GAME_TITLE;
     while (*p++) len++;
     col = (uint8_t)((32 - len) / 2);
     paint_field();
-    draw_text(col, 6, GAME_TITLE);
+    logo(col);
     draw_text(7, 10, "1P START - FIRE A");
     draw_text(7, 12, "2P TURNS - FIRE B");
     draw_text(12, 14, "HI 0000");      /* the space blanks the cell between */
@@ -463,6 +495,7 @@ static void begin_turn(void) {
     px = 24;
     py_q44 = (uint16_t)((uint16_t)(GROUND_TOP - 8) << 4);
     vy_q44 = 0;
+    grace = pending = 0;
     on_ground = 1;
     coin_x = 120; coin_y = (uint8_t)(13 * 8); coin_live = 1;
     for (i = 0; i < NUM_SPIKES; i++) {
@@ -633,7 +666,13 @@ void main(void) {
             && px > PLAYER_LEFT)  px = (uint8_t)(px - MOVE_SPEED);
         if ((dir == STICK_RIGHT || dir == STICK_UR || dir == STICK_DR)
             && px < PLAYER_RIGHT) px = (uint8_t)(px + MOVE_SPEED);
-        if (jump && !prev_jump && on_ground) {
+        /* Accept an early jump before landing or just after a ledge. */
+        if (on_ground) grace = 5;
+        else if (grace) --grace;
+        if (jump && !prev_jump) pending = 6;
+        else if (pending) --pending;
+        if (pending && grace) {
+            pending = grace = 0;
             vy_q44 = JUMP_VEL_Q44;
             on_ground = 0;
             sfx_jump();
@@ -650,6 +689,7 @@ void main(void) {
         }
 
         /* Physics: gravity + sub-pixel Y. */
+        if (!jump && vy_q44 < -28) vy_q44 = -28;
         if (vy_q44 < MAX_VY_Q44) vy_q44 = (int8_t)(vy_q44 + GRAVITY_Q44);
         py_q44 = (uint16_t)(py_q44 + (uint16_t)(int16_t)vy_q44);
         y8 = (uint8_t)(py_q44 >> 4);

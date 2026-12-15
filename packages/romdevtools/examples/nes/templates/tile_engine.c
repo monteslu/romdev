@@ -11,7 +11,7 @@
  *   tile 1 - floor          (light pattern)
  *   tile 2 - wall           (solid)
  *   tile 3 - door           (different color)
- *   tile 4 - player sprite
+ *   sprite slots 1 and 2 - player and gem
  *
  * NES BG fetches from $1000-$1FFF in the default PPUCTRL we use, so
  * BG tiles get uploaded there. Sprite tiles go to $0000-$0FFF.
@@ -27,18 +27,11 @@
  *
  *  bit value of pixel = plane0_bit + plane1_bit * 2
  */
-static const uint8_t bg_tiles[4 * 16] = {
-  /* tile 0: blank */
-  0,0,0,0,0,0,0,0, 0,0,0,0,0,0,0,0,
-  /* tile 1: floor - light speckle pattern (color 1) */
-  0x55, 0xAA, 0x55, 0xAA, 0x55, 0xAA, 0x55, 0xAA,
-  0,    0,    0,    0,    0,    0,    0,    0,
-  /* tile 2: wall - solid (color 3, both planes set) */
-  0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
-  0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
-  /* tile 3: door - outline color 2 */
-  0xFF, 0x81, 0x81, 0x81, 0x81, 0x81, 0x81, 0xFF,
-  0xFF, 0x81, 0x81, 0x81, 0x81, 0x81, 0x81, 0xFF,
+static const uint8_t bg_tiles[] = {
+  0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
+  0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x80,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
+  0xFE,0xFC,0xFC,0x80,0x00,0x00,0x00,0x00,0x00,0x7E,0x7E,0x7E,0xFE,0xFE,0xFE,0x00,
+  0xFF,0xFF,0xC3,0xDB,0xDB,0xC3,0xFF,0xFF,0x00,0x7E,0x7E,0x66,0x66,0x7E,0x7E,0x00,
 };
 
 static const uint8_t spr_tiles[1 * 16] = {
@@ -46,23 +39,16 @@ static const uint8_t spr_tiles[1 * 16] = {
   0,0,0,0,0,0,0,0, 0,0,0,0,0,0,0,0,
 };
 
-static const uint8_t player_tile[16] = {
-  /* outline color 3, fill color 0 */
-  0x3C, 0x42, 0x81, 0x81, 0x81, 0x81, 0x42, 0x3C,
-  0x3C, 0x42, 0x81, 0x81, 0x81, 0x81, 0x42, 0x3C,
+static const uint8_t player_tile[] = {
+  0x3C,0x7E,0xFF,0x24,0x24,0xFF,0x7E,0x66,0x3C,0x7E,0xFF,0xDB,0xDB,0xFF,0x7E,0x66,
+  0x18,0x3C,0x7E,0xFF,0xFF,0x7E,0x3C,0x18,0x00,0x08,0x1C,0x3E,0x7E,0x3C,0x18,0x00,
 };
 
 static const uint8_t palette[32] = {
-  /* BG palettes - 0 used for the room */
-  0x0F, 0x10, 0x06, 0x16,    /* dark grey backdrop, light grey floor, brown walls */
-  0x0F, 0x21, 0x11, 0x01,
-  0x0F, 0x27, 0x17, 0x07,
-  0x0F, 0x2A, 0x1A, 0x0A,
-  /* Sprite palettes - 0 used for player */
-  0x0F, 0x2C, 0x14, 0x20,    /* transparent, cyan, magenta, white */
-  0x0F, 0x21, 0x11, 0x01,
-  0x0F, 0x27, 0x17, 0x07,
-  0x0F, 0x2A, 0x1A, 0x0A,
+  0x0F, 0x30, 0x01, 0x11, 0x0F, 0x30, 0x03, 0x13,
+  0x0F, 0x30, 0x09, 0x19, 0x0F, 0x30, 0x07, 0x17,
+  0x0F, 0x30, 0x01, 0x2C, 0x0F, 0x30, 0x17, 0x28,
+  0x0F, 0x30, 0x01, 0x2C, 0x0F, 0x30, 0x17, 0x28,
 };
 
 /* ── Rooms ──────────────────────────────────────────────────────
@@ -80,18 +66,19 @@ static const uint8_t palette[32] = {
 /* Get the tile that should appear at (x, y) in room `r`. */
 static uint8_t room_tile(uint8_t r, uint8_t x, uint8_t y) {
   /* Edges = wall. */
-  if (x == 0 || x == COLS - 1 || y == 0 || y == ROWS - 1) {
+  if (x <= 1 || x >= COLS - 2 || y <= 3 || y >= ROWS - 2) {
     /* Doors: right edge of room 0/1, left edge of room 1/2. */
     if (y >= 14 && y <= 15) {
-      if (x == COLS - 1 && r < ROOMS - 1) return 3;
-      if (x == 0 && r > 0) return 3;
+      if (x >= COLS - 2 && r < ROOMS - 1) return 3;
+      if (x <= 1 && r > 0) return 3;
     }
     return 2;
   }
   /* Interior decor varies per room. */
+  if (r == 0 && (x == 8 || x == 23) && (y < 12 || y > 18)) return 2;
   if (r == 1) {
     /* Pillars in room 1. */
-    if ((x == 6 || x == 14 || x == 22 || x == 26) && y == 14) return 2;
+    if ((x == 6 || x == 14 || x == 22 || x == 26) && (y < 13 || y > 16)) return 2;
   }
   if (r == 2) {
     /* Cross pattern. */
@@ -129,9 +116,9 @@ static void render_room(uint8_t r) {
     }
   }
   /* Attribute table: 8×8 grid of bytes, each covering 4×4 tile group
-   * with 4 quadrants. Use palette 0 for the entire room. */
+   * with 4 quadrants. Choose a different palette per room. */
   attr_addr = 0x23C0;
-  attr_byte = 0x00;
+  attr_byte = r * 0x55;
   for (row = 0; row < 8; row++) {
     for (col = 0; col < 8; col++) {
       vram_unsafe_set(attr_addr, attr_byte);
@@ -146,7 +133,10 @@ void main(void) {
   uint8_t current_room = 0;
   uint8_t pad;
   uint8_t nx, ny;
-  uint8_t tx, ty;
+  uint8_t tx, ty, found = 0, ring = 0;
+  /* One collectible per room. A bit in found records each pickup. */
+  static const uint8_t gx[3] = { 176, 144, 184 };
+  static const uint8_t gy[3] = { 120, 72, 168 };
 
   /* ── 1. PPU off ─────────────────────────────────────────────── */
   ppu_off();
@@ -155,14 +145,17 @@ void main(void) {
    * Sprite tiles at $0000, BG tiles at $1000 (default PPUCTRL has
    * bit 4 set = BG pattern table at $1000). */
   chr_ram_upload(0x0000, spr_tiles, sizeof(spr_tiles));
-  chr_ram_upload(0x0010, player_tile, 16);   /* sprite slot 1 = player */
+  chr_ram_upload(0x0010, player_tile, sizeof(player_tile));   /* sprite slot 1 = player */
   chr_ram_upload(0x1000, bg_tiles, sizeof(bg_tiles));
 
   /* ── 3. Palette ─────────────────────────────────────────────── */
   palette_load(palette);
+  sound_init();
+  font_upload();
 
   /* ── 4. Render starting room ────────────────────────────────── */
   render_room(current_room);
+  text_draw_unsafe(0x2000 + 64 + 10, found == 7 ? "GEMS FOUND" : "FIND 3 GEMS");
 
   /* ── 5. Initial OAM with player sprite ──────────────────────── */
   oam_clear();
@@ -175,10 +168,22 @@ void main(void) {
   for (;;) {
     /* Stage sprite for the upcoming frame. */
     oam_clear();
+    if (!(found & (1 << current_room)))
+      oam_spr(gx[current_room], gy[current_room], 2, 1);
     oam_spr(px, py, 1, 0);
 
     /* Wait for vblank - NMI handler will DMA shadow_oam to OAM. */
     ppu_wait_nmi();
+
+    if (ring && !--ring) *(volatile uint8_t*)0x4000 = 0xB0;
+    if (!(found & (1 << current_room)) &&
+        px + 7 >= gx[current_room] && gx[current_room] + 7 >= px &&
+        py + 7 >= gy[current_room] && gy[current_room] + 7 >= py) {
+      found |= 1 << current_room;
+      sound_play_tone(0, 159 - 30 * current_room, 7, 8);
+      ring = 8;
+      if (found == 7) text_draw(0, 10, 2, "GEMS FOUND ");
+    }
 
     /* Read input. */
     pad = pad_poll(0);
@@ -190,17 +195,18 @@ void main(void) {
     if (pad & PAD_DOWN)  ++ny;
 
     /* Tile under the player's center (player is 8×8). */
-    tx = (uint8_t)(nx >> 3);
-    ty = (uint8_t)(ny >> 3);
+    tx = (uint8_t)((nx + 4) >> 3);
+    ty = (uint8_t)((ny + 4) >> 3);
 
     /* Door - transition to neighbouring room. */
     if (is_door(current_room, tx, ty)) {
-      if (nx >= 240 && current_room < ROOMS - 1) {
+      if (nx >= 236 && current_room < ROOMS - 1) {
         ++current_room;
         px = 16;
         py = ny;
         ppu_off();
         render_room(current_room);
+        text_draw_unsafe(0x2000 + 64 + 10, found == 7 ? "GEMS FOUND" : "FIND 3 GEMS");
         ppu_on_all();
         continue;
       }
@@ -210,6 +216,7 @@ void main(void) {
         py = ny;
         ppu_off();
         render_room(current_room);
+        text_draw_unsafe(0x2000 + 64 + 10, found == 7 ? "GEMS FOUND" : "FIND 3 GEMS");
         ppu_on_all();
         continue;
       }

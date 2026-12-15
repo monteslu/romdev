@@ -25,6 +25,8 @@
 #include "gt_palette.h"
 #include "gt_draw.h"
 #include "gt_hud.h"
+#define GT_MELODY { 57,64,69,0,60,64,67,64,62,69,72,0,64,68,71,68 }
+#define GT_TEMPO 5
 #include "gt_sound.h"
 
 /* high-contrast palette: DARK road against BRIGHT grass, bright stripes/edges, and
@@ -63,17 +65,30 @@ static void spawn_rival(void) {
   }
 }
 
+/* A car is a short list of blits. Keep each part inside its own lane. */
+static void car(unsigned char x, unsigned char y, unsigned char paint) {
+  gt_rect(x+1,y,12,20,paint);
+  gt_rect(x,y+4,14,12,paint);
+  gt_rect(x+3,y+4,8,5,GT_DKBLUE);
+  gt_rect(x+3,y+13,8,3,GT_NIGHT);
+  gt_rect(x+3,y+4,5,1,GT_SKY);
+  gt_rect(x+1,y+17,3,2,GT_ROSE);
+  gt_rect(x+10,y+17,3,2,GT_ROSE);
+}
+
 static unsigned char title_or_over(unsigned char over) {
   gt_start_reset();
   while (1) {
     gt_clear(C_GRASS);
     gt_rect(ROAD_X, 0, ROAD_W, 127, C_ROAD);
     if (!over) {
-      gt_rect(30, 38, 68, 10, C_STRIPE);
-      gt_rect(54, 70, 14, 22, C_CAR);          /* car */
+      gt_rect(17,24,94,24,GT_NIGHT);
+      hud_text("SLIPWAY",24,30,3,C_STRIPE);
+      hud_text("PRESS A",37,53,2,C_CAR);
+      car(57,70,C_CAR);          /* car */
       gt_rect(ROAD_X + ROAD_W / 2 - 1, 100, 2, 12, C_STRIPE);
     } else { gt_rect(26, 52, 76, 24, C_GRASS); hud_number(score, 70, 58, 3, C_HUD); }
-     gt_present(); gt_music_tick(); 
+     gt_present(); gt_music_tick();
     update_inputs();
     if (gt_start_pressed()) return 1;
   }
@@ -101,10 +116,10 @@ void main(void) {
 
       /* rivals */
       spawn_t++;
-      if (spawn_t >= (speed > 4 ? 24 : 36)) { spawn_t = 0; spawn_rival(); }
+      if (spawn_t >= (speed > 4 ? 19 : 29)) { spawn_t = 0; spawn_rival(); }
       for (i = 0; i < N_RIVAL; i++) if (rv_on[i]) {
         rvy[i] += speed;
-        if (rvy[i] > 124) { rv_on[i] = 0; score += 10; }   /* dodged (no sound) */
+        if (rvy[i] > 124) { rv_on[i] = 0; score += 10; if (absd(rvx[i],car_x)<22) { score+=40; gt_sfx(GT_SFX_COIN); } }
         else if (rvy[i] + 20 >= 92 && rvy[i] <= 114 && absd(rvx[i], car_x) < 14) {
           rv_on[i] = 0; gt_sfx(GT_SFX_EXPLODE);                                  /* CRASH */
           if (--lives == 0) goto dead;
@@ -120,12 +135,17 @@ void main(void) {
         gt_rect(ROAD_X + ROAD_W / 2 - 1, yy, 2, 8, C_STRIPE);
       }
       /* road edges */
-      gt_rect(ROAD_X - 2, 0, 2, 128, C_EDGE);
-      gt_rect(ROAD_X + ROAD_W, 0, 2, 128, C_EDGE);
+      gt_rect(ROAD_X - 2, 0, 2, 127, C_EDGE);
+      gt_rect(ROAD_X + ROAD_W, 0, 2, 127, C_EDGE);
       for (i = 0; i < N_RIVAL; i++) if (rv_on[i])
-        gt_rect(rvx[i], rvy[i], 14, 20, rvc[i] ? C_RIVAL : C_RIVAL2);
-      gt_rect(car_x, 92, 14, 22, C_CAR);          /* player car */
-      gt_rect(car_x + 3, 96, 8, 6, GT_DKBLUE);     /* windshield */
+        car(rvx[i],rvy[i],rvc[i]?C_RIVAL:C_RIVAL2);
+      for (i=0;i<4;i++) {
+        unsigned char y=(i<<5)+phase;
+        gt_rect(ROAD_X-3,y,3,12,GT_ROSE);
+        gt_rect(ROAD_X+ROAD_W,y,3,12,GT_ROSE);
+      }
+      car(car_x,92,C_CAR);          /* player car */
+      if (speed==5) gt_rect(car_x+5,113,4,5,GT_GOLD);
       hud_number(score, 28, 8, 2, C_HUD);
       hud_pips(lives, 100, 8, 5, C_CAR);
       /* Re-clean the top BORDER (rows 0-6) LAST so the full-height road edges don't

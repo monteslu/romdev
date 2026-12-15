@@ -127,16 +127,18 @@ static inline u32 dc_pad(void) {
     u32 phys_rsp = ((u32)(unsigned long)rsp) & 0x1FFFFFFF;
     int i;
     for (i = 0; i < 16; i++) rsp[i] = 0;
-    cmd[0] = 0x80000000u;             /* last xfer (bit31), op=START(0), frame len-1=0 */
+    cmd[0] = 0x80000001u;             /* final transfer: command + function (2 words) */
     cmd[1] = phys_rsp;                /* receive address */
     cmd[2] = (1u << 24)               /* data length in words (1) */
-           | (0x20u << 16)            /* sender address */
+           | (0x00u << 16)            /* sender address */
            | (0x20u << 8)             /* recipient: port 0 controller (AP 0x20) */
            | 0x09u;                   /* command: Get Condition */
     cmd[3] = 0x01000000u;             /* function: controller */
     DC_SB(DC_MDEN) = 1;
     DC_SB(DC_MDSTAR) = phys_cmd;
-    DC_SB(DC_MDST) = 1;               /* synchronous under the romdev/HLE core */
+    DC_SB(DC_MDST) = 1;
+    /* The reply is written when the delayed Maple transfer finishes. */
+    for (i=0; i<100000 && (DC_SB(DC_MDST) & 1); i++) { }
     /* find the controller function-id (0x01000000) in the response; the kcode is the
      * next word's low half. The response data starts after the frame header word. */
     for (i = 0; i < 15; i++) {

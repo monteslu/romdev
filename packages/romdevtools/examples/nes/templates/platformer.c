@@ -40,22 +40,51 @@
 /* ── GAME LOGIC (clay - reshape freely) ──────────────────────────────────────
  * Tile art. Each 8x8 tile = 16 bytes: 8 plane-0 rows then 8 plane-1 rows
  * (2bpp - plane0-only pixels use colour 1, both planes = colour 3). */
+
+/* Two phrases of eighth notes. NTSC timer periods, 0 = rest.
+ * Pulse 2 plays a short plucked lead over a triangle bass. Pulse 1
+ * and noise are reserved for effects. The runtime sets length-halt,
+ * so count frames here and silence each channel explicitly. */
+static const uint8_t lead[32] = {
+  106,0,84,71,0,84,106,0,119,94,80,0,94,119,0,0,
+  126,106,84,0,71,0,63,0,71,84,94,106,119,0,142,0
+};
+static const uint16_t bass[8] = { 426, 285, 478, 319, 507, 338, 568, 319 };
+static uint8_t beat, phase, tone_left, noise_left;
+static void cue(uint16_t period, uint8_t volume, uint8_t frames) {
+  sound_play_tone(0, period, volume, frames);
+  tone_left = frames;
+}
+static void impact(uint8_t period, uint8_t volume, uint8_t frames) {
+  sound_play_noise(period, volume, frames);
+  noise_left = frames;
+}
+static void audio_tick(void) {
+  if (tone_left && !--tone_left) *(volatile uint8_t*)0x4000 = 0xB0;
+  if (noise_left && !--noise_left) *(volatile uint8_t*)0x400C = 0x30;
+  if (!phase) {
+    if (lead[beat]) sound_play_tone(1, lead[beat], 5, 4);
+    if (!(beat & 3)) sound_play_tone(2, bass[beat >> 2], 0, 12);
+    if ((beat & 1) && !noise_left) impact((beat & 2) ? 4 : 1, 2, 2);
+    beat = (beat + 1) & 31;
+  }
+  if (phase == 3) *(volatile uint8_t*)0x4004 = 0x72;
+  if (phase == 7) *(volatile uint8_t*)0x4004 = 0x70;
+  if (++phase == 11) phase = 0;
+}
+
 static const uint8_t tile_blank[16] = { 0 };
-static const uint8_t tile_player_idle[16] = {
-  0x3C, 0x7E, 0xFF, 0xFF, 0xFF, 0x7E, 0x66, 0x66,  /* round body + legs */
-  0x00, 0x24, 0x24, 0x00, 0x00, 0x00, 0x00, 0x00,  /* eyes (colour 3)   */
+static const uint8_t tile_player_idle[] = {
+  0x7C,0xFF,0xFA,0x7A,0x7E,0x0C,0x8E,0x00,0x7C,0xFF,0xC4,0x44,0x60,0x7C,0xFE,0x6C,
 };
-static const uint8_t tile_player_jump[16] = {
-  0x18, 0x7E, 0xFF, 0xFF, 0xE7, 0xC3, 0x81, 0x00,  /* arms up           */
-  0x00, 0x24, 0x24, 0x00, 0x00, 0x00, 0x00, 0x00,
+static const uint8_t tile_player_jump[] = {
+  0x7C,0xFF,0xFA,0x7A,0x7E,0x8F,0x00,0x00,0x7C,0xFF,0xC4,0x44,0x60,0x7E,0x3C,0x66,
 };
-static const uint8_t tile_coin[16] = {
-  0x3C, 0x7E, 0xFF, 0xFF, 0xFF, 0xFF, 0x7E, 0x3C,  /* coin disc         */
-  0x00, 0x3C, 0x66, 0x5A, 0x5A, 0x66, 0x3C, 0x00,  /* embossed ring     */
+static const uint8_t tile_coin[] = {
+  0x3C,0x7C,0xEE,0xEE,0xEE,0xEE,0x7C,0x00,0x00,0x32,0x51,0x51,0x11,0x11,0x02,0x3C,
 };
-static const uint8_t tile_spike[16] = {
-  0x00, 0x18, 0x18, 0x3C, 0x3C, 0x7E, 0x7E, 0xFF,  /* ground spike      */
-  0,    0,    0,    0,    0,    0,    0,    0,
+static const uint8_t tile_spike[] = {
+  0x10,0x18,0x18,0x1C,0x1C,0x3E,0x3E,0x00,0x00,0x10,0x30,0x30,0x70,0x70,0xF1,0xFF,
 };
 /* Sprite 0's marker block - fully OPAQUE (the sprite-0 hit fires on
  * opaque-sprite-over-opaque-BG, colour is irrelevant). Its palette below
@@ -67,23 +96,19 @@ static const uint8_t tile_mark[16] = {
 
 /* BG tiles (BACKGROUND pattern table $1000 - separate from the sprite
  * table at $0000; the runtime's PPUCTRL setup makes that split). */
-static const uint8_t bg_tile_cloud[16] = {
-  0x00, 0x18, 0x3C, 0x7E, 0x7E, 0x00, 0x00, 0x00,  /* puffy cloud (idx1) */
-  0,    0,    0,    0,    0,    0,    0,    0,
+static const uint8_t bg_tile_cloud[] = {
+  0x00,0x00,0x1C,0x3E,0x7F,0xFF,0xFF,0xFF,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0xFF,
 };
-static const uint8_t bg_tile_dirt[16] = {
-  0,    0,    0,    0,    0,    0,    0,    0,
-  0xFF, 0xFF, 0xEF, 0xFF, 0xFF, 0xFE, 0xFF, 0xFF,  /* dirt fill (idx2)  */
+static const uint8_t bg_tile_dirt[] = {
+  0x00,0x00,0x20,0x00,0x00,0x02,0x00,0x00,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,
 };
-static const uint8_t bg_tile_grass[16] = {
-  0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,  /* top 2 rows idx3   */
-  0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,  /* rest idx2 (dirt)  */
+static const uint8_t bg_tile_grass[] = {
+  0xFF,0xFF,0xFF,0xEE,0x48,0x00,0x00,0xFF,0x00,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,
 };
 /* A solid tile for the HUD bar - sprite 0 must overlap an OPAQUE BG pixel
  * for the sprite-0 hit to fire (see the split idiom below). */
-static const uint8_t bg_tile_hudbar[16] = {
-  0,    0,    0,    0,    0,    0,    0,    0,
-  0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,  /* solid idx2 brown  */
+static const uint8_t bg_tile_hudbar[] = {
+  0x00,0x00,0x00,0x00,0xFF,0x00,0x00,0x00,0xFF,0xFF,0xFF,0xFF,0xFF,0x00,0x00,0x00,
 };
 #define BG_CLOUD  1
 #define BG_DIRT   2
@@ -91,24 +116,10 @@ static const uint8_t bg_tile_hudbar[16] = {
 #define BG_HUDBAR 4
 
 static const uint8_t palette[32] = {
-  /* BG: ALL FOUR sub-palettes identical (sky, cloud white, dirt brown,
-   * grass green). That makes stale attribute-table bits harmless - power-on
-   * CIRAM is garbage, and identical sub-palettes mean any attribute value
-   * picks the same colours. We clear the attribute tables anyway (belt and
-   * braces, see paint_field). */
-  0x21, 0x30, 0x17, 0x2A,
-  0x21, 0x30, 0x17, 0x2A,
-  0x21, 0x30, 0x17, 0x2A,
-  0x21, 0x30, 0x17, 0x2A,
-  /* The universal backdrop ($3F00) is MIRRORED at $3F10 - sprite palette 0
-   * colour 0. palette_load writes all 32 bytes in order, so this byte is
-   * the LAST write to the mirror and wins: keep it equal to the BG backdrop
-   * (sky blue) or the whole sky changes colour. (Sprite colour 0 is
-   * transparent regardless - this never affects how sprites draw.) */
-  0x21, 0x16, 0x30, 0x27,  /* sp0: player - red body, white/orange trim   */
-  0x0F, 0x17, 0x17, 0x17,  /* sp1: sprite-0 marker - HUD-bar brown camo   */
-  0x0F, 0x16, 0x06, 0x30,  /* sp2: spikes - danger red                    */
-  0x0F, 0x28, 0x27, 0x30,  /* sp3: coins - gold                           */
+  0x21, 0x30, 0x01, 0x2C, 0x21, 0x30, 0x17, 0x2A,
+  0x21, 0x30, 0x19, 0x29, 0x21, 0x30, 0x11, 0x31,
+  0x21, 0x37, 0x01, 0x16, 0x21, 0x01, 0x01, 0x01,
+  0x21, 0x16, 0x06, 0x30, 0x21, 0x28, 0x17, 0x30,
 };
 
 /* ── GAME LOGIC (clay - reshape freely) ──────────────────────────────────────
@@ -117,6 +128,12 @@ static const uint8_t palette[32] = {
  *   plat_row[c]   - row of a one-way floating platform, 0 = none.
  * Rows are nametable rows (y = row*8). Playfield rows are 3..29. */
 #define NO_GROUND 0xFF
+/* Hills are scenery. Only the two collision rows below affect physics. */
+static const uint8_t slopes[] = {
+  0x01,0x03,0x07,0x0F,0x1F,0x3F,0x7F,0xFF,0x01,0x03,0x07,0x0F,0x1F,0x3F,0x7F,0xFF,
+  0x80,0xC0,0xE0,0xF0,0xF8,0xFC,0xFE,0xFF,0x80,0xC0,0xE0,0xF0,0xF8,0xFC,0xFE,0xFF,
+  0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,
+};
 static const uint8_t ground_row[32] = {
   26, 26, 26, 26, 26, 26, 26, 26,                  /* start runway        */
   26, NO_GROUND, NO_GROUND, 26, 26, 26, 26, 26,    /* pit 1 (16 px)       */
@@ -169,6 +186,7 @@ static uint16_t py_q44;             /* player y, Q4.4 fixed point - gravity
                                      * adds <1 px/frame near the jump apex,
                                      * so we need sub-pixel precision      */
 static int8_t   vy_q44;
+static uint8_t grace, buffered;
 static uint8_t  on_ground;
 static uint8_t  scroll_x;           /* level scroll - uint8 wraps at 256 = *
                                      * exactly one level loop (seamless)   */
@@ -290,24 +308,62 @@ static void digits_unsafe(uint16_t ppu_addr, uint16_t v) {
 /* ── GAME LOGIC (clay) - the title screen ──────────────────────────────────
  * Painted with the PPU OFF (text_draw_unsafe = raw VRAM writes; the queued
  * variant would deadlock with rendering disabled - see TROUBLESHOOTING). */
+
+/* The title reserves BG slots 16-31 for a 4x4 emblem, 32-33 for trim. */
+static const uint8_t emblem[] = {
+  0x00,0x00,0x00,0x00,0x0F,0x0F,0x0F,0x0F,0x00,0x00,0x00,0x00,0x0F,0x0F,0x0F,0x0F,
+  0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,
+  0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,
+  0x00,0x00,0x00,0x00,0xF0,0xF0,0xF0,0xF0,0x00,0x00,0x00,0x00,0xF0,0xF0,0xF0,0xF0,
+  0xFF,0xFF,0xFF,0xFF,0x00,0x00,0x00,0x00,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,
+  0xFF,0xFF,0xFF,0xFF,0x00,0x00,0x00,0x00,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,
+  0xFF,0xFF,0xFF,0xFF,0x00,0x00,0x00,0x00,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,
+  0xFF,0xFF,0xFF,0xFF,0x00,0x00,0x00,0x00,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,
+  0x0F,0x0F,0x0F,0x0F,0x0F,0x0F,0x0F,0x0F,0x0F,0x0F,0x0F,0x0F,0x0F,0x0F,0x0F,0x0F,
+  0xF0,0xF0,0xF0,0xF0,0xFF,0xFF,0xFF,0xFF,0x0F,0x0F,0x0F,0x0F,0x00,0x00,0x00,0x00,
+  0xF0,0xF0,0xF0,0xF0,0xFF,0xFF,0xFF,0xFF,0x0F,0x0F,0x0F,0x0F,0x00,0x00,0x00,0x00,
+  0xF0,0xF0,0xF0,0xF0,0xF0,0xF0,0xF0,0xF0,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
+  0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
+  0xFF,0xFF,0xFF,0xFF,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x0F,0x0F,0x0F,0x0F,
+  0xFF,0xFF,0xFF,0xFF,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0xF0,0xF0,0xF0,0xF0,
+  0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
+  0,0,255,0,0,0,0,0, 0,255,0,255,255,0,0,0,
+  0,0,0,0,0,0,0,0, 17,34,68,136,17,34,68,136
+};
+static const uint8_t menu_colors[32] = {
+  0x0F,0x30,0x01,0x28, 0x0F,0x28,0x01,0x30,
+  0x0F,0x30,0x01,0x28, 0x0F,0x30,0x01,0x28,
+  0x0F,0x30,0x01,0x28, 0x0F,0x30,0x01,0x28,
+  0x0F,0x30,0x01,0x28, 0x0F,0x30,0x01,0x28
+};
 static void paint_title(void) {
-  uint16_t a = 0x2000;
-  uint8_t r, c, t;
+  uint8_t x, y, t;
+  uint16_t addr = 0x2000;
+  uint16_t record = hiscore;
   ppu_off();
-  for (r = 0; r < 30; r++) {
-    for (c = 0; c < 32; c++) {
-      t = 0;                                  /* sky backdrop              */
-      if (r == 26) t = BG_GRASS;
-      else if (r > 26) t = BG_DIRT;
-      vram_unsafe_set(a, t);
-      ++a;
+  palette_load(menu_colors);
+  chr_ram_upload(0x1100, emblem, sizeof(emblem));
+  for (y = 0; y < 30; ++y) {
+    for (x = 0; x < 32; ++x) {
+      t = 0;
+      if (x < 3 || x > 28 || y < 3 || y > 26) t = 33;
+      else if (y == 11 || y == 19) t = 32;
+      else if (x >= 14 && x < 18 && y >= 4 && y < 8)
+        t = 16 + (y - 4) * 4 + x - 14;
+      vram_unsafe_set(addr++, t);
     }
   }
-  text_draw_unsafe(0x2000 + 8 * 32 + ((32 - sizeof(GAME_TITLE) + 1) / 2), GAME_TITLE);
-  text_draw_unsafe(0x2000 + 13 * 32 + 10, "1P START - A");
-  text_draw_unsafe(0x2000 + 15 * 32 + 10, "2P TURNS - B");
-  text_draw_unsafe(0x2000 + 20 * 32 + 10, "HI");
-  digits_unsafe(0x2000 + 20 * 32 + 13, hiscore);
+  for (x = 0; x < 64; ++x)
+    vram_unsafe_set(addr++, (x / 8 == 2 || x / 8 == 5) ? 0x55 : 0);
+  text_draw_unsafe(0x2000 + 9 * 32 + ((33 - sizeof(GAME_TITLE)) / 2), GAME_TITLE);
+  text_draw_unsafe(0x2000 + 14 * 32 + 9, "A  1 PLAYER");
+  text_draw_unsafe(0x2000 + 16 * 32 + 9, "B  2P TURNS");
+  text_draw_unsafe(0x2000 + 21 * 32 + 10, "BEST");
+  for (x = 0; x < 5; ++x) {
+    vram_unsafe_set(0x2000 + 21 * 32 + 20 - x, 0x40 + record % 10);
+    record /= 10;
+  }
+  text_draw_unsafe(0x2000 + 24 * 32 + 6, "HOLD A TO JUMP HIGH");
   ppu_scroll(0, 0);
   oam_clear();
   ppu_on_all();
@@ -322,6 +378,7 @@ static void paint_field(void) {
   uint16_t base, a;
   uint8_t nt, r, c, t, g;
   ppu_off();
+  palette_load(palette);
   for (nt = 0; nt < 2; nt++) {
     base = nt ? 0x2400 : 0x2000;
     a = base;
@@ -337,18 +394,22 @@ static void paint_field(void) {
           if (r == g) t = BG_GRASS;                  /* ground surface    */
           else if (r > g) t = BG_DIRT;               /* ground body       */
         }
-        if (t == 0 && r >= 4 && r <= 9) {
-          if (((r * 7 + c * 5) & 15) == 0) t = BG_CLOUD;
+        if (!t && r >= 10 && r < 20) {
+          uint8_t slope = (c + 4) & 15;
+          uint8_t top = slope < 8 ? 17 - slope : 10 + slope - 8;
+          if (r == top) t = slope < 8 ? 5 : 6;
+          if (r > top) t = 7;
         }
+        if ((r == 6 || r == 8) && ((c + r * 5) & 15) < 3) t = BG_CLOUD;
         vram_unsafe_set(a, t);
         ++a;
       }
     }
-    /* Attribute table → palette 0 everywhere. CIRAM powers on as garbage;
-     * with our identical BG sub-palettes it wouldn't show, but clear it so
-     * forks that diverge the palettes don't inherit a latent bug. */
+    /* Each attribute byte spans four tile rows. Rows 0-3 hold the
+     * HUD, 4-19 the sky, 20-27 the grass, and 28-29 the soil. */
     a = base + 0x3C0;
-    for (c = 0; c < 64; c++) { vram_unsafe_set(a, 0); ++a; }
+    for (c = 0; c < 64; c++)
+      vram_unsafe_set(a++, c < 8 ? 0 : (c < 40 ? 0xFF : 0x55));
   }
   ppu_scroll(0, 0);
   oam_clear();
@@ -398,6 +459,7 @@ static void try_spawn_spike(uint8_t i) {
 
 /* ── GAME LOGIC (clay) - start a turn / a run ── */
 static void begin_turn(void) {
+  grace = buffered = 0;
   px = 24;
   py_q44 = (uint16_t)(GROUND_TOP - 8) << 4;
   vy_q44 = 0;
@@ -409,7 +471,7 @@ static void begin_turn(void) {
   coin_x[2] = 216; coin_y[2] = 128;
   spike_x[0] = 136; spike_active[0] = 1;   /* both anchored on ground at  */
   spike_x[1] = 224; spike_active[1] = 1;   /* scroll 0 - see ground_row   */
-  turn_pause = 48;                         /* "P1/P2 ready" breather      */
+  turn_pause = 18;                         /* "P1/P2 ready" breather      */
   prev_pad = 0xFF;                         /* swallow held buttons across *
                                             * the turn change             */
   ppu_scroll(0, 0);
@@ -424,7 +486,7 @@ static void start_game(uint8_t players) {
   p_lives[1] = players ? START_LIVES : 0;
   paint_field();
   begin_turn();
-  sound_play_tone(0, 0x0FD, 8, 8);         /* start jingle (A4)           */
+  cue(0x0FD, 8, 8);         /* start jingle (A4)           */
   state = ST_PLAY;
 }
 
@@ -445,7 +507,7 @@ static void game_over(void) {
 /* ── GAME LOGIC (clay) - death + alternating-turn handoff ── */
 static void kill_player(void) {
   uint8_t other;
-  sound_play_noise(12, 12, 14);
+  impact(12, 12, 14);
   if (p_lives[cur_player] > 0) --p_lives[cur_player];
   if (two_player) {
     other = cur_player ^ 1;
@@ -498,12 +560,12 @@ void main(void) {
   chr_ram_upload(0x0030, tile_coin,        16);
   chr_ram_upload(0x0040, tile_spike,       16);
   chr_ram_upload(0x0050, tile_mark,        16);
+  chr_ram_upload(0x1050, slopes, sizeof(slopes));
   chr_ram_upload(0x1010, bg_tile_cloud,    16);
   chr_ram_upload(0x1020, bg_tile_dirt,     16);
   chr_ram_upload(0x1030, bg_tile_grass,    16);
   chr_ram_upload(0x1040, bg_tile_hudbar,   16);
   font_upload();
-  palette_load(palette);
   sound_init();
 
   hiscore = hiscore_load();   /* battery SRAM - 0 on first boot */
@@ -515,7 +577,7 @@ void main(void) {
       /* ── GAME LOGIC (clay) - title: A = 1P, B = 2P alternating turns ── */
       oam_clear();
       ppu_wait_nmi();
-      sound_music_tick();
+      audio_tick();
       pad = pad_poll(0);
       if ((pad & PAD_A) && !(prev_pad & PAD_A)) start_game(0);
       else if ((pad & PAD_B) && !(prev_pad & PAD_B)) start_game(1);
@@ -528,7 +590,7 @@ void main(void) {
       /* Results screen (scroll 0, no split needed); START or A → title. */
       oam_clear();
       ppu_wait_nmi();
-      sound_music_tick();
+      audio_tick();
       pad = pad_poll(0);
       if ((pad & (PAD_START | PAD_A)) && !(prev_pad & (PAD_START | PAD_A))) {
         state = ST_TITLE;
@@ -560,7 +622,7 @@ void main(void) {
 
     ppu_wait_nmi();
     split_after_hud();          /* the sprite-0 split - every frame */
-    sound_music_tick();
+    audio_tick();
 
     if (turn_pause) {           /* freeze gameplay, keep the frame consistent */
       --turn_pause;
@@ -578,10 +640,17 @@ void main(void) {
       else { scroll_x += MOVE_SPEED; delta = MOVE_SPEED; }
     }
     if ((pad & PAD_LEFT) && px > 8) px -= MOVE_SPEED;
-    if ((pad & PAD_A) && !(prev_pad & PAD_A) && on_ground) {
+    /* Buffer presses before landing, and forgive late ledge jumps. */
+    if (on_ground) grace = 5;
+    else if (grace) --grace;
+    if ((pad & PAD_A) && !(prev_pad & PAD_A)) buffered = 6;
+    else if (buffered) --buffered;
+    if (!(pad & PAD_A) && vy_q44 < -20) vy_q44 = -20;
+    if (buffered && grace) {
+      grace = buffered = 0;
       vy_q44 = JUMP_VEL_Q44;
       on_ground = 0;
-      sound_play_tone(0, 0x150, 6, 6);                   /* jump whoop    */
+      cue(0x150, 6, 6);                   /* jump whoop    */
     }
     prev_pad = pad;
 
@@ -627,7 +696,7 @@ void main(void) {
       if (top) {
         py_q44 = (uint16_t)(top - 8) << 4;
         vy_q44 = 0;
-        if (!on_ground) sound_play_tone(1, 0x2A0, 3, 2); /* landing thud  */
+        if (!on_ground) cue(0x2A0, 3, 2); /* landing thud  */
         on_ground = 1;
       } else {
         on_ground = 0;                                   /* walked off    */
@@ -638,7 +707,7 @@ void main(void) {
     for (i = 0; i < NUM_COINS; i++) {
       if (dist8(coin_x[i], px) < 8 && dist8(coin_y[i], y8) < 8) {
         p_score[cur_player] += 10;
-        sound_play_tone(0, 0x0D6, 8, 5);                 /* coin ping     */
+        cue(0x0D6, 8, 5);                 /* coin ping     */
         draw_hud();
         respawn_coin(i);
       }

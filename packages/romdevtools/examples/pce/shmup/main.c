@@ -210,13 +210,22 @@ static void make_solid_tile(u16 *t, u8 ci) {
     }
 }
 
-/* one-colour 16x16 sprite cell from a 16-row mask */
+/* shaded 16x16 sprite cell from a 16-row mask */
 static void make_sprite16(u16 vram, const u16 *mask, u8 ci) {
     u8 r;
     for (r = 0; r < 64; ++r) spr_buf[r] = 0;
     for (r = 0; r < 16; ++r) {
         if (ci & 1) spr_buf[r]      = mask[r];   /* plane 0 */
         if (ci & 2) spr_buf[r + 16] = mask[r];   /* plane 1 */
+    }
+    /* A one-pixel top-left bevel and a bottom-right shade. The mask
+     * remains the silhouette. Plane 1 marks the edge, so pixels use
+     * index 2 for highlights or 3 for the shaded rim. */
+    for (r = 0; r < 16; ++r) {
+        u16 light = mask[r] & ~((mask[r] >> 1) & (r ? mask[r - 1] : 0));
+        u16 dark = mask[r] & ~((mask[r] << 1) & (r < 15 ? mask[r + 1] : 0));
+        spr_buf[r] &= ~light;
+        spr_buf[r + 16] = light | dark;
     }
     load_tiles(vram, spr_buf, 64);
 }
@@ -294,7 +303,9 @@ static void upload_boss(void) {
 static void upload_art(void) {
     upload_font();
     make_solid_tile(tile_buf, 1); load_tiles(STAR0_VRAM, tile_buf, 16);
-    make_solid_tile(tile_buf, 2); load_tiles(STAR1_VRAM, tile_buf, 16);
+    make_solid_tile(tile_buf, 1);
+    tile_buf[3] = 0x10EF;
+    load_tiles(STAR1_VRAM, tile_buf, 16);
     make_solid_tile(tile_buf, 1); tile_buf[2] |= 0x0010; tile_buf[2 + 8] = 0x0010;
     load_tiles(STAR2_VRAM, tile_buf, 16);         /* band + colour-3 star px */
     make_sprite16(SHIP_VRAM,   ship_mask,   1);
@@ -339,8 +350,8 @@ static void draw_starfield(void) {
     for (r = 0; r < 32; ++r) {
         vram_set_write_addr((u16)(BAT_VRAM + r * 32));
         for (c = 0; c < 32; ++c) {
-            e = (r & 2) ? e1 : e0;
-            if (((r * 7 + c * 5) & 7) == 0) e = e2;
+            e = ((r * 19 + c * 13) & 7) == 3 ? e1 : e0;
+            if (((r * 7 + c * 5 + (r ^ c)) & 31) == 0) e = e2;
             VDC_DATA_LO = (u8)(e & 0xFF);
             VDC_DATA_HI = (u8)(e >> 8);
         }
@@ -397,7 +408,10 @@ static const u16 NOTE_DIV[17] = {
 /* 16 melody steps + 8 bass steps (one bass note per 2 melody steps) */
 static const u8 MEL_TITLE[16] = { C4,E4,G4,C5, B4,G4,E4,G4, A3,C4,E4,A4, G4,E4,D4,B3 };
 static const u8 BAS_TITLE[8]  = { C3,C3, A2N,A2N, F3,F3, G3,G3 };
-static const u8 MEL_PLAY[16]  = { E4,R,E4,G4, A4,G4,E4,D4, C4,D4,E4,G4, E4,D4,C4,R  };
+static const u8 MEL_PLAY[32] = {
+    E4,R,E4,G4, A4,G4,E4,D4, C4,D4,E4,G4, E4,D4,C4,R ,
+    A4,R,C5,B4, A4,E4,G4,R, E5,D5,C5,A4, G4,E4,D4,R
+};
 static const u8 BAS_PLAY[8]   = { A2N,A2N, F3,F3, C3,C3, G3,G3 };
 static const u8 MEL_OVER[16]  = { C5,R,B4,R, A4,R,G4,R, E4,R,D4,R, C4,R,R,R };
 
@@ -420,8 +434,8 @@ static void music_tick(void) {
     if (music_timer == 0) {
         mel = (music_song == ST_PLAY) ? MEL_PLAY
             : (music_song == ST_OVER) ? MEL_OVER : MEL_TITLE;
-        n = mel[music_step & 15];
-        if (n != R) psg_tone(5, NOTE_DIV[n], 26);
+        n = mel[music_step & (music_song == ST_PLAY ? 31 : 15)];
+        if (n != R) psg_tone(5, NOTE_DIV[n], (music_step & 3) ? 22 : 26);
         else psg_off(5);
         if (music_song != ST_OVER) {       /* the game-over jingle has no bass */
             n = ((music_step & 1) == 0)
@@ -437,6 +451,9 @@ static void music_tick(void) {
             psg_off(5);
         }
     }
+    /* Short gaps between the lead notes leave room for the bass. */
+    if (music_timer == 5) psg_off(5);
+    if (!(music_step & 1) && music_timer == 4) psg_off(4);
     ++music_timer;
     if (music_timer >= 8) music_timer = 0;
 }
@@ -619,8 +636,8 @@ static void update_play(void) {
     u8 i, j;
 
     /* ship */
-    if (pad & PCE_JOY_LEFT)  { if (player.x > 2)         player.x -= 3; }
-    if (pad & PCE_JOY_RIGHT) { if (player.x < 238)       player.x += 3; }
+    if (pad & PCE_JOY_LEFT)  { if (player.x > 2)         player.x -= (pad & PCE_JOY_II) ? 1 : 3; }
+    if (pad & PCE_JOY_RIGHT) { if (player.x < 238)       player.x += (pad & PCE_JOY_II) ? 1 : 3; }
     if (pad & PCE_JOY_UP)    { if (player.y > SHIP_MIN_Y) player.y -= 2; }
     if (pad & PCE_JOY_DOWN)  { if (player.y < 200)       player.y += 2; }
     if ((pad & PCE_JOY_I) && fire_cd == 0) { fire(); fire_cd = 8; }
@@ -712,16 +729,21 @@ void main(void) {
      * disp_enable() also sets the VBlank IRQ bit - without it waitvsync()
      * never returns and the game freezes on its first frame. */
     /* BG sub-pal 0: starfield. BG sub-pal 1: HUD/text (white on band). */
+    /* Highlights and deep rim colours for three sprite palettes. */
+    vce_set_color(258, PCE_RGB(7,7,7)); vce_set_color(259, PCE_RGB(1,2,5));
+    vce_set_color(274, PCE_RGB(7,7,7)); vce_set_color(275, PCE_RGB(5,2,1));
+    vce_set_color(290, PCE_RGB(7,7,7)); vce_set_color(291, PCE_RGB(4,0,2));
     vce_set_color(0,   PCE_RGB(0, 0, 1));   /* backdrop: near-black blue     */
-    vce_set_color(1,   PCE_RGB(0, 0, 3));   /* band A: deep space            */
-    vce_set_color(2,   PCE_RGB(1, 1, 4));   /* band B: lighter space         */
+    vce_set_color(1,   PCE_RGB(0, 0, 1));   /* band A: deep space            */
+    vce_set_color(2,   PCE_RGB(2, 3, 6));   /* band B: lighter space         */
+    vce_set_color(9, PCE_RGB(6, 7, 7));
     vce_set_color(3,   PCE_RGB(7, 7, 7));   /* star pixel: white             */
     vce_set_color(17,  PCE_RGB(7, 7, 7));   /* text: white                   */
     /* sprite sub-palettes (256 + pal*16 + index) */
     vce_set_color(257, PCE_RGB(2, 6, 7));   /* pal0 c1: ship cyan            */
     vce_set_color(273, PCE_RGB(7, 7, 0));   /* pal1 c1: bullet yellow        */
     vce_set_color(289, PCE_RGB(7, 1, 1));   /* pal2 c1: enemy red            */
-    vce_set_color(290, PCE_RGB(7, 1, 1));
+    vce_set_color(290, PCE_RGB(7, 6, 4));
     vce_set_color(291, PCE_RGB(7, 5, 2));   /* pal2 c3: red-flash highlight  */
     vce_set_color(305, PCE_RGB(4, 2, 7));   /* pal3 c1: boss hull violet     */
     vce_set_color(307, PCE_RGB(7, 6, 1));   /* pal3 c3: boss eye amber       */

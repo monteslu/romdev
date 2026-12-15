@@ -25,6 +25,17 @@
  */
 
 #include <snes.h>
+#include "snes_sfx.c"
+
+/* SPC voice 1. Triplets are duration in ticks and little-endian pitch.
+ * The final zero rewinds the sequence. */
+static const u8 song[] = {
+    20, 76, 4, 10, 106, 5, 10, 112, 6, 20, 188, 5,
+    20, 188, 5, 10, 152, 8, 10, 58, 7, 20, 112, 6,
+    20, 188, 5, 10, 112, 6, 10, 28, 5, 20, 141, 4,
+    20, 76, 4, 10, 112, 6, 10, 188, 5, 20, 211, 4,
+    0
+};
 
 extern char tilfont, palfont;
 extern char tilbg, palbg;       /* wallpaper tile + palette (data.asm) */
@@ -68,8 +79,8 @@ int main(void) {
      * wallpaper palette doesn't disturb the console font palette in block 0
      * (HUD text stays legible). */
     bgInitTileSet(1, (u8 *)&tilbg, (u8 *)&palbg, 1,
-                  32, 32, BG_16COLORS, 0x2000);
-    for (i = 0; i < 32 * 32; i++) bg_map[i] = 0x0400;
+                  128, 32, BG_16COLORS, 0x2000);
+    for (i = 0; i < 32 * 32; i++) bg_map[i] = 0x0400 + ((i*13 + (i>>5)) % 19 < 3 ? 1 + i%3 : 0);
     bgInitMapSet(1, (u8 *)bg_map, sizeof(bg_map), SC_32x32, 0x4000);
     bgSetEnable(1);
     bgSetDisable(2);
@@ -85,14 +96,24 @@ int main(void) {
      * Until setScreenOn fires, the SNES forces blank (INIDISP $80).
      */
     setScreenOn();
+    WaitForVBlank();
+    consoleVblank();
+    if (sfx_init_song(song, sizeof(song)) == 0) {
+        WaitForVBlank();
+        sfx_music_play();
+    }
 
     /* ── 5. Game loop ─────────────────────────────────────────────
      * WaitForVBlank is the PVSnesLib heartbeat. Update game state
      * BEFORE the call so the NMI handler's auto-DMA picks up your
      * sprite changes before the next frame draws.
      */
+    consoleDrawText(8, 18, "HOLD A TO WARP");
+    i = 0;
     while (1) {
+        i += (padsCurrent(0) & KEY_A) ? 4 : 1;
         WaitForVBlank();
+        bgSetScroll(1, i, i>>2);
         consoleVblank();   /* flush any consoleDrawText changes to VRAM */
     }
     return 0;

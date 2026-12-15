@@ -22,6 +22,8 @@
 #include "gt_palette.h"
 #include "gt_draw.h"
 #include "gt_hud.h"
+#define GT_MELODY { 64,67,71,74,72,67,64,0,62,65,69,72,67,71,74,0 }
+#define GT_TEMPO 7
 #include "gt_sound.h"
 
 /* ── GAME LOGIC (clay) ── board geometry */
@@ -197,6 +199,10 @@ static void draw_frame(void) {
   /* locked jewels */
   for (r = 0; r < ROWS; r++) for (c = 0; c < COLS; c++) if (grid[r][c])
     draw_jewel((unsigned char)(ORIGIN_X + c * CELL), (unsigned char)(ORIGIN_Y + r * CELL), grid[r][c]);
+  /* Landing guide follows the same collision test as hard drop. */
+  i=piece_y;
+  while (!collides(piece_x,i+1)) i++;
+  gt_rect(ORIGIN_X+piece_x*CELL,ORIGIN_Y+(i+2)*CELL+6,8,2,GT_CYAN);
   /* the falling 3-jewel column */
   for (i = 0; i < 3; i++) {
     unsigned char rr = (unsigned char)(piece_y + i);
@@ -204,6 +210,7 @@ static void draw_frame(void) {
       draw_jewel((unsigned char)(ORIGIN_X + piece_x * CELL),
                  (unsigned char)(ORIGIN_Y + rr * CELL), piece[i]);
   }
+  hud_text("NEXT",100,11,1,GT_GOLD);
   /* NEXT preview, to the right of the well (rounds against the C_BG backdrop) */
   for (i = 0; i < 3; i++)
     draw_jewel_on((unsigned char)(ORIGIN_X + COLS * CELL + 6),
@@ -223,7 +230,8 @@ static unsigned char title_or_over(unsigned char over) {
   while (1) {
     gt_clear(C_BG);
     if (!over) {
-      hud_text("JEWELS", 28, 28, 3, C_HUD);       /* title */
+      hud_text("JEWELS", 28, 28, 3, GT_GOLD);
+      gt_rect(30,47,67,2,GT_CYAN);       /* title */
       /* a little pile of colored jewels as the title art (rounds against C_BG) */
       for (i = 0; i < N_COLORS; i++)
         draw_jewel_on((unsigned char)(30 + i * 11), 64, (unsigned char)(i + 1), C_BG);

@@ -32,6 +32,16 @@
 #include <snes.h>
 #include "snes_sfx.c"
 
+/* SPC voice 1. Triplets are duration in ticks and little-endian pitch.
+ * The final zero rewinds the sequence. */
+static const u8 song[] = {
+    14, 76, 4, 7, 112, 6, 7, 106, 5, 14, 28, 5,
+    14, 152, 8, 7, 188, 5, 7, 168, 7, 14, 112, 6,
+    14, 112, 6, 7, 188, 5, 7, 28, 5, 14, 141, 4,
+    14, 76, 4, 7, 112, 6, 7, 188, 5, 14, 28, 5,
+    0
+};
+
 /* The title screen renders this - examples({op:'fork'}) stamps your game's
  * name here automatically. Keep it ≤16 chars of A-Z 0-9 space dash. */
 #define GAME_TITLE "NET SURGE"
@@ -191,6 +201,7 @@ static void title_enter(void) {
   consoleDrawText(9, 7, "A - 1P VS CPU");
   consoleDrawText(9, 9, "B - 2P VERSUS");
   consoleDrawText(8, 12, "FIRST TO 5 WINS");
+  consoleDrawText(7, 15, "HOLD A FOR A SMASH");
   hide_sprites();
   state = ST_TITLE;
 }
@@ -316,30 +327,15 @@ int main(void) {
    * Court-green backdrop tint: recolor the wallpaper's CGRAM entries
    * (block 1 = entries 16+). Swap these for your own arena's mood. */
   setPaletteColor(0, RGB5(2, 9, 4));
-  setPaletteColor(17, RGB5(5, 14, 7));
-  setPaletteColor(18, RGB5(3, 11, 5));
+  setPaletteColor(17, RGB5(2, 5, 10));
+  setPaletteColor(18, RGB5(4, 10, 15));
   for (i = 0; i < 32 * 32; i++) bg_map[i] = 0x0400;
   bgInitMapSet(1, (u8 *)bg_map, sizeof(bg_map), SC_32x32, 0x4000);
   bgSetEnable(1);
   bgSetDisable(2);                  /* BG3 carries garbage in mode 1 */
 
-  oamInitGfxSet(&tilsprite, 32, &palsprite, 32, 0, 0x0000, OBJ_SIZE8_L16);
+  oamInitGfxSet(&tilsprite, 96, &palsprite, 32, 0, 0x0000, OBJ_SIZE8_L16);
   hide_sprites();
-
-  setScreenOn();
-
-  /* ── HARDWARE IDIOM (load-bearing) - sfx_init AFTER setScreenOn, and CHECK
-   * the return: a wedged SPC700 must not take the video down with it. ── */
-  sound_ok = (sfx_init() == 0);
-  /* ── HARDWARE IDIOM (load-bearing) - one frame between init and the first
-   * command. sfx_init returns the instant the SPC echoes the jump command,
-   * but the driver then spends ~50 port writes initialising the DSP BEFORE
-   * it seeds its command edge-detector from $2140. Send a command in that
-   * window and the seed swallows it - music silently never starts (found
-   * via getAudioState: voice 1 pitch 0, ARAM prev_cmd already = 3). A
-   * WaitForVBlank is thousands of SPC cycles - deterministic cure. ── */
-  WaitForVBlank();
-  if (sound_ok) sfx_music_play();
 
   /* ── HARDWARE IDIOM (load-bearing) - initialize EVERY mutable global.
    * PVSnesLib's crt0 does NOT zero BSS, and SNES WRAM powers up dirty
@@ -358,6 +354,23 @@ int main(void) {
   rng = 0xC0A7;                     /* the data segment isn't trustworthy either */
   prev_pad0 = 0;
   title_enter();
+  setScreenOn();
+  /* Put the menu on screen while the SPC is receiving its samples. */
+  WaitForVBlank();
+  consoleVblank();
+
+  /* ── HARDWARE IDIOM (load-bearing) - sfx_init AFTER setScreenOn, and CHECK
+   * the return: a wedged SPC700 must not take the video down with it. ── */
+  sound_ok = (sfx_init_song(song, sizeof(song)) == 0);
+  /* ── HARDWARE IDIOM (load-bearing) - one frame between init and the first
+   * command. sfx_init returns the instant the SPC echoes the jump command,
+   * but the driver then spends ~50 port writes initialising the DSP BEFORE
+   * it seeds its command edge-detector from $2140. Send a command in that
+   * window and the seed swallows it - music silently never starts (found
+   * via getAudioState: voice 1 pitch 0, ARAM prev_cmd already = 3). A
+   * WaitForVBlank is thousands of SPC cycles - deterministic cure. ── */
+  WaitForVBlank();
+  if (sound_ok) sfx_music_play();
 
   while (1) {
     pad = padsCurrent(0);
@@ -414,6 +427,7 @@ int main(void) {
           bdx = (s8)(-bdx);
           bx = PADDLE_X1 + 8;
           deflect(p1y);
+          bdx = (pad & KEY_A) ? 4 : 2;
         }
         if (bdx > 0
             && bx + BALL_SIZE >= PADDLE_X2 && bx <= PADDLE_X2 + 8
@@ -421,6 +435,7 @@ int main(void) {
           bdx = (s8)(-bdx);
           bx = PADDLE_X2 - BALL_SIZE;
           deflect(p2y);
+          bdx = (two_player && (pad2 & KEY_A)) ? -4 : -2;
         }
 
         /* Off either side → point. */
@@ -441,8 +456,8 @@ int main(void) {
       for (i = 0; i < PADDLE_H / 8; i++)
         oamSet(SPR(slot++), PADDLE_X1, (u16)(p1y + i * 8), 3, 0, 0, 0, 0);
       for (i = 0; i < PADDLE_H / 8; i++)
-        oamSet(SPR(slot++), PADDLE_X2, (u16)(p2y + i * 8), 3, 0, 0, 0, 0);
-      oamSet(SPR(slot), (u16)bx, (u16)by, 3, 0, 0, 0, 0);
+        oamSet(SPR(slot++), PADDLE_X2, (u16)(p2y + i * 8), 3, 0, 0, 1, 0);
+      oamSet(SPR(slot), (u16)bx, (u16)by, 3, 0, 0, 2, 0);
     }
     oamUpdate();
     WaitForVBlank();

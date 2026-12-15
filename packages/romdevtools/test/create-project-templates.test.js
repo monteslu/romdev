@@ -47,8 +47,9 @@ const SCAFFOLD_CHECKS = [
   { platform: "c64",     expectFiles: ["main.c", "c64_registers.h", "README.md", ".gitignore"] },
   // SNES + Genesis default to C now (PVSnesLib / SGDK). The asm scaffolds
   // are still available via template:"asm".
-  { platform: "snes",    expectFiles: ["main.c", "data.asm", "README.md", ".gitignore"] },
-  { platform: "genesis", expectFiles: ["main.c", "README.md", ".gitignore"] },
+  { platform: "snes",    expectFiles: ["main.c", "data.asm", "snes_sfx.h", "snes_sfx.c", "snes_sfx_data.asm", "apu_blob.bin", "README.md", ".gitignore"] },
+  { platform: "genesis", expectFiles: ["main.c", "arcade.h", "README.md", ".gitignore"] },
+  { platform: "gba", template: "tonc_hello", expectFiles: ["main.c", "arcade.h", "README.md", ".gitignore"] },
 ];
 
 for (const c of SCAFFOLD_CHECKS) {
@@ -58,7 +59,7 @@ for (const c of SCAFFOLD_CHECKS) {
     try {
       const res = parseToolJson(await client.callTool({
         name: "examples",
-        arguments: { op: "fork", template: "default",  platform: c.platform, name: "demo", path: tmp, overwrite: true },
+        arguments: { op: "fork", template: c.template ?? "default", platform: c.platform, name: "demo", path: tmp, overwrite: true },
       }));
       assert.equal(res.platform, c.platform);
       const onDisk = readdirSync(tmp).sort();
@@ -67,6 +68,9 @@ for (const c of SCAFFOLD_CHECKS) {
       }
       // README should mention romdev + the right toolchain.
       const readme = readFileSync(path.join(tmp, "README.md"), "utf-8");
+      if (c.expectFiles.includes("arcade.h")) {
+        assert.match(readme, /includePaths:\s*\{[^}]*"arcade\.h"/, "sample header absent from loose-file build");
+      }
       assert.ok(/romdev/.test(readme), "README missing romdev reference");
       // The build verb is `build({output:'run'|'rom'})` (the consolidated tool).
       // It must NOT cite the removed runSource/buildSource names (doc drift).
@@ -130,7 +134,7 @@ test("createProject(c64) → build succeeds end-to-end", async () => {
   }
 });
 
-// R19b: SNES C-mode template (PVSnesLib). Scaffolds main.c + data.asm,
+// R19b: SNES C-mode template (PVSnesLib). Scaffolds main.c + data.asm + SPC sound runtime,
 // builds via language:"c" sources map, expects a ROM ≥32KB out.
 test("createProject(snes, template:c_hello) → builds via PVSnesLib runtime", async () => {
   const client = await startClient();
@@ -140,9 +144,9 @@ test("createProject(snes, template:c_hello) → builds via PVSnesLib runtime", a
       name: "examples",
       arguments: { op: "fork",  platform: "snes", template: "c_hello", name: "demo", path: tmp, overwrite: true },
     }));
-    // Confirm both files landed.
+    // Check the program and the sound assets used by its .incbin.
     const onDisk = readdirSync(tmp).sort();
-    for (const f of ["main.c", "data.asm", "README.md", ".gitignore"]) {
+    for (const f of ["main.c", "data.asm", "snes_sfx.h", "snes_sfx.c", "snes_sfx_data.asm", "apu_blob.bin", "README.md", ".gitignore"]) {
       assert.ok(onDisk.includes(f), `missing ${f} - got ${onDisk.join(", ")}`);
     }
     // Read both files + call buildSource with sources map.
@@ -153,7 +157,15 @@ test("createProject(snes, template:c_hello) → builds via PVSnesLib runtime", a
       arguments: { output: "rom", 
         platform: "snes",
         language: "c",
-        sources: { "main.c": mainC, "data.asm": dataAsm },
+        sources: {
+          "main.c": mainC, "data.asm": dataAsm,
+          "snes_sfx_data.asm": readFileSync(path.join(tmp, "snes_sfx_data.asm"), "utf-8"),
+        },
+        includePaths: {
+          "snes_sfx.h": path.join(tmp, "snes_sfx.h"),
+          "snes_sfx.c": path.join(tmp, "snes_sfx.c"),
+        },
+        binaryIncludePaths: { "apu_blob.bin": path.join(tmp, "apu_blob.bin") },
       },
     }));
     assert.equal(build.ok, true, "snes-c template build failed:\n" + build.log);

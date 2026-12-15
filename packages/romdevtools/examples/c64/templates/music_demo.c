@@ -74,6 +74,7 @@ int main(void) {
   /* Pretty C64-blue setup. */
   POKE(VIC_BORDER, COLOR_BLUE);
   POKE(VIC_BG0,    COLOR_BLACK);
+  POKE(0xD018, 0x14);
   clear_screen();
 
   draw_text(2,  10, "C64 SID MUSIC DEMO",   COLOR_LIGHT_GREEN);
@@ -100,19 +101,15 @@ int main(void) {
     if (beat != prev_beat) {
       prev_beat = beat;
       border_phase = (uint8_t)(border_phase + 1);
-      POKE(VIC_BORDER, (uint8_t)(border_phase & 0x0F));
-
-      /* VU bars: row 14, 16 cells wide, length tied to phase. */
-      {
-        uint8_t bar_len = (uint8_t)(border_phase & 0x0F);
-        for (i = 0; i < 16; i++) {
-          uint16_t off = (uint16_t)14 * 40 + 12 + i;
-          if (i < bar_len) {
-            SCREEN[off] = 0xA0;            /* solid block */
-            COLORS[off] = (uint8_t)((i >> 1) + 2);
-          } else {
-            SCREEN[off] = 0x20;            /* space */
-          }
+      /* Three patterns on the same clock as the SID arrangement. */
+      for (i = 0; i < 3; ++i) {
+        uint8_t x;
+        uint8_t phase = (beat * (i + 1)) & 15;
+        uint8_t length = (phase < 8 ? phase : 15 - phase) * 3 + 1;
+        uint16_t off = (uint16_t)(13 + i * 2) * 40 + 8;
+        for (x = 0; x < 24; ++x) {
+          SCREEN[off + x] = x < length ? 0xA0 : 0x2E;
+          COLORS[off + x] = x >= length ? 6 : x < 12 ? 3 : x < 18 ? 7 : 10;
         }
       }
     }

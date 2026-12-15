@@ -69,7 +69,7 @@ To ship something quickly, start with Game Boy, Game Boy Color, Master System, G
 
 ## Examples, sound and docs per platform
 
-Every classic platform ships starter projects, a sound API, a music demo on that platform's usual engine, and five genre examples (shmup, platformer, puzzle, sports, racing); the Atari 2600 has four (no puzzle). GameTank, sync32, PICO-8, N64, PlayStation and Dreamcast ship genre examples too. Fork one with `examples({op:'fork', example:'nes/platformer', name, path})`. The platformer side-scrolls with a hardware camera on every platform except NES and the Atari 2600. Each platform has a mental model and troubleshooting guide readable in session with `platform({op:'doc', platform, name})`.
+All 20 retro platforms have five playable examples covering shooters, platformers, puzzles, sports and racing. Fork a game with `examples({op:'fork', example:'nes/platformer', name, path})` and build that directory with `build({output:'run', platform:'nes', path})`. Use `platform({op:'doc', platform, name:'mental_model'})` for machine-specific guidance and `name:'troubleshooting'` for common pitfalls.
 
 | Platform | Core | Compiler / SDK | Music engine |
 |---|---|---|---|
@@ -87,9 +87,9 @@ Every classic platform ships starter projects, a sound API, a music demo on that
 | MSX / MSX2 | blueMSX | SDCC | AY-3-8910 PSG |
 | GameTank | GameTank core | cc65 | ACP audio coprocessor |
 | sync32 | s32core | arm-none-eabi gcc | game-side software synth |
-| Nintendo 64 | parallel-n64 (glide64, GPU) | mips gcc | - |
-| PlayStation | Beetle PSX HW (GPU) | mips gcc, PSn00bSDK | - |
-| Dreamcast | Flycast (GPU) | sh gcc | - |
+| Nintendo 64 | parallel-n64 (glide64, GPU) | mips gcc | AI stereo PCM |
+| PlayStation | Beetle PSX HW (GPU) | mips gcc | SPU sample playback |
+| Dreamcast | Flycast (GPU) | sh gcc | AICA PCM |
 | PICO-8 | FAKE-08 | Lua | built in |
 | wasmcart | wasmcart host (no emulator) | your own | 48 kHz PCM ring |
 | jsgame | rungame (no emulator) | your own | WebAudio |

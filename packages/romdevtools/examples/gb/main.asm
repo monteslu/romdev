@@ -1,14 +1,6 @@
-; Game Boy hello-world - yellow 'H' on a dark BG, scrollable with A.
+; Orbital post. Hold A to scroll and play a repeating pulse motif.
+; Standalone RGBDS example for romdev build, language "asm".
 ;
-; Boots into ROM0 at $0100, sets up the LCD, uploads one tile + writes
-; it to the BG map, enables the LCD, then loops reading joypad and
-; scrolling the BG. Build with:
-;
-;   build({ output: "rom", platform:"gb", source: <this>})
-;
-; rgbfix gets applied automatically by buildForPlatform so the header
-; checksum is valid.
-
 SECTION "Entry", ROM0[$0100]
   nop
   jp Start
@@ -19,88 +11,119 @@ SECTION "Entry", ROM0[$0100]
 SECTION "Main", ROM0[$0150]
 
 Start:
-  ; ── 1. Turn LCD off so we can write VRAM unrestricted ───────────
-.wait_vblank
-  ld a, [$FF44]              ; LY register
-  cp 144
-  jr c, .wait_vblank
-  xor a
-  ldh [$FF40], a               ; LCDC = 0 (LCD off)
-
-  ; ── 2. Reset stack pointer ──────────────────────────────────────
+  di
   ld sp, $DFF0
+  ldh a, [$FF40]
+  bit 7, a
+  jr z, .off
+.vblank
+  ldh a, [$FF44]
+  cp 144
+  jr c, .vblank
+.off
+  xor a
+  ldh [$FF40], a
+  ldh [$FF42], a
+  ldh [$FF43], a
+  ld a, $1B
+  ldh [$FF47], a
 
-  ; ── 3. Set palette: BGP = $E4 (white / lt-gray / dk-gray / black) ─
-  ld a, $E4
-  ldh [$FF47], a               ; BGP
-
-  ; ── 4. Upload one 'H' tile to VRAM tile 1 at $8000 + 16 = $8010 ──
-  ld hl, $8010
-  ld de, TileH
-  ld bc, 16
-.upload_loop
+  ld hl, $8000
+  ld de, Tiles
+  ld b, TilesEnd - Tiles
+.tile
   ld a, [de]
   inc de
   ld [hl+], a
-  dec bc
-  ld a, b
-  or c
-  jr nz, .upload_loop
+  dec b
+  jr nz, .tile
 
-  ; ── 5. Clear BG tile map ($9800-$9BFF) to tile 0 ─────────────────
+  ; Paint 18 rows of 32 columns. The whole map width scrolls into view.
   ld hl, $9800
-  ld bc, $400
-.clear_map
-  xor a
-  ld [hl+], a
-  dec bc
+  ld b, 18
+.row
+  ld c, 32
+.cell
   ld a, b
-  or c
-  jr nz, .clear_map
-
-  ; ── 6. Write tile 1 to the center cell (row 8, col 9) ───────────
-  ld hl, $9800 + (8 * 32) + 9
-  ld a, $01
-  ld [hl], a
-
-  ; ── 7. Enable LCD: BG on, $8000 tile data, $9800 BG map, LCD on ──
-  ld a, %10010001
-  ldh [$FF40], a               ; LCDC
-
-  ; ── 8. Main loop: hold A to scroll BG ───────────────────────────
+  cp 4
+  jr c, .sea
+  jr z, .rail
+  add a, a
+  add a, b
+  add a, c
+  and 7
+  jr z, .star
   xor a
-  ld c, a                    ; C = scroll value
-
-MainLoop:
-.wait
-  ld a, [$FF44]
+  jr .store
+.star
+  ld a, 1
+  jr .store
+.rail
+  ld a, 2
+  jr .store
+.sea
+  ld a, 3
+.store
+  ld [hl+], a
+  dec c
+  jr nz, .cell
+  dec b
+  jr nz, .row
+  ld a, 4
+  ld [$9909], a             ; tile H, row 8 column 9
+  ld a, $91
+  ldh [$FF40], a
+  ld a, $80
+  ldh [$FF26], a
+  ld a, $77
+  ldh [$FF24], a
+  ld a, $22                 ; pulse 2 to both speakers
+  ldh [$FF25], a
+  ld c, 0
+.loop
+  ; Wait for visible lines first, so we count each vblank exactly once.
+.visible
+  ldh a, [$FF44]
   cp 144
-  jr c, .wait                ; wait for vblank
-
-  ; Read joypad: select button group, check A pressed.
-  ld a, $10                  ; bit 5=0 (buttons), bit 4=1 (deselect dpad)
-  ld [$FF00], a
-  ld a, [$FF00]
-  ld a, [$FF00]              ; bounce-tolerance read
-  and $01                    ; bit 0 = A button (active LOW)
-  jr nz, .skip_scroll        ; A not pressed → no scroll
-
+  jr nc, .visible
+.wait
+  ldh a, [$FF44]
+  cp 144
+  jr c, .wait
+  ld a, $10                 ; button group, active low
+  ldh [$FF00], a
+  ldh a, [$FF00]
+  ldh a, [$FF00]
+  and 1
+  jr nz, .loop
   inc c
   ld a, c
-  ldh [$FF43], a               ; SCX = scroll value
+  ldh [$FF43], a
+  and 15
+  jr nz, .loop
+  ld a, $80
+  ldh [$FF16], a
+  ld a, $83
+  ldh [$FF17], a
+  ld a, c
+  swap a
+  and 3
+  ld e, a
+  ld d, 0
+  ld hl, Notes
+  add hl, de
+  ld a, [hl]
+  ldh [$FF18], a
+  ld a, $87
+  ldh [$FF19], a
+  jr .loop
 
-.skip_scroll
-  jr MainLoop
-
-; ── Tile data: yellow-on-dark 'H' (color index 3 = darkest in BGP $E4) ─
-; 2bpp interleaved: row N = byte 2N (low plane) + byte 2N+1 (high plane).
-; This pattern sets both planes for the 'X' bits → color index 3.
-TileH:
-  db $66, $66                ; row 0: . X X . . X X .
-  db $66, $66                ; row 1
-  db $66, $66                ; row 2
-  db $7E, $7E                ; row 3: . X X X X X X .
-  db $7E, $7E                ; row 4
-  db $66, $66                ; row 5
-  db $66, $66                ; row 6
-  db $00, $00                ; row 7: blank
+Notes:
+  db $06,$39,$59,$39        ; C5 E5 G5 E5
+Tiles:
+  ds 16, 0                  ; empty sky
+  db 0,0,0,0,$10,0,$28,$38,$10,0,0,0,0,0,0,0
+  db 0,0,$FF,0,0,$FF,$FF,$FF,$AA,$FF,0,$FF,$FF,0,0,0
+  db $FF,0,$FF,0,$F0,$0F,$FF,0,$FF,0,$E7,0,$FF,0,$FF,0
+  db $66,$66,$66,$66,$66,$66,$7E,$7E,0,$7E,0,$66,0,$66,0,0
+TilesEnd:

@@ -100,7 +100,9 @@ static void vsync(void) {
 #define T_FRAME  39          /* well border                                     */
 #define T_GEM    40          /* a locked gem cell (its COLOR picks the colour)  */
 #define T_EMBER  41          /* the per-8x1-row gradient strip (see below)      */
-#define NUM_TILES 42
+#define T_GEM_GREEN 42
+#define T_GEM_BLUE  43
+#define NUM_TILES 44
 
 static const uint8_t font[NUM_TILES][8] = {
     /*    SPACE */ {0,0,0,0,0,0,0,0},
@@ -143,16 +145,17 @@ static const uint8_t font[NUM_TILES][8] = {
     /* 37 - */ {0x00,0x00,0x00,0x7E,0x00,0x00,0x00,0x00},
     /* 38 FIELD (recessed cell + faint speck) */
                {0x00,0x00,0x00,0x00,0x10,0x00,0x00,0x00},
-    /* 39 FRAME (solid border)  */ {0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF},
+    /* 39 FRAME (solid border)  */ {0xFF,0x81,0xBD,0xBD,0xBD,0xBD,0x81,0xFF},
     /* 40 GEM   (rounded gem; its COLOR byte picks ruby/emerald/sapphire) */
-               {0x3C,0x7E,0xFF,0xFF,0xFF,0xFF,0x7E,0x3C},
+               {0x3C,0x7E,0xDF,0xBF,0xFF,0xFF,0x7E,0x3C},
     /* 41 EMBER (solid fg - its COLOR bytes paint the gradient) */
                {0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF},
+    /* 42 emerald */ {0x7E,0xFF,0xDF,0xBF,0xFF,0xFF,0xFF,0x7E},
+    /* 43 sapphire */ {0x18,0x3C,0x6E,0xDF,0xFF,0xFF,0x7E,0x3C},
 };
 
 /* ── HARDWARE IDIOM (load-bearing - reshape gameplay around this; see TROUBLESHOOTING) ──
- * SCREEN-2 PER-ROW COLOR - the MSX's signature background trick, AND the
- * reason a single GEM tile can show THREE colours.
+ * SCREEN-2 PER-ROW COLOR - the MSX's signature background trick.
  *
  * Screen 2 (GRAPHIC II) is NOT "one color byte per tile" like most consoles:
  *
@@ -160,15 +163,9 @@ static const uint8_t font[NUM_TILES][8] = {
  *      (name-table rows 0-7, 8-15, 16-23). Each third has its OWN 2KB
  *      pattern table slice and its OWN 2KB color table slice:
  *        patterns: VRAM_PATTERN + third*0x800,  colors: VRAM_COLOR + third*0x800
- *      The SAME tile index can look completely different in each third. We
- *      exploit exactly that to draw the THREE gem colours from ONE T_GEM tile:
- *      the gem pattern is uploaded identically to all three thirds, but each
- *      third's color byte for T_GEM is a DIFFERENT foreground (ruby / emerald /
- *      sapphire). A gem's colour is therefore chosen by WHICH NAME-TABLE ROW
- *      it sits in - so the board is laid out three rows per colour band (see
- *      gem_tile_for / well row→third mapping below). One piece of art, three
- *      colours, zero extra tiles - the puzzle-genre twin of the shmup's
- *      depth-banded starfield.
+ *      The same tile CAN look different in each third. Use that for
+ *      scenery and HUD colors. For gameplay-critical gems, upload each
+ *      color into all three banks so it stays stable through a cascade.
  *
  *   2. Within a tile, the color table holds EIGHT bytes - one per 8x1 pixel
  *      row - each packing (foreground<<4)|background from the fixed TMS9918
@@ -185,15 +182,6 @@ static const uint8_t font[NUM_TILES][8] = {
 static const uint8_t col_text[3]  = { 0xF4, 0xF1, 0xF1 }; /* HUD white-on-blue; title/play white-on-black */
 static const uint8_t col_field[3] = { 0x41, 0x41, 0x41 }; /* recessed cell: dark-blue speck on black        */
 static const uint8_t col_frame[3] = { 0xE1, 0xE1, 0xE1 }; /* well border: gray on black, every third         */
-/* THE GEM-COLOUR-PER-THIRD trick: T_GEM's foreground in each third is a
- * different gem colour. Board rows are bucketed into colour bands by third so
- * a locked gem renders in its colour with no per-cell palette work:
- *   third 0 (top, rows 0-7)    → ruby     (fg 9 light red)
- *   third 1 (middle, rows 8-15)→ emerald  (fg 12 green)
- *   third 2 (bottom, rows 16-23)→ sapphire(fg 5 light blue)
- * ...so the in-well colour a gem SHOWS depends on its name-table row third.
- * (gem_tile_for() picks the row a colour-c gem must occupy - see below.) */
-static const uint8_t col_gem[3]   = { 0x91, 0xC1, 0x51 }; /* ruby / emerald / sapphire, each on black */
 /* T_EMBER: 8 DIFFERENT color bytes inside ONE tile = an 8-pixel-row forge
  * glow (black → dark red → light red → yellow → white and back down). The
  * pattern is solid 0xFF so only the fg nibbles show. Drawn as the seam row
@@ -216,7 +204,9 @@ static void load_tiles(void) {
             }
             if      (i == T_FIELD) col = col_field[third];
             else if (i == T_FRAME) col = col_frame[third];
-            else if (i == T_GEM)   col = col_gem[third];   /* colour per third */
+            else if (i == T_GEM) col = 0x91;
+            else if (i == T_GEM_GREEN) col = 0xC1;
+            else if (i == T_GEM_BLUE) col = 0x51;
             else                   col = col_text[third];
             msx_fill_vram((uint16_t)(colbase + ((uint16_t)i << 3)), 8, col);
         }
@@ -306,27 +296,36 @@ static uint8_t next_rand(void) {
  *
  * The tune: one period entry per half-beat, 0 = rest. AY period =
  * 1789773 / (16 * freq) - e.g. A4 (440Hz) -> 254. Ticked once per frame; a
- * note advances every 8 frames. The lib's built-in demo loop (msx_music_tick)
+ * note advances on the tempo below. The lib's built-in demo loop (msx_music_tick)
  * also uses channel C, so we switch it OFF in main() and run THIS table
  * instead - edit this table to rescore. */
-static const uint16_t tune[32] = {
-    339, 0, 285, 339, 427, 0, 339, 285,   /* E4 G4 E4 C4 E4 G4  (steady groove)   */
-    254, 0, 285, 339, 285, 0,   0,   0,   /* A4 G4 E4 G4 rest                     */
-    380, 0, 339, 285, 254, 0, 285, 339,   /* D4 E4 G4 A4 G4 E4                     */
-    427, 0, 339, 285, 339, 0,   0,   0,   /* C4 E4 G4 E4 rest                     */
+/* Eight bars. The melody uses AY channel C. Channel A plays bass
+ * between effects. A zero in the treble part leaves a gap. */
+static const uint16_t roots[8] = { 509, 640, 855, 679, 509, 640, 762, 570 };
+static const uint16_t tune[64] = {
+    127,   0,   0, 214,   0, 170,   0, 143,
+    127,   0, 214,   0,   0,   0, 160, 127,
+    143,   0,   0, 170,   0, 214,   0, 191,
+    113,   0,   0, 143,   0, 170,   0,   0,
+    127,   0,   0, 214,   0, 170,   0, 127,
+    160,   0,   0, 127,   0, 214,   0, 170,
+    191,   0,   0, 160,   0, 127,   0, 214,
+    113,   0, 143,   0,   0, 170, 191,   0,
 };
 static uint8_t music_step, music_timer;
 static uint8_t sfx_a_t, sfx_b_t;          /* frames left on the A/B SFX channels */
 
 static void music_tick(void) {
     if (music_timer == 0) {
-        uint16_t p = tune[music_step & 31];
-        if (p) msx_psg_tone(2, p, 9);
-        else   msx_psg_off(2);
-        music_step++;
+        uint16_t p = tune[music_step];
+        if (p) msx_psg_tone(2, p, (music_step & 1) ? 9 : 11);
+        else msx_psg_off(2);
+        if (!sfx_a_t && !(music_step & 1))
+            msx_psg_tone(0, roots[music_step >> 3], 8);
+        music_step = (music_step + 1) & 63;
     }
-    music_timer++;
-    if (music_timer >= 8) music_timer = 0;
+    if (music_timer == 13) msx_psg_off(2);
+    if (++music_timer >= 16) music_timer = 0;
 }
 
 static void sfx_tick(void) {
@@ -345,24 +344,14 @@ static void sfx_lock(void)  { msx_psg_tone(1, 0x040, 10); sfx_b_t = 3; }
 static void sfx_garbage(void){ msx_psg_noise(1, 16, 13);  sfx_b_t = 8; }
 static void sfx_over(void)  { msx_psg_noise(1, 28, 14);   sfx_b_t = 22; }
 
-/* ── GAME LOGIC (clay - reshape freely) - well row→third gem colour ──────────
- * The screen-2 thirds idiom means a gem's COLOUR is decided by which screen
- * third (name-table row band) its cell lands in. The well spans name-table
- * rows WELL_TOP..WELL_TOP+11 (6..17), which straddles two thirds:
- *   rows 6,7        → third 0 → ruby
- *   rows 8..15      → third 1 → emerald
- *   rows 16,17      → third 2 → sapphire
- * That is a fixed visual banding of the SHARED T_GEM tile, NOT the logical
- * gem colour (the logical colour lives in grid[]). For a forked game that
- * wants logical colour == shown colour at every cell, give each colour its own
- * tile index and upload three patterns instead - costs 2 extra tiles. Here we
- * keep the one-tile trick and accept the painterly banding; matches still run
- * on the LOGICAL grid[] colours, so play is unaffected. */
+/* ── GAME LOGIC (clay - reshape freely) - grid colours and screen rows ──────────
+ * Each logical color has its own pattern in every bank. */
 static uint8_t well_row(uint8_t r) { return (uint8_t)(WELL_TOP + r); }
 
 /* draw one well interior cell (logical grid[p][r][c]) into the name table */
 static void draw_cell(uint8_t p, uint8_t r, uint8_t c) {
-    uint8_t tile = grid[p][r][c] ? T_GEM : T_FIELD;
+    static const uint8_t piece_tile[4] = { T_FIELD, T_GEM, T_GEM_GREEN, T_GEM_BLUE };
+    uint8_t tile = piece_tile[grid[p][r][c]];
     put_tile((uint8_t)(well_lx[p] + c), well_row(r), tile);
 }
 
@@ -395,9 +384,9 @@ static void paint_frame(uint8_t p) {
  * 8x8 one-color hardware sprites - 3 per player (the three gems of the active
  * trio). Plane layout: 0-2 = P1 trio, 3-5 = P2 trio. Locked gems are tiles,
  * not sprites, so the well never needs more than 6 sprite planes. */
-static const uint8_t spr_gem[8] = {0x3C,0x7E,0xFF,0xFF,0xFF,0xFF,0x7E,0x3C};
+static const uint8_t spr_gem[8] = {0x3C,0x7E,0xDF,0xBF,0xFF,0xFF,0x7E,0x3C};
 #define PAT_GEM 0
-/* sprite colour per logical gem colour 1..3 (matches the tile banding intent) */
+/* sprite colour per logical gem colour 1..3 (matches the locked tile) */
 static const uint8_t spr_col[4] = { 15, 9, 12, 5 }; /* [0] unused; ruby/emerald/sapphire */
 
 /* ── HARDWARE IDIOM (load-bearing - reshape gameplay around this; see TROUBLESHOOTING) ──
@@ -462,8 +451,7 @@ static void draw_level(void) { if (!two_player) put_tile(28, 0, (uint8_t)(T_0 + 
 /* ── GAME LOGIC (clay - reshape freely) - match scan ────────────────────────
  * Mark every straight run of 3+ same-coloured gems in all 4 directions (a
  * cell can belong to several runs - the mask de-dupes), and return how many
- * cells matched. Runs on the LOGICAL grid[] colours (independent of the
- * thirds tile banding). */
+ * cells matched. Runs on the logical grid[] colours. */
 static uint8_t matched[GRID_H][GRID_W];
 static const int8_t DIRS4[4][2] = { {0,1}, {1,0}, {1,1}, {1,-1} };
 
@@ -623,6 +611,7 @@ static void garbage_insert(uint8_t v, uint8_t nrows) {
  * Edge-triggered moves (one cell per press), held DOWN soft-drops, trigger A
  * cycles the trio's colours, trigger B hard-drops. */
 static void update_player(uint8_t p) {
+    static uint8_t repeat[2];
     uint8_t dir, a, b, fd, soft, moved_l, moved_r, t;
     if (p == 0) {
         dir = msx_read_joystick(1);
@@ -639,6 +628,12 @@ static void update_player(uint8_t p) {
     moved_r = (uint8_t)(dir == STICK_RIGHT || dir == STICK_UR || dir == STICK_DR);
     soft    = (uint8_t)(dir == STICK_DOWN  || dir == STICK_DL || dir == STICK_DR);
 
+    /* Sustain left/right for repeated moves. Up also hard-drops. */
+    if (dir == STICK_UP) b = 1;
+    if (!moved_l && !moved_r) repeat[p] = 0;
+    else if (!prev_dir[p]) repeat[p] = 12;
+    else if (repeat[p]) --repeat[p];
+    else { prev_dir[p] = 0; repeat[p] = 4; }
     if (moved_l && !(prev_dir[p] & 1) && can_place(p, (int8_t)(piece_x[p] - 1), piece_y[p])) {
         --piece_x[p]; sfx_move();
     }
@@ -681,15 +676,39 @@ static void update_player(uint8_t p) {
  * idiom. A clean name table behind the text. */
 static void clear_field(void) { msx_fill_vram(VRAM_NAME, 32u * 24u, T_SPACE); }
 
+/* The title occupies rows 5 and 6 in the first screen-2 bank.
+ * Double each scanline of a font glyph and shade it with sixteen color
+ * bytes. Tiles 64..95 hold up to sixteen letters from GAME_TITLE. */
+static void logo(uint8_t col) {
+    static const uint8_t ink[16] = {
+        0xF1,0xF1,0xF1,0xF1,0x71,0x71,0x71,0x51,
+        0xB1,0xB1,0xB1,0xA1,0x91,0x91,0x61,0x11
+    };
+    uint8_t tile = 64, letter, r, rows[16];
+    const char *name = GAME_TITLE;
+    while (*name) {
+        char c = *name++;
+        if (c >= 'A' && c <= 'Z') letter = T_A + c - 'A';
+        else if (c >= '0' && c <= '9') letter = T_0 + c - '0';
+        else letter = c == '-' ? T_DASH : T_SPACE;
+        for (r = 0; r < 16; ++r) rows[r] = font[letter][r >> 1];
+        msx_vram_write(VRAM_PATTERN + tile*8, rows, 16);
+        msx_vram_write(VRAM_COLOR + tile*8, ink, 16);
+        put_tile(col, 5, tile++);
+        put_tile(col++, 6, tile++);
+    }
+}
+
 static void paint_title(void) {
     uint8_t len = 0, col;
     const char *p = GAME_TITLE;
     while (*p++) len++;
     col = (uint8_t)((32 - len) / 2);
     clear_field();
-    draw_text(col, 6, GAME_TITLE);
+    logo(col);
     draw_text(7, 11, "1P START - FIRE A");
     draw_text(7, 13, "2P VERSUS - FIRE B");
+    draw_text(6, 15, "A ROTATE   B OR UP DROP");
     draw_text(12, 18, "HI 0000");      /* the space blanks the cell between */
     draw_num4(15, 18, hiscore);
 }

@@ -40,7 +40,7 @@
 ;
 ; CONTROLS (documented for players and for the fork README):
 ;   Title:  fire on JOYSTICK 0 (or console RESET) starts the game
-;   Play:   joystick 0 LEFT/RIGHT moves your cannon; fire launches a shot
+;   Play:   joystick 0 LEFT/RIGHT moves your cannon; hold fire to shoot
 ;           (one shot in flight at a time, like the era's arcade games);
 ;           console RESET returns to the title
 ;   Clear the whole formation to advance; let it reach your row and it's
@@ -117,8 +117,8 @@ FORM_X    = $82         ; formation left edge (P1 X)
 FORM_Y    = $83         ; formation TOP scanline (beam counts 192→1, so a
                         ;   SMALLER value = LOWER on screen = closer to you)
 FORM_DIR  = $84         ; +1 = marching right, $FF = marching left
-ALIVE     = $85         ; 6 bits = which formation cells still live (one per
-                        ;   invader: a kill clears its bit, kernel skips it)
+TOP_COUNT = $85         ; surviving invaders in each rank
+LOW_COUNT = $C6
 SHOT_X    = $86         ; missile column
 SHOT_Y    = $87         ; missile scanline (0 = no shot active)
 SCORE     = $88         ; current score, BCD (digit nibbles fall out free)
@@ -145,8 +145,8 @@ HSBUF     = $A6         ; 6 rows: hi-score, packed
 
 SHIPGFX  = %00111100    ; cannon top bar (full sprite in SHIP table below)
 COL_SHIP = $1E          ; yellow cannon
-COL_FORM = $46          ; red invaders
-COL_BG   = $00          ; black space
+COL_FORM = $4A          ; coral invaders
+COL_BG   = $80          ; deep indigo
 COL_SHOT = $0E          ; white shot
 FORM_COLS = 3           ; 3 NUSIZ copies across
 FORM_W   = 32           ; formation block width in color clocks (for the edge)
@@ -202,7 +202,11 @@ MAIN:
   LDA #43
   STA TIM64T
 
-  JSR frame_logic       ; all game thinking happens in the blanked region
+  JSR frame_logic
+  LDA STATE
+  BEQ .noPosition
+  JSR position_objects
+.noPosition:
 
   ; burn whatever VBLANK time the logic didn't use
 .vbwait:
@@ -339,8 +343,8 @@ logic_play:
   ; Fire: one shot in flight at a time (SHOT_Y == 0 means free).
   LDA SHOT_Y
   BNE .noFire
-  LDA FIRE_EDG
-  BPL .noFire          ; no fire edge this frame
+  BIT INPT4
+  BMI .noFire          ; hold fire to launch the next shot
   LDA P_X
   CLC
   ADC #3
@@ -373,8 +377,7 @@ logic_play:
   ;   * latches accumulate until CXCLR - clear them EVERY frame, or a stale
   ;     hit scores a phantom kill long after the shot is gone;
   ;   * NUSIZ replication means P1 is THREE invaders + we draw two rows, so
-  ;     the latch only says "you hit SOME invader" - we map the shot's X/Y
-  ;     to the specific cell to clear the right ALIVE bit.
+  ;     the latch only says "hit". Shot height identifies the row.
   BIT CXM0P            ; bit7 (N flag) = M0/P1 overlapped last frame
   BPL .noHit
   LDA SHOT_Y
@@ -426,8 +429,9 @@ logic_play:
   JMP .formdone
 .noMarch:
 .formdone:
-  ; Wave cleared? (no ALIVE bits left) → next wave, faster, from the top.
-  LDA ALIVE
+  ; Both ranks empty? Start the next wave at a faster pace.
+  LDA TOP_COUNT
+  ORA LOW_COUNT
   BNE .alive
   INC WAVE
   JSR start_wave
@@ -458,42 +462,17 @@ logic_over:
 
 ; ── GAME LOGIC (clay - reshape freely) ── helpers ──────────────────────
 
-; resolve_hit - a shot overlapped the formation. Figure out WHICH of the up
-; to 6 cells (2 rows × 3 NUSIZ copies) the shot is inside, clear its ALIVE
-; bit, score it, and free the shot. Cell columns are FORM_X + n*16.
+; Survivors close ranks. Use the row count to choose the TIA copy
+; count next frame. A hit removes one ship even near a sprite edge.
 resolve_hit:
-  ; which row? top row spans FORM_Y..FORM_Y-7, bottom row 16 lower (smaller Y)
   LDA SHOT_Y
   CMP FORM_Y
-  BCC .maybeBottom     ; shot Y below the top row's top
-  ; (shot at/above top row top - treat as top row)
-  LDX #0               ; row 0 → ALIVE bits 0..2
-  JMP .findCol
-.maybeBottom:
-  LDX #3               ; row 1 → ALIVE bits 3..5
-.findCol:
-  ; column 0..2: nearest of FORM_X, FORM_X+16, FORM_X+32 to SHOT_X
-  LDA SHOT_X
-  SEC
-  SBC FORM_X           ; offset into the block
-  BMI .col0
-  CMP #8
-  BCC .col0
-  CMP #24
-  BCC .col1
-  ; col 2
-  INX
-.col1:
-  INX
-.col0:
-  ; X = bit index 0..5; clear that ALIVE bit if it's set (a real kill)
-  LDA BITMASK,X
-  AND ALIVE
-  BEQ .stale           ; that cell already dead → no double-score
-  LDA BITMASK,X
-  EOR #$FF
-  AND ALIVE
-  STA ALIVE
+  BCC .bottomHit
+  DEC TOP_COUNT
+  JMP .scoreHit
+.bottomHit:
+  DEC LOW_COUNT
+.scoreHit:
   JSR add_score        ; +10 points
   LDA #0
   STA SHOT_Y           ; consume the shot
@@ -501,8 +480,6 @@ resolve_hit:
   LDX #$04
   LDY #8
   JMP sfx_play
-.stale:
-  RTS
 
 add_score:             ; +10 (one invader), BCD, capped at 9990
   SED
@@ -531,8 +508,9 @@ add_score:             ; +10 (one invader), BCD, capped at 9990
   RTS
 
 start_wave:            ; (re)seed the formation; called per wave
-  LDA #$3F             ; 6 invaders alive (bits 0..5)
-  STA ALIVE
+  LDA #3
+  STA TOP_COUNT
+  STA LOW_COUNT
   LDA #48
   STA FORM_X
   LDA #150
@@ -710,6 +688,35 @@ audio_tick:             ; called once per frame, every state
   LDA #0
   STA AUDV0             ; sfx finished → silence voice 0
 .at1:
+  ; Keep voice 0 free for impacts. Voice 1 picks a note every
+  ; sixteen frames and releases it early to separate repeated notes.
+  LDA STATE
+  CMP #1
+  BNE .jingle
+  LDA FRAME
+  AND #15
+  BNE .staccato
+  LDA FRAME
+  LSR
+  LSR
+  LSR
+  LSR
+  TAX
+  LDA PLAY_TUNE,X
+  STA AUDF1
+  LDA #4
+  STA AUDC1
+  LDA #3
+  STA AUDV1
+  RTS
+.staccato:
+  CMP #9
+  BNE .holdNote
+  LDA #0
+  STA AUDV1
+.holdNote:
+  RTS
+.jingle:
   LDA TUNE_LEFT
   BEQ .at2
   DEC TUNE_LEFT
@@ -733,7 +740,42 @@ audio_tick:             ; called once per frame, every state
 ; then burn a delay loop" version lands in the WRONG column. Three objects =
 ; three WSYNC lines + one shared HMOVE line, all inside timed VBLANK.
 ; ──────────────────────────────────────────────────────────────────────
+; Two 8-row sprites separated by eight untouched bytes of cleared RAM.
+ROWS     = $AC
+BASE_Y   = $C4
+SHOT_ROW = $C5
+TOP_MODE = $C7
+LOW_MODE = $C8
 position_objects:
+  LDA FORM_Y
+  SEC
+  SBC #16
+  STA BASE_Y
+  LDA SHOT_Y
+  BNE .armed
+  LDA #200
+.armed:
+  STA SHOT_ROW
+  LDX TOP_COUNT
+  LDA COPY_MODE,X
+  STA TOP_MODE
+  LDX LOW_COUNT
+  LDA COPY_MODE,X
+  STA LOW_MODE
+  LDX #7
+.cache:
+  LDA TOP_COUNT
+  BEQ .top
+  LDA FORM,X
+.top:
+  STA ROWS+16,X
+  LDA LOW_COUNT
+  BEQ .bottom
+  LDA FORM,X
+.bottom:
+  STA ROWS,X
+  DEX
+  BPL .cache
   STA WSYNC
   STA HMCLR
   LDA P_X               ; ship → P0
@@ -794,18 +836,13 @@ position_objects:
 ;   * GRP1 = the formation bitmap row IF this Y is inside one of the TWO
 ;     formation bands (top row at FORM_Y, bottom row 16 lines lower). NUSIZ1
 ;     replication means this ONE store paints all three columns of that row.
-;     ALIVE-bit masking blanks killed columns by zeroing the relevant copy
-;     - done by swapping GRP1 to a per-column-masked byte (kept simple: a
-;     dead WHOLE row blanks; partial columns rely on the collision-cleared
-;     bit + the player seeing the gap as the block marches).
+;     NUSIZ1 changes during the gap between ranks as ships disappear.
 ;   * GRP0 = the cannon bitmap row IF this Y is in the cannon band.
 ;   * ENAM0 = the shot, 4 lines tall at SHOT_Y.
 ; This is a ONE-line kernel (each pass = one scanline); the work fits 76
 ; cycles because every test is a compare-and-store, no multiply.
 ; ──────────────────────────────────────────────────────────────────────
 play_kernel:
-  ; positioning runs first, inside the still-blanked region
-  JSR position_objects
 
   LDA #COL_BG
   STA COLUBK
@@ -846,7 +883,7 @@ play_kernel:
   STA WSYNC
   LDA #$01
   STA CTRLPF           ; reflect mode: symmetric star lanes
-  LDA #$06             ; dim grey-blue stars
+  LDA #$84             ; dim blue stars
   STA COLUPF
   LDA #%00000000       ; PF0: no star lane at the very edge
   STA PF0
@@ -859,91 +896,47 @@ play_kernel:
 
   ; ---- playfield: Y from 168 down to 1 ----
   LDY #168
+  LDA TOP_MODE
+  STA NUSIZ1
+  LDX #0
+  LDA #0
 .field:
+  ; Stage the missile and invaders before WSYNC. Even the left edge
+  ; receives the new values before the beam leaves horizontal blank.
   STA WSYNC
-  ; formation top row: (Y - FORM_Y) in [0,8) ?
-  TYA
-  SEC
-  SBC FORM_Y
-  CMP #8
-  BCS .notTop
-  TAX
-  LDA FORM,X
-  ; mask whole row if all top cells dead (bits 0..2)
-  PHA
-  LDA ALIVE
-  AND #$07
-  BNE .topLive
-  PLA
-  LDA #0
-  JMP .setForm
-.topLive:
-  PLA
-.setForm:
   STA GRP1
-  JMP .formDone
-.notTop:
-  ; formation bottom row: 16 lines lower (smaller Y) than the top
-  TYA
-  CLC
-  ADC #16
-  SEC
-  SBC FORM_Y
-  CMP #8
-  BCS .noForm
-  TAX
-  LDA FORM,X
-  PHA
-  LDA ALIVE
-  AND #$38             ; bottom cells = bits 3..5
-  BNE .botLive
-  PLA
-  LDA #0
-  JMP .setForm2
-.botLive:
-  PLA
-.setForm2:
-  STA GRP1
-  JMP .formDone
-.noForm:
-  LDA #0
-  STA GRP1
-.formDone:
-
-  ; cannon: 8 rows in the bottom band (Y in [24,32))
-  TYA
-  SEC
-  SBC #24
-  CMP #8
-  BCS .noShip
-  TAX
-  LDA SHIP,X
+  STX ENAM0
+  LDA CANNON,Y
   STA GRP0
-  JMP .shipDone
-.noShip:
-  LDA #0
-  STA GRP0
-.shipDone:
-
-  ; shot: ENAM0 for 4 lines at SHOT_Y (0 = parked → never matches)
-  LDA SHOT_Y
-  BEQ .noShot
-  TYA
-  SEC
-  SBC SHOT_Y
-  CMP #4
-  BCS .noShot
-  LDA #2
-  STA ENAM0
-  JMP .shotDone
-.noShot:
-  LDA #0
-  STA ENAM0
-.shotDone:
-
   DEY
-  BNE .field
-
+  BEQ .done
+  TYA
+  SEC
+  SBC SHOT_ROW
+  CMP #4
+  LDX #0
+  BCS .off
+  LDX #2
+.off:
+  TYA
+  SEC
+  SBC BASE_Y
+  CMP #24
+  BCS .empty
+  CMP #12
+  BNE .lookup
+  LDA LOW_MODE
+  STA NUSIZ1
+.empty:
+  LDA #0
+  JMP .field
+.lookup:
+  STX TMP
+  TAX
+  LDA ROWS,X
+  LDX TMP
+  JMP .field
+.done:
   JMP kernel_done
 
 ; ──────────────────────────────────────────────────────────────────────
@@ -1092,8 +1085,8 @@ title_kernel:
 
 ; ──────────────────────────────────────────────────────────────────────
 ; ── GAME LOGIC (clay - reshape freely) ── data tables ──────────────────
-BITMASK:
-  .byte $01,$02,$04,$08,$10,$20
+COPY_MODE:
+  .byte 0,0,1,3         ; 0 (blank GRP), 1, 2 or 3 copies
 
 ; Digit font: 4 pixels wide × 6 rows, stored in the HIGH nibble (PF1 bit7
 ; is the LEFTMOST pixel of the left playfield half - high nibble = left).
@@ -1111,6 +1104,8 @@ DIGITS:
 
 ; Title jingle (voice 1, AUDC $04 square; AUDF divider - LOWER = higher
 ; pitch; 10 frames per note; $FF terminates). The table IS the song.
+PLAY_TUNE:
+  .byte 23,15,11,15,23,15,9,11,25,17,12,17,25,17,12,14
 TITLE_TUNE:
   .byte $17,$13,$0F,$0C,$0F,$0C,$09,$0C,$FF
 ; Game-over tune: a falling figure.
@@ -1121,25 +1116,29 @@ OVER_TUNE:
 ; 8 rows, drawn via P1 with NUSIZ1=%011 so it hardware-replicates into 3
 ; medium-spaced invaders from ONE GRP1 write - the genre's defining trick.
 FORM:
-  .byte %00100100
-  .byte %00111100
+  .byte %01000010
+  .byte %10100101
+  .byte %11111111
   .byte %01111110
   .byte %11011011
-  .byte %11111111
-  .byte %01011010
+  .byte %01111110
   .byte %00100100
   .byte %01000010
 
 ; ── THE CANNON SPRITE ─────────────────────────────────────────────────
+CANNON:
+  ds 24,0
 SHIP:
-  .byte %00011000
-  .byte %00011000
-  .byte %00111100
+  .byte %11000011
+  .byte %11111111
+  .byte %11111111
   .byte %01111110
-  .byte %11111111
-  .byte %11111111
-  .byte %11111111
-  .byte %11100111
+  .byte %01100110
+  .byte %00111100
+  .byte %00011000
+  .byte %00011000
+
+  ds 137,0
 
 ; ── THE TITLE BANNER ──────────────────────────────────────────────────
 ; 40-pixel-wide artwork, 7 rows per word, drawn by the asymmetric-playfield

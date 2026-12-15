@@ -153,4 +153,14 @@ fix psx_cos(fix a);
 unsigned int psx_rand(void);
 void psx_srand(unsigned int seed);
 
+/* Optional scene helpers. Draw the skyline after clear, before 3D.
+ * Pan is a pixel offset. Marquee fits up to 12 uppercase characters. */
+void psx_skyline(int horizon, int pan, color sky, color haze, color lamps);
+void psx_marquee(const char *title, const char *tip, color accent);
+
+/* Optional music. Supply 16 pitches in Hz (0 = rest), tempo 1..10 ticks.
+ * Call once per frame. A cue plays over the song. */
+void psx_music(const unsigned short notes[16], unsigned tempo);
+void psx_cue(unsigned hz);
+
 #endif

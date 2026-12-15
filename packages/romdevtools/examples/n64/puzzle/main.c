@@ -1,5 +1,5 @@
 /*
- * puzzle/main.c - DROP GRID: a 3D Nintendo 64 falling-gem puzzle.
+ * puzzle/main.c - GEM GROVE: a 3D Nintendo 64 falling-gem puzzle.
  *
  * Columns of three gems fall into a well. Line up three or more of one colour
  * in a row, a column or a diagonal and they shatter; whatever was resting on
@@ -14,7 +14,7 @@
  *     directions, gravity, chain scoring, a state machine for the clear effect
  *
  * Controls: LEFT/RIGHT move, A cycles the three colours, DOWN drops
- * faster, START begins and restarts.
+ * faster, B slams the column down, Z holds or swaps once per piece.
  */
 #include "n64.h"
 
@@ -30,6 +30,7 @@ static const color GEM[COLOURS + 1] = { 0, RGB(232, 60, 70), RGB(70, 200, 100), 
 
 static unsigned char grid[GH][GW];          /* 0 empty, else colour 1..COLOURS; row 0 is the top */
 static unsigned char mark[GH][GW];          /* gems matched this pass */
+static int held[3], swapped;
 static int piece[3], next_piece[3];         /* top, middle, bottom */
 static int px, py;                          /* column, row of the BOTTOM gem */
 static int state, timer, fall_delay, fall_count, score, best, cleared, level, chain, chain_show;
@@ -61,6 +62,7 @@ static void new_piece(void)
     int i;
     for (i = 0; i < 3; i++) piece[i] = next_piece[i];
     roll_next();
+    swapped=0;
     px = GW / 2; py = 2; fall_count = 0; drop_lock = 1;
     state = FALL;
     if (grid[2][px] || grid[1][px] || grid[0][px]) { if (score > best) best = score; state = OVER; }
@@ -71,6 +73,7 @@ static void new_game(void)
     int r, c;
     for (r = 0; r < GH; r++) for (c = 0; c < GW; c++) grid[r][c] = 0;
     score = 0; cleared = 0; level = 1; chain = 0; chain_show = 0; fall_delay = 16;
+    held[0]=0;
     roll_next(); new_piece();
 }
 
@@ -108,7 +111,7 @@ static void after_landing(void)
     int n = find_matches();
     if (n) {
         chain++;
-        score += n * 10 * chain;
+        n64_cue(440 + 90*chain); score += n * 10 * chain;
         cleared += n;
         level = 1 + cleared / 15;
         fall_delay = 16 - level; if (fall_delay < 3) fall_delay = 3;
@@ -129,7 +132,24 @@ static void update(unsigned int pad)
             if ((edge & (PAD_LEFT | PAD_RIGHT)) || ++move_repeat > 5) { dx = (pad & PAD_LEFT) ? -1 : 1; if (!(edge & (PAD_LEFT | PAD_RIGHT))) move_repeat = 3; else move_repeat = 0; }
         } else move_repeat = 0;
         if (dx && px + dx >= 0 && px + dx < GW && !grid[py][px + dx]) px += dx;
-        if (edge & PAD_ACTION) { int t = piece[2]; piece[2] = piece[1]; piece[1] = piece[0]; piece[0] = t; }
+        /* Swap in place. Empty hold draws from NEXT. */
+        if ((edge & PAD_Z) && !swapped) {
+            int empty=!held[0];
+            for (c=0;c<3;c++) {
+                int old=piece[c];
+                piece[c]=empty?next_piece[c]:held[c];
+                held[c]=old;
+            }
+            if (empty) roll_next();
+            swapped=1;
+            n64_cue(622);
+        }
+        if (edge & PAD_ACTION) { int t = piece[2]; n64_cue(392); piece[2] = piece[1]; piece[1] = piece[0]; piece[0] = t; }
+        if (edge & PAD_ALT) {
+            while (py+1<GH && !grid[py+1][px]) { py++; score++; }
+            fall_count=fall_delay;
+            n64_cue(196);
+        }
         if (!(pad & PAD_DOWN)) drop_lock = 0;
         if (++fall_count >= ((pad & PAD_DOWN) && !drop_lock ? 1 : fall_delay)) {
             fall_count = 0;
@@ -165,13 +185,19 @@ static void draw_gem(fix x, fix y, fix z, int colour, fix size)
     color c = GEM[colour], hi = n64_mix(c, RGB(255, 255, 255), 150), lo = n64_mix(c, RGB(0, 0, 30), 130);
     color mid = n64_mix(c, RGB(255, 255, 255), 40);
     fix h = size, d = size, in = FMUL(size, FIXF(0.55f));
-    n64_model(x, y, z, 0);
+    n64_model(x,y,z,0);
     n64_gquad(V(-h, h, -d), V(h, h, -d), V(h, -h, -d), V(-h, -h, -d), hi, mid, lo, c);                 /* front */
     n64_gquad(V(-h, h, d), V(h, h, d), V(h, h, -d), V(-h, h, -d), mid, mid, hi, hi);                   /* top */
     n64_gquad(V(h, h, -d), V(h, h, d), V(h, -h, d), V(h, -h, -d), c, lo, lo, lo);                      /* right side */
-    /* facet: a paler diamond standing a little proud of the face */
+    /* Bright and dark cuts around a raised gem. Vary the inner shape
+     * by hue so even similar colours have a distinct silhouette. */
+    if (colour==2 || colour==5) in=FMUL(size,FIXF(0.76f));
     n64_gquad(V(0, in, -d - FIXF(0.12f)), V(in, 0, -d - FIXF(0.12f)), V(0, -in, -d - FIXF(0.12f)), V(-in, 0, -d - FIXF(0.12f)),
               RGB(255, 255, 255), mid, c, hi);
+    if (colour==3 || colour==5) {
+        fix f=-d-FIXF(0.14f);
+        n64_gtri(V(-in,0,f),V(in,0,f),V(0,-in,f),lo,c,hi);
+    }
 }
 
 static void draw_world(void)
@@ -182,8 +208,27 @@ static void draw_world(void)
 
     n64_camera(FIXF(0.9f) + sway, FIXF(6.8f), FIXF(-12.4f), 0, FIX(-1));
     n64_clear(RGB(10, 12, 30));
-    n64_backdrop(0, SCREEN_H, RGB(26, 20, 66), RGB(8, 10, 24));
+    n64_backdrop(0,110,RGB(111,59,155),RGB(255,176,139));
+    n64_backdrop(110,240,RGB(255,176,139),RGB(73,35,105));
     n64_fog(0, 0, 0);
+
+    /* Sunset grove. Trunks in back dissolve into the pink haze. */
+    for (i=0;i<19;++i) {
+        int x=(i*57)%322, w=3+i%7;
+        color stem=i<10?RGB(191,105,148):RGB(87,69,119);
+        n64_grect(x,0,w,240,n64_mix(stem,RGB(229,150,151),65),stem);
+        for (r=0;r<5;++r) {
+            int y=(r*53+i*14)%246, side=(i+r)&1 ? 1:-1;
+            n64_rect(x-1,y,w+2,2,stem);
+            n64_tri2d(x,y,x,y-6,x+side*22,y-14,stem);
+            n64_tri2d(x,y,x,y-4,x+side*17,y+5,stem);
+        }
+    }
+    for (i=0;i<32;++i) {
+        int y=(i*43+clock)%245;
+        int x=(i*113)%318+F2I(9*n64_sin(FIX(clock*2+i*31)));
+        n64_tri2d(x,y,x+5,y+2,x+2,y+4,RGB(255,200,217));
+    }
 
     /* back wall of the well: textured stone, darker toward the bottom */
     n64_model(0, 0, 0, 0);
@@ -196,15 +241,30 @@ static void draw_world(void)
                       RGB(b, b, b), RGB(b, b, b), RGB(a, a, a), RGB(a, a, a));
         }
     n64_layer(LAYER_OBJECT);
-    /* the frame: two pillars and a floor slab */
-    n64_model(-half - FIXF(0.4f), FIX(GH) / 2, 0, 0); n64_box(FIXF(0.4f), FIX(GH) / 2 + FIXF(0.3f), FIXF(0.7f), RGB(150, 150, 190));
-    n64_model(half + FIXF(0.4f), FIX(GH) / 2, 0, 0);  n64_box(FIXF(0.4f), FIX(GH) / 2 + FIXF(0.3f), FIXF(0.7f), RGB(150, 150, 190));
-    n64_model(0, FIXF(-0.4f), 0, 0);                  n64_box(half + FIXF(0.8f), FIXF(0.4f), FIXF(0.9f), RGB(120, 120, 170));
+    /* Lacquered columns with gold bands. */
+    for (i=-1;i<=1;i+=2) {
+        n64_model(i*(half+FIXF(0.41f)),0,0,0);
+        n64_taper(FIXF(0.45f),FIXF(0.6f),FIX(GH),FIX(1),RGB(73,21,58),RGB(213,67,91));
+        for (r=0;r<=GH;r+=3) {
+            n64_model(i*(half+FIXF(0.41f)),FIX(r),0,0);
+            n64_taper(FIXF(0.48f),FIXF(0.64f),FIXF(0.16f),FIX(1),RGB(186,96,33),RGB(255,224,125));
+        }
+    }
+    n64_model(0,FIXF(-0.28f),0,0);
+    n64_box(half+FIXF(0.86f),FIXF(0.28f),FIXF(0.7f),RGB(141,54,63));
 
     for (r = 0; r < GH; r++) for (c = 0; c < GW; c++) if (grid[r][c]) {
         fix size = FIXF(0.44f);
         if (mark[r][c] && state == CLEAR) size = FIXF(0.044f) * timer;            /* shrink away over 10 frames */
         draw_gem(cell_x(c), cell_y(r), 0, grid[r][c], size);
+    }
+    if (state == FALL) {
+        int floor=py;
+        while (floor+1<GH && !grid[floor+1][px]) floor++;
+        if (floor>py) {
+            n64_model(cell_x(px), cell_y(floor)-FIXF(0.4f), 0, 0);
+            n64_box(FIXF(0.43f), FIXF(0.045f), FIXF(0.36f), RGB(112,255,234));
+        }
     }
     if (state == FALL)
         for (i = 0; i < 3; i++) {
@@ -213,8 +273,12 @@ static void draw_world(void)
             if (drop > FIX(1)) drop = FIX(1);
             draw_gem(cell_x(px), cell_y(py - 2 + i) - drop, 0, piece[i], FIXF(0.44f));
         }
-    /* the next column waits on a ledge to the right */
-    n64_model(half + FIXF(3.2f), FIXF(7.2f), 0, 0); n64_box(FIXF(0.8f), FIXF(0.2f), FIXF(0.7f), RGB(150, 150, 190));
+    /* Two ledges to the right, one for the next and one for hold. */
+    n64_model(half+FIXF(3.2f),FIXF(1.5f),0,0);
+    n64_taper(FIXF(0.66f),FIXF(0.7f),FIXF(0.36f),FIXF(1.32f),RGB(122,42,69),RGB(245,183,89));
+    if (held[0]) for (i=0;i<3;++i)
+        draw_gem(half+FIXF(3.2f),FIXF(4.35f)-FIX(i),0,held[i],FIXF(0.44f));
+    n64_model(half + FIXF(3.2f), FIXF(7.2f), 0, 0); n64_box(FIXF(0.8f), FIXF(0.2f), FIXF(0.7f), RGB(245,183,89));
     for (i = 0; i < 3; i++) draw_gem(half + FIXF(3.2f), FIXF(9.9f) - FIX(i), 0, next_piece[i], FIXF(0.44f));
 }
 
@@ -224,7 +288,10 @@ static void draw_hud(void)
     n64_text(14, 12, "SCORE", RGB(190, 180, 255));  n64_number(14, 22, (unsigned)score, RGB(255, 255, 255));
     n64_text(14, 36, "LEVEL", RGB(190, 180, 255));  n64_number(56, 36, (unsigned)level, RGB(255, 255, 255));
     n64_text(14, 48, "BEST", RGB(190, 180, 255));   n64_number(56, 48, (unsigned)best, RGB(255, 230, 90));
-    n64_text(246, 40, "NEXT", RGB(190, 180, 255));
+    n64_panel(231,38,52,12,RGB(41,22,75));
+    n64_text(245,40,"NEXT",RGB(255,247,190));
+    n64_panel(231,141,52,12,RGB(41,22,75));
+    n64_text(245,143,"HOLD",swapped?RGB(187,171,218):RGB(255,247,190));
     if (chain_show && chain > 1) {
         char t[8]; t[0] = 'C'; t[1] = 'H'; t[2] = 'A'; t[3] = 'I'; t[4] = 'N'; t[5] = ' '; t[6] = (char)('0' + (chain > 9 ? 9 : chain)); t[7] = 0;
         n64_text_big(8, 76, 2, t, RGB(255, 230, 90));
@@ -251,9 +318,10 @@ int main(void)
         clock++;
         if (state == TITLE) {
             draw_world();
-            n64_text_big(76, 30, 3, "DROP GRID", RGB(255, 226, 80));
-            n64_text(92, 62, "LINE UP THREE OF A KIND", RGB(255, 255, 255));
-            n64_text(110, 210, "PRESS START", n64_mix(RGB(255, 255, 255), RGB(110, 140, 200), (n64_sin(FIX(clock * 4)) >> 9) + 128));
+            n64_logo(21,4,"GEM GROVE",RGB(255,255,233),RGB(255,148,224));
+            n64_panel(54,192,212,34,RGB(10,28,54));
+            n64_text(76,199,"A ROTATE    B DROP    Z HOLD",RGB(255,255,255));
+            n64_text(127,213,"PRESS START",n64_mix(RGB(255,255,255),RGB(255,148,224),128+(n64_sin(FIX(n64_frame*4))>>9)));
             if (start) new_game();
         } else if (state == OVER) {
             draw_world();
@@ -266,6 +334,11 @@ int main(void)
             update(pad);
             draw_world();
             draw_hud();
+        }
+        /* Lead in Hz. The bass follows the first note of each bar. */
+        {
+            static const unsigned short song[16] = { 392, 494, 587, 740, 659, 587, 494, 0, 440, 523, 659, 0, 587, 523, 440, 370 };
+            n64_music(song, 6);
         }
         prev_pad = pad;
         n64_flip();

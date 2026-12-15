@@ -48,7 +48,7 @@ extern const u8 soundbank_bin[];
 #define MOD_CHIPTUNE 0
 
 /* ── Backdrop tiles (4bpp) ───────────────────────────────────────────
- * Two solid-colour tiles so we can lay a two-tone checkerboard across the
+ * Two solid-colour tiles so we can lay a starfield across the
  * whole BG1 map. Without a filled backdrop the screen is just the black
  * backdrop colour plus a few text glyphs - which reads as "blank". */
 static const u32 tile_solid1[8] = {
@@ -56,8 +56,8 @@ static const u32 tile_solid1[8] = {
     0x11111111, 0x11111111, 0x11111111, 0x11111111,
 };
 static const u32 tile_solid2[8] = {
-    0x22222222, 0x22222222, 0x22222222, 0x22222222,
-    0x22222222, 0x22222222, 0x22222222, 0x22222222,
+    0x11111111, 0x11111111, 0x11112111, 0x11123211,
+    0x11112111, 0x11111111, 0x11111111, 0x11111111,
 };
 
 int main(void) {
@@ -68,23 +68,33 @@ int main(void) {
     irq_init(NULL);
     irq_add(II_VBLANK, mmVBlank);
 
-    /* ── Filled checkerboard backdrop on BG1 ─────────────────────────
-     * Lay a two-tone checkerboard across the whole 32x32 BG1 map so the
+    /* ── Filled starfield backdrop on BG1 ─────────────────────────
+     * Lay a starfield across the whole 32x32 BG1 map so the
      * frame has real content behind the text instead of a flat black
      * backdrop (which reads as "blank"). Tiles → char-block 1, map →
      * screen-block 28 - clear of TTE's char-block 0 / screen-block 31. */
     pal_bg_mem[0] = CLR_BLACK;
-    pal_bg_mem[1] = RGB15(3, 6, 14);   /* deep sky blue */
-    pal_bg_mem[2] = RGB15(2, 4, 9);    /* darker navy   */
+    pal_bg_mem[1] = RGB15(2, 3, 9);   /* deep sky blue */
+    pal_bg_mem[3] = RGB15(21,26,31);
+    pal_bg_mem[2] = RGB15(9, 12, 19);    /* darker navy   */
     tonccpy(&tile_mem[1][1], tile_solid1, sizeof(tile_solid1));
     tonccpy(&tile_mem[1][2], tile_solid2, sizeof(tile_solid2));
+    static const u32 bar[8] = {
+        0x17777771,0x16666661,0x16666661,0x15555551,
+        0x15555551,0x14444441,0x14444441,0x11111111
+    };
+    pal_bg_mem[4] = RGB15(8,9,24);
+    pal_bg_mem[5] = RGB15(4,17,30);
+    pal_bg_mem[6] = RGB15(7,27,30);
+    pal_bg_mem[7] = RGB15(23,31,31);
+    tonccpy(&tile_mem[1][3],bar,sizeof(bar));
     REG_BG1CNT = BG_CBB(1) | BG_SBB(28) | BG_REG_32x32 | BG_4BPP | BG_PRIO(3);
     {
         SCR_ENTRY *map = se_mem[28];
         int tx, ty;
         for (ty = 0; ty < 32; ty++)
             for (tx = 0; tx < 32; tx++)
-                map[ty * 32 + tx] = SE_BUILD(1 + ((tx ^ ty) & 1), 0, 0, 0);
+                map[ty * 32 + tx] = SE_BUILD(1 + (((tx*13 + ty*5 + tx*ty) % 29) < 2), 0, 0, 0);
     }
 
     /* TTE setup so we can show a status banner. Standard Tonc setup.
@@ -93,14 +103,10 @@ int main(void) {
     REG_BG0CNT |= BG_PRIO(0);          /* text in front of the backdrop */
     REG_DISPCNT = DCNT_MODE0 | DCNT_BG0 | DCNT_BG1;
 
-    tte_write("#{P:24,32}");
-    tte_write("Maxmod demo");
-    tte_write("#{P:24,52}");
-    tte_write("music playing");
-    tte_write("#{P:24,80}");
-    tte_write("Press START to");
-    tte_write("#{P:24,96}");
-    tte_write("toggle playback");
+    tte_write("#{P:84,24}MAXMOD");
+    tte_write("#{P:84,48}PLAYING");
+    tte_write("#{P:46,128}START PAUSE   A RESTART");
+    unsigned frame = 0;
 
     /* ── Maxmod boot ─────────────────────────────────────────────────
      * 8 channels is plenty for chip music. The library allocates
@@ -132,6 +138,24 @@ int main(void) {
             paused ^= 1;
             if (paused) mmPause();
             else        mmResume();
+        }
+        if (rising & KEY_A) {
+            mmStart(MOD_CHIPTUNE, MM_PLAY_LOOP);
+            frame = paused = 0;
+        }
+        if (rising & (KEY_START | KEY_A)) {
+            tte_erase_rect(84,48,160,58);
+            tte_write(paused ? "#{P:84,48}PAUSED" : "#{P:84,48}PLAYING");
+        }
+        /* A scrolling marquee. It freezes on pause along with the mixer. */
+        if (!paused) {
+            SCR_ENTRY *map = se_mem[28];
+            ++frame;
+            for (int x = 4; x < 26; ++x) {
+                int height = 1 + ((frame/4 + x*3) & 3);
+                for (int y = 0; y < 4; ++y)
+                    map[(12-y)*32+x] = SE_BUILD(y < height ? 3 : 1,0,0,0);
+            }
         }
         prev_keys = keys;
     }

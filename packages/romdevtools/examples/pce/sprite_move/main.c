@@ -1,7 +1,7 @@
 /*
  * PC Engine "sprite_move" - a joypad-controlled 16x16 sprite over a tiled BG.
  *
- * Press the d-pad to slide a yellow-faced sprite around a green/dark checkerboard
+ * Press the d-pad to slide a yellow-faced sprite around a starry
  * background. This is the canonical PCE "read pad + move a sprite over a tilemap"
  * starter: it exercises the whole helper library end to end -
  *
@@ -25,7 +25,7 @@
 #include "pce_hw.h"
 
 /* ------------------------------------------------------------------ VRAM map */
-#define TILE_A_VRAM   0x1000   /* 8x8 BG tile A (green block)   */
+#define TILE_A_VRAM   0x1000   /* 8x8 BG tile A (navy block)   */
 #define TILE_B_VRAM   0x1010   /* 8x8 BG tile B (dark block)    */
 #define SPR_VRAM      0x1800   /* 16x16 sprite pattern          */
 #define BAT_VRAM      0x0000   /* background attribute table    */
@@ -36,8 +36,8 @@
 
 /* Tile pattern buffers. PCE tiles are 4bpp, 8x8 = 16 words (4 bitplanes x 8
  * rows, interleaved as plane0/1 first 8 words, plane2/3 next 8 words). */
-static u16 tile_a[16];   /* color index 1 -> green */
-static u16 tile_b[16];   /* color index 2 -> dark teal */
+static u16 tile_a[16];   /* color index 1 -> navy */
+static u16 tile_b[16];   /* color index 2 -> sky blue */
 
 /* 16x16 sprite = 64 words. A little face: outline in color 1, eyes/mouth in 2. */
 static u16 sprite_cell[64];
@@ -89,11 +89,7 @@ static void make_sprite(void) {
     }
 }
 
-/* Draw a 32x32-cell checkerboard of TILE_A / TILE_B across the BAT. The default
- * PCE virtual screen is 32x32 cells (256x256 px), which covers the display.
- * A two-colour checkerboard (green + dark teal) makes the whole playfield read
- * as a real, visible background - a SOLID single-colour fill instead looks blank
- * to a human (one colour covers >92% of the screen), so we alternate by cell. */
+/* Alternate the two tiles to scatter stars and frame the sky. */
 static void fill_bat(void) {
     u16 ea = BAT_ENTRY(TILE_A_VRAM, 0);
     u16 eb = BAT_ENTRY(TILE_B_VRAM, 0);
@@ -101,9 +97,7 @@ static void fill_bat(void) {
     for (r = 0; r < 32; ++r) {
         vram_set_write_addr((u16)(BAT_VRAM + r * 32));
         for (col = 0; col < 32; ++col) {
-            /* 2x2-cell checkerboard: alternates green/teal so the background is
-             * unmistakably present while the sprite still stands out clearly. */
-            e = (((r >> 1) ^ (col >> 1)) & 1) ? eb : ea;
+            e = (r == 2 || r == 25 || ((r * 11 + col * 3) & 15) == 3) ? eb : ea;
             VDC_DATA_LO = (u8)(e & 0xFF);
             VDC_DATA_HI = (u8)(e >> 8);
         }
@@ -111,23 +105,28 @@ static void fill_bat(void) {
 }
 
 void main(void) {
+    u8 step = 0, ticks = 0;
+    static const u16 notes[8] = { 427,339,285,214,254,320,285,381 };
     _pce_keep[0] = 0;
 
     px = 120; py = 100;
 
     /* --- palettes ---------------------------------------------------------- */
-    /* BG sub-palette 0: index 0 = backdrop, 1 = green, 2 = dark teal. */
+    /* BG sub-palette 0: index 0 = backdrop, 1 = navy, 2 = sky blue. */
     vce_set_color(0, PCE_RGB(0, 0, 1));   /* backdrop: near-black blue */
-    vce_set_color(1, PCE_RGB(1, 6, 1));   /* BG color 1: green         */
-    vce_set_color(2, PCE_RGB(0, 2, 2));   /* BG color 2: dark teal     */
+    vce_set_color(1, PCE_RGB(0, 0, 2));   /* BG color 1: navy         */
+    vce_set_color(2, PCE_RGB(2, 4, 7));   /* BG color 2: sky blue     */
     /* Sprite sub-palette 0 lives at VCE 256..271. */
     vce_set_color(256, PCE_RGB(0, 0, 0)); /* sprite transparent        */
-    vce_set_color(257, PCE_RGB(7, 7, 7)); /* sprite color 1: white     */
-    vce_set_color(258, PCE_RGB(7, 1, 0)); /* sprite color 2: red       */
+    vce_set_color(257, PCE_RGB(7, 6, 1)); /* sprite color 1: gold     */
+    vce_set_color(258, PCE_RGB(2, 0, 3)); /* sprite color 2: violet       */
 
     /* --- patterns ---------------------------------------------------------- */
     make_solid_tile(tile_a, 1);
-    make_solid_tile(tile_b, 2);
+    make_solid_tile(tile_b, 1);
+    tile_b[2] = 0x08F7;
+    tile_b[3] = 0x1CE3;
+    tile_b[4] = 0x08F7;
     make_sprite();
 
     load_tiles(TILE_A_VRAM, tile_a, 16);
@@ -150,6 +149,14 @@ void main(void) {
     for (;;) {
         waitvsync();
         pad = pce_joy_read();
+        /* Hold I for double time with a matching palette pulse. */
+        if (!ticks) {
+            psg_tone(0, notes[step], 22);
+            vce_set_color(257, (step & 1) ? PCE_RGB(7,5,1) : PCE_RGB(7,7,4));
+            step = (step + 1) & 7;
+        }
+        if (++ticks == 5) psg_off(0);
+        if (ticks >= ((pad & PCE_JOY_I) ? 8 : 16)) ticks = 0;
         if ((pad & PCE_JOY_LEFT)  && px > 1)   px -= 2;
         if ((pad & PCE_JOY_RIGHT) && px < 240) px += 2;
         if ((pad & PCE_JOY_UP)    && py > 1)   py -= 2;

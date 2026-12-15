@@ -192,11 +192,20 @@ static void make_solid_tile(u16 *t, u8 ci) {
     }
 }
 
-/* one-colour 16x16 sprite cell from a 16-row mask (colour = plane0 → index 1) */
+/* shaded 16x16 sprite cell from a 16-row mask (colour = plane0 → index 1) */
 static void make_sprite16(u16 vram, const u16 *mask) {
     u8 r;
     for (r = 0; r < 64; ++r) spr_buf[r] = 0;
     for (r = 0; r < 16; ++r) spr_buf[r] = mask[r];   /* plane 0 → colour 1 */
+    /* A one-pixel top-left bevel and a bottom-right shade. The mask
+     * remains the silhouette. Plane 1 marks the edge, so pixels use
+     * index 2 for highlights or 3 for the shaded rim. */
+    for (r = 0; r < 16; ++r) {
+        u16 light = mask[r] & ~((mask[r] >> 1) & (r ? mask[r - 1] : 0));
+        u16 dark = mask[r] & ~((mask[r] << 1) & (r < 15 ? mask[r + 1] : 0));
+        spr_buf[r] &= ~light;
+        spr_buf[r + 16] = light | dark;
+    }
     load_tiles(vram, spr_buf, 64);
 }
 
@@ -209,7 +218,9 @@ static void make_cell_tile(u16 *t) {
         u16 fill = 0x00FF;                 /* plane0 all set → colour 1       */
         if (r == 0 || r == 7) fill = 0;    /* clear top/bottom rim rows       */
         else fill &= 0x007E;               /* clear left+right edge columns    */
-        t[r]     = fill;
+        if (r == 1) fill = 0x7E00;
+        if (r > 1 && r < 7) fill = (fill & 0x003E) | 0x4200;
+        t[r] = fill;
         t[r + 8] = 0;
     }
 }
@@ -236,7 +247,9 @@ static void upload_art(void) {
     upload_font();
     make_solid_tile(tile_buf, 1); load_tiles(BACK_VRAM, tile_buf, 16);
     make_solid_tile(tile_buf, 2); load_tiles(BAND_VRAM, tile_buf, 16);
-    make_solid_tile(tile_buf, 3); load_tiles(FRAME_VRAM, tile_buf, 16);
+    make_solid_tile(tile_buf, 3);
+    tile_buf[0] = 0xFF00; tile_buf[7] = 0x00FF;
+    load_tiles(FRAME_VRAM, tile_buf, 16);
     /* well interior: near-black colour-1 with one faint colour-3 speck */
     make_solid_tile(tile_buf, 1); tile_buf[4] |= 0x1000; tile_buf[4 + 8] = 0x1000;
     load_tiles(INNER_VRAM, tile_buf, 16);
@@ -421,7 +434,10 @@ static const u16 NOTE_DIV[17] = {
 /* 16 melody steps + 8 bass steps (one bass note per 2 melody steps) */
 static const u8 MEL_TITLE[16] = { A3,C4,E4,A4, G4,E4,C4,E4, F4,A4,C5,A4, G4,E4,D4,C4 };
 static const u8 BAS_TITLE[8]  = { A2N,A2N, F3,F3, C3,C3, G3,G3 };
-static const u8 MEL_PLAY[16]  = { C4,E4,G4,E4, D4,F4,A4,F4, E4,G4,C5,G4, A4,G4,E4,R  };
+static const u8 MEL_PLAY[32] = {
+    C4,E4,G4,E4, D4,F4,A4,F4, E4,G4,C5,G4, A4,G4,E4,R ,
+    C5,R,E5,C5, B4,A4,G4,R, F4,A4,R,C5, D5,C5,B4,R
+};
 static const u8 BAS_PLAY[8]   = { C3,C3, F3,F3, A2N,A2N, G3,G3 };
 static const u8 MEL_OVER[16]  = { C5,R,A4,R, F4,R,E4,R, D4,R,C4,R, A2N,R,R,R };
 
@@ -444,8 +460,8 @@ static void music_tick(void) {
     if (music_timer == 0) {
         mel = (music_song == ST_PLAY) ? MEL_PLAY
             : (music_song == ST_OVER) ? MEL_OVER : MEL_TITLE;
-        n = mel[music_step & 15];
-        if (n != R) psg_tone(5, NOTE_DIV[n], 26);
+        n = mel[music_step & (music_song == ST_PLAY ? 31 : 15)];
+        if (n != R) psg_tone(5, NOTE_DIV[n], (music_step & 3) ? 22 : 26);
         else psg_off(5);
         if (music_song != ST_OVER) {       /* the game-over jingle has no bass */
             n = ((music_step & 1) == 0)
@@ -461,6 +477,9 @@ static void music_tick(void) {
             psg_off(5);
         }
     }
+    /* Short gaps between the lead notes leave room for the bass. */
+    if (music_timer == 5) psg_off(5);
+    if (!(music_step & 1) && music_timer == 4) psg_off(4);
     ++music_timer;
     if (music_timer >= 9) music_timer = 0;
 }
@@ -665,7 +684,16 @@ static void lock_piece(u8 p) {
  * (the classic trio "rotate"), RUN hard-drops. ── */
 static void update_player(u8 p, u8 pad) {
     u8 fresh, fd, t;
+    static u8 delay[2];
     fresh = (u8)(pad & ~prev_pad[p]);
+    /* Tap to move one space or hold for delayed repeat. */
+    if (!(pad & (PCE_JOY_LEFT | PCE_JOY_RIGHT)) ||
+         (fresh & (PCE_JOY_LEFT | PCE_JOY_RIGHT))) delay[p] = 12;
+    else if (delay[p]) --delay[p];
+    else {
+        fresh |= pad & (PCE_JOY_LEFT | PCE_JOY_RIGHT);
+        delay[p] = 4;
+    }
     prev_pad[p] = pad;
     if ((fresh & PCE_JOY_LEFT) && can_place(p, piece_x[p] - 1, piece_y[p]))
         --piece_x[p];
@@ -807,10 +835,18 @@ void main(void) {
      * never returns and the game freezes on its first frame. */
     /* BG sub-pal 0: backdrop/frame/interior + text-on-band. BG sub-pal 1:
      * HUD/text (white). BG sub-pal 3: the three locked-cell hues. */
+    /* Highlights and deep rim colours for three sprite palettes. */
+    vce_set_color(258, PCE_RGB(7,7,7)); vce_set_color(259, PCE_RGB(1,2,5));
+    vce_set_color(274, PCE_RGB(7,7,7)); vce_set_color(275, PCE_RGB(5,2,1));
+    vce_set_color(290, PCE_RGB(7,7,7)); vce_set_color(291, PCE_RGB(4,0,2));
     vce_set_color(0,   PCE_RGB(0, 0, 1));   /* backdrop: near-black blue     */
     vce_set_color(1,   PCE_RGB(1, 1, 2));   /* cabinet block                 */
     vce_set_color(2,   PCE_RGB(1, 1, 1));   /* HUD band: dark grey           */
     vce_set_color(3,   PCE_RGB(4, 4, 5));   /* well frame: steel             */
+    vce_set_color(50, PCE_RGB(7,7,7)); vce_set_color(51, PCE_RGB(4,2,0));
+    vce_set_color(66, PCE_RGB(7,7,7)); vce_set_color(67, PCE_RGB(0,3,2));
+    vce_set_color(82, PCE_RGB(7,7,7)); vce_set_color(83, PCE_RGB(4,0,3));
+    vce_set_color(306, PCE_RGB(7,7,7)); vce_set_color(307, PCE_RGB(4,0,3));
     vce_set_color(17,  PCE_RGB(7, 7, 7));   /* pal1 text: white              */
     /* locked cells: one tile shape (colour index 1) on three BG sub-palettes
      * (3/4/5) → three hues. Entry = sub-palette*16 + 1. */

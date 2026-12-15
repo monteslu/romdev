@@ -231,9 +231,9 @@ static void paint_starfield(void) {
 /* ── GAME LOGIC (clay - reshape freely) - sprites ────────────────────────────
  * 8x8 one-color hardware sprites. Plane layout (lower plane = on top):
  *   0-1 ships, 2-7 bullets, 8-12 enemies. */
-static const uint8_t spr_ship[8]   = {0x18,0x3C,0x7E,0x7E,0xFF,0xFF,0xDB,0x81};
-static const uint8_t spr_bullet[8] = {0x18,0x3C,0x3C,0x3C,0x3C,0x3C,0x18,0x00};
-static const uint8_t spr_enemy[8]  = {0x81,0x42,0x24,0x18,0x18,0x24,0x42,0x81};
+static const uint8_t spr_ship[8]   = {0x18,0x18,0x3C,0x66,0xE7,0xBD,0xDB,0x81};
+static const uint8_t spr_bullet[8] = {0x18,0x3C,0x3C,0x3C,0x18,0x18,0x18,0x00};
+static const uint8_t spr_enemy[8]  = {0x42,0x81,0x5A,0x7E,0xDB,0x7E,0x24,0x42};
 #define PAT_SHIP   0
 #define PAT_BULLET 1
 #define PAT_ENEMY  2
@@ -304,24 +304,33 @@ static uint8_t next_rand(void) {
  * the main loop; a note advances every 7 frames (~8.5 notes/sec). The lib's
  * built-in demo loop (msx_music_tick) also uses channel C, so we switch it
  * OFF in main() and run this table instead - edit THIS table to rescore. */
-static const uint16_t tune[32] = {
-    254, 0, 285, 254, 339, 0, 285, 339,   /* A4 G4 A4 E4 G4 E4  (A-minor riff) */
-    427, 0, 339, 427, 508, 0,   0,   0,   /* C4 E4 C4 A3 rest                  */
-    380, 0, 427, 380, 320, 0, 380, 427,   /* D4 C4 D4 F4 D4 C4                 */
-    508, 0, 427, 339, 285, 0,   0,   0,   /* A3 C4 E4 G4 rest                  */
+/* Eight bars. The melody uses AY channel C. Channel A plays bass
+ * between effects. A zero in the treble part leaves a gap. */
+static const uint16_t roots[8] = { 509, 855, 640, 570, 509, 855, 640, 679 };
+static const uint16_t tune[64] = {
+    127,   0, 170,   0, 143,   0, 127,   0,
+    214, 170, 143,   0, 170,   0, 214,   0,
+    160,   0, 214, 127,   0, 214,   0, 160,
+    143,   0, 191,   0, 143, 113,   0, 191,
+    127,   0, 214, 170,   0, 143, 127,   0,
+    143,   0, 170, 214, 127,   0, 214, 170,
+    160,   0, 127, 214, 127,   0, 143, 214,
+    113,   0, 143, 170,   0,   0, 113, 127,
 };
 static uint8_t music_step, music_timer;
 static uint8_t sfx_fire_t, sfx_boom_t;    /* frames left on each SFX channel  */
 
 static void music_tick(void) {
     if (music_timer == 0) {
-        uint16_t p = tune[music_step & 31];
-        if (p) msx_psg_tone(2, p, 10);
-        else   msx_psg_off(2);
-        music_step++;
+        uint16_t p = tune[music_step];
+        if (p) msx_psg_tone(2, p, (music_step & 1) ? 9 : 11);
+        else msx_psg_off(2);
+        if (!sfx_fire_t && !(music_step & 1))
+            msx_psg_tone(0, roots[music_step >> 3], 8);
+        music_step = (music_step + 1) & 63;
     }
-    music_timer++;
-    if (music_timer >= 7) music_timer = 0;
+    if (music_timer == 8) msx_psg_off(2);
+    if (++music_timer >= 11) music_timer = 0;
 }
 
 static void sfx_tick(void) {
@@ -344,13 +353,36 @@ static void draw_lives(void)  { put_tile(24, 0, (uint8_t)(T_0 + lives)); }
 /* ── GAME LOGIC (clay - reshape freely) - screens ──────────────────────────
  * Title rows land in third 1 (yellow-on-blue) and third 2 (the HI line) -
  * the same glyph tiles as the HUD, recolored for free by the thirds idiom. */
+/* The title occupies rows 5 and 6 in the first screen-2 bank.
+ * Double each scanline of a font glyph and shade it with sixteen color
+ * bytes. Tiles 64..95 hold up to sixteen letters from GAME_TITLE. */
+static void logo(uint8_t col) {
+    static const uint8_t ink[16] = {
+        0xF1,0xF1,0xF1,0xF1,0x71,0x71,0x71,0x51,
+        0xB1,0xB1,0xB1,0xA1,0x91,0x91,0x61,0x11
+    };
+    uint8_t tile = 64, letter, r, rows[16];
+    const char *name = GAME_TITLE;
+    while (*name) {
+        char c = *name++;
+        if (c >= 'A' && c <= 'Z') letter = T_A + c - 'A';
+        else if (c >= '0' && c <= '9') letter = T_0 + c - '0';
+        else letter = c == '-' ? T_DASH : T_SPACE;
+        for (r = 0; r < 16; ++r) rows[r] = font[letter][r >> 1];
+        msx_vram_write(VRAM_PATTERN + tile*8, rows, 16);
+        msx_vram_write(VRAM_COLOR + tile*8, ink, 16);
+        put_tile(col, 5, tile++);
+        put_tile(col++, 6, tile++);
+    }
+}
+
 static void paint_title(void) {
     uint8_t len = 0, col;
     const char *p = GAME_TITLE;
     while (*p++) len++;
     col = (uint8_t)((32 - len) / 2);
     paint_starfield();
-    draw_text(col, 8, GAME_TITLE);
+    logo(col);
     draw_text(7, 12, "1P START - FIRE A");
     draw_text(7, 14, "2P CO-OP - FIRE B");
     draw_text(12, 19, "HI 0000");      /* the space blanks the cell between */
@@ -523,10 +555,16 @@ void main(void) {
         for (i = 0; i < MAX_ENEMIES; i++) {
             if (!enemies[i].alive) continue;
             enemies[i].y = (uint8_t)(enemies[i].y + 1);
+            /* Weave in opposite directions, with 32-pixel turns. */
+            if (!(enemies[i].y & 3)) {
+                if (((enemies[i].y >> 5) ^ i) & 1) {
+                    if (enemies[i].x < 244) ++enemies[i].x;
+                } else if (enemies[i].x > 4) --enemies[i].x;
+            }
             if (enemies[i].y >= 184) enemies[i].alive = 0;
         }
         spawn_timer++;
-        if (spawn_timer >= 28) { spawn_timer = 0; spawn_enemy(); }
+        if (spawn_timer >= (score < 10 ? 28 : score < 25 ? 24 : 19)) { spawn_timer = 0; spawn_enemy(); }
 
         /* bullets ↔ enemies */
         for (i = 0; i < MAX_BULLETS; i++) {

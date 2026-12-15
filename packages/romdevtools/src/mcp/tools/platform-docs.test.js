@@ -11,7 +11,7 @@ import path from "node:path";
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const DOC_PLATFORMS = ["nes", "gb", "gbc", "snes", "genesis", "sms", "gg", "lynx", "atari7800", "atari2600", "c64", "gba"];
+const DOC_PLATFORMS = ["nes", "gb", "gbc", "snes", "genesis", "sms", "gg", "lynx", "atari7800", "atari2600", "c64", "gba", "pico8", "gametank", "sync32", "pce", "msx", "n64", "ps1", "dreamcast"];
 
 // listPlatformDocs/getPlatformDoc were consolidated into the `platform` tool
 // (platform({op:'docs'/'doc'})); their logic now lives in the exported *Core

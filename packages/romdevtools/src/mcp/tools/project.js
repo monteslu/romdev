@@ -78,7 +78,7 @@ const TEMPLATES = {
       ],
       linkerConfig: { presetSrc: "presets/gametank/sdk.cfg", dst: "sdk.cfg" },
       lang: "C (cc65, 65C02)", ext: ".gtr",
-      describe: "SKYRAID - vertical shooter: pixel-art fighter + raiders in GRAM, missile pool, explosions, score/lives HUD, SFX.",
+      describe: "STARJET - vertical shooter: pixel-art fighter + raiders in GRAM, missile pool, explosions, score/lives HUD, SFX.",
     },
     platformer: {
       main: "templates/platformer.c",
@@ -131,7 +131,7 @@ const TEMPLATES = {
       ],
       linkerConfig: { presetSrc: "presets/gametank/sdk.cfg", dst: "sdk.cfg" },
       lang: "C (cc65, 65C02)", ext: ".gtr",
-      describe: "LEAPWORKS - side-scroller: gravity + jump arc, solid-platform collision, collectible coins, a follow camera.",
+      describe: "SUMMIT - side-scroller: gravity + jump arc, solid-platform collision, collectible coins, a follow camera.",
     },
     puzzle: {
       main: "templates/puzzle.c",
@@ -238,7 +238,7 @@ const TEMPLATES = {
       linkerConfig: { presetSrc: "presets/gametank/sdk.cfg", dst: "sdk.cfg" },
       lang: "C (cc65, 65C02)", ext: ".gtr",
       players: 2,
-      describe: "VOLLEY - genuine 2P paddle game (the GameTank has two gamepad ports): ball speeds up per hit, first to 7.",
+      describe: "RALLY - play the CPU or move the second pad to take over. Aim with the paddle edges and race to seven points.",
     },
     racing: {
       main: "templates/racing.c",
@@ -291,7 +291,7 @@ const TEMPLATES = {
       ],
       linkerConfig: { presetSrc: "presets/gametank/sdk.cfg", dst: "sdk.cfg" },
       lang: "C (cc65, 65C02)", ext: ".gtr",
-      describe: "REDLINE - top-down road racer: moving lane stripes, rival cars to dodge, distance score, crash + lives.",
+      describe: "SLIPWAY - top-down road racer: moving lane stripes, rival cars to dodge, distance score, crash + lives.",
     },
   },
   // sync32 - an RP2350-based console. No PPU/tilemap/OAM/banking: a cart is
@@ -301,7 +301,7 @@ const TEMPLATES = {
   sync32: {
     shmup: {
       main: "templates/shmup.c", runtime: [], lang: "C (arm-none-eabi, cortex-m33)", ext: ".s32",
-      describe: "STARFALL - vertical shooter: starfield, enemy waves, bullet pool, lives, hi-score in save slot 0.",
+      describe: "STARFALL - vertical shooter with a chain multiplier, hold B for precision movement, high score in save slot 0.",
     },
     platformer: {
       main: "templates/platformer.c", runtime: [], lang: "C (arm-none-eabi, cortex-m33)", ext: ".s32",
@@ -309,7 +309,7 @@ const TEMPLATES = {
     },
     puzzle: {
       main: "templates/puzzle.c", runtime: [], lang: "C (arm-none-eabi, cortex-m33)", ext: ".s32",
-      describe: "CASCADE - match-4 gravity puzzle: falling pieces, row/column runs, cascade chains that score more.",
+      describe: "CASCADE - match four horizontally or vertically. A cycles color and B drops onto the landing guide. Chains earn bonus points.",
     },
     sports: {
       main: "templates/sports.c", runtime: [], lang: "C (arm-none-eabi, cortex-m33)", ext: ".s32",
@@ -318,7 +318,7 @@ const TEMPLATES = {
     },
     racing: {
       main: "templates/racing.c", runtime: [], lang: "C (arm-none-eabi, cortex-m33)", ext: ".s32",
-      describe: "OVERDRIVE - lane racer: eased lane steering, scrolling stripes, traffic spawning, speed ramp, crash states.",
+      describe: "OVERDRIVE - lane racer: eased lane steering, striped kerbs, traffic, hold A to boost for extra points.",
     },
   },
   nes: {
@@ -332,7 +332,7 @@ const TEMPLATES = {
       linkerConfig: { presetSrc: "presets/nes/chr-ram-runtime.cfg", dst: "chr-ram-runtime.cfg" },
       lang: "C (cc65)",
       ext: ".nes",
-      describe: "Minimal palette-cycle hello-world. Backdrop color flashes through 4 shades.",
+      describe: "Orbit - a bouncing sprite, tiled starfield, pulse effects and A to reverse.",
     },
     hello_sprite: {
       main: "templates/hello_sprite.c",
@@ -344,7 +344,7 @@ const TEMPLATES = {
       linkerConfig: { presetSrc: "presets/nes/chr-ram-runtime.cfg", dst: "chr-ram-runtime.cfg" },
       lang: "C (cc65)",
       ext: ".nes",
-      describe: "Single sprite + d-pad movement. Boot order + palette + tile upload all explicit.",
+      describe: "Firefly - d-pad movement, A dash, star pickups and a score counter.",
     },
     tile_engine: {
       main: "templates/tile_engine.c",
@@ -500,7 +500,7 @@ const TEMPLATES = {
       ],
       lang: "C (SDCC sm83)",
       ext: ".gb",
-      describe: "Minimal palette-cycle hello-world.",
+      describe: "Pulse Wall. A bouncing orb plays a note on each rebound. A and B reverse the horizontal and vertical motion.",
     },
     hello_sprite: {
       main: "templates/hello_sprite.c",
@@ -513,7 +513,7 @@ const TEMPLATES = {
       ],
       lang: "C (SDCC sm83)",
       ext: ".gb",
-      describe: "Single sprite + d-pad movement.",
+      describe: "Star Hopper. Steer the rocket with the D-pad, hold B for boost and tap A to chirp. Demonstrates shadow OAM and DMA.",
     },
     tile_engine: {
       main: "templates/tile_engine.c",
@@ -526,7 +526,7 @@ const TEMPLATES = {
       ],
       lang: "C (SDCC sm83)",
       ext: ".gb",
-      describe: "20×18 tile map + room transitions.",
+      describe: "Sun Vault. Collect three suns across connected 20×18 rooms. Demonstrates map collision, doors and pickup chimes.",
     },
     shmup: {
       main: "templates/shmup.c",
@@ -666,7 +666,7 @@ const TEMPLATES = {
       ],
       lang: "C (SDCC sm83)",
       ext: ".gb",
-      describe: "Music playback via hUGEDriver. Compact SDCC-native rewrite of the upstream hUGEDriver interface (public domain) + a 4-pattern, two-channel hand-authored sample song. Driver advances on every vblank via hUGE_dosound().",
+      describe: "Step Lights. A and B mute melody and bass. Left/right cue patterns. Bundled hUGEDriver sample song with a sixteen-step display and noise percussion.",
     },
   },
 
@@ -682,10 +682,10 @@ const TEMPLATES = {
     ];
     const mk = (name, describe) => ({ main: `${name}/main.c`, runtime: PCE_RUNTIME, lang: "C (cc65)", ext: ".pce", describe });
     return {
-      default: mk("sprite_move", "Joypad-controlled 16x16 sprite over a solid background - the canonical PCE 'read pad + move a sprite' starter. Exercises the whole helper lib (VCE palette, VRAM upload, BAT fill, SATB + DMA, joypad). Same as the 'sprite_move' template."),
-      sprite_move: mk("sprite_move", "Joypad-controlled 16x16 sprite over a tiled background. d-pad moves the sprite; verified visible + responsive. Build up an action game from here."),
-      music_sfx: mk("music_sfx", "HuC6280 PSG demo: a looping melody plus a button-fired SFX. Shows psg_tone/psg_off across the PSG's wavetable channels."),
-      catch_game: mk("catch_game", "A complete tiny game: a paddle catches a falling object with the d-pad; full game loop with waitvsync(), two sprites, collision, scoring."),
+      default: mk("sprite_move", "Move a shaded sprite over a tiled backdrop. Hold I for double-time music and palette pulses. Same example as sprite_move."),
+      sprite_move: mk("sprite_move", "Use the d-pad to move a 16×16 sprite. Hold I to double the tempo. Demonstrates VCE colors, VRAM uploads, SATB DMA, input and PSG."),
+      music_sfx: mk("music_sfx", "Switch between two eight-step melodies with II and trigger a channel-2 sweep with I. The on-screen sequencer follows the lead."),
+      catch_game: mk("catch_game", "Catch fruit with a two-cell paddle. Includes three lives, scoring, PSG feedback and a RUN restart."),
       shmup: {
         ...mk("shmup", "ZENITH BARRAGE - complete PCE vertical shooter: title shell with in-session hi-score (a bare HuCard can't save - BRAM is peripheral-only; the bank-$F7 TAM/$1807-unlock dance is documented in-file as the real-hardware path), and the PCE signature - a 64x32 boss built from exactly TWO 32x32 SATB entries moving as one unit. Wave spawner, AABB collisions, 3-song PSG music + SFX, banded twinkling starfield. 1P by design: geargrafx ships TurboTap disabled, so port-2 input cannot reach the game (noted in-file)."),
         players: "1 (stock PCE has one pad port; TurboTap exists in-core but disabled - future host core-option round)",
@@ -775,8 +775,8 @@ const TEMPLATES = {
     return {
       default: mk("sprite_move", "Joystick-controlled sprite on a screen-2 background - the canonical MSX starter. NOTE: read joystick PORT 1 (port 0 is the keyboard). Same as 'sprite_move'."),
       sprite_move: mk("sprite_move", "Joystick-controlled sprite on a screen-2 background. d-pad moves the sprite; verified visible + responsive. The base for any action game."),
-      music_sfx: mk("music_sfx", "AY-3-8910 PSG demo: a looping melody on channel A plus a trigger-fired SFX on channel C, with an on-screen indicator."),
-      catch_game: mk("catch_game", "A complete tiny game: a paddle catches falling fruit with the joystick; full game loop with vblank sync, two sprites, collision, scoring."),
+      music_sfx: mk("music_sfx", "AY-3-8910 demo with melody on A, bass on B and trigger effects on C. Two rows of beat lights stay within the sprite limit."),
+      catch_game: mk("catch_game", "Catch falling coins with a two-sprite basket. Chains increase speed and score. Includes vblank sync, collision, joystick input and PSG audio."),
       shmup: {
         ...mk("shmup", "NEBULA WARDEN - complete MSX vertical shooter (screen 2): title shell with 1P/2P select and session hi-score, simultaneous 2-ship co-op (P2 = joystick port 2), shared-lives arcade scoring, PSG tune-table music + noise SFX, and the MSX signature - screen-2 per-row color (three independent color thirds: depth-banded starfield, HUD band, an 8-color gradient inside one tile). Hi-score is in-session only (the bundled bluemsx build exposes no SAVE_RAM - noted in-file)."),
         players: "1-2 (simultaneous co-op)",
@@ -806,13 +806,13 @@ const TEMPLATES = {
         ],
       },
       puzzle: {
-        ...mk("puzzle", "STOKE STACK - complete MSX falling-trio match-3 (screen 2): title shell with 1P-marathon / 2P-simultaneous-versus select (P2 = joystick port 2) and session hi-score, levels that speed the fall, cascade-chain scoring, 2P garbage attacks, PSG tune-table music + SFX, and the MSX signature - screen-2 per-row color (gem-colour-per-third one-tile trick + a one-tile ember gradient seam). Hi-score is in-session only (bundled bluemsx build exposes no SAVE_RAM - noted in-file)."),
+        ...mk("puzzle", "STOKE STACK - complete MSX falling-trio match-3 (screen 2): title shell with 1P-marathon / 2P-simultaneous-versus select (P2 = joystick port 2) and session hi-score, levels that speed the fall, cascade-chain scoring, 2P garbage attacks, PSG tune-table music + SFX, and the MSX signature - screen-2 per-row color (three distinct gem patterns with stable colors across thirds and a one-tile ember gradient seam). Hi-score is in-session only (bundled bluemsx build exposes no SAVE_RAM - noted in-file)."),
         players: "1-2 (simultaneous versus, P2 on joystick port 2)",
         sram: "none - core exposes no SAVE_RAM region (in-session hi-score)",
         mechanics: ["falling-trio match-3", "4-direction runs", "cascade chains", "levels (1P speed-up)", "2P versus garbage rows", "session hi-score", "title/play/game-over state machine"],
         techniques: [
           "screen-2 per-row color (3 thirds + per-8x1-row bytes)",
-          "one-tile three-colour gem (colour-per-third)",
+          "stable gem colours across three banks and per-row ember gradient",
           "single-tile ember gradient seam",
           "interrupt-free vsync via VDP S#0 poll",
           "sprite Y=208 terminator + offscreen parking",
@@ -858,41 +858,42 @@ const TEMPLATES = {
     ];
     const mk = (name, describe) => ({ main: `${name}/main.c`, runtime: RUNTIME, lang: "C (mips-elf-gcc)", ext: ".exe", describe });
     return {
-      default: mk("racing", "POLE BENDER - the canonical PlayStation 3D starter: a checkpoint racer over textured rolling hills with fog, lit box cars, tree billboards, a mountain horizon and a HUD. Exercises the whole helper lib. Same as 'racing'."),
+      sprite_move: mk("sprite_move", "Bounce a two-tone robot with a motion trail. Cross reverses its direction. Uses HUD rectangles and an SPU melody."),
+      default: mk("racing", "POLE BENDER - race the clock along a neon harbour route. Hold Cross for throttle, Square to brake and Circle for boost. Pass rivals cleanly to refill the gauge. Alias of ps1/racing."),
       racing: {
-        ...mk("racing", "POLE BENDER - a 3D PlayStation checkpoint racer. An endless road winds over rolling hills toward a mountain range: textured grass and tarmac shaded by the slope, depth fog, red and white kerbs, striped marker poles, tree billboards, traffic to pass and checkpoint arches that add time. Chase camera, speed and time HUD, title / race / results. Geometry is GTE-transformed, painter-sorted through an ordering table and sent to the GPU by DMA."),
+        ...mk("racing", "POLE BENDER - race the clock along a neon harbour route. Hold Cross for throttle, Square to brake and Circle for boost. Pass rivals cleanly to refill the gauge."),
         players: "1",
         sram: "none (best distance is kept in-session; Memory Card (BIOS) is the real-hardware save path).",
-        mechanics: ["throttle / brake / steer with drag", "grass slows you down", "traffic to overtake, bumps cost speed", "checkpoint arches extend the clock", "distance score + in-session best", "title / race / results"],
-        techniques: ["track as pure functions of distance (road centre + hill height from sines): endless, no level data","near rows short, far rows long (level of detail under fog)","lit box models with blob shadows","cutout billboards","chase camera easing toward the road ahead","GTE (coprocessor 2) vertex transform with a clipping software fallback","ordering-table painter sort + DMA linked list","Gouraud and affine-textured quads from a VRAM texture page","double buffering on vertical blank","SIO pad polling"],
+        mechanics: ["checkpoint timer", "traffic and collision penalties", "clean passes recharge boost", "best distance"],
+        techniques: ["procedural rolling road", "illuminated skyline", "jet exhaust animation", "chase camera", "GTE vertex transforms", "ordering table and GPU DMA", "SPU music and effects"],
       },
       platformer: {
-        ...mk("platformer", "BLOCK HOP - a 3D PlayStation platformer. Hop across a chain of floating islands above the sea, collect the coins and reach the beacon; some islands slide, a fall costs a life, each cleared course is followed by a longer one. Box-model hero with a walk cycle and a blob shadow that shows where you will land, textured island tops, spinning coins, cloud billboards, follow camera, HUD. Geometry is GTE-transformed, painter-sorted through an ordering table and sent to the GPU by DMA."),
+        ...mk("platformer", "BLOCK HOP - cross the skyline on moving platforms, collect coins and reach the beacon. Jump with Cross, then hold Square while falling to glide. Land to recharge the jet suit."),
         players: "1",
         sram: "none (score is in-session; Memory Card (BIOS) is the real-hardware save path).",
-        mechanics: ["gravity + variable-height jump", "landing test on island tops, with a few frames of grace after an edge", "moving islands carry the hero", "coin pickups", "water = lose a life, respawn on the last island", "courses built by a seeded random walk (always reachable)", "title / play / course clear / game over"],
-        techniques: ["16.16 fixed-point physics","surface layers: island body, textured top, shadow, objects","box models posed by a facing angle","smooth follow camera","half-transparent blob shadow","GTE (coprocessor 2) vertex transform with a clipping software fallback","ordering-table painter sort + DMA linked list","Gouraud and affine-textured quads from a VRAM texture page","double buffering on vertical blank","SIO pad polling"],
+        mechanics: ["variable jump height", "rechargeable glide", "moving platforms", "edge grace period", "coin pickups", "respawn at last landing", "progressively longer courses"],
+        techniques: ["16.16 fixed-point gravity", "projected landing shadow", "animated jet suit", "follow camera", "GTE vertex transforms", "ordering table and GPU DMA", "SPU music and effects"],
       },
       shmup: {
-        ...mk("shmup", "STARFALL - a 3D PlayStation rail shooter. Skim a dusk-lit plain in a delta-wing fighter that banks as it turns while drones, weaving darts and three-hit carriers come in from the horizon. Textured scrolling surface with fog, a low moon, side pylons, half-transparent bolts, engine glow and explosions that swell and fade. Shield, score and wave HUD, title / play / game over. Geometry is GTE-transformed, painter-sorted through an ordering table and sent to the GPU by DMA."),
+        ...mk("shmup", "STARFALL - bank a twin-engine fighter beneath a ringed planet. Hold Cross to fire and Square to focus your movement and guide shots. Chain quick kills for up to five times the points."),
         players: "1",
         sram: "none (best score is in-session; Memory Card (BIOS) is the real-hardware save path).",
-        mechanics: ["free flight in a window (x and height)", "auto-repeat fire, bolt pool", "three enemy types with different paths and hit points", "box-overlap collision in 3D", "wave counter speeds the spawner", "shield + score", "title / play / game over"],
-        techniques: ["a model made of Gouraud triangles, rolled by rotating its vertices before drawing","world scroll by moving the camera, ground tiles snapped to a grid","object pools","half-transparent polygons drawn after the solid ones","GTE (coprocessor 2) vertex transform with a clipping software fallback","ordering-table painter sort + DMA linked list","Gouraud and affine-textured quads from a VRAM texture page","double buffering on vertical blank","SIO pad polling"],
+        mechanics: ["three enemy types", "tracking shots", "precision movement", "timed chain multiplier", "shield and waves"],
+        techniques: ["rolling triangle mesh", "scrolling tiled surface", "translucent explosions", "pooled projectiles", "GTE vertex transforms", "ordering table and GPU DMA", "SPU music and effects"],
       },
       sports: {
-        ...mk("sports", "SLAM COURT - 3D PlayStation air hockey. You hold the near mallet, the computer the far one, on a textured table inside an arena with lit boards, goal frames, painted lines and sloped stands with a crowd texture. The puck keeps the speed you hit it with and the mallet's own swing is added to the bounce. First to 7; the match plays itself behind the title. Geometry is GTE-transformed, painter-sorted through an ordering table and sent to the GPU by DMA."),
+        ...mk("sports", "SLAM COURT - face the CPU in rooftop air hockey. Press Cross just before contact to smash the puck, or hold Square to widen your guard at the cost of speed. First to seven wins."),
         players: "1 (vs computer; a second pad could drive the far mallet)",
         sram: "none (match score is in-session).",
-        mechanics: ["mallet movement limited to your half", "circle-against-circle collision with the mallet velocity added", "board bounces, goal mouths", "computer opponent that guards, then steps out to strike", "serve / rally / goal / first to 7", "attract mode"],
-        techniques: ["fixed-point vector maths with an integer square root","arena from textured quads and lit boxes","painted lines as a decal layer","blob shadows","GTE (coprocessor 2) vertex transform with a clipping software fallback","ordering-table painter sort + DMA linked list","Gouraud and affine-textured quads from a VRAM texture page","double buffering on vertical blank","SIO pad polling"],
+        mechanics: ["timed smash", "wide guard", "swing velocity affects rebounds", "computer opponent", "first to seven"],
+        techniques: ["fixed-point circle collisions", "lit arena", "puck trail", "attract mode", "GTE vertex transforms", "ordering table and GPU DMA", "SPU music and effects"],
       },
       puzzle: {
-        ...mk("puzzle", "DROP GRID - a 3D PlayStation falling-gem puzzle. Columns of three gems fall into a stone well; three or more of one colour in a row, column or diagonal shatter, the rest drop, and new lines score chains. Each gem is three Gouraud quads with a bright facet, set in a lit stone frame, seen by a gently drifting camera. Level speed-up, next-column preview, score and best. Geometry is GTE-transformed, painter-sorted through an ordering table and sent to the GPU by DMA."),
+        ...mk("puzzle", "DROP GRID - match the shapes on falling gems across rows, columns or diagonals. Cross cycles the trio, Square drops it and Circle holds it for later. Set up a second match as the gems fall to score a chain."),
         players: "1",
         sram: "none (best score is in-session; Memory Card (BIOS) is the real-hardware save path).",
-        mechanics: ["falling column of three, colour cycling", "move with auto-repeat, soft drop", "match scan in four directions", "gravity + chain scoring", "level speed-up", "title / play / well full"],
-        techniques: ["integer board logic kept apart from drawing","a state machine for fall / clear / settle","gems as Gouraud quads with per-vertex highlights","smooth sub-cell falling","GTE (coprocessor 2) vertex transform with a clipping software fallback","ordering-table painter sort + DMA linked list","Gouraud and affine-textured quads from a VRAM texture page","double buffering on vertical blank","SIO pad polling"],
+        mechanics: ["trio rotation", "soft and hard drops", "one reserve swap per landing", "four-direction match scan", "cascade scoring", "speed increases"],
+        techniques: ["procedural symbol textures for colour-independent matching", "bevelled gems", "smooth falling and board animation", "separate grid and rendering state", "GTE vertex transforms", "ordering table and GPU DMA", "SPU music and effects"],
       },
     };
   })(),
@@ -907,41 +908,41 @@ const TEMPLATES = {
     ];
     const mk = (name, describe) => ({ main: `${name}/main.c`, runtime: RUNTIME, lang: "C (mips-elf-gcc)", ext: ".z64", describe });
     return {
-      default: mk("racing", "POLE BENDER 64 - the canonical Nintendo 64 3D starter: a checkpoint racer over textured rolling hills with fog, lit box cars, tree billboards, a mountain horizon and a HUD. Exercises the whole helper lib. Same as 'racing'."),
+      default: mk("racing", "ALPINE RUSH - steer through alpine bends, slip past traffic and beat the checkpoint clock. Hold A to accelerate, B to brake and Z while accelerating for turbo. Clean passes replenish fuel. Alias of n64/racing."),
       racing: {
-        ...mk("racing", "POLE BENDER 64 - a 3D Nintendo 64 checkpoint racer. An endless road winds over rolling hills toward a mountain range: textured grass and tarmac shaded by the slope, depth fog, red and white kerbs, striped marker poles, tree billboards, traffic to pass and checkpoint arches that add time. Chase camera, speed and time HUD, title / race / results. Geometry is sent as an F3DEX2 display list: hardware transform, Z-buffer, perspective-correct bilinear textures, hardware fog."),
+        ...mk("racing", "ALPINE RUSH - steer through alpine bends, slip past traffic and beat the checkpoint clock. Hold A to accelerate, B to brake and Z while accelerating for turbo. Clean passes replenish fuel."),
         players: "1",
         sram: "none (best distance is kept in-session; Controller Pak / EEPROM is the real-hardware save path).",
-        mechanics: ["throttle / brake / steer with drag", "grass slows you down", "traffic to overtake, bumps cost speed", "checkpoint arches extend the clock", "distance score + in-session best", "title / race / results"],
-        techniques: ["track as pure functions of distance (road centre + hill height from sines): endless, no level data","near rows short, far rows long (level of detail under fog)","lit box models with blob shadows","cutout billboards","chase camera easing toward the road ahead","F3DEX2 display list built per frame (G_VTX/G_TRI2, matrices, combiner, render modes)","Z-buffer + decal mode for coplanar surfaces","RGBA16 textures loaded to TMEM, bilinear filtered","hardware fog via the two-cycle blender","PIF/JoyBus pad polling (stick folded into the D-pad bits)"],
+        mechanics: ["throttle, brake and steering", "off-road drag", "turbo fuel from clean passes", "traffic collisions", "checkpoint time bonuses", "best distance"],
+        techniques: ["procedural hills and bends", "fog and textured road strips", "chase camera", "layered vehicle models", "F3DEX2 display lists", "hardware depth buffer", "AI stereo DMA music and effects"],
       },
       platformer: {
-        ...mk("platformer", "BLOCK HOP 64 - a 3D Nintendo 64 platformer. Hop across a chain of floating islands above the sea, collect the coins and reach the beacon; some islands slide, a fall costs a life, each cleared course is followed by a longer one. Box-model hero with a walk cycle and a blob shadow that shows where you will land, textured island tops, spinning coins, cloud billboards, follow camera, HUD. Geometry is sent as an F3DEX2 display list: hardware transform, Z-buffer, perspective-correct bilinear textures, hardware fog."),
+        ...mk("platformer", "CORAL HOP - collect coins on a trail of moving islands above the sea. Hold A for a higher jump and hold B on the way down to unfold the glider. Find the beacon to advance to a longer course."),
         players: "1",
         sram: "none (score is in-session; Controller Pak / EEPROM is the real-hardware save path).",
-        mechanics: ["gravity + variable-height jump", "landing test on island tops, with a few frames of grace after an edge", "moving islands carry the hero", "coin pickups", "water = lose a life, respawn on the last island", "courses built by a seeded random walk (always reachable)", "title / play / course clear / game over"],
-        techniques: ["16.16 fixed-point physics","surface layers: island body, textured top, shadow, objects","box models posed by a facing angle","smooth follow camera","half-transparent blob shadow","F3DEX2 display list built per frame (G_VTX/G_TRI2, matrices, combiner, render modes)","Z-buffer + decal mode for coplanar surfaces","RGBA16 textures loaded to TMEM, bilinear filtered","hardware fog via the two-cycle blender","PIF/JoyBus pad polling (stick folded into the D-pad bits)"],
+        mechanics: ["buffered jumping", "glider descent", "moving islands", "coin pickups", "respawn at last landing", "procedural courses"],
+        techniques: ["16.16 fixed-point physics", "animated glider", "textured islands", "landing shadow", "follow camera", "F3DEX2 display lists", "hardware depth buffer", "AI stereo DMA music and effects"],
       },
       shmup: {
-        ...mk("shmup", "STARFALL 64 - a 3D Nintendo 64 rail shooter. Skim a dusk-lit plain in a delta-wing fighter that banks as it turns while drones, weaving darts and three-hit carriers come in from the horizon. Textured scrolling surface with fog, a low moon, side pylons, half-transparent bolts, engine glow and explosions that swell and fade. Shield, score and wave HUD, title / play / game over. Geometry is sent as an F3DEX2 display list: hardware transform, Z-buffer, perspective-correct bilinear textures, hardware fog."),
+        ...mk("shmup", "SUN RAPTOR - skim the water between sunlit mesas in a banking fighter. Hold A to shoot. Press B to clear nearby enemies with a rechargeable pulse and keep it held for precise steering."),
         players: "1",
         sram: "none (best score is in-session; Controller Pak / EEPROM is the real-hardware save path).",
-        mechanics: ["free flight in a window (x and height)", "auto-repeat fire, bolt pool", "three enemy types with different paths and hit points", "box-overlap collision in 3D", "wave counter speeds the spawner", "shield + score", "title / play / game over"],
-        techniques: ["a model made of Gouraud triangles, rolled by rotating its vertices before drawing","world scroll by moving the camera, ground tiles snapped to a grid","object pools","half-transparent polygons drawn after the solid ones","F3DEX2 display list built per frame (G_VTX/G_TRI2, matrices, combiner, render modes)","Z-buffer + decal mode for coplanar surfaces","RGBA16 textures loaded to TMEM, bilinear filtered","hardware fog via the two-cycle blender","PIF/JoyBus pad polling (stick folded into the D-pad bits)"],
+        mechanics: ["rechargeable pulse", "precision steering", "three enemy types", "shield and wave progression"],
+        techniques: ["banked triangle mesh", "water reflections", "layered mesa geometry", "pooled shots and explosions", "F3DEX2 display lists", "hardware depth buffer", "AI stereo DMA music and effects"],
       },
       sports: {
-        ...mk("sports", "SLAM COURT 64 - 3D Nintendo 64 air hockey. You hold the near mallet, the computer the far one, on a textured table inside an arena with lit boards, goal frames, painted lines and sloped stands with a crowd texture. The puck keeps the speed you hit it with and the mallet's own swing is added to the bounce. First to 7; the match plays itself behind the title. Geometry is sent as an F3DEX2 display list: hardware transform, Z-buffer, perspective-correct bilinear textures, hardware fog."),
+        ...mk("sports", "FROST CUP - play air hockey beneath the aurora. Press A to lunge at the puck, or hold B for a wider, slower guard. Beat the CPU to seven points."),
         players: "1 (vs computer; a second pad could drive the far mallet)",
         sram: "none (match score is in-session).",
-        mechanics: ["mallet movement limited to your half", "circle-against-circle collision with the mallet velocity added", "board bounces, goal mouths", "computer opponent that guards, then steps out to strike", "serve / rally / goal / first to 7", "attract mode"],
-        techniques: ["fixed-point vector maths with an integer square root","arena from textured quads and lit boxes","painted lines as a decal layer","blob shadows","F3DEX2 display list built per frame (G_VTX/G_TRI2, matrices, combiner, render modes)","Z-buffer + decal mode for coplanar surfaces","RGBA16 textures loaded to TMEM, bilinear filtered","hardware fog via the two-cycle blender","PIF/JoyBus pad polling (stick folded into the D-pad bits)"],
+        mechanics: ["lunge with cooldown", "wide guard", "rebound velocity follows the mallet", "first to seven"],
+        techniques: ["mallet and puck collisions", "gradient aurora", "snow-covered scenery", "textured rink", "F3DEX2 display lists", "hardware depth buffer", "AI stereo DMA music and effects"],
       },
       puzzle: {
-        ...mk("puzzle", "DROP GRID 64 - a 3D Nintendo 64 falling-gem puzzle. Columns of three gems fall into a stone well; three or more of one colour in a row, column or diagonal shatter, the rest drop, and new lines score chains. Each gem is three Gouraud quads with a bright facet, set in a lit stone frame, seen by a gently drifting camera. Level speed-up, next-column preview, score and best. Geometry is sent as an F3DEX2 display list: hardware transform, Z-buffer, perspective-correct bilinear textures, hardware fog."),
+        ...mk("puzzle", "GEM GROVE - set up cascades in a bamboo grove at sunset. Press A to cycle the gems, B to hard drop and Z to swap a trio into reserve. Line up three matching colours horizontally, vertically or diagonally."),
         players: "1",
         sram: "none (best score is in-session; Controller Pak / EEPROM is the real-hardware save path).",
-        mechanics: ["falling column of three, colour cycling", "move with auto-repeat, soft drop", "match scan in four directions", "gravity + chain scoring", "level speed-up", "title / play / well full"],
-        techniques: ["integer board logic kept apart from drawing","a state machine for fall / clear / settle","gems as Gouraud quads with per-vertex highlights","smooth sub-cell falling","F3DEX2 display list built per frame (G_VTX/G_TRI2, matrices, combiner, render modes)","Z-buffer + decal mode for coplanar surfaces","RGBA16 textures loaded to TMEM, bilinear filtered","hardware fog via the two-cycle blender","PIF/JoyBus pad polling (stick folded into the D-pad bits)"],
+        mechanics: ["trio rotation", "hard drop", "one swap per landing", "chain scoring", "speed increases"],
+        techniques: ["faceted gem models", "layered bamboo backdrop", "drifting camera", "separate board and draw logic", "F3DEX2 display lists", "hardware depth buffer", "AI stereo DMA music and effects"],
       },
     };
   })(),
@@ -950,13 +951,38 @@ const TEMPLATES = {
   // dc.h helper; the output ELF boots DIRECTLY on Flycast's reios HLE BIOS (no GD-ROM
   // image, no firmware) and renders on the real GPU through native-gles. dc.h is
   // auto-bundled by the toolchain, so the example is a single main.c. No KallistiOS
-  // and no genre scaffolds yet - `hello` is the verified renderable starting point. ──
+  // is needed. The genre games also copy arcade.h for video, input and sound. ──
   dreamcast: {
+    shmup: { main: "shmup/main.c", runtime: [], extraSources: [{ src: "arcade.h", dst: "arcade.h" }],
+      lang: "C (sh-elf-gcc)", ext: ".elf", players: "1",
+      describe: "STAR WAKE - fly through an orbital dock. Hold A to fire and chain three kills to split the beam. Press X when the nova gauge is full to clear the screen.",
+      mechanics: ["chain multiplier", "twin fire", "rechargeable nova", "brief damage immunity"],
+      techniques: ["pooled shots and drones", "projected dock geometry", "glowing engine trails", "Maple DMA input", "RGB565 page flipping", "AICA PCM voices"] },
+    sports: { main: "sports/main.c", runtime: [], extraSources: [{ src: "arcade.h", dst: "arcade.h" }],
+      lang: "C (sh-elf-gcc)", ext: ".elf", players: "1",
+      describe: "ION RALLY - guard the left side of a rooftop court against the CPU. Move up and down, hit off-centre to aim and hold A at contact for a charged return. First to seven wins.",
+      mechanics: ["recharging power return", "angle from impact position", "rally acceleration", "CPU tracking", "first to seven"],
+      techniques: ["perspective court projection", "court-space collisions", "city skyline", "Maple DMA input", "RGB565 page flipping", "AICA PCM voices"] },
+    puzzle: { main: "puzzle/main.c", runtime: [], extraSources: [{ src: "arcade.h", dst: "arcade.h" }],
+      lang: "C (sh-elf-gcc)", ext: ".elf", players: "1",
+      describe: "PRISM - arrange falling jewels on a tilted board. Cycle the trio in either direction with A or B. Press Up to hard drop or hold Down to descend faster. Match three or more in any line and chain the falls.",
+      mechanics: ["bidirectional rotation", "hard drop", "next trio preview", "diagonal matches", "cascade scoring"],
+      techniques: ["faceted jewel models", "projected grid", "shared clear mask for intersecting matches", "Maple DMA input", "RGB565 page flipping", "AICA PCM voices"] },
+    platformer: { main: "platformer/main.c", runtime: [], extraSources: [{ src: "arcade.h", dst: "arcade.h" }],
+      lang: "C (sh-elf-gcc)", ext: ".elf", players: "1",
+      describe: "SKYBOUND - leap across floating islands and collect every gem for a bonus. Move left and right, press A to jump and tap it again in the air for a second jump.",
+      mechanics: ["double jump", "buffered jumps", "edge grace period", "respawn at last landing", "gem bonus"],
+      techniques: ["world-space collisions", "side-scrolling camera", "projected platforms", "Maple DMA input", "RGB565 page flipping", "AICA PCM voices"] },
+    racing: { main: "racing/main.c", runtime: [], extraSources: [{ src: "arcade.h", dst: "arcade.h" }],
+      lang: "C (sh-elf-gcc)", ext: ".elf", players: "1",
+      describe: "SUNSET GT - weave between rivals on a coastal causeway. Tap left or right to switch lanes and hold A to boost. Close passes refill the tank and build a score multiplier.",
+      mechanics: ["lane changes", "boost management", "near misses", "streak multiplier", "three lives"],
+      techniques: ["depth projection along a shared road curve", "faceted cars and trackside lamps", "layered sunset scenery", "Maple DMA input", "RGB565 page flipping", "AICA PCM voices"] },
     default: { main: "hello/main.c", runtime: [], lang: "C (sh-elf-gcc)", ext: ".elf",
       describe: "DCHELLO - the canonical Dreamcast starter: bring up the PowerVR2 640x480 RGB565 framebuffer (via the auto-bundled dc.h: FB_R_CTRL/SIZE/SOF1 + SPG) and paint a test pattern (dark-blue field, red/green/blue bars, white frame). Proves the SH-4 build → Flycast reios HLE boot → native-gles GPU render pipeline end-to-end. The base to grow your own DC graphics from. Same as 'hello'." },
     hello: { main: "hello/main.c", runtime: [], lang: "C (sh-elf-gcc)", ext: ".elf",
-      describe: "DCHELLO - a minimal Dreamcast homebrew. dc_video_init() programs the PowerVR2 framebuffer registers for 640x480 RGB565 at VRAM 0xA5000000; then dc_clear/dc_rect paint a recognizable pattern. Boots directly on Flycast's reios HLE BIOS (no firmware) and presents through native-gles with flycast_emulate_framebuffer - no TA display list needed.",
-      players: "1 (Dreamcast has 4 controller ports; the bare path doesn't wire the Maple bus yet)",
+      describe: "DCHELLO - a minimal Dreamcast homebrew. dc_video_init() programs the PowerVR2 framebuffer registers for 640x480 RGB565 at VRAM 0xA5000000; then dc_clear/dc_rect paint a recognizable pattern. Boots directly on Flycast's reios HLE BIOS (no firmware) and presents through native-gles with flycast_emulate_framebuffer - use Left, Right and the face buttons to light up the input indicators.",
+      players: "1",
       sram: "none in this starter - DC saves go to the VMU via the Maple bus; not wired in the bare path.",
       mechanics: ["direct framebuffer paint (clear + solid rects)", "recognizable test pattern"],
       techniques: ["PowerVR2 framebuffer bring-up (FB_R_CTRL/FB_R_SIZE/FB_R_SOF1 + SPG)", "640x480 RGB565 at VRAM 0xA5000000", "SH-4 bare crt0 (stack + .bss + main)", "boots on Flycast reios HLE - no firmware"] },
@@ -968,23 +994,23 @@ const TEMPLATES = {
   // full genre mechanics. Fork one and reshape a single thing at a time.
   pico8: {
     shmup: { main: "templates/shmup.p8", runtime: [], lang: "Lua (FAKE-08)", ext: ".p8",
-      describe: "STAR SWEEPER - a vertical shooter. Ship sprite w/ thruster animation + i-frame blink, two enemy sprite types, projectile pool, ramping wave spawner, AABB collision, explosion sprites, score + persistent hi-score, looping title/play music that switches on start. The full shmup contract in ~130 lines of Lua.",
+      describe: "STAR SWEEPER - a vertical shooter. Ship sprite w/ thruster animation + i-frame blink, two enemy sprite types, projectile pool, ramping wave spawner, AABB collision, explosion sprites, score + session record, looping score and a triple shot earned with quick kills.",
       players: "1", mechanics: ["projectile pool", "wave spawner", "AABB collision", "i-frames", "title/play/over state machine"],
-      techniques: ["hand-authored __gfx__ sprites drawn with spr()", "__music__ + __sfx__ banks (music switches per state)", "sprite animation via frame flip", "scrolling starfield"] },
+      techniques: ["hand-authored __gfx__ sprites drawn with spr()", "__music__ + __sfx__ banks (three music voices plus a dedicated effects channel)", "sprite animation via frame flip", "scrolling starfield"] },
     platformer: { main: "templates/platformer.p8", runtime: [], lang: "Lua (FAKE-08)", ext: ".p8",
-      describe: "HOP QUEST - a platformer. Hero sprite with idle/walk/jump frames (h-flipped by facing), gravity + solid-box collision, variable-height jump, animated spinning-coin sprites to collect, a goal flag, parallax hills, best-time tracking. Fork the movement/level and go.",
-      players: "1", mechanics: ["gravity + solid-box collision", "variable jump", "coin pickups", "goal + win state", "respawn on fall"],
-      techniques: ["hand-authored hero + coin sprites", "spr() h-flip by facing", "walk-cycle animation", "__music__ loop + jump/coin SFX", "parallax backdrop"] },
+      describe: "HOP QUEST - a platformer. Hero sprite with idle/walk/jump frames (h-flipped by facing), one-way platforms + jump buffering, variable-height jump, animated spinning-coin sprites to collect, a goal flag, drifting clouds, best-time tracking. Fork the movement/level and go.",
+      players: "1", mechanics: ["one-way platforms + jump buffering", "variable jump", "coin pickups", "goal + win state", "coyote time"],
+      techniques: ["hand-authored hero + coin sprites", "spr() h-flip by facing", "walk-cycle animation", "__music__ loop + jump/coin SFX", "layered backdrop"] },
     puzzle: { main: "templates/puzzle.p8", runtime: [], lang: "Lua (FAKE-08)", ext: ".p8",
-      describe: "COLOR DROP - a falling-gem match puzzle. Five faceted gem sprites, an 8×12 well, slide + soft/hard drop, horizontal match-3 line clears with a flash then gravity-settle + combo scoring, next-gem preview, game-over on stack-out. Looping music + drop/slide/match SFX.",
+      describe: "COLOR DROP - a falling-gem match puzzle. Five faceted gem sprites, an 8×13 well, slide + soft/hard drop, landing preview and four-direction match-3 clears with a flash then gravity-settle + combo scoring, next-gem preview, game-over on stack-out. Looping music + drop/slide/match SFX.",
       players: "1", mechanics: ["grid + falling piece", "match-3 clears", "gravity settle", "combo scoring", "next preview", "stack-out game over"],
-      techniques: ["hand-authored gem sprites", "flash-then-clear timing (state machine on a flash queue)", "column gravity compaction", "__music__ loop + SFX"] },
+      techniques: ["procedural gem shapes", "flash-then-clear timing (state machine on a flash queue)", "column gravity compaction", "__music__ loop + SFX"] },
     sports: { main: "templates/sports.p8", runtime: [], lang: "Lua (FAKE-08)", ext: ".p8",
-      describe: "RALLY VOLLEY - a 2-player paddle sports game. Paddle + ball sprites, angle-off-paddle physics, ball speed-up per rally, 1P-vs-CPU (tracking AI) or 2P couch mode toggled on the title, first-to-5 scoring. Looping music + wall/paddle/point SFX. The classic 2P scaffold.",
+      describe: "RALLY VOLLEY - a 2-player paddle sports game. Neon court and ball trail, angle-off-paddle physics, ball speed-up per rally, 1P-vs-CPU (tracking AI) or 2P couch mode toggled on the title, first-to-5 scoring. Looping music + wall/paddle/point SFX. The classic 2P scaffold.",
       players: "1-2 (vs CPU or couch 2P)", mechanics: ["paddle + ball physics", "angle off paddle", "rally speed-up", "AI opponent", "first-to-5 match"],
-      techniques: ["hand-authored paddle/ball sprites", "mode toggle on title screen", "simple tracking AI", "__music__ loop + bounce/point SFX"] },
+      techniques: ["paddle and trail drawing", "mode toggle on title screen", "simple tracking AI", "__music__ loop + bounce/point SFX"] },
     racing: { main: "templates/racing.p8", runtime: [], lang: "Lua (FAKE-08)", ext: ".p8",
-      describe: "LANE RUNNER - a top-down endless racer. Player + rival car sprites, 3-lane snap-steer dodging, scrolling road with animated lane dashes + shoulders, speed that ramps with distance, screen-shake on crash, distance score + best. Looping engine music + swerve/crash SFX.",
+      describe: "LANE RUNNER - a top-down endless racer. Player + rival car sprites, 3-lane snap-steer dodging, scrolling road with animated lane dashes + shoulders, speed that ramps with distance, screen-shake on crash, distance score + best. Curves, turbo pickups, three-part music and swerve/crash effects.",
       players: "1", mechanics: ["lane-snap steering", "rival spawner", "speed ramp", "crash + game over", "distance score"],
       techniques: ["hand-authored car sprites", "scrolling-road illusion (moving dashes)", "camera() screen-shake", "__music__ loop + SFX"] },
   },
@@ -1007,17 +1033,17 @@ TEMPLATES.gbc = {
   default: {
     main: "templates/default.c", runtime: GBC_RUNTIME,
     lang: GBC_LANG, ext: ".gbc",
-    describe: "Minimal GBC starter. Same shape as the GB default but ROM extension .gbc - the GB-header patch sets $0143=$80 so gambatte boots in CGB mode.",
+    describe: "Pulse Wall. A and B reverse the bouncing orb. Each rebound plays a note. The .gbc header patch sets $0143=$80 for CGB mode.",
   },
   hello_sprite: {
     main: "templates/hello_sprite.c", runtime: GBC_RUNTIME,
     lang: GBC_LANG, ext: ".gbc",
-    describe: "Single sprite + d-pad on Game Boy Color. Sets a real CGB color palette via BCPS/BCPD (purple backdrop) so you can SEE that CGB mode is active.",
+    describe: "Star Hopper. Fly over a night skyline with the D-pad, hold B for boost and tap A to chirp. Uses BCPS/BCPD for CGB color.",
   },
   tile_engine: {
     main: "templates/tile_engine.c", runtime: GBC_RUNTIME,
     lang: GBC_LANG, ext: ".gbc",
-    describe: "20×18 tile world on GBC. BG palette upload via BCPS/BCPD + sprite palette via OCPS/OCPD.",
+    describe: "Sun Vault. Collect three suns across connected 20×18 rooms on GBC. BG palette upload via BCPS/BCPD and sprite palette via OCPS/OCPD.",
   },
   shmup: {
     main: "templates/shmup.c", runtime: GBC_RUNTIME,
@@ -1118,7 +1144,7 @@ TEMPLATES.gbc = {
       { src: "lib/c/LICENSE-HUGEDRIVER",     dst: "LICENSE-HUGEDRIVER" },
     ],
     lang: GBC_LANG, ext: ".gbc",
-    describe: "Music playback on GBC. Compact SDCC-native rewrite of the upstream hUGEDriver interface (public domain) + bundled sample song. Background palette cycles via BCPS/BCPD to confirm CGB mode is active.",
+    describe: "Step Lights on GBC. A and B mute melody and bass. Left/right cue patterns. Bundled hUGEDriver sample song with a sixteen-step display and noise percussion.",
   },
 };
 
@@ -1163,21 +1189,21 @@ TEMPLATES.sms = {
     ],
     lang: SMS_LANG,
     ext: ".sms",
-    describe: "Yellow 'H' tile on blue background. Press B1 to scroll BG by 1px/frame. Single-file project, inlines all VDP/joypad helpers.",
+    describe: "Sunset Express. Hold B1 or B2 to scroll the sunset skyline in either direction. Every column plays a note. Self-contained VDP and PSG helpers.",
   },
   hello_sprite: {
     main: "templates/hello_sprite.c",
     runtime: SMS_RUNTIME,
     lang: SMS_LANG,
     ext: ".sms",
-    describe: "One sprite + d-pad. Uses bundled SMS runtime helpers (sms_vdp_init, sms_load_tiles, sms_sprite_*, sms_vblank_wait, sms_joypad_read). Multi-file project.",
+    describe: "Fly with the D-pad and play notes with buttons 1 and 2. Uses bundled SMS runtime helpers (sms_vdp_init, sms_load_tiles, sms_sprite_*, sms_vblank_wait, sms_joypad_read). Multi-file project.",
   },
   tile_engine: {
     main: "templates/tile_engine.c",
     runtime: SMS_RUNTIME,
     lang: SMS_LANG,
     ext: ".sms",
-    describe: "32×24 tile world with walking player + AABB collision against solid tile indices. Demonstrates sms_set_tilemap_cell + the BG-plane name-table at $3800.",
+    describe: "Find the beacons in a 32×24 tile world with AABB collision against solid tiles. Demonstrates sms_set_tilemap_cell + the BG-plane name-table at $3800.",
   },
   shmup: {
     main: "templates/shmup.c",
@@ -1278,7 +1304,7 @@ TEMPLATES.sms = {
     runtime: SMS_RUNTIME,
     lang: SMS_LANG,
     ext: ".sms",
-    describe: "Continuous 3-voice music demo via sms_music.{h,c} - a tiny tracker on top of the SN76489 PSG. Voice 0 melody, voice 1 harmony, voice 2 bass. Noise channel stays free for game sfx. Source-visible: the parallel per-voice freq/length arrays in sms_music.c ARE the song.",
+    describe: "Choose among six SN76489 loops with left/right. The first uses melody, harmony and bass. The game tracks leave channel 0 free for effects.",
   },
 };
 // GG is tier-1 - full runtime + scaffolds + PSG sound, mirrors SMS.
@@ -1314,21 +1340,21 @@ TEMPLATES.gg = {
     runtime: GG_DEFAULT_RUNTIME,
     lang: GG_LANG,
     ext: ".gg",
-    describe: "Minimal GG starter: VDP init + yellow 'H' tile in the center of the 160×144 visible viewport + scroll-on-B1 input loop. Single source file (inlines VDP helpers) + the bundled gg_crt0.s. Use as the read-and-modify starting point when you're not sure what to build; switch to hello_sprite/tile_engine for multi-file projects.",
+    describe: "Sunset Express. Hold B1 or B2 to scroll the sunset skyline in either direction. Every column plays a note. Self-contained VDP and PSG helpers with bundled gg_crt0.s.",
   },
   hello_sprite: {
     main: "templates/hello_sprite.c",
     runtime: GG_RUNTIME,
     lang: GG_LANG,
     ext: ".gg",
-    describe: "One sprite + d-pad. Uses bundled GG runtime helpers (gg_vdp_init, gg_load_tiles, gg_sprite_*, gg_vblank_wait, gg_joypad_read). Multi-file project. Boot chime via the bundled gg_sfx PSG wrapper.",
+    describe: "Fly with the D-pad and play notes with buttons 1 and 2. Uses bundled GG runtime helpers (gg_vdp_init, gg_load_tiles, gg_sprite_*, gg_vblank_wait, gg_joypad_read). Multi-file project. Boot chime via the bundled gg_sfx PSG wrapper.",
   },
   tile_engine: {
     main: "templates/tile_engine.c",
     runtime: GG_RUNTIME,
     lang: GG_LANG,
     ext: ".gg",
-    describe: "32×24 tile world with walking player + AABB collision against solid tile indices. BG name-table at $3800.",
+    describe: "Find the beacons in a 32×24 tile world with AABB collision against solid tiles. BG name-table at $3800.",
   },
   shmup: {
     main: "templates/shmup.c",
@@ -1426,7 +1452,7 @@ TEMPLATES.gg = {
     runtime: GG_RUNTIME,
     lang: GG_LANG,
     ext: ".gg",
-    describe: "Per-frame PSG music driver (gg_music) playing a hand-authored note table on PSG ch 2, with gg_sfx pew on ch 0. LEFT/RIGHT switches between three bundled songs, UP stops, DOWN restarts, B1 fires sfx. UI centered in the 160×144 visible viewport.",
+    describe: "Per-frame PSG music driver (gg_music) with lead on channel 2, bass on 1 and gg_sfx effects on 0. LEFT/RIGHT switches between three bundled songs, UP stops, DOWN restarts, B1 fires sfx. UI centered in the 160×144 visible viewport.",
   },
 };
 
@@ -1453,17 +1479,17 @@ TEMPLATES.c64 = {
   default: {
     main: "main.c", runtime: [{ src: "lib/c64_registers.h", dst: "c64_registers.h" }], runtimeDirs: C64_VENDOR_DIRS,
     lang: C64_LANG, ext: ".prg",
-    describe: "Minimal cc65 C64 program. Includes c64_registers.h (VIC-II + SID + CIA + kernel addrs).",
+    describe: "Animated PETSCII color waves synced to a SID triangle melody. Shows screen RAM, color RAM and raster polling.",
   },
   hello_sprite: {
     main: "templates/hello_sprite.c", runtime: [{ src: "lib/c64_registers.h", dst: "c64_registers.h" }], runtimeDirs: C64_VENDOR_DIRS,
     lang: C64_LANG, ext: ".prg",
-    describe: "One VIC-II hardware sprite driven by joystick port 2.",
+    describe: "Move the multicolor VIC-II sprite with joystick port 2. Fire changes its color and plays a SID note.",
   },
   tile_engine: {
     main: "templates/tile_engine.c", runtime: [{ src: "lib/c64_registers.h", dst: "c64_registers.h" }], runtimeDirs: C64_VENDOR_DIRS,
     lang: C64_LANG, ext: ".prg",
-    describe: "40×25 character-matrix world with a hardware sprite + AABB collision.",
+    describe: "Navigate a 40×25 character map with joystick port 2. Collect stars using a multicolor sprite, per-axis wall collision and SID cues.",
   },
   shmup: {
     main: "templates/shmup.c", runtime: C64_RUNTIME, runtimeDirs: C64_VENDOR_DIRS,
@@ -1579,17 +1605,17 @@ TEMPLATES.snes = {
   // C is the SNES default. PVSnesLib gives a clean C API (oamSet,
   // padsCurrent, WaitForVBlank, etc.) instead of raw 65816 - same
   // ergonomics as every other platform's C-mode default. Renders a
-  // movable sprite on a blue backdrop, no font dependency.
+  // movable ship over scrolling stars, no font dependency.
   default: {
     main: "templates/default.c",
     extraSources: [
       { src: "templates/default-data.asm", dst: "data.asm" },
     ],
-    runtime: [],
+    runtime: SNES_SFX_RUNTIME,
     runtimeDirs: SNES_PVSNESLIB_VENDOR_DIRS,
     lang: "C (tcc-65816 + PVSnesLib)",
     ext: ".sfc",
-    describe: "Minimal SNES C starter: movable sprite + blue backdrop using PVSnesLib (oamSet, padsCurrent, WaitForVBlank). Two-file project: main.c + data.asm.",
+    describe: "Minimal SNES C starter: movable scout ship, scrolling stars and an SPC melody using PVSnesLib (oamSet, padsCurrent, WaitForVBlank). Includes the SPC sound runtime.",
   },
   // Raw 65816 path - kept for cycle-accurate work, IRQ-driven raster
   // effects, etc. Same content as the pre-2026-05-27 `default`.
@@ -1602,7 +1628,7 @@ TEMPLATES.snes = {
     ],
     lang: "65816 assembly (asar)",
     ext: ".sfc",
-    describe: "Raw 65816 asar starter: blue backdrop via CGRAM upload. Use when you need cycle-accurate control (raster splits, mid-frame DMA, etc.). For most game work prefer template:\"default\" (PVSnesLib C).",
+    describe: "Raw 65816 asar starter: scroll a starry ocean, hold A to accelerate, upload a looping BRR triangle to the SPC700. Use when you need cycle-accurate control (raster splits, mid-frame DMA, etc.). For most game work prefer template:\"default\" (PVSnesLib C).",
   },
   // Text-mode console hello-world. Useful for status displays /
   // debug overlays / tutorial-style text adventures.
@@ -1611,11 +1637,11 @@ TEMPLATES.snes = {
     extraSources: [
       { src: "templates/c-hello-data.asm", dst: "data.asm" },
     ],
-    runtime: [],
+    runtime: SNES_SFX_RUNTIME,
     runtimeDirs: SNES_PVSNESLIB_VENDOR_DIRS,
     lang: "C (tcc-65816 + PVSnesLib)",
     ext: ".sfc",
-    describe: "PVSnesLib text-mode starter: consoleDrawText writes ASCII into a tile-mapped BG0. Stub font in data.asm - replace with .incbin of a real .pic/.pal for legible glyphs.",
+    describe: "PVSnesLib text-mode starter: consoleDrawText writes ASCII into a tile-mapped BG0. Shaded font in data.asm, scrolling starfield and a custom SPC song.",
   },
   // parity templates with NES + Genesis. tcc-65816 is C89, so all
   // declarations live at block top. Two-file projects (.c + .asm) because
@@ -1626,11 +1652,11 @@ TEMPLATES.snes = {
     extraSources: [
       { src: "templates/hello_sprite-data.asm", dst: "data.asm" },
     ],
-    runtime: [],
+    runtime: SNES_SFX_RUNTIME,
     runtimeDirs: SNES_PVSNESLIB_VENDOR_DIRS,
     lang: "C (tcc-65816 + PVSnesLib)",
     ext: ".sfc",
-    describe: "One 8×8 sprite + d-pad. oamSet/oamUpdate canonical loop, hand-authored sprite tile + palette in data.asm. Fork to add more sprites, animations, sound.",
+    describe: "One 8×8 sprite + d-pad. oamSet/oamUpdate canonical loop, hand-authored sprite tile + palette in data.asm. Press START to recenter the ship and trigger a sound.",
   },
   shmup: {
     main: "templates/shmup.c",
@@ -1804,6 +1830,7 @@ TEMPLATES.genesis = {
   // default - agent ships a game in one session, not 10.
   default: {
     main: "templates/sgdk_hello.c",
+    extraSources: [{ src: "templates/arcade.h", dst: "arcade.h" }],
     runtime: SGDK_RUNTIME,
     runtimeDirs: SGDK_RUNTIME_DIRS,
     lang: SGDK_LANG,
@@ -1824,6 +1851,7 @@ TEMPLATES.genesis = {
   },
   sgdk_hello: {
     main: "templates/sgdk_hello.c",
+    extraSources: [{ src: "templates/arcade.h", dst: "arcade.h" }],
     runtime: SGDK_RUNTIME,
     runtimeDirs: SGDK_RUNTIME_DIRS,
     lang: SGDK_LANG,
@@ -1848,6 +1876,7 @@ TEMPLATES.genesis = {
   },
   hello_sprite: {
     main: "templates/hello_sprite.c",
+    extraSources: [{ src: "templates/arcade.h", dst: "arcade.h" }],
     runtime: SGDK_RUNTIME,
     runtimeDirs: SGDK_RUNTIME_DIRS,
     lang: SGDK_LANG,
@@ -1856,6 +1885,7 @@ TEMPLATES.genesis = {
   },
   tile_engine: {
     main: "templates/tile_engine.c",
+    extraSources: [{ src: "templates/arcade.h", dst: "arcade.h" }],
     runtime: SGDK_RUNTIME,
     runtimeDirs: SGDK_RUNTIME_DIRS,
     lang: SGDK_LANG,
@@ -1864,6 +1894,7 @@ TEMPLATES.genesis = {
   },
   shmup: {
     main: "templates/shmup.c",
+    extraSources: [{ src: "templates/arcade.h", dst: "arcade.h" }],
     runtime: SGDK_RUNTIME,
     runtimeDirs: SGDK_RUNTIME_DIRS,
     lang: SGDK_LANG,
@@ -1883,6 +1914,7 @@ TEMPLATES.genesis = {
   },
   platformer: {
     main: "templates/platformer.c",
+    extraSources: [{ src: "templates/arcade.h", dst: "arcade.h" }],
     runtime: SGDK_RUNTIME,
     runtimeDirs: SGDK_RUNTIME_DIRS,
     lang: SGDK_LANG,
@@ -1902,6 +1934,7 @@ TEMPLATES.genesis = {
   },
   two_plane_parallax: {
     main: "templates/two_plane_parallax.c",
+    extraSources: [{ src: "templates/arcade.h", dst: "arcade.h" }],
     runtime: SGDK_RUNTIME,
     runtimeDirs: SGDK_RUNTIME_DIRS,
     lang: SGDK_LANG,
@@ -1910,6 +1943,7 @@ TEMPLATES.genesis = {
   },
   puzzle: {
     main: "templates/puzzle.c",
+    extraSources: [{ src: "templates/arcade.h", dst: "arcade.h" }],
     runtime: SGDK_RUNTIME,
     runtimeDirs: SGDK_RUNTIME_DIRS,
     lang: SGDK_LANG,
@@ -1927,6 +1961,7 @@ TEMPLATES.genesis = {
   },
   sports: {
     main: "templates/sports.c",
+    extraSources: [{ src: "templates/arcade.h", dst: "arcade.h" }],
     runtime: SGDK_RUNTIME,
     runtimeDirs: SGDK_RUNTIME_DIRS,
     lang: SGDK_LANG,
@@ -1945,6 +1980,7 @@ TEMPLATES.genesis = {
   },
   racing: {
     main: "templates/racing.c",
+    extraSources: [{ src: "templates/arcade.h", dst: "arcade.h" }],
     runtime: SGDK_RUNTIME,
     runtimeDirs: SGDK_RUNTIME_DIRS,
     lang: SGDK_LANG,
@@ -1963,11 +1999,12 @@ TEMPLATES.genesis = {
   },
   shmup_2p: {
     main: "templates/shmup_2p.c",
+    extraSources: [{ src: "templates/arcade.h", dst: "arcade.h" }],
     runtime: SGDK_RUNTIME,
     runtimeDirs: SGDK_RUNTIME_DIRS,
     lang: SGDK_LANG,
     ext: ".bin",
-    describe: "Two-player competitive shmup via JOY_1 + JOY_2. Each player has their own ship + 4-bullet pool + score. Enemies shared - first to hit scores the 10 points. Designed for the romdev playtest window with two hot-plugged controllers.",
+    describe: "Two-player competitive shmup via JOY_1 + JOY_2. Each player has their own ship + 4-bullet pool + score. Enemies shared - first to hit scores 10 points and first to 100 wins. Designed for the romdev playtest window with two hot-plugged controllers.",
   },
 };
 
@@ -1999,17 +2036,17 @@ TEMPLATES.lynx = {
   default: {
     main: "templates/default.c", runtime: LYNX_RUNTIME, runtimeDirs: LYNX_VENDOR_DIRS,
     lang: LYNX_LANG, ext: ".lnx",
-    describe: "Minimal Lynx starter: TGI color-cycling square + 'HELLO LYNX' text. Smallest possible ROM that does something visible - use as starting point when you're not sure what to build. Project also includes vendor/cc65/libsrc/lynx/ - the FULL cc65 Lynx driver source (TGI, joystick, sound, conio) so you can grep it directly when debugging.",
+    describe: "A cycling diamond and greeting drawn with TGI, plus a MIKEY boot chime. Includes cc65 driver source in vendor/cc65/libsrc/lynx/.",
   },
   hello_sprite: {
     main: "templates/hello_sprite.c", runtime: LYNX_RUNTIME, runtimeDirs: LYNX_VENDOR_DIRS,
     lang: LYNX_LANG, ext: ".lnx",
-    describe: "Lynx hello + joystick movement. cc65 tgi graphics + lynx_sfx for sound. Boot chime confirms MIKEY audio is wired.",
+    describe: "Steer with the d-pad to collect the moving target. Demonstrates TGI double buffering, joystick input and MIKEY sound effects.",
   },
   music_demo: {
     main: "templates/music_demo.c", runtime: LYNX_MUSIC_RUNTIME, runtimeDirs: LYNX_VENDOR_DIRS,
     lang: LYNX_LANG, ext: ".lnx",
-    describe: "cc65's lynx_snd_play streaming music engine demo. Plays a short (note, length) sequence on channel 0 via the 240Hz timer IRQ. Hand-authored music bytestream in lynx_music.c - the byte array IS the source. Pairs with lynx_sfx (one-shot pokes) for full audio coverage.",
+    describe: "Stream lead and harmony with lynx_snd_play and add a third rhythmic part using direct MIKEY writes. Edit the note tables in main.c. Press A to restart.",
   },
   shmup: {
     main: "templates/shmup.c", runtime: LYNX_RUNTIME, runtimeDirs: LYNX_VENDOR_DIRS,
@@ -2151,14 +2188,16 @@ TEMPLATES.gba = {
   // Tonc is the default - first key + canonical for new projects.
   tonc_hello: {
     main: "templates/tonc_hello.c",
+    extraSources: [{ src: "templates/arcade.h", dst: "arcade.h" }],
     runtime: GBA_LIBTONC_RUNTIME,
     runtimeDirs: GBA_LIBTONC_RUNTIME_DIRS,
     lang: GBA_TONC_LANG,
     ext: ".gba",
-    describe: "Idiomatic Tonc-tutorial GBA C starter. #include <tonc.h>, TTE (Tonc Text Engine) draws 'Hello, Tonc!' on BG0 in MODE_0. Matches what every published GBA C tutorial at gbadev.net teaches. libtonc is compiled from its vendored source by the build (a fast prebuilt seed by default; pass rebuildSdk:true if you edit the SDK source) - the project gets the headers + gba_crt0 + linker script. Build with build({output:'run', platform:'gba', language:'c'}) - defaults to runtime:'libtonc'.",
+    describe: "Idiomatic Tonc-tutorial GBA C starter. #include <tonc.h>, MODE_0 scrolling stars on BG0, TTE text on BG1, custom OBJ lettering and playable notes. Matches what every published GBA C tutorial at gbadev.net teaches. libtonc is compiled from its vendored source by the build (a fast prebuilt seed by default; pass rebuildSdk:true if you edit the SDK source) - the project gets the headers + gba_crt0 + linker script. Build with build({output:'run', platform:'gba', language:'c'}) - defaults to runtime:'libtonc'.",
   },
   tonc_hello_sprite: {
     main: "templates/tonc_hello_sprite.c",
+    extraSources: [{ src: "templates/arcade.h", dst: "arcade.h" }],
     runtime: GBA_LIBTONC_RUNTIME,
     runtimeDirs: GBA_LIBTONC_RUNTIME_DIRS,
     lang: GBA_TONC_LANG,
@@ -2167,6 +2206,7 @@ TEMPLATES.gba = {
   },
   shmup: {
     main: "templates/shmup.c",
+    extraSources: [{ src: "templates/arcade.h", dst: "arcade.h" }],
     runtime: GBA_LIBTONC_RUNTIME,
     runtimeDirs: GBA_LIBTONC_RUNTIME_DIRS,
     lang: GBA_TONC_LANG,
@@ -2186,6 +2226,7 @@ TEMPLATES.gba = {
   },
   platformer: {
     main: "templates/platformer.c",
+    extraSources: [{ src: "templates/arcade.h", dst: "arcade.h" }],
     runtime: GBA_LIBTONC_RUNTIME,
     runtimeDirs: GBA_LIBTONC_RUNTIME_DIRS,
     lang: GBA_TONC_LANG,
@@ -2204,6 +2245,7 @@ TEMPLATES.gba = {
   },
   puzzle: {
     main: "templates/puzzle.c",
+    extraSources: [{ src: "templates/arcade.h", dst: "arcade.h" }],
     runtime: GBA_LIBTONC_RUNTIME,
     runtimeDirs: GBA_LIBTONC_RUNTIME_DIRS,
     lang: GBA_TONC_LANG,
@@ -2222,6 +2264,7 @@ TEMPLATES.gba = {
   },
   sports: {
     main: "templates/sports.c",
+    extraSources: [{ src: "templates/arcade.h", dst: "arcade.h" }],
     runtime: GBA_LIBTONC_RUNTIME,
     runtimeDirs: GBA_LIBTONC_RUNTIME_DIRS,
     lang: GBA_TONC_LANG,
@@ -2241,6 +2284,7 @@ TEMPLATES.gba = {
   },
   racing: {
     main: "templates/racing.c",
+    extraSources: [{ src: "templates/arcade.h", dst: "arcade.h" }],
     runtime: GBA_LIBTONC_RUNTIME,
     runtimeDirs: GBA_LIBTONC_RUNTIME_DIRS,
     lang: GBA_TONC_LANG,
@@ -2265,7 +2309,7 @@ TEMPLATES.gba = {
     runtimeDirs: GBA_LIBGBA_RUNTIME_DIRS,
     lang: GBA_LIBGBA_LANG,
     ext: ".gba",
-    describe: "Alternate GBA C starter using devkitPro's libgba SDK. MODE_3 framebuffer + red pixel. Pass runtime:'libgba' to build({output:'run'}) - or just use the Tonc path (gba_hello_tonc) which is better aligned with what published tutorials teach.",
+    describe: "Alternate GBA C starter using devkitPro's libgba SDK. MODE_3 framebuffer, sunset skyline, D-pad flight and PSG music. Pass runtime:'libgba' to build({output:'run'}) - or just use the Tonc path (gba_hello_tonc) which is better aligned with what published tutorials teach.",
   },
   // maxmod music demo. Ships a hand-authored CC0 chiptune.xm +
   // its pre-built soundbank.bin. build({output:'run'}) must be called with
@@ -2314,28 +2358,28 @@ TEMPLATES.atari2600 = {
     runtime: [],
     lang: "6507 assembly (dasm)",
     ext: ".a26",
-    describe: "Hello, 2600. Blue background + white player sprite + joystick movement. Race-the-beam scanline-by-scanline rendering; demonstrates VSYNC/VBLANK/visible/overscan frame structure.",
+    describe: "Steer a sprite across a layered gradient. Fire plays a short tone. Shows VSYNC, VBLANK, visible scanlines and overscan.",
   },
   paddle: {
     main: "templates/paddle.asm",
     runtime: [],
     lang: "6507 assembly (dasm)",
     ext: ".a26",
-    describe: "Paddle-and-ball scaffold. Two 8-pixel paddles (P0 + P1), one 2-pixel ball (BL), top + bottom walls (PF). Left paddle on joystick, right paddle AI chases ball Y. Demonstrates multi-object positioning via RESP0/RESP1/RESBL.",
+    describe: "Face a CPU opponent with joystick-controlled P0, P1 and a TIA ball. Demonstrates positioning, paddle contact and sound effects.",
   },
   single_screen: {
     main: "templates/single_screen.asm",
     runtime: [],
     lang: "6507 assembly (dasm)",
     ext: ".a26",
-    describe: "Dodge-the-falling-pixels scaffold. Player at bottom (P0), one falling rock (M0 missile). Demonstrates per-frame missile reset + survive-counter. Extend with multiple missiles, hit detection via TIA collision regs.",
+    describe: "Dodge the falling rock with the joystick. A TIA missile/player collision resets the survival streak. Shows hardware positioning and sound effects.",
   },
   music_demo: {
     main: "templates/music_demo.asm",
     runtime: [],
     lang: "6507 assembly (dasm)",
     ext: ".a26",
-    describe: "Two-voice TIA chiptune scaffold. Voice 0 = 32-note melody, voice 1 = 16-note bass ostinato, both driven from hand-authored (AUDF, length_frames) note tables in ROM. AUDC0=AUDC1=$04 (pure tone). Music updates happen during VBLANK (never during visible scanlines). Display is minimal - blue BG + a centered playfield band - because the point IS the audio. The note tables ARE the song; edit them and you're writing chiptune.",
+    describe: "Two TIA voices play a 32-note lead against a 16-note bass. The mirrored meter changes color on bass notes. Edit the pitch and duration pairs in the assembly source.",
   },
   gallery_shooter: {
     main: "templates/gallery_shooter.asm",
@@ -2357,7 +2401,7 @@ TEMPLATES.atari2600 = {
     runtime: [],
     lang: "6507 assembly (dasm)",
     ext: ".a26",
-    describe: "FLAK FRENZY - Atari 2600 gallery shooter (a genre the TIA suits) to the full contract: a drawn FLAK/FRENZY title banner (asymmetric playfield, not text mode), title/play/game-over state machine, P0 ship + P1 with NUSIZ replication for a 2x3 invader formation (one GRP1 write draws the whole replicated row) + M0 shot, TIA hardware-collision hit detection, score + in-session hi-score on the title (no battery), TIA SFX + a title jingle + game-over tune on separate voices, RIOT-timer frame pacing, the SBC-#15 RESP/HMOVE positioning idiom, SWCHA per-check re-read discipline. 1P by design - a gallery-shooter kernel already spends its scanline budget on the ship + replicated formation + shot (2P alternating turns left as a cheap fork).",
+    describe: "FLAK FRENZY - Steer left or right and hold fire. Two ranks of three ships close ranks on each hit and advance faster each wave. Demonstrates NUSIZ copies, hardware collisions, buffered scanline graphics, TIA music and a session high score.",
     players: "1 (gallery-shooter kernel budget; 2P alternating turns left as a fork)",
     sram: "none - no persistent storage on real 2600 hardware; hi-score is in-session only",
     mechanics: ["player ship + shot", "NUSIZ-replicated invader formation", "TIA hardware-collision hit detection", "formation march + score", "session hi-score", "title/play/game-over state machine"],
@@ -2375,7 +2419,7 @@ TEMPLATES.atari2600 = {
     runtime: [],
     lang: "6507 assembly (dasm)",
     ext: ".a26",
-    describe: "RAPID RALLY - complete 2600 head-to-head paddle game: drawn title screen, 1P vs AI or 2P versus (port-1 stick drives the right paddle), rally counter, TIA SFX + title jingle, auto-return to title, IN-SESSION hi-score (no battery on real 2600 hardware - noted in-source). Teaches the machine itself: 2-line kernel, RESP positioning, SWCHA re-read discipline, score-mode dual color.",
+    describe: "RAPID RALLY - Play against the CPU or another player. Hold fire on contact for a power return. Includes rally records, score-mode digits, two-line rendering and TIA music.",
     players: "1-2 (1P vs AI / 2P simultaneous versus)",
     sram: "none - the 2600 has no persistent storage on real hardware; hi-score is in-session only",
     mechanics: ["paddle versus (1P AI / 2P)", "rally counter", "score-to-limit match flow", "auto title return", "session hi-score"],
@@ -2392,7 +2436,7 @@ TEMPLATES.atari2600 = {
     runtime: [],
     lang: "6507 assembly (dasm)",
     ext: ".a26",
-    describe: "SWERVE STREAK - complete Atari 2600 top-down road racer to the full contract: a drawn SWERVE/STREAK title banner (asymmetric playfield, not text mode), title/play/game-over state machine, P0 player car (LEFT/RIGHT to weave) on a reflected-playfield road (PF0 rails + a PF2 centre dash that crawls DOWN every frame via a scroll-phase offset to convey speed), P1/M0 descending traffic you dodge, TIA hardware-collision crash, distance score + in-session hi-score on the title (no battery), TIA engine/crash SFX + a title jingle + game-over tune, RIOT-timer pacing, SBC-#15 RESP positioning. 1P by design - the road kernel already spends its scanline budget on the road + your car + a rival + a hazard (2P best-distance alternating runs left as a fork). NOTE: the 2600 has no hardware scroll, so forward motion is the dashed line + descending traffic animated each frame.",
+    describe: "SWERVE STREAK - Steer between rivals and hazards. Hold fire for a faster pass and more distance points. Includes a scrolling dash pattern, mirrored rails, collision latches, TIA music and a session distance record.",
     players: "1 (road kernel budget; 2P best-distance alternating runs left as a fork)",
     sram: "none - no persistent storage on real 2600 hardware; best distance is in-session only",
     mechanics: ["lane weaving", "descending traffic dodging", "TIA hardware-collision crash", "distance scoring + speed ramp", "session hi-score", "title/play/game-over state machine"],
@@ -2410,7 +2454,7 @@ TEMPLATES.atari2600 = {
     runtime: [],
     lang: "6507 assembly (dasm)",
     ext: ".a26",
-    describe: "PERCH PATROL - complete Atari 2600 single-screen platformer (the classic 2600 single-screen idiom) to the full contract: a drawn PERCH/PATROL title banner (asymmetric playfield, not text mode), title/play/game-over state machine, P0 hero with fixed-point gravity + a jump arc (FIRE), land-on-ledge collision tested in CODE against a per-row playfield LEVEL table (the same table the kernel draws, so picture and physics never disagree), a bouncing coin (BL) to grab and a patrolling spike (M0) to dodge via TIA hardware-collision, score + in-session hi-score on the title (no battery), TIA SFX + a title jingle + game-over tune, RIOT-timer pacing, SBC-#15 RESP/HMOVE positioning. The 2600 has NO hardware scroll/tilemap - the natural platformer is a FIXED screen (real games flip whole screens), so this one is too.",
+    describe: "PERCH PATROL - Catch a bouncing coin and avoid the patrolling spike. Jump with fire or up, then release early for a short hop. Uses a mirrored playfield, a two-line kernel, per-ledge collision, TIA music and session high scores.",
     players: "1 (single-screen kernel budget; an enemy/second hero is left as a fork)",
     sram: "none - no persistent storage on real 2600 hardware; hi-score is in-session only",
     mechanics: ["gravity + jump arc", "land-on-ledge collision in CODE (PF LEVEL table)", "coin pickup (BL) + spike dodge (M0) via TIA collision", "score + session hi-score", "title/play/game-over state machine"],
@@ -2428,7 +2472,7 @@ TEMPLATES.atari2600 = {
     runtime: [],
     lang: "6507 assembly (dasm)",
     ext: ".a26",
-    describe: "TILE TWINS - complete Atari 2600 memory match-pairs puzzle to the full contract: a drawn TILE/TWINS title banner (asymmetric playfield), title/play/game-over state machine, an 8-tile board (4 pairs) drawn as a vertical stack of full-width playfield BANDS (one COLUPF per band = per-tile color, the straightforward way to show distinct values on a tilemap-less TIA), a joystick UP/DOWN cursor with a bright separator-bar highlight, FIRE to flip a tile, match-clears with a chime + mismatch flip-back after a pause, a move counter + session best (fewest flips), TIA SFX + a title jingle + win tune, RIOT-timer pacing. A REAL puzzle (deliberate, turn-based, memory-driven) - not a reflex game - and a clean 2600 fit since a static turn-based board needs no per-frame motion. The board is a Fisher-Yates LFSR shuffle, fair every game.",
+    describe: "TILE TWINS - Match four pairs in as few flips as possible. The up/down cursor wraps between ends of the board. Fire reveals a tile. Includes a shuffled board, cached band colors, TIA music and a session best.",
     players: "1 (turn-based memory puzzle; alternating-2P fewest-flips is left as a fork)",
     sram: "none - no persistent storage on real 2600 hardware; best is in-session only",
     mechanics: ["8-tile / 4-pair memory board", "cursor move + flip", "match-clear + mismatch flip-back", "Fisher-Yates board shuffle", "move counter + session best", "title/play/win state machine"],
@@ -2468,14 +2512,14 @@ TEMPLATES.atari7800 = {
     runtime: ATARI7800_SFX_RUNTIME,
     lang: "C (cc65)",
     ext: ".a78",
-    describe: "Minimal MARIA bring-up: DLL + DL pointing at one 16-pixel sprite + palette + DMA enable. The 7800 has no tilemap - display is a list of objects placed at (zone, x).",
+    describe: "A moving MARIA sprite and neon bands. Change horizontal position by editing the display-list X bytes while leaving the DLL intact.",
   },
   hello_sprite: {
     main: "templates/hello_sprite.c",
     runtime: ATARI7800_SFX_RUNTIME,
     lang: "C (cc65)",
     ext: ".a78",
-    describe: "Single sprite driven by joystick port A. Vertical movement faked by stamping the sprite at different row offsets within a 24-row canvas - real 7800 games use multi-zone DLLs for Y movement.",
+    describe: "Steer a sprite with joystick port A. Edit display-list X bytes for horizontal movement and move row pointers in the DLL for vertical movement. Includes TIA tones.",
   },
   shmup: {
     main: "templates/shmup.c",
@@ -2575,7 +2619,7 @@ TEMPLATES.atari7800 = {
     runtime: ATARI7800_MUSIC_RUNTIME,
     lang: "C (cc65)",
     ext: ".a78",
-    describe: "TIA 2-voice music demo. Hand-authored melody (voice 0, arpeggio + descending walk) and bass (voice 1, walking I-V-IV-V quarters) drive both TIA channels via parallel { distortion, freq, frames } note tables in atari7800_music.c - the tables ARE the song. TIA's 5-bit divider gives ~32 pitches, so the tune sounds primitive on purpose. Minimal pixel-art MUSIC banner on a blue background.",
+    describe: "Two-voice TIA music with a pulsing MARIA banner. Fire toggles playback. Edit the melody and bass note tables in atari7800_music.c.",
   },
 };
 
@@ -2813,7 +2857,8 @@ export async function createProjectImpl({ platform, name, path: projPath, title,
   // Putting the files alongside the source makes the project a true
   // self-contained build (you can grep MENTAL_MODEL right next to main.c).
   for (const docFile of ["MENTAL_MODEL.md", "TROUBLESHOOTING.md"]) {
-    const srcDocPath = path.join(PLATFORM_LIB_DIR, docFile);
+    // The SDK can live in another package. Guides always ship with romdevtools.
+    const srcDocPath = path.join(REPO_ROOT, "src", "platforms", platform, docFile);
     try {
       const docContents = await fs.readFile(srcDocPath, "utf-8");
       await fs.writeFile(path.join(projPath, docFile), docContents, "utf-8");
@@ -2843,7 +2888,7 @@ Compiles **C89**, not C99/C11. Stick to:
 
 `
     : "";
-  const runtimeHeaders = (tmpl?.runtime ?? []).filter((r) => /\.h$/i.test(r.dst));
+  const runtimeHeaders = [...(tmpl?.runtime ?? []), ...(tmpl?.extraSources ?? [])].filter((r) => /\.h$/i.test(r.dst));
   const runtimeAsmIncludes = (tmpl?.runtime ?? []).filter((r) => /\.(s|asm)$/i.test(r.dst));
 
   let buildBlock;
@@ -2987,7 +3032,7 @@ Compiles **C89**, not C99/C11. Stick to:
       .filter((r) => /\.c$/i.test(r.dst))
       .filter((r) => !BUILD_INTERNAL_CS.has(r.dst));
     if (runtimeCs.length > 0 && /\.c$/i.test(mainFilename)) {
-      const runtimeHs = (tmpl?.runtime ?? []).filter((r) => /\.h$/i.test(r.dst));
+      const runtimeHs = runtimeHeaders;
       const srcLines = [`    "${mainFilename}": "${mainFilename}",`]
         .concat(runtimeCs.map((r) => `    "${r.dst}": "${r.dst}",`))
         .join("\n");
@@ -3006,7 +3051,7 @@ Compiles **C89**, not C99/C11. Stick to:
     // wrapper. Surface multi-file build: main.c + any runtime .c, with
     // runtime .h files in includePaths.
     const runtimeCs = (tmpl?.runtime ?? []).filter((r) => /\.c$/i.test(r.dst));
-    const runtimeHs = (tmpl?.runtime ?? []).filter((r) => /\.h$/i.test(r.dst));
+    const runtimeHs = runtimeHeaders;
     if (runtimeCs.length > 0) {
       const srcLines = [`    "${mainFilename}": "${mainFilename}",`]
         .concat(runtimeCs.map((r) => `    "${r.dst}": "${r.dst}",`))
@@ -3032,7 +3077,9 @@ Compiles **C89**, not C99/C11. Stick to:
         : "";
       buildBlock = "```js\nbuild({\n  output: \"run\",\n  platform: \"" + platform + "\",\n  sourcesPaths: {\n" + srcLines + "\n  }," + incLine + "\n  frames: 240,\n})\n```";
     } else {
-      buildBlock = "```js\nbuild({ output: \"run\", platform: \"" + platform + "\", sourcePath: \"" + mainFilename + "\", frames: 240 })\n```";
+      const headers = Object.fromEntries(runtimeHeaders.map(({dst}) => [dst, dst]));
+      const inc = runtimeHeaders.length ? ", includePaths: " + JSON.stringify(headers) : "";
+      buildBlock = "```js\nbuild({ output: \"run\", platform: \"" + platform + "\", sourcePath: \"" + mainFilename + "\"" + inc + ", frames: 240 })\n```";
     }
   }
 
@@ -3059,20 +3106,48 @@ Compiles **C89**, not C99/C11. Stick to:
   if (tmpl?.linkerConfig) {
     filesSection += `- \`${tmpl.linkerConfig.dst}\` - ld65 linker config (memory layout, segment placement). **You own this.**\n`;
   }
-  filesSection += `\nEvery byte that compiles into your ROM is in this directory. If you move the repo somewhere else, you don't need to install anything from romdev to rebuild it - the compiler binaries are the only external dependency.\n\n`;
+  for (const { dst } of tmpl?.extraSources ?? []) {
+    filesSection += `- \`${dst}\` - companion source for the example. Keep this file beside the entry point.\n`;
+  }
+  filesSection += `\nBuild the directory with romdev to use the matching SDK and compiler.\n\n`;
 
   // Lead with the project-dir build - ONE call, no manifest. The verbose
   // output:'run' + sourcesPaths form (buildBlock) is the "editing loose
   // source" variant, shown second.
   const projectBuildBlock =
     "```js\nbuild({\n  output: \"project\",\n  platform: \"" + platform + "\",\n  path: \"" + projPath + "\",\n  outputPath: \"" + name + romExt + "\",\n})\n```";
-  const readme = `# ${title ?? name}
+  const padGuide = {
+    n64: "Use b for A, y for B and l2 for Z.",
+    ps1: "Use b for Cross, y for Square, a for Circle and x for Triangle.",
+    dreamcast: "Use b for A, a for B, y for X and x for Y.",
+  }[platform];
+  const controls = padGuide && (CANONICAL_GENRES.includes(template) || tmpl?.main === "racing/main.c")
+    ? `## Play the game
+
+After building with output "run", press Start. ${padGuide} The game reads the D-pad through up, down, left and right.
+
+\`\`\`js
+input({op:"press", button:"start", frames:8})
+input({op:"layout", platform:"${platform}"})
+\`\`\`
+
+` : "";
+  const readme = platform === "pico8" ? `# ${title ?? name}
+
+${tmpl.describe}
+
+Edit main.p8 directly. The Lua, art and sound banks travel together. See [the machine guide](MENTAL_MODEL.md) for controls and memory probes and [troubleshooting](TROUBLESHOOTING.md) for runtime issues.
+
+${projectBuildBlock}
+
+Use output "run" to load the game in FAKE-08 and inspect the first frames.
+` : `# ${title ?? name}
 
 **A working ${platform} starting point** (${lang}) - forked from the romdev \`${platform}/${template ?? "default"}\` example. It builds, runs, and renders RIGHT NOW, before you change a line.
 
-This is SCAFFOLDING, not a finished game. The gameplay is deliberately thin - treat it as placeholder and make it yours. Its value is that the hard part is already done and working: the ${platform} boot sequence, hardware init, and APIs are wired up correctly, so you evolve a running ROM instead of getting a long chain of fragile setup right from a blank file.
+Run the example once before editing it. Keep the platform setup intact while you try changing the controls, artwork or timing.
 
-${tmpl?.describe ? tmpl.describe + "\n\n" : ""}## How to make it yours
+${tmpl?.describe ? tmpl.describe + "\n\n" : ""}${controls}## How to make it yours
 
 Modify ONE thing at a time and re-run the build after each change - the working game is your regression oracle (it rendered before your edit; if it stops, your last edit broke it):
 
@@ -3104,7 +3179,7 @@ ${buildBlock}
   await fs.writeFile(path.join(projPath, "README.md"), readme, "utf-8");
   writtenFiles.push("README.md");
 
-  const gitignore = `# Build outputs\n*${romExt}\n*.o\n*.rel\n*.ihx\n*.lst\n*.map\n*.sym\n*.dbg\n\n# Editor\n.vscode/\n.idea/\n*.swp\n.DS_Store\n`;
+  const gitignore = `# Build outputs\n*${romExt}\n${platform === "pico8" ? "!main.p8\n" : ""}*.o\n*.rel\n*.ihx\n*.lst\n*.map\n*.sym\n*.dbg\n\n# Editor\n.vscode/\n.idea/\n*.swp\n.DS_Store\n`;
   await fs.writeFile(path.join(projPath, ".gitignore"), gitignore, "utf-8");
   writtenFiles.push(".gitignore");
 
@@ -3328,20 +3403,8 @@ export function registerProjectTools(server, z) {
     "examples",
     "The example-game library - one buildable, rendering starting point per platform×genre, and the ONLY way to start " +
     "a new project: **never start from a blank file - fork the nearest example and modify it into your game, even a " +
-    "very different game.** These are SCAFFOLDING, not showcases: the gameplay is intentionally thin (treat it as " +
-    "placeholder and reshape it) - their value is that they already carry the platform's boot sequence, APIs, and " +
-    "syntax wired up and WORKING, so you change 2 things while 13 keep working instead of getting 15 right from " +
-    "nothing. (Retro bring-up is a long chain of fragile hardware init with zero partial credit; a working game is a " +
-    "regression oracle.) `op`: 'list' | 'fork' | 'show' | " +
-    "'snippets' | 'copySnippets'.\n" +
-    "'list': the mechanics map - every example with its kind (game vs minimal reference), mechanics inventory, " +
-    "hardware techniques demonstrated (with file+marker anchors for op:'show'), players, SRAM. Use it to pick the " +
-    "example whose CORE LOOP is nearest your game; fork that one, then op:'show' OTHER examples for techniques to graft.\n" +
-    "'fork': copy an example into a NEW project dir as YOUR game - sources + every runtime file + crt0 + linker cfg + " +
-    "README, self-contained, renamed throughout (project name, game title where the code carries one). Builds and runs " +
-    "before you change a line. Then: modify one thing at a time, re-running build({output:'run'}) after each.\n" +
-    "'show': read a donor example WITHOUT forking it - a whole file, or one marked technique block (extracted by its " +
-    "HARDWARE IDIOM marker, including the dependency header that says what the block needs to survive a transplant).\n" +
+    "very different game.** Keep the running example as a baseline for changes to mechanics, input, graphics and audio. " +
+    "`op`: 'list' | 'fork' | 'show' | " +
     "'snippets'/'copySnippets': the legacy vetted-snippet library (browse/fetch/copy). Prefer forking + grafting from " +
     "real games; snippets remain for one-off references.",
     {

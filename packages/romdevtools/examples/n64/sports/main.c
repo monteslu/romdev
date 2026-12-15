@@ -1,5 +1,5 @@
 /*
- * sports/main.c - SLAM COURT: 3D Nintendo 64 air hockey.
+ * sports/main.c - FROST CUP: 3D Nintendo 64 air hockey.
  *
  * You hold the near mallet, the computer the far one. Knock the puck into the
  * goal mouth at the far end and keep it out of yours. The puck keeps the speed
@@ -8,13 +8,13 @@
  *
  * What it shows off:
  *   - an arena in perspective: a textured table, lit boards and goal frames,
- *     painted lines, sloped stands with a crowd texture, blob shadows
+ *     painted lines, snow-covered slopes with trees, blob shadows
  *   - circle-against-circle collision with the mallet's own velocity added to
  *     the bounce, a computer opponent that tracks and strikes
  *   - a match flow: serve, rally, goal, first to 7
  *
  * Controls: D-pad moves your mallet (all four directions, your half only),
- * START begins and restarts.
+ * A lunges. Hold B for a wider, slower guard. START begins and restarts.
  *
  * Coordinates: the table is 12 wide (x from -6 to 6) and 24 long (z from -12
  * at your end to 12 at the far end). The goal mouths are 4.4 wide.
@@ -30,10 +30,11 @@
 #define WIN_SCORE 7
 
 enum { TITLE, SERVE, RALLY, GOAL, OVER };
-enum { TEX_TABLE, TEX_CROWD };
+enum { TEX_TABLE };
 
-static const color DARK = RGB(14, 16, 34), BOARD = RGB(200, 60, 50);
+static const color DARK = RGB(14, 16, 34), BOARD = RGB(38, 71, 147);
 
+static int guard, dash;
 static int state, wait, score_you, score_cpu, last_scorer, clock;
 static fix px, pz, pvx, pvz;                 /* puck */
 static fix mx, mz, mvx, mvz;                 /* your mallet + its velocity */
@@ -61,25 +62,12 @@ static void make_textures(void)
     int x, y;
     for (y = 0; y < TEX_SIZE; y++) for (x = 0; x < TEX_SIZE; x++) {       /* table: pale blue with air holes */
         int n = (int)(n64_rand() & 7), hole = ((x & 7) == 3 && (y & 7) == 3), edge = (x == 0 || y == 0);
-        texel t = TEXEL(214 + n, 228 + n, 244);
+        texel t = TEXEL(174 + n + (x+y)/2, 218 + n, 249);
         if (hole) t = TEXEL(150, 170, 200);
-        if (edge) t = TEXEL(196, 212, 232);
+        if (edge) t = TEXEL(169, 207, 236);
         tex[y * TEX_SIZE + x] = t;
     }
     n64_texture(TEX_TABLE, tex);
-    for (y = 0; y < TEX_SIZE; y++) for (x = 0; x < TEX_SIZE; x++) {       /* crowd: rows of heads and shirts */
-        unsigned int r = n64_rand();
-        int row = y & 7, head = row < 3 && ((x + (y >> 3) * 2) & 3) < 2;
-        texel t = TEXEL(30, 30, 52);
-        if (head) t = TEXEL(200 + (r & 31), 160 + (r & 31), 130);
-        else if (row >= 3 && row < 7) {
-            static const unsigned char SHIRT[4][3] = { {200, 60, 60}, {60, 110, 200}, {230, 200, 70}, {70, 170, 110} };
-            const unsigned char *s = SHIRT[((x >> 2) + (y >> 3) * 3) & 3];
-            t = TEXEL(s[0], s[1], s[2]);
-        }
-        tex[y * TEX_SIZE + x] = t;
-    }
-    n64_texture(TEX_CROWD, tex);
 }
 
 /* ── GAME LOGIC (clay): rules, physics and tuning - reshape freely ── */
@@ -91,12 +79,13 @@ static void place_serve(int toward_you)
     state = SERVE; wait = FPS;
 }
 
-static void new_match(void) { score_you = score_cpu = 0; place_serve(1); }
+static void new_match(void) { guard=dash=0; score_you = score_cpu = 0; place_serve(1); }
 
 /* push the puck out of a mallet and bounce it, adding the mallet's own motion */
 static void hit(fix ax, fix az, fix avx, fix avz)
 {
     fix dx = px - ax, dz = pz - az, d2 = FMUL(dx, dx) + FMUL(dz, dz), reach = MALLET_R + PUCK_R, d, nx, nz, rel, sp;
+    if (guard && az<0) reach+=FIXF(0.34f);
     if (d2 >= FMUL(reach, reach)) return;
     d = fsqrt(d2);
     if (d < FIXF(0.05f)) { dx = 0; dz = FIX(1); d = FIX(1); }
@@ -104,6 +93,7 @@ static void hit(fix ax, fix az, fix avx, fix avz)
     px = ax + FMUL(nx, reach); pz = az + FMUL(nz, reach);             /* separate */
     rel = FMUL(pvx - avx, nx) + FMUL(pvz - avz, nz);                  /* closing speed along the normal */
     if (rel < 0) {
+        n64_cue(az < 0 ? 494 : 370);
         pvx -= FMUL(nx, rel) * 2; pvz -= FMUL(nz, rel) * 2;           /* reflect */
         pvx += FMUL(avx, FIXF(0.6f)); pvz += FMUL(avz, FIXF(0.6f));   /* and take some of the swing */
     }
@@ -136,12 +126,20 @@ static void update(unsigned int pad, int demo)
     /* your mallet (the title screen plays it by itself) */
     if (demo) computer(&mx, &mz, -1, FIXF(0.17f));
     else {
-        if (pad & PAD_LEFT) mx -= FIXF(0.3f);
-        if (pad & PAD_RIGHT) mx += FIXF(0.3f);
-        if (pad & PAD_UP) mz += FIXF(0.3f);
-        if (pad & PAD_DOWN) mz -= FIXF(0.3f);
-        mx = clampf(mx, -HALF_W + MALLET_R, HALF_W - MALLET_R);
-        mz = clampf(mz, -HALF_L + MALLET_R, -MALLET_R);
+        /* A short lunge has a recovery window. */
+        fix pace,radius;
+        if (dash) dash--;
+        guard = (pad & PAD_ALT) && dash<=25;
+        pace = guard ? FIXF(0.14f) : FIXF(0.3f);
+        radius = MALLET_R + (guard ? FIXF(0.34f) : 0);
+        if (!guard && !dash && (pad & PAD_ACTION) && !(prev_pad & PAD_ACTION)) { dash=30; n64_cue(660); }
+        if (pad & PAD_LEFT) mx -= pace;
+        if (pad & PAD_RIGHT) mx += pace;
+        if (pad & PAD_UP) mz += pace;
+        if (pad & PAD_DOWN) mz -= pace;
+        if (dash>25) mz+=FIXF(0.38f);
+        mx = clampf(mx, -HALF_W+radius, HALF_W-radius);
+        mz = clampf(mz, -HALF_L+radius, -radius);
     }
     mvx = mx - ox; mvz = mz - oz;
 
@@ -165,7 +163,7 @@ static void update(unsigned int pad, int demo)
                 if (fabs_(pz) > HALF_L + FIX(1)) {             /* fully in */
                     last_scorer = pz > 0 ? 0 : 1;
                     if (last_scorer == 0) score_you++; else score_cpu++;
-                    state = GOAL; wait = 2 * FPS;
+                    n64_cue(last_scorer == 0 ? 988 : 147); state = GOAL; wait = 2 * FPS;
                 }
             } else { pz = pz > 0 ? HALF_L - PUCK_R : -HALF_L + PUCK_R; pvz = -pvz; }
         }
@@ -184,15 +182,21 @@ static void shadow_at(fix x, fix z, fix r)
 {
     n64_model(x, FIXF(0.03f), z, 0);
     n64_layer(LAYER_SHADOW); n64_blend(1);
-    n64_quad3d(V(-r, 0, r), V(r, 0, r), V(r, 0, -r), V(-r, 0, -r), RGB(0, 0, 40));
+    n64_taper(r,r,0,FIX(1),RGB(12,48,104),RGB(12,48,104));
     n64_blend(0); n64_layer(LAYER_OBJECT);
 }
 
 static void draw_mallet(fix x, fix z, color c)
 {
-    shadow_at(x + FIXF(0.2f), z - FIXF(0.2f), FIXF(1.05f));
-    box_at(x, FIXF(0.22f), z, MALLET_R, FIXF(0.22f), MALLET_R, c);
-    box_at(x, FIXF(0.72f), z, FIXF(0.38f), FIXF(0.32f), FIXF(0.38f), n64_mix(c, RGB(255, 255, 255), 90));
+    fix radius=MALLET_R+(guard && z<0 ? FIXF(0.34f) : 0);
+    color rim=guard && z<0 ? RGB(137,255,111) : RGB(248,251,255);
+    shadow_at(x+FIXF(0.12f),z-FIXF(0.11f),radius);
+    n64_model(x,FIXF(0.06f),z,0);
+    n64_taper(radius,radius,FIXF(0.33f),FIXF(0.92f),RGB(27,39,76),c);
+    n64_model(x,FIXF(0.4f),z,0);
+    n64_taper(radius*4/5,radius*4/5,FIXF(0.07f),FIX(1),rim,rim);
+    n64_model(x,FIXF(0.47f),z,0);
+    n64_taper(FIXF(0.49f),FIXF(0.49f),FIXF(0.58f),FIXF(0.72f),c,n64_mix(c,rim,73));
 }
 
 static void draw_world(void)
@@ -203,24 +207,25 @@ static void draw_world(void)
 
     n64_camera(sway + (px >> 3), FIXF(10.5f), FIX(-21), 0, FIX(-17));
     n64_clear(DARK);
-    n64_backdrop(0, SCREEN_H, RGB(8, 10, 26), RGB(44, 48, 92));      /* the hall floor is just the backdrop */
-    n64_fog(0, 0, 0);
-    n64_model(0, 0, 0, 0);
-
-    /* stands: two sloped banks of crowd either side, one behind the far goal */
-    n64_layer(LAYER_GROUND);
-    for (i = -3; i < 3; i++)
-        for (k = 0; k < 2; k++) {
-            fix z0 = FIX(i * 5), z1 = z0 + FIX(5), y0 = FIX(k * 3), y1 = y0 + FIX(3), x0 = FIX(9 + k * 3), x1 = x0 + FIX(3);
-            color lo = RGB(110 - k * 20, 110 - k * 20, 120), hi = RGB(84 - k * 20, 84 - k * 20, 100);
-            n64_tquad(TEX_CROWD, V(x1, y1, z1), V(x1, y1, z0), V(x0, y0, z0), V(x0, y0, z1), hi, hi, lo, lo);
-            n64_tquad(TEX_CROWD, V(-x1, y1, z0), V(-x1, y1, z1), V(-x0, y0, z1), V(-x0, y0, z0), hi, hi, lo, lo);
-        }
-    for (i = -3; i < 3; i++) {
-        fix x0 = FIX(i * 4), x1 = x0 + FIX(4);
-        n64_tquad(TEX_CROWD, V(x0, FIX(6), FIX(22)), V(x1, FIX(6), FIX(22)), V(x1, 0, FIX(16)), V(x0, 0, FIX(16)),
-                  RGB(70, 70, 90), RGB(70, 70, 90), RGB(100, 100, 112), RGB(100, 100, 112));
+    /* Aurora in narrow gradient bands behind a double row of snowy firs. */
+    n64_backdrop(0,92,RGB(15,26,77),RGB(110,207,222));
+    for (i=0;i<64;++i) {
+        int h=56+F2I(14*n64_sin(FIX(clock+i*5)))+F2I(7*n64_cos(FIX(i*11-clock)));
+        n64_grect(i*5,0,5,h,RGB(19,26,88),RGB(61,238,201));
+        n64_grect(i*5,h,5,92-h,RGB(61,238,201),RGB(110,134,210));
     }
+    n64_backdrop(92,240,RGB(211,238,250),RGB(114,156,213));
+    for (i=0;i<76;++i) n64_rect((i*71+i*i*13+clock/3)%320,(i*53+clock)%235,2,2,RGB(250,254,255));
+    n64_fog(0,0,0);
+    for (k=-1;k<=1;k+=2) for (i=0;i<11;++i) {
+        fix x=k*FIX(10+i%3*2),z=FIX(-12+i*4),h=FIX(5+(i*7)%4);
+        n64_model(x,FIX(-1),z,0);
+        n64_taper(FIX(3),FIX(3),h,0,RGB(26,45,90),RGB(65,169,168));
+        n64_model(x,h/3,z,0);
+        n64_taper(FIXF(2.1f),FIXF(2.1f),h*2/3,0,RGB(159,203,245),RGB(244,254,255));
+    }
+    n64_model(0,0,0,0);
+    n64_layer(LAYER_GROUND);
     /* the table: 6 x 8 textured tiles, brighter under the centre lights */
     for (i = 0; i < 8; i++)
         for (k = 0; k < 6; k++) {
@@ -236,6 +241,18 @@ static void draw_world(void)
         fix z0 = k * FIXF(11.9f), z1 = k * FIXF(9.6f), a = k > 0 ? z0 : z1, b = k > 0 ? z1 : z0;
         n64_gquad(V(-GOAL_HALF, FIXF(0.02f), a), V(GOAL_HALF, FIXF(0.02f), a), V(GOAL_HALF, FIXF(0.02f), b), V(-GOAL_HALF, FIXF(0.02f), b),
                   n64_mix(line, RGB(255, 255, 255), 150), n64_mix(line, RGB(255, 255, 255), 150), line, line);
+    }
+    n64_layer(LAYER_OBJECT);
+
+    /* Center circle and face-off spots. */
+    n64_layer(LAYER_DECAL);
+    n64_model(0,FIXF(0.04f),0,0);
+    n64_taper(FIX(2),FIX(2),0,FIX(1),line,line);
+    n64_model(0,FIXF(0.06f),0,0);
+    n64_taper(FIXF(1.83f),FIXF(1.83f),0,FIX(1),RGB(163,206,242),RGB(212,238,255));
+    for (i=-1;i<=1;i+=2) for (k=-1;k<=1;k+=2) {
+        n64_model(FIX(i*3),FIXF(0.04f),FIX(k*6),0);
+        n64_taper(FIXF(0.25f),FIXF(0.25f),0,FIX(1),red,red);
     }
     n64_layer(LAYER_OBJECT);
 
@@ -258,15 +275,18 @@ static void draw_world(void)
     if (state != GOAL || (wait & 8)) {                     /* the puck fades in and out after a goal */
         shadow_at(px + FIXF(0.12f), pz - FIXF(0.12f), FIXF(0.55f));
         n64_model(px, FIXF(0.14f), pz, FIX(clock * 5));
-        n64_box(PUCK_R, FIXF(0.13f), PUCK_R, RGB(30, 30, 36));
+        n64_taper(PUCK_R,PUCK_R,FIXF(0.17f),FIX(1),RGB(4,10,30),RGB(33,33,55));
         n64_model(px, FIXF(0.28f), pz, FIX(clock * 5));
-        n64_box(FIXF(0.3f), FIXF(0.02f), FIXF(0.3f), RGB(240, 90, 60));
+        n64_taper(FIXF(0.32f),FIXF(0.32f),FIXF(0.05f),FIX(1),red,red);
     }
     draw_mallet(mx, mz, RGB(60, 190, 240));
 }
 
 static void draw_hud(void)
 {
+    n64_panel(8,209,64,21,RGB(18,31,64));
+    n64_text(14,213,guard?"GUARD":"DASH",RGB(240,250,255));
+    n64_rect(14,223,52*(30-dash)/30,3,guard?RGB(137,255,111):RGB(59,239,229));
     n64_panel(100, 6, 120, 26, RGB(10, 14, 40));
     n64_text(106, 9, "YOU", RGB(110, 210, 250));
     n64_text(190, 9, "CPU", RGB(250, 200, 80));
@@ -294,10 +314,11 @@ int main(void)
             update(0, 1);
             if (state == OVER) new_match();
             draw_world();
-            n64_text_big(70, 36, 3, "SLAM COURT", RGB(255, 226, 80));
-            n64_text(98, 68, "AIR HOCKEY, FIRST TO 7", RGB(255, 255, 255));
-            n64_text(110, 204, "PRESS START", n64_mix(RGB(255, 255, 255), RGB(110, 140, 200), (n64_sin(FIX(clock * 4)) >> 9) + 128));
-            if (start) { title = 0; new_match(); }
+            n64_logo(21,4,"FROST CUP",RGB(255,255,233),RGB(46,209,250));
+            n64_panel(54,192,212,34,RGB(10,28,54));
+            n64_text(67,199,"A DASH    B GUARD    FIRST TO 7",RGB(255,255,255));
+            n64_text(127,213,"PRESS START",n64_mix(RGB(255,255,255),RGB(46,209,250),128+(n64_sin(FIX(n64_frame*4))>>9)));
+            if (start) { n64_cue(880); title = 0; new_match(); }
         } else {
             if (state != OVER) update(pad, 0); else clock++;
             draw_world();
@@ -308,6 +329,11 @@ int main(void)
                 n64_text(92, 130, "START FOR A REMATCH", RGB(255, 255, 255));
                 if (start) new_match();
             }
+        }
+        /* Lead in Hz. The bass follows the first note of each bar. */
+        {
+            static const unsigned short song[16] = { 440, 0, 554, 659, 740, 659, 554, 0, 494, 554, 440, 0, 330, 440, 370, 415 };
+            n64_music(song, 4);
         }
         prev_pad = pad;
         n64_flip();

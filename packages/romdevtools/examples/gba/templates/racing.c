@@ -17,8 +17,8 @@
  *   GAME LOGIC (clay) - road art, traffic, speeds, tuning: reshape freely.
  *
  * What depends on what:
- *   gba_sfx.{h,c} - PSG sound: sfx_tone/sfx_noise one-shots + the music loop
- *     (sfx_music_tick once per frame - forget it and the game is silent).
+ *   arcade.h - OBJ display lettering and a two-bar PSG pattern. Call
+ *     groove each frame. gba_sfx.{h,c} supplies one-shot effects.
  *   libtonc (the build links it) - VBlankIntrWait/key_poll/TTE/lu_sin/lu_cos/
  *     tonccpy and the affine-BG matrix registers (REG_BG2PA..PD, BG2X/Y).
  *
@@ -41,7 +41,7 @@
  */
 
 #include <tonc.h>
-#include "gba_sfx.h"
+#include "arcade.h"
 
 /* The title screen renders this - examples({op:'fork'}) stamps your game's
  * name here automatically. Keep it ≤16 chars of A-Z 0-9 space dash. */
@@ -67,18 +67,30 @@
 #define SLOT_CAR     0
 #define SLOT_TRAFFIC 1
 
-#define TILE_CAR     1          /* OBJ tile 1 = player car (4bpp 8x8)        */
-#define TILE_RIVAL   2          /* OBJ tile 2 = oncoming/rival car           */
+#define TILE_CAR     1          /* OBJ tiles 1..4 = 16x16 player car        */
+#define TILE_RIVAL   5          /* OBJ tiles 5..8 = 16x16 rival car           */
 
 /* 4bpp sprite tiles (8 rows × 32 bits; each nibble is a palette index within
  * the sprite's palbank. Index 0 = transparent). */
-static const u32 tile_car[8] = {       /* your car, nose up, bright cockpit  */
-    0x00133100, 0x01333310, 0x13322331, 0x13333331,
-    0x13333331, 0x13311331, 0x13000031, 0x01000010,
+static const u32 tile_car[32] = {
+    0x33330000, 0x11222300, 0x21112130, 0x21111130,
+    0x21111433, 0x55555433, 0x44444533, 0x44444430,
+    0x00003333, 0x00322211, 0x03121112, 0x03111112,
+    0x33411112, 0x33455555, 0x33544444, 0x03444444,
+    0x21112130, 0x21111130, 0x21111433, 0x44444433,
+    0x21111133, 0x11166630, 0x33333330, 0x33300330,
+    0x03121112, 0x03111112, 0x33411112, 0x33444444,
+    0x33111112, 0x03666111, 0x03333333, 0x03300333,
 };
-static const u32 tile_rival[8] = {     /* traffic, tail up (you overtake it) */
-    0x01000010, 0x13000031, 0x13311331, 0x13333331,
-    0x13333331, 0x13322331, 0x01333310, 0x00133100,
+static const u32 tile_rival[32] = {
+    0x33330000, 0x11222300, 0x11111130, 0x11111130,
+    0x55555433, 0x44444433, 0x44444433, 0x11111130,
+    0x00003333, 0x00322211, 0x03111111, 0x03111111,
+    0x33455555, 0x33444444, 0x33444444, 0x03111111,
+    0x11111130, 0x11111130, 0x11111433, 0x44444433,
+    0x11111133, 0x11122230, 0x33333330, 0x33300330,
+    0x03111111, 0x03111111, 0x33411111, 0x33444444,
+    0x33111111, 0x03222111, 0x03333333, 0x03300333,
 };
 
 /* ── GAME LOGIC (clay - reshape freely) - game state (plain BSS).
@@ -268,18 +280,19 @@ static void road_build(void) {
     static u8 rmap[1024];
     int x, y, tx, ty;
 
-    pal_bg_mem[RC + 0] = RGB15(3, 14, 5);    /* grass green (vivid)        */
-    pal_bg_mem[RC + 1] = RGB15(6, 20, 8);    /* grass highlight            */
-    pal_bg_mem[RC + 2] = RGB15(7, 7, 9);     /* asphalt dark               */
-    pal_bg_mem[RC + 3] = RGB15(11, 11, 13);  /* asphalt light (dither)     */
+    pal_bg_mem[RC + 0] = RGB15(2, 8, 9);    /* grass green (vivid)        */
+    pal_bg_mem[RC + 1] = RGB15(4, 12, 11);    /* grass highlight            */
+    pal_bg_mem[RC + 2] = RGB15(5, 5, 8);     /* asphalt dark               */
+    pal_bg_mem[RC + 3] = RGB15(7, 7, 11);  /* asphalt light (dither)     */
     pal_bg_mem[RC + 4] = RGB15(31, 31, 22);  /* lane dash (warm white)     */
     pal_bg_mem[RC + 5] = RGB15(31, 18, 4);   /* centre line (hot amber)    */
     pal_bg_mem[RC + 6] = RGB15(28, 30, 31);  /* shoulder (near-white)      */
 
+    pal_bg_mem[RC+7] = RGB15(29,5,7);
     for (y = 0; y < 8; y++)
         for (x = 0; x < 8; x++) {
             tiles[T_GRASS][y * 8 + x]    = (u8)(((x + y) & 3) ? RC : RC + 1);
-            tiles[T_SHOULDER][y * 8 + x] = (u8)(RC + 6);
+            tiles[T_SHOULDER][y * 8 + x] = (u8)(RC + 6 + (y>>2));
             tiles[T_ASPHALT][y * 8 + x]  = (u8)(((x * 3 + y * 5) % 7) ? RC + 2 : RC + 3);
             /* dash: a fat vertical stripe, dashed every other tile-row band */
             tiles[T_DASH][y * 8 + x]     = (u8)((x >= 3 && x <= 4 && y < 5) ? RC + 4 : RC + 2);
@@ -329,12 +342,11 @@ static void draw_hud_numbers(void) {
 static void enter_title(void) {
     state = ST_TITLE;
     tte_erase_screen();
-    tte_write("#{P:64,40}" GAME_TITLE);
     tte_write("#{P:76,72}PRESS START");
     tte_write("#{P:84,92}BEST");
     draw_num(128, 92, best, 5);
     tte_write("#{P:20,116}LEFT RIGHT STEER - A B SPEED");
-    tte_write("#{P:44,128}1P ENDLESS - NO LINK 2P");
+    tte_write("#{P:44,128}MAX SPEED PASS +5");
 }
 
 static void enter_play(void) {
@@ -448,7 +460,14 @@ static void update_play(void) {
     for (i = 0; i < MAX_TRAFFIC; i++) {
         if (!tr_alive[i]) continue;
         tr_y[i] = (s16)(tr_y[i] + speed + 1);   /* a touch faster than scroll */
-        if (tr_y[i] > SCREEN_H) { tr_alive[i] = 0; sfx_tone(2, 700, 2); }
+        if (tr_y[i] > SCREEN_H) {
+            tr_alive[i] = 0;
+            if (speed == SPEED_MAX && dist <= 64995) {
+                dist += 5;
+                draw_hud_numbers();
+                sfx_tone(1, 1860, 10);
+            }
+        }
     }
     if (++spawn_timer >= (u8)(28 - speed * 2)) {   /* denser at higher speed  */
         spawn_timer = 0;
@@ -476,18 +495,18 @@ static void stage_sprites(void) {
     int i;
     int playing = (state == ST_PLAY);
     /* player car (blinks during the post-crash grace) */
-    obj_set_attr(&obj_buffer[SLOT_CAR], ATTR0_SQUARE, ATTR1_SIZE_8,
+    obj_set_attr(&obj_buffer[SLOT_CAR], ATTR0_SQUARE, ATTR1_SIZE_16,
                  (u16)(ATTR2_PALBANK(0) | TILE_CAR));
     {
         int hide = !playing || (invuln && (invuln & 2));
-        obj_set_pos(&obj_buffer[SLOT_CAR], hide ? 250 : car_x, hide ? 200 : CAR_Y);
+        obj_set_pos(&obj_buffer[SLOT_CAR], hide ? 250 : car_x-4, hide ? 200 : CAR_Y-4);
     }
     for (i = 0; i < MAX_TRAFFIC; i++) {
         int on = playing && tr_alive[i];
-        obj_set_attr(&obj_buffer[SLOT_TRAFFIC + i], ATTR0_SQUARE, ATTR1_SIZE_8,
+        obj_set_attr(&obj_buffer[SLOT_TRAFFIC + i], ATTR0_SQUARE, ATTR1_SIZE_16,
                      (u16)(ATTR2_PALBANK(1) | TILE_RIVAL));
         obj_set_pos(&obj_buffer[SLOT_TRAFFIC + i],
-                    on ? slot_x(tr_slot[i]) : 250, on ? tr_y[i] : 200);
+                    on ? slot_x(tr_slot[i])-4 : 250, on ? tr_y[i]-4 : 200);
     }
 }
 
@@ -517,11 +536,17 @@ int main(void) {
 
     road_build();                      /* affine BG2: tiles + map + BG2CNT     */
 
+    for (int p = 0; p < 2; ++p) {
+        pal_obj_bank[p][4] = 0x2442;
+        pal_obj_bank[p][5] = 0x5ACA;
+        pal_obj_bank[p][6] = 0x0C5F;
+    }
     oam_init(obj_buffer, 128);         /* hides all 128, matrices = identity   */
 
     irq_init(NULL);
     irq_add(II_VBLANK, NULL);
 
+    logo_load(GAME_TITLE, 0x4fff, 0x167f, 0x1074);
     sfx_init();                        /* APU on; music loop ticks below       */
 
     /* TTE text on BG1 (4bpp char block 2, screenblock 30), priority 0 so text
@@ -539,7 +564,7 @@ int main(void) {
          * quicker than the 4.9ms vblank window). */
         VBlankIntrWait();
         key_poll();
-        sfx_music_tick();              /* forget this → silent game            */
+        groove("13035031530360301303503170306503", 5);              /* forget this → silent game            */
 
         if (state == ST_TITLE) {
             if (key_hit(KEY_START | KEY_A)) enter_play();
@@ -562,6 +587,7 @@ int main(void) {
         }
 
         stage_sprites();
+        logo_show(obj_buffer, sizeof(GAME_TITLE)-1, state == ST_TITLE);
         oam_copy(oam_mem, obj_buffer, 128);
     }
     return 0;

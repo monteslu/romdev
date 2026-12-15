@@ -34,8 +34,8 @@
  *   font.h - 0-9 A-Z 2bpp glyphs for all text.
  *
  * THE DESIGN (read before reshaping):
- *   Scrolling - the road is the BACKGROUND, scrolled down by INCREASING SCY
- *     each frame (raising SCY slides the BG map up under the screen = the
+ *   Scrolling - the road is the BACKGROUND, scrolled down by DECREASING SCY
+ *     each frame (lowering SCY slides the BG map down under the screen = the
  *     road rushes DOWN toward the player). Cars/traffic are sprites with
  *     their own screen Y. See the SCY-WRAP idiom below: the GB BG map is 256
  *     px tall and SCY is a plain uint8 that wraps at 256 - which lines up
@@ -75,40 +75,42 @@
  * bank-1 attribute (BG) or the sprite's OAM attr (OBJ) chose. So one grass
  * tile reads green or any other palette purely by its attribute byte. */
 static const uint8_t tile_blank[16] = { 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0 };
-static const uint8_t tile_car[16] = {            /* player car, nose up    */
-    0x18,0x00, 0x7E,0x18, 0xFF,0x3C, 0xDB,0x00,
-    0xFF,0x3C, 0xFF,0x00, 0x7E,0x18, 0x66,0x00,
+static const uint8_t tile_tail[16] = {
+    0x81, 0x7E, 0x7E, 0x3C, 0x7E, 0x24, 0xFF, 0x24,
+    0xC3, 0x3C, 0x7E, 0x7E, 0x66, 0x24, 0x00, 0x00,
 };
-static const uint8_t tile_traffic[16] = {        /* rival car, tail up      */
-    0x66,0x00, 0x7E,0x18, 0xFF,0x00, 0xFF,0x3C,
-    0xDB,0x00, 0xFF,0x3C, 0x7E,0x18, 0x18,0x00,
+static const uint8_t tile_car[16] = {
+    0x00, 0x00, 0x3C, 0x3C, 0x7E, 0x5A, 0x7E, 0x66,
+    0xFF, 0x3C, 0xE7, 0x3C, 0x66, 0x3C, 0x81, 0x7E,
 };
-/* Road-surface tiles. tile_road carries two value-1 specks so even bare
- * asphalt is never one flat colour (the render-health floor every example
- * keeps) and the specks make the vertical scroll motion visible everywhere. */
-static const uint8_t tile_road[16] = {           /* asphalt + faint specks  */
-    0x00,0xFF, 0x20,0xDF, 0x00,0xFF, 0x00,0xFF,
-    0x00,0xFF, 0x04,0xFB, 0x00,0xFF, 0x00,0xFF,
+static const uint8_t tile_traffic[16] = {
+    0x00, 0x00, 0x7E, 0x00, 0x66, 0x5A, 0x7E, 0x00,
+    0xC3, 0x3C, 0xFF, 0x3C, 0x7E, 0x24, 0x7E, 0x00,
 };
-static const uint8_t tile_edge[16] = {           /* solid shoulder line v3  */
-    0x18,0x18, 0x18,0x18, 0x18,0x18, 0x18,0x18,
-    0x18,0x18, 0x18,0x18, 0x18,0x18, 0x18,0x18,
+/* A quiet asphalt tile makes traffic easy to read at high speed. */
+static const uint8_t tile_road[16] = {
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
 };
-static const uint8_t tile_dash[16] = {           /* lane dash: 4 on 4 off   */
-    0x18,0x18, 0x18,0x18, 0x18,0x18, 0x18,0x18,
-    0x00,0x00, 0x00,0x00, 0x00,0x00, 0x00,0x00,
+static const uint8_t tile_edge[16] = {
+    0x3C, 0x18, 0x3C, 0x18, 0x3C, 0x18, 0x3C, 0x18,
+    0x24, 0x18, 0x24, 0x18, 0x24, 0x18, 0x24, 0x18,
 };
-static const uint8_t tile_grass[16] = {          /* roadside hatch v3 / v2  */
-    0xFF,0xFF, 0xBB,0xFF, 0xFF,0xFF, 0xEE,0xFF,
-    0xFF,0xFF, 0xBB,0xFF, 0xFF,0xFF, 0xEE,0xFF,
+static const uint8_t tile_dash[16] = {
+    0x18, 0x18, 0x18, 0x18, 0x18, 0x18, 0x18, 0x18,
+    0x18, 0x18, 0x18, 0x18, 0x18, 0x18, 0x18, 0x18,
 };
-static const uint8_t tile_tree[16] = {           /* roadside bush v3 over v2*/
-    0x18,0xFF, 0x3C,0xFF, 0x7E,0xFF, 0x7E,0xFF,
-    0x3C,0xFF, 0x18,0xFF, 0x18,0xFF, 0x00,0xFF,
+static const uint8_t tile_grass[16] = {
+    0x00, 0x00, 0x40, 0x00, 0x20, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x04, 0x00, 0x08, 0x00, 0x00, 0x00,
 };
-static const uint8_t tile_hudbar[16] = {         /* solid value-3 divider   */
-    0xFF,0xFF, 0xFF,0xFF, 0xFF,0xFF, 0xFF,0xFF,
-    0xFF,0xFF, 0xFF,0xFF, 0xFF,0xFF, 0xFF,0xFF,
+static const uint8_t tile_tree[16] = {
+    0x00, 0x3C, 0x3C, 0x7A, 0x7E, 0xE9, 0x7E, 0xE1,
+    0x7C, 0x83, 0x30, 0x4E, 0x00, 0x3C, 0x00, 0x18,
+};
+static const uint8_t tile_hudbar[16] = {
+    0x00, 0x00, 0x00, 0x00, 0xFF, 0x00, 0x44, 0xFF,
+    0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
 };
 
 /* Tile indices ($8000 unsigned addressing - LCDC bit 4 set below). Sprites
@@ -146,11 +148,11 @@ static const uint8_t tile_hudbar[16] = {         /* solid value-3 divider   */
 #define PAL_HUD   4      /* HUD bar + all text                 */
 
 static const uint16_t bg_palettes[8][4] = {
-    /* 0 road  */ { RGB(11,4,16),  RGB(18,7,24),  RGB(8,3,12),   RGB(31,24,4)  },
+    /* 0 road  */ { RGB(4,5,11),  RGB(11,12,17),  RGB(29,5,10),   RGB(31,24,4)  },
     /* 1 grass */ { RGB(4,13,5),   RGB(7,22,8),   RGB(3,10,4),   RGB(13,28,10) },
     /* 2 tree  */ { RGB(2,9,7),    RGB(4,18,14),  RGB(1,6,5),    RGB(8,24,18)  },
-    /* 3 edge  */ { RGB(11,4,16),  RGB(18,7,24),  RGB(8,3,12),   RGB(6,28,31)  },
-    /* 4 hud   */ { RGB(2,2,6),    RGB(8,9,16),   RGB(2,2,6),    RGB(31,31,31) },
+    /* 3 edge  */ { RGB(4,5,11),  RGB(11,12,17),  RGB(29,5,10),   RGB(6,28,31)  },
+    /* 4 hud   */ { RGB(2,2,6),    RGB(12,7,21), RGB(9,26,31),    RGB(31,31,31) },
     /* 5 spare */ { RGB(0,0,0),    RGB(10,10,10), RGB(20,20,20), RGB(31,31,31) },
     /* 6 spare */ { RGB(0,0,0),    RGB(10,10,10), RGB(20,20,20), RGB(31,31,31) },
     /* 7 spare */ { RGB(0,0,0),    RGB(10,10,10), RGB(20,20,20), RGB(31,31,31) },
@@ -272,7 +274,7 @@ static const uint8_t lane_x[4] = { 28, 60, 92, 124 };
 #define NUM_TRAFFIC   6
 #define CAR_Y        96        /* player's fixed screen Y (well above PLAY_H)  */
 #define SPAWN_Y       8        /* traffic entry Y                              */
-#define DESPAWN_Y    120       /* traffic gone before it reaches the HUD       */
+#define DESPAWN_Y    116       /* traffic gone before it reaches the HUD       */
 #define START_LIVES   3        /* crashes per run                              */
 #define SPAWN_PERIOD 36        /* frames between traffic spawns                */
 
@@ -377,6 +379,7 @@ static uint8_t char_tile(char ch) {
 
 /* Pre-convert a string to tile indices at full-frame time, so the vblank
  * commit (commit_bg_text) is a dumb byte copy - see game_over(). */
+static uint8_t msg_row;
 static uint8_t msg_q[20];                /* 9 "GAME OVER" + 11 "PRESS START" */
 static void stage_text(const char *s, uint8_t *out) {
   while (*s) *out++ = char_tile(*s++);
@@ -487,9 +490,32 @@ static void paint_road(void) {
   }
 }
 
+/* LCD off. Stretch the fork's title glyphs into spare tiles 64..95.
+ * A one-pixel cast shadow uses shade 1 and the lower face uses shade 2. */
+static void marquee(uint8_t row) {
+  const char *name = GAME_TITLE;
+  uint8_t x = (20 - (sizeof(GAME_TITLE) - 1)) / 2;
+  uint8_t id = 64, y, bits, last, shade;
+  volatile uint8_t *dst = (volatile uint8_t *)0x8400;
+  while (*name) {
+    volatile uint8_t *src = (volatile uint8_t *)(0x8000 + 16u * char_tile(*name++));
+    last = 0;
+    for (y = 0; y < 16; y++) {
+      bits = y < 14 ? src[y & 14] : 0;
+      shade = (last >> 1) & ~bits;
+      *dst++ = shade | ((y >= 8 && y < 13) ? 0 : bits);
+      *dst++ = bits;
+      last = bits;
+    }
+    set_cell(x, row, id++, PAL_HUD);
+    set_cell(x, row + 1, id++, PAL_HUD);
+    ++x;
+  }
+}
+
 static void paint_title(void) {
   paint_road();                           /* road backdrop - text owns lanes */
-  draw_text((uint8_t)((20 - (sizeof(GAME_TITLE) - 1)) / 2), 3, GAME_TITLE);
+  marquee(2);
   draw_text(5, 6, "PRESS START");
   draw_text(6, 9, "BEST");
   {
@@ -497,7 +523,7 @@ static void paint_title(void) {
     u16_to_tiles(best, d);
     for (i = 0; i < 5; i++) set_cell((uint8_t)(11 + i), 9, d[i], PAL_HUD);
   }
-  draw_text(6, 12, "1P ONLY");                 /* see header: no link 2P */
+  draw_text(3, 11, "A GAS  B BRAKE");
   SCX = 0; SCY = 0;
   scy = 0;
 }
@@ -542,35 +568,74 @@ static void repaint_with_lcd_off(uint8_t to_title) {
   }
 }
 
-/* ── GAME LOGIC (clay) - sound: frame-ticked tune + steer/crash SFX ──────────
- * Channel plan keeps SFX from cutting the music: ch2 = music (one
- * sound_play_tone trigger per note, the APU sustains it), ch1 = engine/
- * steer/checkpoint blips, ch4 = noise for crashes. music_tick() runs once
- * per frame from the main loop; the APU needs no other upkeep. Periods are
- * the 11-bit GB frequency code: 2048 - (131072 / Hz). 0 = rest. SELECT
- * toggles it. */
-static const uint16_t tune[16] = {
-  1602, 0, 1602, 1714, 1750, 0, 1714, 0,     /* an engine-y ostinato */
-  1602, 0, 1602, 1798, 1750, 0, 1602, 0,
+/* GAME LOGIC - Eight bars of eighth notes. Pulse 2 plays the melody,
+ * leaving pulse 1 to effects. Channel 3 plays a rounded bass, half the
+ * clock rate of pulse. Period = 2048 - clock / Hz. Zero lets a note decay. */
+static const uint16_t tune[64] = {
+  1849, 1915,    0, 1849, 1915, 1899,    0, 1881,
+  1825,    0, 1915,    0, 1881,    0, 1881, 1915,
+  1849, 1915,    0, 1849, 1825, 1849,    0, 1915,
+  1899,    0, 1860,    0, 1825,    0, 1825, 1899,
+  1849,    0, 1881, 1849, 1915, 1899,    0, 1881,
+  1915,    0, 1825, 1881,    0, 1881, 1899, 1915,
+  1899,    0, 1798, 1849,    0, 1899,    0, 1881,
+  1849,    0, 1798,    0, 1881,    0, 1825, 1849,
 };
+static const uint16_t bass[8] = { 1253, 1379, 1253, 1155, 1253, 1379, 1452, 1046 };
 static uint8_t music_on = 1, music_pos, music_timer;
+
+static void music_init(void) {
+  static const uint8_t wave[16] = {
+    0x89,0xBC,0xDE,0xEF,0xFF,0xED,0xCB,0xA9,
+    0x87,0x54,0x32,0x11,0x00,0x12,0x34,0x67
+  };
+  volatile uint8_t *dst = (volatile uint8_t *)0xFF30;
+  uint8_t i;
+  NR30 = 0;  /* wave RAM is only safe to edit with its DAC off */
+  for (i = 0; i < 16; i++) *dst++ = wave[i];
+}
+
 static void music_tick(void) {
   uint16_t n;
+  uint8_t beat = music_pos & 7;
   if (!music_on) return;
-  if (++music_timer < 12) return;
-  music_timer = 0;
+  if (music_timer) { --music_timer; return; }
+  music_timer = 9;
   n = tune[music_pos];
-  music_pos = (uint8_t)((music_pos + 1) & 15);
-  if (n) sound_play_tone(2, n, 10);
+  if (n) {
+    NR21 = (beat & 1) ? 0x40 : 0x80;
+    NR22 = (beat & 1) ? 0x62 : 0x83;
+    NR23 = (uint8_t)n;
+    NR24 = (uint8_t)(0x80 | (n >> 8));
+  }
+  if (beat == 0 || beat == 3 || beat == 4 || beat == 6) {
+    n = bass[music_pos >> 3];
+    if (beat == 3) n = 1024 + (n >> 1); /* octave pickup */
+    NR30 = 0x80;
+    NR31 = (beat & 1) ? 220 : 180;
+    NR32 = 0x40;
+    NR33 = (uint8_t)n;
+    NR34 = (uint8_t)(0xC0 | (n >> 8));
+  }
+  /* Snare on beats two and four. Let a crash finish before using noise. */
+  if (!(NR52 & 8) && (beat & 3)) {
+    NR41 = (beat & 1) ? 59 : 48;
+    NR42 = (beat & 1) ? 0x21 : 0x51;
+    NR43 = (beat & 1) ? 0x14 : 0x44;
+    NR44 = 0xC0;
+  }
+  music_pos = (music_pos + 1) & 63;
 }
+
 static void music_toggle(void) {
-  music_on = (uint8_t)(!music_on);
-  if (!music_on) { NR21 = 0x00; NR22 = 0x00; NR24 = 0x80; }   /* silence ch2 */
+  music_on = !music_on;
+  music_timer = music_pos = 0;
+  if (!music_on) { NR22 = 0; NR30 = 0; }
 }
 
 /* ── HARDWARE IDIOM (load-bearing - reshape gameplay around this; see TROUBLESHOOTING) ──
  * Streamed roadside through the VRAM commit QUEUE. As the road scrolls down
- * (SCY rising), BG-map rows re-enter at the TOP of the screen. The moment a
+ * (SCY falling), BG-map rows re-enter at the TOP of the screen. The moment a
  * new top row appears we restamp its two roadside columns (grass/tree) with
  * fresh random tiles, so the wrap never shows the same 256-px loop twice.
  * Classic streaming-row technique, downward. On CGB we restamp the bank-0
@@ -617,9 +682,11 @@ static void spawn_traffic(void) {
 }
 
 /* ── GAME LOGIC (clay) - state transitions ── */
+static uint8_t car_x;
 static void begin_run(void) {
   uint8_t i;
   car_lane = 1;
+  car_x = lane_x[car_lane];
   speed = 1;
   scy = 0;
   dist = 0;
@@ -652,14 +719,8 @@ static void game_over(void) {
     best_save(record);          /* battery write - survives power-off */
   }
   state = ST_OVER;
-  /* The BG scrolled vertically, but the game-over text is painted into fixed
-   * BG rows (columns don't shift on a vertical scroll), so a plain row/col
-   * anchor lands mid-screen. Convert the strings to tile indices HERE
-   * (full-frame time) and queue them - commit_vram() copies one line per
-   * vblank. We deliberately leave the cells' bank-1 attribute alone: the road
-   * painted them PAL_ROAD, whose colour-3 (the font ink value) is amber, so
-   * the text reads amber-on-asphalt with ZERO attribute writes (halves the
-   * vblank cost - char_tile + attr pairs overran mode 3 on the GB original). */
+  /* Map rows wrap at 32. Anchor both lines to the frozen road. */
+  msg_row = ((scy >> 3) + 5) & 31;
   stage_text("GAME OVER", msg_q);
   stage_text("PRESS START", msg_q + 9);
   msg_stage = 2;
@@ -690,6 +751,9 @@ static void update_play(uint8_t pad) {
     ++car_lane;
     sound_play_tone(1, 1750, 3);
   }
+  /* Sweep across the lane in four frames. Collision uses the same X. */
+  if (car_x < lane_x[car_lane]) car_x += 8;
+  if (car_x > lane_x[car_lane]) car_x -= 8;
   /* Throttle: A/UP accelerate, B/DOWN brake. */
   if ((pressed & (PAD_A | PAD_UP)) && speed < 4) {
     ++speed;
@@ -701,9 +765,9 @@ static void update_play(uint8_t pad) {
   }
   if (invuln) --invuln;
 
-  /* Scroll the road down: SCY increases (BG slides up under the screen).
+  /* Scroll the road down: SCY decreases (BG slides down under the screen).
    * Plain uint8 - wraps at 256 = one full map loop, seamless (see idiom). */
-  scy = (uint8_t)(scy + speed);
+  scy = (uint8_t)(scy - speed);
 
   /* Distance: 1 unit per 16 scrolled px. A chime every 256 units. */
   dist_frac = (uint8_t)(dist_frac + speed);
@@ -724,18 +788,19 @@ static void update_play(uint8_t pad) {
     if (ty >= DESPAWN_Y) { traffic_active[i] = 0; continue; }
     traffic_y[i] = ty;
   }
-  if (++spawn_timer >= SPAWN_PERIOD) {
+  /* At speed, cars cover the screen faster. Keep the gaps playable. */
+  if (++spawn_timer >= SPAWN_PERIOD - speed * 4) {
     spawn_timer = 0;
     spawn_traffic();
   }
 
-  /* Traffic ↔ car (AABB, both 8x8). Crash grace: a just-wrecked car blinks
+  /* Traffic ↔ car (AABB, both 8x16). Crash grace: a just-wrecked car blinks
    * and can't collide for 60 frames. */
   if (!invuln) {
     for (i = 0; i < NUM_TRAFFIC; i++) {
       if (!traffic_active[i]) continue;
-      if (dist8(lane_x[traffic_lane[i]], lane_x[car_lane]) < 8 &&
-          dist8(traffic_y[i], CAR_Y) < 8) {
+      if (dist8(lane_x[traffic_lane[i]], car_x) < 8 &&
+          dist8(traffic_y[i], CAR_Y) < 14) {
         traffic_active[i] = 0;
         crash();
         return;
@@ -750,22 +815,24 @@ static void update_play(uint8_t pad) {
  * sprite's CGB palette = OAM attr bits 0-2 - that's the whole "color this
  * sprite" story. Slot plan (40 hardware slots, we use 7): 0 = player car,
  * 1-6 traffic - well under the 10-OBJ/line hardware drop. */
+/* One 8x16 car = two 8x8 objects. Keep y centred on the collision box. */
+static void draw_car(uint8_t slot, uint8_t x, uint8_t y, uint8_t tile, uint8_t pal) {
+  oam_set(slot, y + 12, x + 8, tile, pal);
+  oam_set(slot + 1, y + 20, x + 8, 9, pal);
+}
+
 static void stage_sprites(void) {
   uint8_t i;
   oam_clear();
   if (state == ST_TITLE) {
-    /* Guaranteed-visible sprite from the first title frame - proof the whole
-     * OAM pipeline (shadow → HRAM DMA stub → OAM) is alive before any
-     * gameplay complicates the picture. */
-    oam_set(0, 96 + 16, 76 + 8, T_CAR, OPAL_CAR);
+    draw_car(0, 60, 110, T_CAR, 0);
     return;
   }
-  if (invuln == 0 || (invuln & 4))                   /* crash/ready blink */
-    oam_set(0, CAR_Y + 16, (uint8_t)(lane_x[car_lane] + 8), T_CAR, OPAL_CAR);
+  if (invuln == 0 || (invuln & 4))
+    draw_car(0, car_x, CAR_Y, T_CAR, 0);
   for (i = 0; i < NUM_TRAFFIC; i++)
     if (traffic_active[i])
-      oam_set((uint8_t)(1 + i), (uint8_t)(traffic_y[i] + 16),
-              (uint8_t)(lane_x[traffic_lane[i]] + 8), T_TRAFFIC, OPAL_TRAFFIC);
+      draw_car(2 + 2*i, lane_x[traffic_lane[i]], traffic_y[i], T_TRAFFIC, OPAL_TRAFFIC);
 }
 
 /* ── HARDWARE IDIOM (load-bearing - reshape gameplay around this; see TROUBLESHOOTING) ──
@@ -836,12 +903,12 @@ static void commit_vram(void) {
   }
   if (msg_stage == 2) {                        /* item 3: GAME OVER line */
     msg_stage = 1;
-    commit_bg_text(5, 5, msg_q, 9);
+    commit_bg_text(msg_row, 5, msg_q, 9);
     return;
   }
   if (msg_stage == 1) {                        /* item 4: PRESS START line */
     msg_stage = 0;
-    commit_bg_text(7, 4, msg_q + 9, 11);
+    commit_bg_text((msg_row + 2) & 31, 4, msg_q + 9, 11);
   }
 }
 
@@ -865,11 +932,13 @@ void main(void) {
   lcd_init_default();
   enable_vblank_irq();
   sound_init();
+  music_init();
 
   wait_vblank();
   LCDC = 0;                     /* LCD off - free VRAM access from here */
 
   upload_tile(T_BLANK,   tile_blank);
+  upload_tile(9, tile_tail);
   upload_tile(T_CAR,     tile_car);
   upload_tile(T_TRAFFIC, tile_traffic);
   upload_tile(T_ROAD,    tile_road);

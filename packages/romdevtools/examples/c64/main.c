@@ -2,7 +2,7 @@
 //
 // Bypasses the KERNAL's printf path to show the platform's hardware
 // directly: writes screen codes into screen RAM, sets per-cell colors
-// in color RAM, and cycles the border color in a main loop.
+// in color RAM, and animates two bands of PETSCII with SID accompaniment.
 //
 // Build: build({ output: "rom",  platform: "c64", source: <this file>, language: "c" })
 
@@ -46,15 +46,32 @@ void main(void) {
   uint16_t frame;
   frame = 0;
   VIC_BORDER = 0;                      // black border
-  VIC_BG0    = 6;                      // blue background
-
+  VIC_BG0    = 0;
+  *(volatile uint8_t*)0xD018 = 0x14;   /* uppercase character ROM */
   clear_screen();
   draw_message(12);                    // middle of screen
 
-  // Cycle the border color forever. Each iteration is ~1 raster line
-  // worth of CPU; the visible cycle takes hundreds of frames.
+  /* Eight-note SID motif with a moving PETSCII wave. */
   for (;;) {
-    VIC_BORDER = (uint8_t)(frame >> 4) & 0x0F;
-    frame++;
+    static const uint8_t ramp[8] = { 6,14,3,1,7,8,10,4 };
+    static const uint8_t pitch[8] = { 17, 22, 26, 35, 29, 35, 44, 35 };
+    volatile uint8_t *sid = (volatile uint8_t*)0xD400;
+    uint8_t x;
+    while (*(volatile uint8_t*)0xD012 < 250) { }
+    while (*(volatile uint8_t*)0xD012 >= 250) { }
+    if (!(frame & 15)) {
+      sid[24] = 10;
+      sid[1] = pitch[(frame >> 4) & 7];
+      sid[5] = 0x08;
+      sid[6] = 0x36;
+      sid[4] = 0x11;  /* triangle + gate */
+    }
+    if ((frame & 15) == 9) sid[4] = 0x10;
+    for (x = 0; x < 40; ++x) {
+      uint8_t color = ramp[((frame >> 2) + x) & 7];
+      SCREEN_RAM[8 * 40 + x] = SCREEN_RAM[16 * 40 + x] = 0x66;
+      COLOR_RAM[8 * 40 + x] = COLOR_RAM[16 * 40 + 39 - x] = color;
+    }
+    ++frame;
   }
 }

@@ -6,7 +6,7 @@
  * of why every detail matters).
  *
  * Horizontal movement: mutate the X byte in each row's DL.
- * Vertical movement: rebuild the DLL each frame so the 8 sprite-row
+ * Vertical movement: patch nine DLL entries so the 8 sprite-row
  * DLs land at different DLL indices.
  */
 #include <stdint.h>
@@ -37,14 +37,14 @@
 #define JOY_UP    0x10
 
 /* 16-pixel-wide ball (= 4 bytes in 160A mode), 8 rows tall. */
-static const uint8_t sprite_row0[4] = { 0x05, 0x55, 0x55, 0x50 };
-static const uint8_t sprite_row1[4] = { 0x55, 0xAA, 0xAA, 0x55 };
-static const uint8_t sprite_row2[4] = { 0x5A, 0xFF, 0xFF, 0xA5 };
-static const uint8_t sprite_row3[4] = { 0x5A, 0xFF, 0xFF, 0xA5 };
-static const uint8_t sprite_row4[4] = { 0x5A, 0xFF, 0xFF, 0xA5 };
-static const uint8_t sprite_row5[4] = { 0x5A, 0xFF, 0xFF, 0xA5 };
-static const uint8_t sprite_row6[4] = { 0x55, 0xAA, 0xAA, 0x55 };
-static const uint8_t sprite_row7[4] = { 0x05, 0x55, 0x55, 0x50 };
+static const uint8_t sprite_row0[4] = { 0x00,0x02,0x80,0x00 };
+static const uint8_t sprite_row1[4] = { 0x00,0x0B,0xE0,0x00 };
+static const uint8_t sprite_row2[4] = { 0x00,0x27,0xD8,0x00 };
+static const uint8_t sprite_row3[4] = { 0x00,0x97,0xD6,0x00 };
+static const uint8_t sprite_row4[4] = { 0x0E,0x9F,0xF6,0xB0 };
+static const uint8_t sprite_row5[4] = { 0x3A,0xAF,0xFA,0xAC };
+static const uint8_t sprite_row6[4] = { 0xE5,0x59,0x65,0x5B };
+static const uint8_t sprite_row7[4] = { 0x50,0x28,0x28,0x05 };
 
 /* 5-byte extended DL + terminator at byte 6 (next entry's mode). */
 #define MK_DL(name) static uint8_t name[7] = { 0, 0x40, 0, 0x1C, 80, 0, 0 }
@@ -84,8 +84,11 @@ static void set_band_addr(uint8_t* dl) {
 /* Background DL for a non-sprite zone: sky (empty) up top, field in the
  * middle, ground at the bottom. */
 static uint16_t bg_zone_dl(int zone) {
-  if (zone >= GROUND_ZONE) return (uint16_t)(uintptr_t)dl_ground;
-  if (zone >= 28)          return (uint16_t)(uintptr_t)dl_field;
+  if (zone >= GROUND_ZONE && (zone & 7) < 2)
+    return (uint16_t)(uintptr_t)dl_ground;
+  if (zone == 38 || zone == 39 || zone == 180 || zone == 181 ||
+      (zone >= 47 && zone < 62 && (zone & 3) == 0))
+    return (uint16_t)(uintptr_t)dl_field;
   return (uint16_t)(uintptr_t)dl_empty;
 }
 
@@ -137,6 +140,7 @@ static void vblank_wait(void) {
 }
 
 void main(void) {
+  uint8_t frame = 0;
   uint16_t dll_addr;
   uint8_t x = 80;
   uint8_t y = 110;
@@ -158,12 +162,12 @@ void main(void) {
   set_x(x);
   build_dll(y);
 
-  BACKGRND = 0x88;   /* light blue sky */
-  P0C1     = 0x46;
+  BACKGRND = 0x80;   /* night sky */
+  P0C1     = 0x94;
   P0C2     = 0x0F;
-  P0C3     = 0x36;
-  P1C1     = 0xC8;   /* field green (background band) */
-  P2C1     = 0x14;   /* ground brown (background band) */
+  P0C3     = 0x9A;
+  P1C1     = 0x86;   /* blue neon (background band) */
+  P2C1     = 0x56;   /* pink neon (background band) */
   CHARBASE = 0;
   OFFSET   = 0;
 
@@ -180,10 +184,30 @@ void main(void) {
     uint8_t pad;
     vblank_wait();
     sfx_update();
+    ++frame;
+    if ((frame & 63) == 1) {
+      static const uint8_t notes[4] = { 15, 12, 10, 12 };
+      sfx_tone(0, notes[frame >> 6], 7);
+    }
+    P0C3 = (frame & 4) ? 0x9C : 0x2A;
     pad = ~SWCHA;
     if ((pad & JOY_LEFT)  && x > 4)        { x--; set_x(x); }
-    if ((pad & JOY_RIGHT) && x < 152)      { x++; set_x(x); }
-    if ((pad & JOY_UP)    && y > 12)       { y--; build_dll(y); }
-    if ((pad & JOY_DOWN)  && y < DLL_ZONES - 9) { y++; build_dll(y); }
+    if ((pad & JOY_RIGHT) && x < 144)      { x++; set_x(x); }
+    /* Patch just the outgoing row and the eight new sprite rows. */
+    if ((pad & JOY_UP) && y > 18) {
+      set_dll_entry(y + 7, bg_zone_dl(y + 7));
+      --y;
+    } else if ((pad & JOY_DOWN) && y < 218) {
+      set_dll_entry(y, bg_zone_dl(y));
+      ++y;
+    } else continue;
+    set_dll_entry(y, (uint16_t)(uintptr_t)dl_row0);
+    set_dll_entry(y + 1, (uint16_t)(uintptr_t)dl_row1);
+    set_dll_entry(y + 2, (uint16_t)(uintptr_t)dl_row2);
+    set_dll_entry(y + 3, (uint16_t)(uintptr_t)dl_row3);
+    set_dll_entry(y + 4, (uint16_t)(uintptr_t)dl_row4);
+    set_dll_entry(y + 5, (uint16_t)(uintptr_t)dl_row5);
+    set_dll_entry(y + 6, (uint16_t)(uintptr_t)dl_row6);
+    set_dll_entry(y + 7, (uint16_t)(uintptr_t)dl_row7);
   }
 }

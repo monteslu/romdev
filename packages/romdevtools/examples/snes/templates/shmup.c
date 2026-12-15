@@ -38,6 +38,16 @@
  * inline rather than linked separately. */
 #include "snes_sfx.c"
 
+/* SPC voice 1. Triplets are duration in ticks and little-endian pitch.
+ * The final zero rewinds the sequence. */
+static const u8 song[] = {
+    12, 76, 4, 6, 28, 5, 6, 20, 6, 12, 28, 5,
+    12, 168, 7, 6, 152, 8, 6, 168, 7, 12, 210, 6,
+    12, 212, 3, 6, 141, 4, 6, 106, 5, 12, 188, 5,
+    12, 210, 6, 6, 188, 5, 6, 20, 6, 12, 28, 5,
+    0
+};
+
 /* The title screen renders this - examples({op:'fork'}) stamps your game's
  * name here automatically. Keep it ≤16 chars of A-Z 0-9 space dash. */
 #define GAME_TITLE "SOLAR BULWARK"
@@ -70,7 +80,7 @@ extern void sram_write16(u16 offset, u16 value);
 #define OAM_ENEMY    10
 #define OAM_COUNT    16
 #define TILE_SHIP    0          /* tile indexes into tilsprite (data.asm)     */
-#define TILE_BULLET  1
+#define TILE_BULLET  4
 #define TILE_ENEMY   2
 #define START_LIVES  3
 #define HUD_Y        24         /* playfield starts below the text HUD row    */
@@ -211,7 +221,7 @@ static void stage_frame(void) {
     y = hide ? 240 : ships[i].y;
     /* P2 = same tile, OBJ palette 1 (oamSet's LAST arg; CGRAM entry 145
      * is recoloured green in main). */
-    oamSet(SPR(OAM_SHIP + i), ships[i].x, y, 3, 0, 0, TILE_SHIP, i);
+    oamSet(SPR(OAM_SHIP + i), ships[i].x-4, y-4, 3, 0, 0, TILE_SHIP, i);
   }
   for (i = 0; i < MAX_BULLETS; i++) {
     y = bullets[i].alive ? bullets[i].y : 240;
@@ -219,7 +229,7 @@ static void stage_frame(void) {
   }
   for (i = 0; i < MAX_ENEMIES; i++) {
     y = enemies[i].alive ? enemies[i].y : 240;
-    oamSet(SPR(OAM_ENEMY + i), enemies[i].x, y, 3, 0, 0, TILE_ENEMY, 0);
+    oamSet(SPR(OAM_ENEMY + i), enemies[i].x-4, y-4, 3, 0, 0, TILE_ENEMY, 0);
   }
 }
 
@@ -232,6 +242,7 @@ static void clear_pools(void) {
 }
 
 static void title_enter(void) {
+  hud_dirty = 0;
   clear_pools();
   clear_rows(0, 27);
   consoleDrawText((32 - sizeof(GAME_TITLE) + 1) / 2, 6, GAME_TITLE);
@@ -323,7 +334,11 @@ static void play_update(void) {
 
   for (i = 0; i < MAX_ENEMIES; i++) {
     if (!enemies[i].alive) continue;
-    enemies[i].y += 1;
+    enemies[i].y += 1 + (i & 1);
+    if ((i & 2) && !(frame_ct & 1)) {
+      if ((frame_ct & 32) && enemies[i].x < 238) ++enemies[i].x;
+      if (!(frame_ct & 32) && enemies[i].x > 8) --enemies[i].x;
+    }
     if (enemies[i].y >= 224) enemies[i].alive = 0;  /* escaped - no penalty */
   }
 
@@ -377,7 +392,7 @@ static void build_starfield(void) {
   u8 v;
   for (r = 0; r < 32; r++) {
     for (c = 0; c < 32; c++) {
-      e = ((r ^ c) & 1) ? 1 : 0;          /* space A / space B checker */
+      e = ((r + c * 3) & 7) ? 0 : 1;          /* space A / space B checker */
       v = rand8();
       if ((v & 0x1F) == 0)      e = 2;    /* bright star (on tone A)   */
       else if ((v & 0x1F) == 1) e = 3;    /* gold star   (on tone B)   */
@@ -406,6 +421,7 @@ static void telem_update(void) {
 }
 
 int main(void) {
+  u8 i;
   u16 pad;
 
   /* ── HARDWARE IDIOM (load-bearing - see TROUBLESHOOTING) ──
@@ -437,20 +453,29 @@ int main(void) {
    * Same tile as P1 - only oamSet's palette argument differs. */
   setPaletteColor(145, RGB5(6, 28, 10));
 
-  /* 3 sprite tiles (ship/bullet/enemy) × 32 bytes = 96 bytes. */
-  oamInitGfxSet(&tilsprite, 96, &palsprite, 32, 0, 0x0000, OBJ_SIZE8_L16);
+  /* Large OBJ rows are 16 tiles apart. Two palettes supply both ships. */
+  oamInitGfxSet(&tilsprite, 640, &palsprite, 64, 0, 0x0000, OBJ_SIZE8_L16);
 
   /* ── HARDWARE IDIOM (load-bearing) - stage + flush OAM BEFORE the screen
    * turns on, so frame 1 shows the game (not power-on OAM garbage). ── */
+  for (i = 0; i < OAM_COUNT; i++)
+    oamSetEx(SPR(i), i < 2 || i >= OAM_ENEMY ? OBJ_LARGE : OBJ_SMALL, OBJ_SHOW);
   clear_pools();
   stage_frame();
   oamUpdate();
 
+  hiscore = hiscore_load();         /* battery SRAM - 0 on first boot */
+  star_v = 0;
+  frame_ct = 0;
+  title_enter();
   setScreenOn();
+  /* Put the menu on screen while the SPC is receiving its samples. */
+  WaitForVBlank();
+  consoleVblank();
 
   /* ── HARDWARE IDIOM (load-bearing) - sfx_init AFTER setScreenOn, and CHECK
    * the return: a wedged SPC700 must not take the video down with it. ── */
-  sound_ok = (sfx_init() == 0);
+  sound_ok = (sfx_init_song(song, sizeof(song)) == 0);
   /* ── HARDWARE IDIOM (load-bearing) - one frame between init and the first
    * command. sfx_init returns the instant the SPC echoes the jump command,
    * but the driver then spends ~50 port writes initialising the DSP BEFORE
@@ -459,11 +484,6 @@ int main(void) {
    * WaitForVBlank is thousands of SPC cycles - deterministic cure. ── */
   WaitForVBlank();
   if (sound_ok) sfx_music_play();
-
-  hiscore = hiscore_load();         /* battery SRAM - 0 on first boot */
-  star_v = 0;
-  frame_ct = 0;
-  title_enter();
 
   while (1) {
     pad = padsCurrent(0);

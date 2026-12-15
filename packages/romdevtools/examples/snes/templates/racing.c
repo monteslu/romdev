@@ -62,6 +62,16 @@
 #include <snes.h>
 #include "snes_sfx.c"
 
+/* SPC voice 1. Triplets are duration in ticks and little-endian pitch.
+ * The final zero rewinds the sequence. */
+static const u8 song[] = {
+    10, 76, 4, 5, 28, 5, 5, 112, 6, 10, 28, 5,
+    10, 188, 5, 5, 168, 7, 5, 152, 8, 10, 210, 6,
+    10, 212, 3, 5, 141, 4, 5, 188, 5, 10, 141, 4,
+    10, 58, 7, 5, 112, 6, 5, 188, 5, 10, 28, 5,
+    0
+};
+
 /* The title screen renders this - examples({op:'fork'}) stamps your game's
  * name here automatically. Keep it ≤16 chars of A-Z 0-9 space dash. */
 #define GAME_TITLE "EMBER CIRCUIT"
@@ -654,6 +664,9 @@ static void race_update(void) {
   /* throttle / brake (8.8 speed) */
   if (pad & (KEY_A | KEY_B)) { if (spd < SPD_MAX) spd += ACCEL; }
   else if (spd > DRAG) spd -= DRAG; else spd = 0;
+  /* A clean straight lets you trade steering for extra acceleration. */
+  if ((pad & KEY_X) && !(pad & (KEY_LEFT | KEY_RIGHT)) && spd < SPD_MAX)
+    spd += ACCEL;
   if (pad & KEY_Y) { if (spd > BRAKE) spd -= BRAKE; else spd = 0; }
 
   /* steering = yaw. THE Mode 7 moment: this one += is what swings the
@@ -741,11 +754,11 @@ int main(void) {
   /* CGRAM: Mode 7 is 8bpp, the tile byte IS the palette index - so the
    * ground colours share the font palette's block. 0 = backdrop = the sky;
    * 1 stays white (text); 2..9 are the ground inks the tiles use. */
-  setPaletteColor(0, RGB5(11, 18, 28));   /* sky                  */
-  setPaletteColor(2, RGB5(6, 18, 6));     /* grass mid            */
-  setPaletteColor(3, RGB5(4, 13, 4));     /* grass dark           */
-  setPaletteColor(4, RGB5(11, 11, 12));   /* asphalt              */
-  setPaletteColor(5, RGB5(15, 15, 16));   /* asphalt fleck        */
+  setPaletteColor(0, RGB5(23, 14, 23));   /* sky                  */
+  setPaletteColor(2, RGB5(5, 15, 14));     /* grass mid            */
+  setPaletteColor(3, RGB5(3, 10, 10));     /* grass dark           */
+  setPaletteColor(4, RGB5(6, 6, 10));   /* asphalt              */
+  setPaletteColor(5, RGB5(9, 9, 14));   /* asphalt fleck        */
   setPaletteColor(6, RGB5(26, 5, 4));     /* kerb red             */
   setPaletteColor(7, RGB5(31, 31, 31));   /* kerb/finish white    */
   setPaletteColor(8, RGB5(30, 27, 6));    /* centre-line yellow   */
@@ -772,7 +785,7 @@ int main(void) {
 
   /* ── HARDWARE IDIOM (load-bearing) - sfx_init AFTER setScreenOn, and CHECK
    * the return: a wedged SPC700 must not take the video down with it. ── */
-  sound_ok = (sfx_init() == 0);
+  sound_ok = (sfx_init_song(song, sizeof(song)) == 0);
   /* ── HARDWARE IDIOM (load-bearing) - one frame between init and the first
    * command. sfx_init returns the instant the SPC echoes the jump command,
    * but the driver then spends ~50 port writes initialising the DSP BEFORE

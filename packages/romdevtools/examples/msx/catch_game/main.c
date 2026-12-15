@@ -3,8 +3,8 @@
  *
  * Move the basket at the bottom of the screen left/right with the joystick (or
  * the keyboard cursor keys - stick 0) to catch the coin falling from the top.
- * Catch it: +1 score and the coin respawns at the top in a new column. Miss it
- * (it reaches the floor): the coin just respawns, no penalty - a friendly demo.
+ * Consecutive catches earn a bonus. Missing a coin resets the chain.
+ * Coins respawn at the top in a new column.
  * The score is drawn as on-screen tiles ("SCORE 000") along the top row.
  *
  * Hardware path (all through the romdev MSX helper lib, no fragile inline asm):
@@ -104,7 +104,7 @@ static uint16_t rng;        /* tiny LFSR-ish pseudo-random for respawn columns *
 
 #define BASKET_Y    160     /* basket rides near the bottom                    */
 #define FLOOR_Y     168     /* below this the coin is "missed"                 */
-#define BASKET_W    8
+#define BASKET_W    16
 #define COIN_W      8
 
 /* upload the 16 glyph patterns into ALL THREE screen-2 pattern thirds, and
@@ -169,17 +169,53 @@ static void respawn_coin(void) {
     coin_y = 0;
 }
 
+/* Screen 2 stores each pattern in three banks. Slots 16..20 are free
+ * even in the score demo. A tile can change ink on each pixel row. */
+static void draw_sky(void) {
+    static const uint8_t art[5][8] = {
+        {0,0,0,0,0,0,0,0},
+        {0,0,0x10,0x38,0x10,0,0,0},
+        {0,0,0x18,0x3C,0x7E,0xFF,0xFF,0xFF},
+        {0xFF,0xCC,0xCC,0xFF,0xFF,0x33,0x33,0xFF},
+        {0xFF,0xFF,0x81,0xBD,0x81,0xFF,0xFF,0xFF}
+    };
+    static const uint8_t colors[5][8] = {
+        {0x11,0x11,0x11,0x11,0x11,0x11,0x11,0x11},
+        {0x11,0x11,0x51,0x71,0x51,0x11,0x11,0x11},
+        {0x11,0x11,0x41,0x41,0x41,0x41,0x41,0x41},
+        {0x41,0x45,0x45,0x41,0x41,0x41,0x41,0x41},
+        {0x71,0x51,0x41,0x45,0x41,0x51,0x41,0x11}
+    };
+    uint8_t x, y, line[32];
+    for (y = 0; y < 3; y++) {
+        uint16_t offset = ((uint16_t)y << 11) + 16*8;
+        msx_vram_write(VRAM_PATTERN + offset, art[0], sizeof(art));
+        msx_vram_write(VRAM_COLOR + offset, colors[0], sizeof(colors));
+    }
+    for (y = 0; y < 24; ++y) {
+        for (x = 0; x < 32; ++x) {
+            uint8_t roof = 21 + ((x*7 + (x >> 2)) & 3);
+            line[x] = ((x*5 + y*7) & 15) ? 16 : 17;
+            if (y == roof) line[x] = 18;
+            if (y > roof) line[x] = 19;
+            if (y == 21) line[x] = 20;
+        }
+        msx_vram_write(VRAM_NAME + y*32, line, 32);
+    }
+}
+
 void main(void) {
-    uint8_t stick, dir, frame;
+    static const uint16_t tune[16] = {
+        339,285,254,0,214,254,285,381,427,339,285,0,254,214,191,0
+    };
+    uint8_t stick, dir, frame, chain = 0, beat = 0;
 
     /* ── set up the screen ── */
     msx_set_screen2();          /* screen 2, VRAM cleared, display ON */
     msx_clear_sprites();        /* park all 32 sprite planes off-list */
     load_font();                /* upload glyph patterns + colours    */
 
-    /* fill the whole 32x24 name table with the SPACE tile so the playfield is
-     * uniformly blank under our score line + sprites */
-    msx_fill_vram(VRAM_NAME, 32 * 24, T_SPACE);
+    draw_sky();
 
     /* upload the two 8x8 sprite patterns: basket=pattern 0, coin=pattern 1 */
     msx_vram_write((uint16_t)(VRAM_SPRPAT + 0 * 8), spr_basket, 8);
@@ -211,21 +247,28 @@ void main(void) {
         if (stick == STICK_LEFT || stick == STICK_UL || stick == STICK_DL) {
             if (basket_x >= 3) basket_x -= 3;
         } else if (stick == STICK_RIGHT || stick == STICK_UR || stick == STICK_DR) {
-            if (basket_x <= 248 - 3) basket_x += 3;
+            if (basket_x <= 240 - 3) basket_x += 3;
         }
 
-        /* coin falls 2px/frame */
-        coin_y += 2;
+        /* Three clean catches raise the speed until the next miss. */
+        coin_y += chain >= 3 ? 3 : 2;
+        if (!(beat & 15)) {
+            uint16_t note = tune[beat >> 4];
+            if (note) msx_psg_tone(2, note, 9);
+        }
+        if ((beat & 15) == 11) msx_psg_off(2);
+        ++beat;
 
         /* caught? coin overlaps the basket near the basket row */
         if (coin_y + COIN_W >= BASKET_Y && coin_y <= BASKET_Y + 8) {
             /* AABB overlap on X */
             if (coin_x + COIN_W > basket_x && coin_x < basket_x + BASKET_W) {
-                score++;
+                if (chain < 6) ++chain;
+                score += chain;
                 if (score > 999) score = 0;
                 draw_score();
                 /* short catch blip on PSG channel 0 */
-                msx_psg_tone(0, 0x080, 13);
+                msx_psg_tone(0, 220 - chain*16, 12);
                 frame = 4;       /* hold the blip ~4 frames then silence */
                 respawn_coin();
             }
@@ -233,6 +276,7 @@ void main(void) {
 
         /* missed (hit the floor)? just respawn - friendly demo, no game-over */
         if (coin_y >= FLOOR_Y) {
+            chain = 0;
             respawn_coin();
         }
 
@@ -244,6 +288,7 @@ void main(void) {
 
         /* push sprite positions for this frame */
         msx_set_sprite(0, basket_x, BASKET_Y, 0, COL_BASKET);  /* plane 0 basket */
+        msx_set_sprite(2, basket_x + 8, BASKET_Y, 0, COL_BASKET);
         msx_set_sprite(1, coin_x,   coin_y,   1, COL_COIN);    /* plane 1 coin   */
     }
 }

@@ -2,7 +2,7 @@
  *
  * Idiomatic GBA C against the devkitPro libgba SDK - same shape every
  * published devkitARM tutorial uses. Mode 3 (240×160 bitmap) framebuffer:
- * draws a navy sky + green ground + a yellow box you move with the d-pad.
+ * move a little survey craft over a sunset skyline with the d-pad.
  *
  * Build via romdev:
  *   build({ output: "rom", platform:"gba", language:"c", runtime:"libgba",
@@ -47,6 +47,23 @@ static void fill_rect(int x, int y, int w, int h, u16 color) {
             MODE3_FB[yy][xx] = color;
 }
 
+/* Mode 3 has one framebuffer. Keep a copy of the static skyline in
+ * EWRAM so only the 16x16 region under the craft needs restoring. */
+static u16 sky[SCR_H][SCR_W] __attribute__((section(".ewram")));
+static void draw_city(void) {
+    for (int y = 0; y < SCR_H; ++y) {
+        for (int x = 0; x < SCR_W; ++x) {
+            int dx = x-169, dy = y-76;
+            u16 c = RGB5(4+y/6, 5+y/12, 17+y/16);
+            if (dx*dx+dy*dy < 31*31) c = RGB5(31,28,16);
+            if (y > 94 + (x/18*13)%31) c = RGB5(11,8,17);
+            if (y > 114 + (x/11*7)%25)
+                c = (x%11 < 7 && x%3 && y%5 == 0) ? RGB5(30,19,7) : RGB5(4,3,9);
+            sky[y][x] = MODE3_FB[y][x] = c;
+        }
+    }
+}
+
 int main(void) {
     int x = (SCR_W - BOX) / 2;
     int y = (SCR_H - BOX) / 2;
@@ -58,8 +75,20 @@ int main(void) {
     irqInit();
     irqEnable(IRQ_VBLANK);
 
+    draw_city();
+    REG_SOUNDCNT_X = 0x80;
+    REG_SOUNDCNT_H = 2;
+    REG_SOUNDCNT_L = 0x2277;
+    unsigned frame = 0;
     while (1) {
         VBlankIntrWait();
+        for (int j = y; j < y+BOX; ++j)
+            for (int i = x; i < x+BOX; ++i) MODE3_FB[j][i] = sky[j][i];
+        if (!(frame++ & 15)) {
+            static const u16 loop[8] = {1452,1651,1714,1750,1860,1750,1651,1548};
+            REG_SOUND2CNT_L = 0x724A;
+            REG_SOUND2CNT_H = 0xC000 | loop[(frame>>4)&7];
+        }
 
         /* Read d-pad. REG_KEYINPUT is active-LOW (bit clear = pressed).
          * Invert + mask to get "is pressed" semantics. */
@@ -69,14 +98,10 @@ int main(void) {
         if ((keys & KEY_UP)    && y > 0)            y -= 2;
         if ((keys & KEY_DOWN)  && y < SCR_H - BOX)  y += 2;
 
-        /* Draw a recognizable scene every frame:
-         *   - a navy sky filling the whole framebuffer (so it is
-         *     obviously NOT a blank screen),
-         *   - a green ground strip along the bottom,
-         *   - a yellow d-pad-movable box. */
-        fill_rect(0, 0,        SCR_W, SCR_H,      RGB5(2, 4, 12));   /* sky    */
-        fill_rect(0, SCR_H-32, SCR_W, 32,         RGB5(4, 18, 4));   /* ground */
-        fill_rect(x, y,        BOX,   BOX,        RGB5(31, 31, 0));  /* box    */
+        fill_rect(x+4, y+2, 8, 4, RGB5(17,30,31));
+        fill_rect(x+2, y+6, 12, 2, RGB5(31,31,31));
+        fill_rect(x, y+8, BOX, 3, RGB5(9,14,27));
+        fill_rect(x+4, y+11, 8, 2+(frame&1), RGB5(31,19,2));
     }
     return 0;
 }

@@ -309,6 +309,7 @@ static void hiscore_save(uint16_t v) {
 #define N_C5 0x4666u
 #define N_D5 0x4FBAu
 #define N_E5 0x5998u
+#define N_G5 0x6B99u
 #define N_REST 0u
 #define STEP 9            /* frames per melodic eighth-note (~140 BPM PAL) */
 
@@ -317,6 +318,11 @@ typedef struct { uint16_t freq; uint8_t len; } Note;
 /* The table IS the song - edit these to rescore your fork. A brooding minor
  * line that suits a magma well. */
 static const Note melody[] = {
+  /* Opening hook. Each line spans eight steps. */
+  { N_A4, STEP }, { N_E4, STEP }, { N_A4, STEP }, { N_B4, STEP }, { N_C5, STEP }, { N_B4, STEP }, { N_A4, STEP }, { N_E4, STEP },
+  { N_F4, STEP }, { N_C4, STEP }, { N_F4, STEP }, { N_A4, STEP }, { N_G4, STEP }, { N_D4, STEP }, { N_B4, STEP }, { N_G4, STEP },
+  { N_C5, STEP }, { N_G4, STEP }, { N_E4, STEP }, { N_G4, STEP }, { N_C5, STEP }, { N_D5, STEP }, { N_E5, STEP }, { N_G5, STEP },
+  { N_D5, STEP }, { N_B4, STEP }, { N_G4, STEP }, { N_D4, STEP }, { N_G4, STEP }, { N_A4, STEP }, { N_B4, STEP }, { N_D5, STEP },
   { N_A4, STEP*2 }, { N_C5, STEP }, { N_B4, STEP }, { N_A4, STEP*2 }, { N_E4, STEP*2 },
   { N_F4, STEP*2 }, { N_A4, STEP }, { N_C5, STEP }, { N_A4, STEP*2 }, { N_REST, STEP },
   { N_G4, STEP }, { N_B4, STEP }, { N_D5, STEP*2 }, { N_B4, STEP }, { N_G4, STEP*2 }, { N_D5, STEP },
@@ -507,7 +513,7 @@ static void draw_board_cell(uint8_t p, uint8_t r, uint8_t c) {
     if (rel >= 0 && rel < 3) v = piece_col[p][rel];
   }
   if (v) set_cell((uint8_t)(WELL_TOP + r), (uint8_t)(well_x[p] + c),
-                  CH_BLOCK, cell_color[v]);
+                  v == 1 ? 0x51 : (v == 2 ? 0x5A : CH_BLOCK), cell_color[v]);
   else   set_cell((uint8_t)(WELL_TOP + r), (uint8_t)(well_x[p] + c),
                   CH_DOT, cell_color[0]);
 }
@@ -601,6 +607,17 @@ static void paint_title(void) {
   draw_text_band(20, 6, "CHAINS ERUPT ON YOUR RIVAL");
   draw_text_band(23, 16, "HI");
   draw_u16(23, 19, hiscore);
+  /* Colour the title and add two rainbow rails. Only the title bands
+   * change, leaving the static scrolling layer intact. */
+  {
+    uint8_t x;
+    static const uint8_t stripe[8] = { 6, 14, 3, 1, 7, 8, 10, 4 };
+    for (x = 3; x < 37; ++x) {
+      uint16_t pos = 8 * 40 + x;
+      COLORS[pos] = stripe[(x >> 1) & 7];
+      if (x < 10 || x >= 30) SCREEN[pos] = 0xA0;
+    }
+  }
   state = ST_TITLE;
 }
 
@@ -828,6 +845,14 @@ static void stamp_trio(uint8_t p) {
 static void update_player(uint8_t p, uint8_t pad, uint8_t prev) {
   uint8_t fresh = (uint8_t)(pad & ~prev);
   uint8_t t, fd;
+  /* Delayed auto-shift lets a held stick traverse the well. */
+  static uint8_t repeat[2];
+  if (!(pad & (JOY_LEFT | JOY_RIGHT)) || (fresh & (JOY_LEFT | JOY_RIGHT)))
+    repeat[p] = 12;
+  else if (!repeat[p]) {
+    fresh |= pad & (JOY_LEFT | JOY_RIGHT);
+    repeat[p] = 4;
+  } else --repeat[p];
   erase_trio(p);                                 /* lift the trio off the board */
   if ((fresh & JOY_LEFT) && can_place(p, (int8_t)(piece_x[p] - 1), piece_y[p]))
     --piece_x[p];
@@ -904,6 +929,7 @@ void main(void) {
   POKE(CIA1_DDRA, 0xFF);                   /* port A drives keyboard columns */
   POKE(CIA1_DDRB, 0x00);                   /* port B reads rows / stick 1 */
 
+  POKE(0xD018, 0x14);   /* uppercase and graphics ROM */
   sfx_init();
   music_init();
   hiscore = hiscore_load();                /* 0 until the core save round lands */

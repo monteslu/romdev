@@ -106,16 +106,16 @@
  * byte (BG) or the sprite's OAM attr (OBJ) selects. ONE gem tile becomes six
  * different-colored gems purely through palette selection. */
 static const uint8_t tile_empty[16] = {
-    0x00,0x00, 0x22,0x00, 0x00,0x00, 0x88,0x00,
-    0x00,0x00, 0x22,0x00, 0x00,0x00, 0x88,0x00,
+    0x80, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
 };
 static const uint8_t tile_gem[16] = {
-    0x00,0x3C, 0x30,0x4E, 0x60,0x9F, 0x40,0xBF,
-    0x02,0xFF, 0x06,0xFF, 0x1C,0x7E, 0x00,0x3C,
+    0x3C, 0x00, 0x72, 0x0E, 0xC1, 0x3F, 0x89, 0x7F,
+    0x99, 0x7F, 0x02, 0x7E, 0x3C, 0x3C, 0x00, 0x00,
 };
 static const uint8_t tile_wall[16] = {
-    0xFF,0xFF, 0xFF,0xFF, 0xFF,0xFF, 0xFF,0xFF,
-    0xFF,0xFF, 0xFF,0xFF, 0xFF,0xFF, 0xFF,0xFF,
+    0xFF, 0xFF, 0xFF, 0x81, 0xC1, 0xBF, 0xD9, 0xBF,
+    0xD9, 0xBF, 0xC1, 0xBF, 0x81, 0xFF, 0xFF, 0xFF,
 };
 static const uint8_t tile_blank[16] = { 0 };
 static const uint8_t tile_magic[16] = {
@@ -155,7 +155,7 @@ static const uint16_t palettes[8][4] = {
     /* 4 blue   */ { C_WELL, RGB(14,22,31), RGB(5,12,31),  RGB(2,5,20) },
     /* 5 purple */ { C_WELL, RGB(28,16,31), RGB(20,5,30),  RGB(12,1,20) },
     /* 6 well   */ { C_WELL, C_FAINT,       RGB(8,11,18),  C_FRAME },
-    /* 7 out/txt*/ { C_OUT,  RGB(2,3,7),    C_OUT,         RGB(31,31,31) },
+    /* 7 out/txt*/ { C_OUT,  RGB(12,7,21), RGB(9,26,31),         RGB(31,31,31) },
 };
 
 /* ── GAME LOGIC (clay - reshape freely) ── game state */
@@ -350,56 +350,69 @@ static void sfx_over(void) {       /* slow descending */
     sfx_go(3);
 }
 
-/* ── GAME LOGIC (clay - reshape freely) ── background music.
- * A looping square-wave lead on channel 1 (SFX live on channel 2, so they
- * mix and the effects cut through the music).  music_tick() plays one melody
- * step every 12 frames, re-triggering ch1 at a steady volume.  Toggle on/off
- * with SELECT - defaults ON.
- *
- * The melody is the GB 11-bit period split into low/high BYTE arrays (NR13 +
- * NR14 low 3 bits) - period p ⇒ freq 131072/(2048-p).  hi == 0xFF marks a
- * rest.  Arpeggios over a C - Am - F - G chord loop, 8 steps each. */
-static const uint8_t mel_lo[32] = {
-    0x06,0x39,0x59,0x83, 0x59,0x39,0x06,0x00,   /* C E G C6 G E C  - */
-    0xD6,0x06,0x39,0x6B, 0x39,0x06,0xD6,0x00,   /* A C E A5 E C A  - */
-    0x88,0xD6,0x06,0x44, 0x06,0xD6,0x88,0x00,   /* F A C F5 C A F  - */
-    0xB2,0xF7,0x21,0x59, 0x21,0xF7,0xB2,0x00,   /* G B D G5 D B G  - */
+/* GAME LOGIC - Eight bars of eighth notes. Pulse 1 plays the melody,
+ * leaving pulse 2 to effects. Channel 3 plays a rounded bass, half the
+ * clock rate of pulse. Period = 2048 - clock / Hz. Zero lets a note decay. */
+static const uint16_t tune[64] = {
+  1899,    0,    0, 1798,    0, 1849,    0, 1881,
+  1899,    0, 1798,    0,    0,    0, 1860, 1899,
+  1881,    0,    0, 1849,    0, 1798,    0, 1825,
+  1915,    0,    0, 1881,    0, 1849,    0,    0,
+  1899,    0,    0, 1798,    0, 1849,    0, 1899,
+  1860,    0,    0, 1899,    0, 1798,    0, 1849,
+  1825,    0,    0, 1860,    0, 1899,    0, 1798,
+  1915,    0, 1881,    0,    0, 1849, 1825,    0,
 };
-static const uint8_t mel_hi[32] = {             /* high 3 bits; 0xFF = rest */
-    0x07,0x07,0x07,0x07, 0x07,0x07,0x07,0xFF,
-    0x06,0x07,0x07,0x07, 0x07,0x07,0x06,0xFF,
-    0x06,0x06,0x07,0x07, 0x07,0x06,0x06,0xFF,
-    0x06,0x06,0x07,0x07, 0x07,0x06,0x06,0xFF,
-};
-static uint8_t music_on;
-static uint8_t music_idx;
-static uint8_t music_timer;
+static const uint16_t bass[8] = { 1452, 1298, 1046, 1253, 1452, 1298, 1155, 1379 };
+static uint8_t music_on = 1, music_pos, music_timer;
 
-static void music_note(uint8_t idx) {
-    uint8_t hi = mel_hi[idx];
-    if (hi == 0xFF) { NR12 = 0x00; NR14 = 0x80; return; }   /* rest: silence ch1 */
-    NR10 = 0x00;                        /* no sweep */
-    NR11 = 0x80;                        /* 50% duty, no length counter */
-    NR12 = 0x90;                        /* volume 9, no envelope (steady lead) */
-    NR13 = mel_lo[idx];
-    NR14 = (uint8_t)(0x80 | hi);        /* trigger + freq high bits */
+static void music_init(void) {
+  static const uint8_t wave[16] = {
+    0x89,0xBC,0xDE,0xEF,0xFF,0xED,0xCB,0xA9,
+    0x87,0x54,0x32,0x11,0x00,0x12,0x34,0x67
+  };
+  volatile uint8_t *dst = (volatile uint8_t *)0xFF30;
+  uint8_t i;
+  NR30 = 0;  /* wave RAM is only safe to edit with its DAC off */
+  for (i = 0; i < 16; i++) *dst++ = wave[i];
 }
 
 static void music_tick(void) {
-    if (!music_on) return;
-    if (music_timer == 0) {
-        music_note(music_idx);
-        music_timer = 12;
-        if (++music_idx >= 32) music_idx = 0;
-    }
-    music_timer--;
+  uint16_t n;
+  uint8_t beat = music_pos & 7;
+  if (!music_on) return;
+  if (music_timer) { --music_timer; return; }
+  music_timer = 15;
+  n = tune[music_pos];
+  if (n) {
+    NR11 = (beat & 1) ? 0x40 : 0x80;
+    NR12 = (beat & 1) ? 0x62 : 0x83;
+    NR13 = (uint8_t)n;
+    NR14 = (uint8_t)(0x80 | (n >> 8));
+  }
+  if (beat == 0 || beat == 3 || beat == 4 || beat == 6) {
+    n = bass[music_pos >> 3];
+    if (beat == 3) n = 1024 + (n >> 1); /* octave pickup */
+    NR30 = 0x80;
+    NR31 = (beat & 1) ? 220 : 180;
+    NR32 = 0x40;
+    NR33 = (uint8_t)n;
+    NR34 = (uint8_t)(0xC0 | (n >> 8));
+  }
+  /* Snare on beats two and four. Let a crash finish before using noise. */
+  if (!(NR52 & 8) && (beat & 3)) {
+    NR41 = (beat & 1) ? 59 : 48;
+    NR42 = (beat & 1) ? 0x21 : 0x51;
+    NR43 = (beat & 1) ? 0x14 : 0x44;
+    NR44 = 0xC0;
+  }
+  music_pos = (music_pos + 1) & 63;
 }
 
 static void music_toggle(void) {
-    music_on = (uint8_t)(!music_on);
-    music_idx = 0;
-    music_timer = 0;
-    if (!music_on) { NR12 = 0x00; NR14 = 0x80; }   /* kill the lead immediately */
+  music_on = !music_on;
+  music_timer = music_pos = 0;
+  if (!music_on) { NR12 = 0; NR30 = 0; }
 }
 
 /* ── GAME LOGIC (clay - reshape freely) ── board mechanics */
@@ -1011,6 +1024,29 @@ static void redraw_flush(void) {
  * "this cart is COLOR" proof the moment the title appears. */
 static const uint8_t title_heights[COLS] = { 4, 6, 3, 7, 5, 6, 4, 5 };
 
+/* LCD off. Stretch the fork's title glyphs into spare tiles 64..95.
+ * A one-pixel cast shadow uses shade 1 and the lower face uses shade 2. */
+static void marquee(uint8_t row) {
+  const char *name = GAME_TITLE;
+  uint8_t x = (20 - (sizeof(GAME_TITLE) - 1)) / 2;
+  uint8_t id = 64, y, bits, last, shade;
+  volatile uint8_t *dst = (volatile uint8_t *)0x8400;
+  while (*name) {
+    volatile uint8_t *src = (volatile uint8_t *)(0x8000 + 16u * font_slot(*name++));
+    last = 0;
+    for (y = 0; y < 16; y++) {
+      bits = y < 14 ? src[y & 14] : 0;
+      shade = (last >> 1) & ~bits;
+      *dst++ = shade | ((y >= 8 && y < 13) ? 0 : bits);
+      *dst++ = bits;
+      last = bits;
+    }
+    set_cell(x, row, id++, PAL_OUT);
+    set_cell(x, row + 1, id++, PAL_OUT);
+    ++x;
+  }
+}
+
 static void draw_title(void) {
     uint8_t x, y, c, k, color;
     /* clear the right panel (NEXT label from a previous game) */
@@ -1027,8 +1063,11 @@ static void draw_title(void) {
         }
     }
     /* game name + prompt, centered across the full 20-column screen */
-    draw_text((uint8_t)((20 - (sizeof(GAME_TITLE) - 1)) / 2), 2, GAME_TITLE);
+    marquee(1);
     draw_text(4, 4, "PRESS START");
+    draw_text(11, 8, "MATCH 3");
+    draw_text(11, 10, "A B TURN");
+    draw_text(11, 12, "UP DROP");
 }
 
 /* LCD off / on - only used to bracket the full-screen rebuilds at the title
@@ -1067,6 +1106,9 @@ static void start_game(void) {
     draw_static();
     redraw_all();
     draw_text(HUD_X, 1, "NEXT");
+    draw_text(11, 8, "A B TURN");
+    draw_text(11, 10, "UP DROP");
+    draw_text(11, 12, "MATCH 3");
     draw_hud_now();
     blit_on();
     update_sprites();
@@ -1116,7 +1158,8 @@ void main(void) {
     lcd_init_default();
     enable_vblank_irq();
     sound_init();
-    music_on = 1;          /* background music on by default (SELECT toggles) */
+    music_init();
+    wait_vblank();
     LCDC = 0;
     WY = WINY;             /* window HUD strip: bottom 16 pixel rows */
     WX = 7;                /* WX is offset by 7 - this is the left edge */
@@ -1160,9 +1203,15 @@ void main(void) {
             if ((pad & PAD_START) && !(prev & PAD_START)) start_game();
         } else if (state == ST_PLAY) {
             /* ── GAME LOGIC (clay - reshape freely) ── one frame of play */
-            if ((pad & PAD_LEFT) && !(prev & PAD_LEFT)
+            /* Delay, then repeat every five frames for a held direction. */
+            static uint8_t repeat;
+            uint8_t move = pad & (PAD_LEFT | PAD_RIGHT);
+            if (!move || move != (prev & (PAD_LEFT | PAD_RIGHT))) repeat = 0;
+            if (repeat) { --repeat; move = 0; }
+            else if (move) repeat = (prev & move) ? 4 : 12;
+            if ((move & PAD_LEFT)
                 && !collides((uint8_t)(piece_x - 1), piece_y)) { piece_x--; sfx_move(); }
-            if ((pad & PAD_RIGHT) && !(prev & PAD_RIGHT)
+            if ((move & PAD_RIGHT)
                 && !collides((uint8_t)(piece_x + 1), piece_y)) { piece_x++; sfx_move(); }
             if ((pad & PAD_A) && !(prev & PAD_A) && !piece_magic) {
                 t = piece[0]; piece[0] = piece[1]; piece[1] = piece[2]; piece[2] = t;
@@ -1172,7 +1221,7 @@ void main(void) {
                 t = piece[2]; piece[2] = piece[1]; piece[1] = piece[0]; piece[0] = t;
                 sfx_rotate();
             }
-            if ((pad & PAD_START) && !(prev & PAD_START)) {
+            if ((pad & (PAD_START | PAD_UP)) && !(prev & (PAD_START | PAD_UP))) {
                 while (!collides(piece_x, (uint8_t)(piece_y + 1))) piece_y++;
                 sfx_drop();
                 lock_and_resolve();

@@ -5,9 +5,9 @@
 ;   2. ROM header at $100 (256 bytes - gpgx auto-skips this if minimal).
 ;   3. Init: program VDP registers for 320x224 H40 mode, sane defaults.
 ;   4. Upload a 4-color palette to CRAM.
-;   5. Write one 4bpp tile (a yellow 'H') into VRAM at tile $0001.
-;   6. Place that tile near screen center in plane A.
-;   7. Enable display and park forever.
+;   5. Write one 4bpp tile (a gold brick) into VRAM at tile $0001.
+;   6. Stamp a HELLO banner on plane A.
+;   7. Animate the lights and clock a PSG riff on vblank.
 ;
 ; BUILD:
 ;   build({ output: "rom",  platform: "genesis", source: /* this file */ });
@@ -78,7 +78,7 @@ Start:
         ; format: $8000 | (reg << 8) | value, written to VDP_CTRL.
         lea     VDP_CTRL,a0
         lea     VDPRegs(pc),a1
-        moveq   #18-1,d0             ; 18 register writes
+        moveq   #19-1,d0             ; 19 register writes
 .vdp_loop:
         move.w  (a1)+,(a0)
         dbra    d0,.vdp_loop
@@ -90,10 +90,12 @@ Start:
         move.w  #$0000,VDP_DATA      ; color 0: transparent / backdrop
         move.w  #$0EEE,VDP_DATA      ; color 1: white-ish ($0E in each nybble)
         move.w  #$00EE,VDP_DATA      ; color 2: yellow
-        move.w  #$0840,VDP_DATA      ; color 3: dark teal (backdrop fill)
+        move.w  #$0402,VDP_DATA      ; color 3: indigo sky
+        move.w  #$0886,VDP_DATA      ; color 4: dim stars
+        move.w  #$006C,VDP_DATA      ; color 5: amber shadow
 
         ; -----------------------------------------------------------
-        ; Upload one 4bpp tile (8x8 'H', color 2 = yellow) to VRAM at
+        ; Upload one 4bpp tile (8x8 brick, color 2 = yellow) to VRAM at
         ; tile #1 (byte offset $20). Tile data is 32 bytes (8 rows × 4
         ; bytes/row at 4bpp). Each byte = 2 pixels (high nybble = left).
         ;
@@ -107,11 +109,7 @@ Start:
 
         ; -----------------------------------------------------------
         ; Upload two PATTERNED backdrop tiles (#2 and #3) to VRAM at
-        ; byte offsets $40 and $60 (VRAM cmd $40400000). Each is a teal
-        ; (color 3) field sprinkled with white (color 1) dots, with the
-        ; roles swapped between the two so that when we checkerboard them
-        ; across the plane no single colour dominates the screen - a
-        ; uniform fill still reads as "blank" to a human, so we vary it.
+        ; byte offsets $40 and $60. A few star pixels on dark sky.
         ; 16 longwords total (8 rows × 2 tiles) written back-to-back.
         move.l  #$40400000,VDP_CTRL
         lea     TileBgA(pc),a1
@@ -121,10 +119,7 @@ Start:
         dbra    d0,.bg_tile_loop
 
         ; -----------------------------------------------------------
-        ; Fill the ENTIRE plane A name table, checkerboarding tiles #2
-        ; and #3 so there's a varied visible background behind the 'H'.
-        ; Plane A base is $C000; plane size is 64x32 = 2048 cells. VRAM
-        ; write at $C000 = cmd $40000003. d1 toggles 2↔3 each cell.
+        ; Fill the 64x32 plane A map with alternating sky tiles.
         move.l  #$40000003,VDP_CTRL
         move.w  #2048-1,d0           ; 2048 cells to write
         moveq   #2,d1               ; start with tile #2
@@ -134,27 +129,78 @@ Start:
         dbra    d0,.bg_fill_loop
 
         ; -----------------------------------------------------------
-        ; Place tile #1 in plane A near screen center.
-        ; Plane A base is at VRAM $C000 (default after VDP init).
-        ; Cell (col, row) = (20, 14). Plane A is 64 cells wide here, so
-        ; byte offset = ((14*64) + 20) * 2 = 1832 = $728.
-        ; VRAM write to plane A cell: $C000 + $728 = $C728.
-        ; VDP cmd for VRAM write at $C728 = $40080003 = ... compute:
-        ;   addr lo = $C728 & $3FFF = $0728
-        ;   addr hi = ($C728 >> 14) | code(VRAM_W=$01) = $03 | $01 = $03
-        ; → $40280003
-        move.l  #$40280003,VDP_CTRL
-        move.w  #$0001,VDP_DATA      ; tile #1, palette 0, no flip, low pri
-
-        ; -----------------------------------------------------------
-        ; Enable display (VDP reg 1, bit 6).
-        move.w  #$8174,VDP_CTRL      ; reg 1 = $74 (display on + V28 + DMA en)
-
+        ; Plane A is 64 tiles wide. Row 10, column 6 = $C50C.
+        ; Each ASCII digit in Banner selects gold (1) or sky (2).
+        lea     Banner(pc),a1
+        move.l  #$450C0003,d2
+        moveq   #6,d0
+.row:
+        move.l  d2,VDP_CTRL
+        moveq   #28,d1
+.cell:
+        moveq   #0,d3
+        move.b  (a1)+,d3
+        sub.w   #48,d3
+        move.w  d3,VDP_DATA
+        dbra    d1,.cell
+        add.l   #$00800000,d2
+        dbra    d0,.row
+        move.w  #$8174,VDP_CTRL      ; display on
+        move.b  #$BF,$C00011        ; mute unused PSG channels
+        move.b  #$DF,$C00011
+        move.b  #$FF,$C00011
+        moveq   #0,d4
+        moveq   #0,d5
+        lea     Notes(pc),a1
 Forever:
+.wait_active:
+        move.w  VDP_CTRL,d0
+        btst    #3,d0
+        bne     .wait_active
+.wait_blank:
+        move.w  VDP_CTRL,d0
+        btst    #3,d0
+        beq     .wait_blank
+
+        ; Two prepacked SN76489 tone bytes per note, 12 frames per beat.
+        tst.w   d4
+        bne     .decay
+        move.b  (a1)+,$C00011
+        move.b  (a1)+,$C00011
+        move.b  #$97,$C00011
+        move.l  #$C0040000,VDP_CTRL
+        move.w  #$08EE,VDP_DATA
+        addq.w  #1,d5
+        and.w   #15,d5
+        bne     .decay
+        lea     Notes(pc),a1
+.decay:
+        addq.w  #1,d4
+        cmp.w   #5,d4
+        bne     .next
+        move.b  #$9C,$C00011
+        move.l  #$C0040000,VDP_CTRL
+        move.w  #$02AE,VDP_DATA
+.next:
+        cmp.w   #12,d4
+        bne     Forever
+        moveq   #0,d4
         bra     Forever
 
+Banner:
+        dc.b    "12221211111212222212222221112"
+        dc.b    "12221212222212222212222212221"
+        dc.b    "12221212222212222212222212221"
+        dc.b    "11111211112212222212222212221"
+        dc.b    "12221212222212222212222212221"
+        dc.b    "12221212222212222212222212221"
+        dc.b    "12221211111211111211111221112"
+        even
+Notes:
+        dc.b    $8C,$17,$8E,$0F,$8F,$0B,$80,$0A,$8F,$0B,$8E,$0F,$81,$14,$8E,$0F,$8B,$1A,$8D,$11,$86,$0D,$8A,$0A,$86,$0D,$8D,$11,$83,$15,$8D,$11
+
 ; -----------------------------------------------------------------------
-; VDP register init values. 18 registers programmed at boot.
+; VDP register init values. 19 registers programmed at boot.
 VDPRegs:
         dc.w    $8004    ; reg 0:  no HInt, palette, disable display
         dc.w    $8134    ; reg 1:  display OFF for now (we re-enable later)
@@ -177,38 +223,12 @@ VDPRegs:
         dc.w    $9200    ; (extra) window y off - included for safety
 
 ; -----------------------------------------------------------------------
-; 4bpp tile data for 'H' - color index 2 (yellow) where bit set.
-; 8 rows × 4 bytes/row. High nybble of each byte = left pixel.
 TileH:
-        dc.l    $20000020       ; row 0: 2.....2  → 0010 0000 0000 0000 0000 0000 0010 0000
-        dc.l    $20000020
-        dc.l    $20000020
-        dc.l    $22222220       ; row 3: 2222222.
-        dc.l    $20000020
-        dc.l    $20000020
-        dc.l    $20000020
-        dc.l    $00000000       ; row 7: blank
-
-; -----------------------------------------------------------------------
-; Two patterned backdrop tiles, 4bpp, uploaded back-to-back as #2 and #3.
-; TileBgA = teal (color 3) field with white (color 1) dots; TileBgB swaps
-; the roles (white field, teal dots). Checkerboarding them across the
-; plane keeps any single colour well under the "blank" threshold.
-TileBgA:                         ; tile #2 - teal field, white dots
-        dc.l    $33333333
-        dc.l    $33133313
-        dc.l    $33333333
-        dc.l    $13333331
-        dc.l    $33333333
-        dc.l    $33133313
-        dc.l    $33333333
-        dc.l    $13333331
-TileBgB:                         ; tile #3 - white field, teal dots
-        dc.l    $11111111
-        dc.l    $11311131
-        dc.l    $11111111
-        dc.l    $31111113
-        dc.l    $11111111
-        dc.l    $11311131
-        dc.l    $11111111
-        dc.l    $31111113
+        dc.l    $31111113,$12222225,$12222225,$12222225
+        dc.l    $12222225,$12222225,$15555555,$35555553
+TileBgA:
+        dc.l    $33333333,$33333333,$33333333,$33333333
+        dc.l    $33333333,$33333333,$33333333,$33333333
+TileBgB:
+        dc.l    $33333333,$33333333,$33333333,$33333333
+        dc.l    $33343333,$33333333,$33333333,$33333333

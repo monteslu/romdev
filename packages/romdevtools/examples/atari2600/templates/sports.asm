@@ -36,8 +36,9 @@
 ;           fire on JOYSTICK 1 starts 2P (both paddles human)
 ;           console SELECT toggles the 1P/2P digit; console RESET starts
 ;           the selected mode
-;   Play:   joystick up/down moves your paddle (P0 = left, P1 = right);
-;           console RESET returns to the title
+;   Play:   joystick up/down moves your paddle (P0 = left, P1 = right).
+;           Hold fire on impact for a power return.
+;           Console RESET returns to the title
 ;   First to 7 points wins. Your BEST RALLY (consecutive paddle hits in one
 ;   volley) is the hi-score shown on the title screen.
 ;
@@ -136,9 +137,9 @@ INDBUF    = $A9         ; 5 rows: title mode digit (1 or 2)
 
 PADGFX    = %00111100   ; paddle: 4-px-wide bar (GRP bits, 8px sprite)
 PADH      = 14          ; paddle height in scanlines
-COL_COURT = $C4         ; court green
-COL_P0    = $9A         ; left player blue (paddle + their score digits)
-COL_P1    = $44         ; right player red
+COL_COURT = $82         ; night court
+COL_P0    = $BE         ; left player mint (paddle + their score digits)
+COL_P1    = $4C         ; right player coral
 
 START:
   SEI
@@ -481,7 +482,12 @@ logic_play:
   BVC .nohit0
   LDA BALL_DX
   BPL .nohit0           ; only when moving LEFT (toward P0)
+  ; Hold Fire on contact for a faster return.
   LDA #2
+  BIT INPT4
+  BMI .normal0
+  LDA #3
+.normal0:
   STA BALL_DX
   LDA BALL_X
   CLC
@@ -496,6 +502,10 @@ logic_play:
   LDA BALL_DX
   BMI .nohit1           ; only when moving RIGHT (toward P1)
   LDA #$FE              ; -2
+  BIT INPT5
+  BMI .normal1
+  LDA #$FD              ; -3
+.normal1:
   STA BALL_DX
   LDA BALL_X
   SEC
@@ -866,6 +876,35 @@ audio_tick:             ; called once per frame, every state
   LDA #0
   STA AUDV0             ; sfx finished → silence voice 0
 .at1:
+  ; Keep voice 0 free for impacts. Voice 1 picks a note every
+  ; sixteen frames and releases it early to separate repeated notes.
+  LDA STATE
+  CMP #1
+  BNE .jingle
+  LDA FRAME
+  AND #15
+  BNE .staccato
+  LDA FRAME
+  LSR
+  LSR
+  LSR
+  LSR
+  TAX
+  LDA PLAY_TUNE,X
+  STA AUDF1
+  LDA #4
+  STA AUDC1
+  LDA #3
+  STA AUDV1
+  RTS
+.staccato:
+  CMP #9
+  BNE .holdNote
+  LDA #0
+  STA AUDV1
+.holdNote:
+  RTS
+.jingle:
   LDA TUNE_LEFT
   BEQ .at2
   DEC TUNE_LEFT
@@ -915,8 +954,8 @@ play_kernel:
   STA GRP1              ; (TIA registers persist; the bar would re-render
   STA ENABL             ; a stale ball pixel on every bar line otherwise)
   STA VBLANK            ; beam on
-  LDA #$0E
-  STA COLUPF            ; walls + net in white (the title kernel leaves its
+  LDA #$1C
+  STA COLUPF            ; gold walls and net (the title kernel leaves its
                         ; last banner color in COLUPF - registers persist!)
   LDA #$02
   STA CTRLPF            ; SCORE mode: PF left half = COLUP0, right = COLUP1
@@ -1210,6 +1249,8 @@ DIGITS:
 
 ; Title jingle (voice 1, AUDC $04 square; AUDF divider - LOWER = higher
 ; pitch; 8 frames per note; $FF terminates). The table IS the song.
+PLAY_TUNE:
+  .byte 19,12,9,7,9,12,19,15,23,15,11,9,11,15,23,12
 TITLE_TUNE:
   .byte $13,$0F,$0C,$09,$0C,$09,$07,$09,$FF
 ; Game-over tune: a falling figure.

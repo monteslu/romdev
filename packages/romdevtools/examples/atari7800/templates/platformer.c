@@ -180,32 +180,32 @@
  * 2 shade, 3 highlight. Two poses: idle and jump (arms up). Drawn with
  * palette 1 (P1) or 2 (P2). */
 static const uint8_t GFX_HERO_IDLE[12 * 2] = {
-  0x05, 0x40,    /*  1   1   (head) */
-  0x16, 0x90,    /* 11 21 1         */
-  0x16, 0x90,    /* 11 21 1         */
-  0x05, 0x40,    /*  1   1          */
-  0x1A, 0xA4,    /* 122221 1 (body) */
-  0x6A, 0xA9,    /*122222221        */
-  0x6A, 0xA9,    /*122222221        */
-  0x6A, 0xA9,    /*122222221        */
-  0x1A, 0xA4,    /* 1222221         */
-  0x14, 0x10,    /* 11  1   (legs)  */
-  0x14, 0x10,    /* 11  1           */
-  0x34, 0x30,    /* 31  31          */
+  0x0A,0xA0,
+  0x2F,0xE8,
+  0x2A,0xA8,
+  0x55,0x55,
+  0x2E,0xEC,
+  0x2E,0xEC,
+  0x0F,0xF0,
+  0x25,0x58,
+  0xE5,0x5B,
+  0x2A,0xA8,
+  0x14,0x14,
+  0x3C,0x3C,
 };
 static const uint8_t GFX_HERO_JUMP[12 * 2] = {
-  0x40, 0x01,    /*1       1 (arms up) */
-  0x50, 0x05,    /*11     11           */
-  0x15, 0x40,    /* 11  11             */
-  0x05, 0x40,    /*  1  1   (head)     */
-  0x1A, 0xA4,    /* 122221             */
-  0x6A, 0xA9,    /*122222221 (body)    */
-  0x6A, 0xA9,    /*122222221           */
-  0x1A, 0xA4,    /* 122221             */
-  0x16, 0x90,    /* 11 21 1            */
-  0x24, 0x12,    /* 2   1  2 (legs out)*/
-  0x60, 0x06,    /*2       2           */
-  0x40, 0x01,    /*3       3           */
+  0x0A,0xA0,
+  0x2F,0xE8,
+  0x2A,0xA8,
+  0x55,0x55,
+  0x2E,0xEC,
+  0x2E,0xEC,
+  0xCF,0xF3,
+  0xA5,0x5A,
+  0x25,0x58,
+  0x0A,0xA0,
+  0x14,0x14,
+  0xF0,0x0F,
 };
 
 /* Coin, 8px wide (2 bytes) x 6 rows - colour 3 disc, colour 2 emboss. */
@@ -300,6 +300,19 @@ static const uint8_t NIB2[16] = {
  * any SOLID8 address works). */
 #define S16 0x55,0x55,0x55,0x55,0x55,0x55,0x55,0x55,0x55,0x55,0x55,0x55,0x55,0x55,0x55,0x55
 #define S256 S16,S16,S16,S16,S16,S16,S16,S16,S16,S16,S16,S16,S16,S16,S16,S16
+/* MARIA starts an eight-line zone at +7 pages and counts down.
+ * Pad each pattern row to a page, storing the bottom row first. */
+#define MOTIF(a,b,c,d) a,b,c,d,a,b,c,d,a,b,c,d,a,b,c,d,a,b,c,d,a,b,c,d,a,b,c,d,a,b,c,d
+static const uint8_t trim[8][256] = {
+  { MOTIF(0x6B,0xFF,0x00,0x00) },
+  { MOTIF(0x1A,0xFF,0x00,0x00) },
+  { MOTIF(0x06,0xBF,0x00,0x00) },
+  { MOTIF(0x01,0xAF,0x00,0x00) },
+  { MOTIF(0x00,0x6B,0x00,0x00) },
+  { MOTIF(0x00,0x1A,0x00,0x00) },
+  { MOTIF(0x00,0x06,0x00,0x00) },
+  { MOTIF(0x00,0x01,0x00,0x00) },
+};
 static const uint8_t SOLID8[2048] = { S256,S256,S256,S256,S256,S256,S256,S256 };
 
 /* Full-width band DL: a DL drawable is at most 32 bytes (128px), so a
@@ -495,20 +508,26 @@ static void canvas_dls(uint8_t* dls, const uint8_t* canvas, uint8_t pal) {
  * voices): when the game fires an effect, sfx_hold mutes the bass for the
  * effect's length, then the bass re-enters on its next note. That
  * steal-and-return is the standard 2-voice arbitration trick. */
-static const uint8_t MEL_F[16] = { 17,15,13,15, 17,17,20,255, 15,13,12,13, 15,17,15,255 };
+static const uint8_t MEL_F[32] = {
+  17,15,13,15, 17,17,20,255, 15,13,12,13, 15,17,15,255,
+  17,13,10,13, 15,255,13,10, 8,10,13,15, 17,20,17,255
+};
 static const uint8_t MEL_L[16] = {  8, 8, 8, 8,  8, 8,16, 8,  8, 8, 8, 8,  8, 8,16, 8 };
 static const uint8_t BAS_F[8]  = { 29,29,25,25, 27,27,23,25 };
 static uint8_t mel_i, mel_t, bas_i, bas_t, sfx_hold;
 
 static void music_tick(void) {
   if (mel_t) --mel_t;
+  /* Gate each note early for articulation. Leave rests silent. */
+  if (MEL_F[mel_i] != 255 && mel_t == 5) AUDV0 = 2;
+  if (mel_t == 2) AUDV0 = 0;
   if (mel_t == 0) {
-    mel_i = (uint8_t)((mel_i + 1) & 15);
-    mel_t = MEL_L[mel_i];
+    mel_i = (uint8_t)((mel_i + 1) & 31);
+    mel_t = MEL_L[mel_i & 15];
     if (MEL_F[mel_i] == 255) {
       AUDV0 = 0;                          /* 255 = rest                   */
     } else {
-      AUDC0 = 4; AUDF0 = MEL_F[mel_i]; AUDV0 = 6;
+      AUDC0 = 4; AUDF0 = MEL_F[mel_i]; AUDV0 = 4;
     }
   }
   if (sfx_hold) {                         /* an effect owns voice 1       */
@@ -517,10 +536,12 @@ static void music_tick(void) {
     return;
   }
   if (bas_t) --bas_t;
+  if (bas_t == 9) AUDV1 = 1;
+  if (bas_t == 5) AUDV1 = 0;
   if (bas_t == 0) {
     bas_i = (uint8_t)((bas_i + 1) & 7);
     bas_t = 16;
-    AUDC1 = 6; AUDF1 = BAS_F[bas_i]; AUDV1 = 5;
+    AUDC1 = 6; AUDF1 = BAS_F[bas_i]; AUDV1 = 3;
   }
 }
 
@@ -674,6 +695,8 @@ static void paint_title(void) {
     point_field_zone((uint8_t)(56 + i), (uint16_t)(uintptr_t)(td + 56 + i * 7));
     point_field_zone((uint8_t)(76 + i), (uint16_t)(uintptr_t)(td + 112 + i * 7));
   }
+  for (i = 0; i < 8; ++i)
+    point_field_zone(100 + i, (uint16_t)(uintptr_t)dl_band_b);
   draw_hud_title();
   state = ST_TITLE;
   CTRL = 0x40;                            /* DMA back on                  */
@@ -806,6 +829,8 @@ static void update_player(uint8_t pad, uint8_t fire) {
   if (lf && hx > 2)    hx -= MOVE_SPEED;
   if (rt && hx < 150)  hx += MOVE_SPEED;
 
+  /* Release early for a shorter hop. */
+  if (!fire && vy_q2 < -14) vy_q2 = -14;
   /* jump on the fire EDGE while grounded (the SWCHA-port fire button) */
   if (fire && !prev_fire && on_ground) {
     vy_q2 = JUMP_VEL_Q2;
@@ -863,8 +888,10 @@ void main(void) {
   a = (uint16_t)(uintptr_t)SOLID8;
   dl_band_a[0] = dl_band_a[5] = (uint8_t)(a & 0xFF);
   dl_band_a[2] = dl_band_a[7] = (uint8_t)(a >> 8);
+  a = (uint16_t)(uintptr_t)trim;
   dl_band_b[0] = dl_band_b[5] = (uint8_t)(a & 0xFF);
   dl_band_b[2] = dl_band_b[7] = (uint8_t)(a >> 8);
+  a = (uint16_t)(uintptr_t)SOLID8;
   dl_ground[0] = dl_ground[5] = (uint8_t)(a & 0xFF);
   dl_ground[2] = dl_ground[7] = (uint8_t)(a >> 8);
 
@@ -906,6 +933,8 @@ void main(void) {
   P4C1 = 0x1A; P4C2 = 0x18; P4C3 = 0x1E;  /* coin gold                    */
   P5C1 = 0xC9;                            /* HUD green / ledges / floor    */
   P6C1 = 0x24;                            /* decor band deep red (lava-ish)*/
+  *(volatile uint8_t*)0x3E = 0x9A;   /* trim midtone */
+  *(volatile uint8_t*)0x3F = 0x0E;   /* trim highlight */
   P7C1 = 0x28;                            /* decor band brighter red       */
   CHARBASE = 0;
   OFFSET = 0;                             /* must stay 0 (7800 standard)  */

@@ -1,5 +1,5 @@
 /*
- * platformer/main.c - BLOCK HOP: a 3D Nintendo 64 platformer.
+ * platformer/main.c - CORAL HOP: a 3D Nintendo 64 platformer.
  *
  * Hop across a chain of floating islands above the sea, grab the coins and
  * reach the beacon on the last island. Some islands slide from side to side.
@@ -9,12 +9,12 @@
  * What it shows off:
  *   - free 3D movement with gravity, a variable-height jump and landing on
  *     moving platforms (all 16.16 fixed point)
- *   - lit box models with textured tops, a blob shadow that shows where you
+ *   - layered rock islands with textured tops, a blob shadow that shows where you
  *     will land, spinning coins, cutout cloud billboards, depth-cue fog
  *   - a smooth follow camera and a HUD
  *
  * Controls: D-pad moves (left/right and into/out of the screen), A jumps
- * (hold for a higher jump), START begins and restarts.
+ * (hold for a higher jump), B glides while falling, START begins and restarts.
  *
  * How it works: a course is a list of islands made by a seeded random walk, so
  * every course is reachable by construction (each gap is shorter than a jump).
@@ -40,8 +40,8 @@ typedef struct {
     int phase, coin;      /* coin: 1 = still there */
 } Isle;
 
-static const color SKY_TOP = RGB(60, 110, 210), SKY_LOW = RGB(190, 220, 240);
-static const color SEA_FAR = RGB(120, 180, 220), SEA_NEAR = RGB(24, 84, 150);
+static const color SKY_TOP = RGB(23,143,217), SKY_LOW = RGB(255,235,179);
+static const color SEA_FAR = RGB(44,202,196), SEA_NEAR = RGB(17,77,147);
 
 static Isle isle[MAX_ISLES];
 static int isles, state, lives, score, coins, coins_total, level, clock, msg_time;
@@ -98,9 +98,10 @@ static void build_course(void)
             /* next island: far enough to need a jump, near enough to make it */
             p->z = q->z + q->hz + p->hz + rnd_range(FIXF(1.4f), FIXF(2.3f));
             p->x = q->x + rnd_range(FIX(-3), FIX(3));
+            if (!level && i<3) p->x=0;
             p->y = q->y + rnd_range(FIXF(-0.5f), FIXF(1.1f));
             if (p->y < FIX(-1)) p->y = FIX(-1);
-            if (i % 3 == 2 && i < isles - 1) p->swing = FIXF(1.6f) + FIXF(0.2f) * level;
+            if (i % 3 == 2 && i < isles - 1) p->swing = FIXF(1.2f) + FIXF(0.2f) * (level>5 ? 5 : level);
             if (i < isles - 1) { p->coin = 1; coins_total++; }
         }
         p->home_x = p->x;
@@ -108,9 +109,11 @@ static void build_course(void)
     isle[isles - 1].hx = FIXF(2.6f); isle[isles - 1].hz = FIXF(2.6f);
 }
 
+static int jump_buffer, gliding;
+
 static void spawn(int at)
 {
-    hx = isle[at].x; hz = isle[at].z; hy = isle[at].y + FIX(2);
+    gliding=jump_buffer=0; hx = isle[at].x; hz = isle[at].z; hy = isle[at].y + FIX(2);
     vx = vy = vz = 0; on_isle = -1; air_time = 0;
 }
 
@@ -147,12 +150,17 @@ static void update_hero(unsigned int pad)
     }
     if (on_isle >= 0) air_time = 0; else air_time++;
     /* jump: allowed on the ground and for a few frames after walking off an edge */
-    if ((pad & PAD_ACTION) && !(prev_pad & PAD_ACTION) && air_time < 5) { vy = JUMP_V; on_isle = -1; air_time = 5; }
+    if ((pad & PAD_ACTION) && !(prev_pad & PAD_ACTION)) jump_buffer=4;
+    else if (jump_buffer) jump_buffer--;
+    if (jump_buffer && air_time < 5) { jump_buffer=0; n64_cue(440); vy = JUMP_V; on_isle = -1; air_time = 5; }
     if (!(pad & PAD_ACTION) && vy > FIXF(0.12f)) vy = FIXF(0.12f);      /* released early: cut the jump short */
 
     hx += vx; hz += vz;
     vy -= GRAVITY;
     if (vy < FIXF(-0.6f)) vy = FIXF(-0.6f);
+    /* Hold B while descending to unfurl the glider and extend a jump. */
+    gliding = (pad & PAD_ALT) && vy < FIXF(-0.08f) && hy > FIX(-2);
+    if (gliding) vy = FIXF(-0.08f);
     hy += vy;
 
     /* land: falling, and the feet crossed an island top inside its footprint */
@@ -172,11 +180,11 @@ static void update_hero(unsigned int pad)
         Isle *p = &isle[i];
         fix dx = hx - p->x, dz = hz - p->z, dy = hy + FIXF(0.6f) - (p->y + FIXF(1.3f));
         if (p->coin && dx > FIX(-1) && dx < FIX(1) && dz > FIX(-1) && dz < FIX(1) && dy > FIXF(-1.2f) && dy < FIXF(1.2f)) {
-            p->coin = 0; coins++; score += 100;
+            p->coin = 0; coins++; n64_cue(988); score += 100;
         }
     }
     if (hy < WATER_Y) {                                 /* splash */
-        if (--lives <= 0) { state = OVER; msg_time = 0; }
+        n64_cue(120); if (--lives <= 0) { state = OVER; msg_time = 0; }
         else spawn(last_isle);
     }
     if (on_isle == isles - 1) { state = CLEAR; msg_time = 0; score += 500 + coins * 50; }
@@ -200,14 +208,28 @@ static void draw_isle(const Isle *p, int goal)
     /* earth body, then a darker rock hanging underneath */
     n64_layer(LAYER_GROUND);
     n64_model(p->x, p->y - FIXF(0.45f), p->z, 0);
-    n64_box(p->hx, FIXF(0.45f), p->hz, goal ? RGB(170, 168, 160) : RGB(150, 104, 62));
-    n64_model(p->x, p->y - FIXF(1.5f), p->z, 0);
-    n64_box(p->hx - FIXF(0.5f), FIXF(0.6f), p->hz - FIXF(0.5f), goal ? RGB(120, 118, 112) : RGB(104, 72, 46));
+    n64_box(p->hx, FIXF(0.45f), p->hz, goal ? RGB(170, 168, 160) : RGB(205,112,58));
+    n64_model(p->x,p->y-FIXF(2.65f),p->z,0);
+    n64_taper(p->hx/3,p->hz/3,FIXF(1.8f),FIX(3),RGB(88,52,86),RGB(214,116,58));
+    n64_model(p->x,p->y-FIXF(0.12f),p->z,0);
+    n64_box(p->hx+800,FIXF(0.12f),p->hz+800,p->swing ? RGB(255,187,31) : RGB(129,224,57));
     /* textured top, a hair above the box */
     n64_layer(LAYER_DECAL);
     n64_model(p->x, p->y + FIXF(0.02f), p->z, 0);
     n64_tquad(goal ? TEX_STONE : TEX_GRASS, V(-p->hx, 0, p->hz), V(p->hx, 0, p->hz), V(p->hx, 0, -p->hz), V(-p->hx, 0, -p->hz), g, g, g, g);
     n64_layer(LAYER_OBJECT);
+    /* A tuft of flowers by the back corner leaves the landing area open. */
+    if (!goal && p->z-cam_z<FIX(28)) {
+        int i;
+        for (i=0;i<3;++i) {
+            fix x=p->x+(p->phase&1?1:-1)*(p->hx-FIXF(0.35f)-i*FIXF(0.24f));
+            fix z=p->z+p->hz-FIXF(0.27f)-(i&1)*FIXF(0.18f);
+            n64_model(x,p->y,z,0);
+            n64_taper(FIXF(0.16f),FIXF(0.14f),FIXF(0.27f),0,RGB(25,122,61),RGB(193,249,66));
+            n64_model(x,p->y+FIXF(0.23f),z,0);
+            n64_taper(FIXF(0.08f),FIXF(0.08f),FIXF(0.12f),FIXF(1.5f),RGB(255,65,93),i&1?RGB(255,225,57):RGB(255,196,194));
+        }
+    }
 }
 
 static void draw_hero(void)
@@ -233,12 +255,30 @@ static void draw_hero(void)
         n64_model(hx + FMUL(fx, c) + FMUL(fz, s), hy + FIXF(0.1f), hz - FMUL(fx, s) + FMUL(fz, c), face);
         n64_box(FIXF(0.13f), FIXF(0.1f), FIXF(0.2f), RGB(70, 50, 40));
     }
-    n64_model(hx, hy + FIXF(0.52f) + bob, hz, face);
-    n64_box(FIXF(0.3f), FIXF(0.32f), FIXF(0.24f), RGB(230, 96, 40));      /* body */
-    n64_model(hx, hy + FIXF(1.06f) + bob, hz, face);
-    n64_box(FIXF(0.25f), FIXF(0.22f), FIXF(0.24f), RGB(246, 204, 160));   /* head */
-    n64_model(hx + FMUL(FIXF(0.06f), s), hy + FIXF(1.32f) + bob, hz + FMUL(FIXF(0.06f), c), face);
-    n64_box(FIXF(0.27f), FIXF(0.07f), FIXF(0.3f), RGB(40, 90, 200));      /* cap with a peak */
+    /* Fox courier. Rotate the ears, eyes and wagging tail with the body. */
+    n64_model(hx,hy+FIXF(0.18f)+bob,hz,face);
+    n64_taper(FIXF(0.38f),FIXF(0.3f),FIXF(0.61f),FIXF(0.75f),RGB(23,66,142),RGB(52,184,239));
+    n64_model(hx,hy+FIXF(0.76f)+bob,hz,face);
+    n64_taper(FIXF(0.38f),FIXF(0.32f),FIXF(0.16f),FIX(1),RGB(207,34,51),RGB(255,73,78));
+    n64_model(hx,hy+FIXF(0.91f)+bob,hz,face);
+    n64_taper(FIXF(0.46f),FIXF(0.35f),FIXF(0.57f),FIXF(0.88f),RGB(255,198,106),RGB(252,105,19));
+    for (i=-1;i<=1;i+=2) {
+        fix dx=i*FIXF(0.27f), dz=FIXF(0.32f);
+        n64_model(hx+FMUL(dx,c),hy+FIXF(1.4f)+bob,hz-FMUL(dx,s),face);
+        n64_taper(FIXF(0.18f),FIXF(0.16f),FIXF(0.39f),0,RGB(255,128,28),RGB(64,31,37));
+        dx=i*FIXF(0.14f);
+        n64_model(hx+FMUL(dx,c)+FMUL(dz,s),hy+FIXF(1.25f)+bob,hz-FMUL(dx,s)+FMUL(dz,c),face);
+        n64_box(FIXF(0.045f),FIXF(0.067f),FIXF(0.04f),RGB(26,24,49));
+        n64_model(hx,hy+FIXF(0.85f)+bob,hz,face);
+        if (gliding) n64_tri3d_nc(V(0,0,FIXF(0.24f)),V(i*FIXF(1.5f),FIXF(0.23f),FIXF(-0.45f)),V(0,0,FIXF(-0.72f)),RGB(252,75,53));
+    }
+    {
+        fix wag=n64_sin(FIX(clock*5))>>3;
+        n64_model(hx+FMUL(wag,c)-s/2,hy+FIXF(0.23f)+bob,hz-FMUL(wag,s)-c/2,face);
+        n64_taper(FIXF(0.14f),FIXF(0.15f),FIXF(0.35f),FIXF(1.5f),RGB(179,62,30),RGB(255,142,24));
+        n64_model(hx+FMUL(wag,c)-s/2,hy+FIXF(0.58f)+bob,hz-FMUL(wag,s)-c/2,face);
+        n64_taper(FIXF(0.21f),FIXF(0.22f),FIXF(0.24f),0,RGB(255,220,166),RGB(255,255,255));
+    }
 }
 
 static void draw_world(void)
@@ -250,6 +290,25 @@ static void draw_world(void)
     n64_backdrop(0, hor, SKY_TOP, SKY_LOW);
     n64_backdrop(hor, hor + 40, SEA_FAR, n64_mix(SEA_FAR, SEA_NEAR, 150));
     n64_backdrop(hor + 40, SCREEN_H, n64_mix(SEA_FAR, SEA_NEAR, 150), SEA_NEAR);
+
+    /* Wind ripples slide past the islands. A second layer of tall
+     * sea stacks provides parallax even during a vertical jump. */
+    for (i=0;i<68;++i) {
+        int y=hor+3+(i*37)%175;
+        int x=(i*89+(clock>>1)-F2I(cam_x*6)+720)%360;
+        n64_rect(x-20,y,4+(i*23)%24,1+(i&1),n64_mix(SEA_FAR,RGB(208,255,238),i%4*40));
+    }
+    n64_fog(0,0,0);
+    for (i=-1;i<=1;i+=2) {
+        int k;
+        for (k=0;k<6;++k) {
+            fix z=FIX(13+k*14), x=i*FIX(14+(k*11)%8), tall=FIX(7+(k*17+i*3+14)%12);
+            n64_model(x,FIX(-6),z,0);
+            n64_taper(FIX(6),FIX(6),tall,FIXF(0.6f),RGB(42,138,166),RGB(56,100,122));
+            n64_model(x,tall-FIX(6),z,0);
+            n64_taper(FIX(4),FIX(4),FIXF(1.5f),FIXF(0.7f),RGB(25,157,107),RGB(153,220,79));
+        }
+    }
 
     /* clouds: far away, no fog, drifting slowly past */
     n64_fog(0, 0, 0);
@@ -265,7 +324,10 @@ static void draw_world(void)
         draw_isle(p, i == isles - 1);
         if (p->coin) {
             n64_model(p->x, p->y + FIXF(1.3f) + FMUL(n64_sin(FIX(clock * 5 + i * 40)), FIXF(0.12f)), p->z, FIX(clock * 6 + i * 30));
-            n64_box(FIXF(0.34f), FIXF(0.34f), FIXF(0.07f), RGB(250, 208, 50));
+            n64_cull(0);
+            n64_taper(FIXF(0.39f),FIXF(0.13f),FIXF(0.42f),0,RGB(255,187,9),RGB(255,255,187));
+            n64_taper(FIXF(0.39f),FIXF(0.13f),FIXF(-0.42f),0,RGB(255,226,38),RGB(243,98,8));
+            n64_cull(1);
         }
     }
     /* the beacon on the last island: a pillar with a slowly turning lamp */
@@ -320,10 +382,11 @@ int main(void)
             if (on_isle < 0 && hy < isle[0].y) { hy = isle[0].y; on_isle = 0; }
             update_camera(isle[k].x, isle[k].y, tz);
             draw_world();
-            n64_text_big(70, 36, 3, "BLOCK HOP", RGB(255, 226, 80));
-            n64_text(82, 68, "HOP THE FLOATING ISLANDS", RGB(255, 255, 255));
-            n64_text(110, 200, "PRESS START", n64_mix(RGB(255, 255, 255), RGB(110, 140, 200), (n64_sin(FIX(clock * 4)) >> 9) + 128));
-            if (start) { new_game(); state = PLAY; }
+            n64_logo(21,4,"CORAL HOP",RGB(255,255,233),RGB(255,141,47));
+            n64_panel(54,192,212,34,RGB(10,28,54));
+            n64_text(109,199,"A JUMP    B GLIDE",RGB(255,255,255));
+            n64_text(127,213,"PRESS START",n64_mix(RGB(255,255,255),RGB(255,141,47),128+(n64_sin(FIX(n64_frame*4))>>9)));
+            if (start) { n64_cue(880); new_game(); cam_x=0; cam_y=FIX(5); cam_z=FIX(-8); state = PLAY; }
         } else if (state == PLAY) {
             update_hero(pad);
             update_camera(hx, hy, hz);
@@ -342,7 +405,12 @@ int main(void)
             n64_text_big(98, 88, 2, "GAME OVER", RGB(255, 120, 90));
             n64_text(118, 118, "SCORE", RGB(180, 200, 255)); n64_number(160, 118, (unsigned)score, RGB(255, 255, 255));
             n64_text(110, 136, "PRESS START", RGB(255, 255, 255));
-            if (start) { new_game(); state = PLAY; }
+            if (start) { n64_cue(880); new_game(); cam_x=0; cam_y=FIX(5); cam_z=FIX(-8); state = PLAY; }
+        }
+        /* Lead in Hz. The bass follows the first note of each bar. */
+        {
+            static const unsigned short song[16] = { 523, 659, 784, 0, 880, 784, 659, 587, 523, 0, 392, 440, 494, 587, 494, 392 };
+            n64_music(song, 5);
         }
         prev_pad = pad;
         n64_flip();

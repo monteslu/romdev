@@ -2,6 +2,7 @@
 // BIOS (no firmware) and renders program-controlled graphics on the REAL GPU through
 // native-gles. Proves the manifest's build+run+screenshot claims end-to-end.
 
+import { frameDifference, frameRichness, hasGameAudio } from "./frame-richness.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 
@@ -100,7 +101,7 @@ test("dreamcast: cpuState (SH-4 regs) + audioDebug (AICA) read from the rebuilt 
     }
   });
 
-test("dreamcast: all 5 genre examples build + render on the GPU (full 480-line frame)", { timeout: 400000 }, async () => {
+test("dreamcast: five games start, render at 640x480 and play audio", { timeout: 400000 }, async () => {
   const { readFile } = await import("node:fs/promises");
   const path = await import("node:path");
   const exDir = path.join(path.dirname(new URL(import.meta.url).pathname), "..", "examples", "dreamcast");
@@ -108,14 +109,26 @@ test("dreamcast: all 5 genre examples build + render on the GPU (full 480-line f
   const haveGl = await glStackAvailable();
   for (const ex of ["shmup", "platformer", "puzzle", "racing", "sports"]) {
     const src = await readFile(path.join(exDir, ex, "main.c"), "utf8");
-    const built = await buildForPlatform({ platform: "dreamcast", source: src });
+    const includes = { "arcade.h": await readFile(path.join(exDir, "arcade.h"), "utf8") };
+    const built = await buildForPlatform({ platform: "dreamcast", source: src, includes });
     assert.ok(built.ok, `${ex} builds: ${(built.log || "").slice(-160)}`);
     if (!core || !haveGl) continue;
     const host = new LibretroHost();
     try {
       await host.loadCore(core.jsPath, core.wasmPath, { hwRender: true, platform: "dreamcast" });
       await host.loadMedia({ platform: "dreamcast", bytes: built.binary, virtualName: `/${ex}.elf` });
-      for (let i = 0; i < 150; i++) host.stepFrames(1);
+      host.stepFrames(100);
+      const title = host.screenshotRgba();
+      host.setInput({ ports: [{ start: true }] });
+      host.stepFrames(12);
+      host.state.audioRing.length = 0;
+      host.setInput({ ports: [{ right: true, b: true }] });
+      host.stepFrames(60);
+      const game = host.screenshotRgba();
+      const richness = frameRichness(game);
+      assert.ok(richness.ok, `${ex} draws a detailed scene: ${richness.why}`);
+      assert.ok(frameDifference(title, game) > 0.05, `${ex} leaves its title screen on Start`);
+      assert.ok(hasGameAudio(host.state.audioRing), `${ex} plays audio during gameplay`);
       const fb = host.hwRender.readbackFrame(host.state.hwFrameW, host.state.hwFrameH);
       let nonBlack = 0, top = 0; const colors = new Set();
       for (let y = 0; y < fb.height; y++) for (let x = 0; x < fb.width; x++) {

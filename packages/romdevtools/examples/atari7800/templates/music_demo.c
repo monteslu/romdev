@@ -31,17 +31,14 @@
 /* "MUSIC" banner. 160A mode: 1 byte = 4 pixels (2 bits each). Each
  * letter = 8 pixels = 2 bytes. 5 letters = 10 bytes per row. 8 rows.
  * 0x55 = all 4 pixels at palette index 1 (P0C1, lit). */
-#define _L 0x55
-#define _D 0x00
-static const uint8_t banner_row0[10] = { _L,_L, _L,_L, _D,_D, _L,_L, _D,_D };
-static const uint8_t banner_row1[10] = { _L,_L, _L,_L, _L,_L, _L,_L, _L,_L };
-static const uint8_t banner_row2[10] = { _L,_D, _L,_L, _L,_D, _D,_L, _L,_D };
-static const uint8_t banner_row3[10] = { _L,_L, _L,_L, _D,_L, _D,_L, _D,_D };
-static const uint8_t banner_row4[10] = { _L,_L, _L,_L, _D,_L, _D,_L, _D,_D };
-static const uint8_t banner_row5[10] = { _L,_L, _L,_L, _L,_D, _D,_L, _L,_D };
-static const uint8_t banner_row6[10] = { _L,_L, _L,_L, _L,_L, _L,_L, _L,_L };
-static const uint8_t banner_row7[10] = { _L,_L, _L,_L, _D,_D, _L,_L, _D,_D };
-
+static const uint8_t banner_row0[10] = { 0x50,0x14,0x40,0x04,0x15,0x54,0x55,0x54,0x15,0x54 };
+static const uint8_t banner_row1[10] = { 0x54,0x54,0x40,0x04,0x40,0x00,0x01,0x00,0x40,0x00 };
+static const uint8_t banner_row2[10] = { 0x45,0x44,0x40,0x04,0x40,0x00,0x01,0x00,0x40,0x00 };
+static const uint8_t banner_row3[10] = { 0x41,0x04,0x40,0x04,0x15,0x50,0x01,0x00,0x40,0x00 };
+static const uint8_t banner_row4[10] = { 0x40,0x04,0x40,0x04,0x00,0x04,0x01,0x00,0x40,0x00 };
+static const uint8_t banner_row5[10] = { 0x40,0x04,0x40,0x04,0x00,0x04,0x01,0x00,0x40,0x00 };
+static const uint8_t banner_row6[10] = { 0x40,0x04,0x15,0x50,0x55,0x50,0x55,0x54,0x15,0x54 };
+static const uint8_t banner_row7[10] = { 0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00 };
 /* DL: 5-byte form. Byte 3 encodes palette(0) + width(10) as (32-10)=22=$16. */
 #define MK_DL(name) static uint8_t name[7] = { 0, 0x40, 0, 0x16, 60, 0, 0 }
 MK_DL(dl_row0); MK_DL(dl_row1); MK_DL(dl_row2); MK_DL(dl_row3);
@@ -77,11 +74,18 @@ static void set_band_addr(uint8_t* dl) {
   dl[2] = dl[7] = (uint8_t)(a >> 8);
 }
 
-/* Background DL for a non-banner zone: sky (empty) up top, field in the
- * middle, ground at the bottom. */
+/* Each pair of adjacent traces gets its own color using the two
+ * background display lists; the RAM use stays independent of height. */
 static uint16_t bg_zone_dl(int zone) {
-  if (zone >= GROUND_ZONE) return (uint16_t)(uintptr_t)dl_ground;
-  if (zone >= 28)          return (uint16_t)(uintptr_t)dl_field;
+  if ((zone > 70 && zone < 90) || (zone > 124 && zone < 144)) {
+    if ((zone & 7) == 0) return (uint16_t)(uintptr_t)dl_ground;
+    if ((zone & 7) == 3) return (uint16_t)(uintptr_t)dl_field;
+  }
+  if (zone >= GROUND_ZONE && (zone & 7) < 2)
+    return (uint16_t)(uintptr_t)dl_ground;
+  if (zone == 38 || zone == 39 || zone == 180 || zone == 181 ||
+      (zone >= 47 && zone < 62 && (zone & 3) == 0))
+    return (uint16_t)(uintptr_t)dl_field;
   return (uint16_t)(uintptr_t)dl_empty;
 }
 
@@ -108,6 +112,7 @@ static void vblank_wait(void) {
 }
 
 void main(void) {
+  uint8_t frame = 0, fire, previous = 0, playing = 1;
   uint16_t dll_addr;
   int i;
 
@@ -128,7 +133,7 @@ void main(void) {
    * else so the screen isn't an almost-blank flat field. */
   for (i = 0; i < DLL_ZONES; i++) {
     uint16_t dl;
-    int d = i - BANNER_Y;
+    int d = i < BANNER_Y ? -1 : (i - BANNER_Y) >> 1;
     switch (d) {
       case 0: dl = (uint16_t)(uintptr_t)dl_row0; break;
       case 1: dl = (uint16_t)(uintptr_t)dl_row1; break;
@@ -143,12 +148,12 @@ void main(void) {
     set_dll_entry(i, dl);
   }
 
-  BACKGRND = 0x84;
+  BACKGRND = 0x80;
   P0C1     = 0x0F;  /* white text (palette index 1) */
   P0C2     = 0x0F;
   P0C3     = 0x0F;
-  P1C1     = 0xC8;  /* field green  (background band) */
-  P2C1     = 0x14;  /* ground brown (background band) */
+  P1C1     = 0x86;  /* blue neon  (background band) */
+  P2C1     = 0x56;  /* pink neon (background band) */
   CHARBASE = 0;
   OFFSET   = 0;
 
@@ -163,6 +168,18 @@ void main(void) {
 
   for (;;) {
     vblank_wait();
-    music_update();
+    fire = !(*(volatile uint8_t*)0x0C & 0x80);
+    if (fire && !previous) {
+      playing ^= 1;
+      if (playing) music_play();
+      else music_init();
+    }
+    previous = fire;
+    if (playing) {
+      music_update();
+      ++frame;
+      P0C1 = (frame & 16) ? 0x0E : 0x1E;
+      P2C1 = 0x52 + ((frame >> 2) & 6);
+    }
   }
 }

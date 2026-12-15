@@ -48,7 +48,7 @@ extern const u8 apu_blob_end[];
  * sfx_init AFTER setScreenOn() and check the return - see snes_sfx.h. */
 #define SFX_SPIN_LIMIT 0x8000u
 
-u8 sfx_init(void) {
+u8 sfx_init_song(const u8 *song, u16 bytes) {
     u16 i;
     u16 to;
     u8 jmp_cmd;
@@ -56,6 +56,12 @@ u8 sfx_init(void) {
     /* Wait for SPC700 boot handshake - it writes $AA into $2140 and
      * $BB into $2141 once its internal ROM finishes initializing. */
     u16 timeout = 0xFFFF;
+    /* The SPC reads rows from ARAM $5000. Replace only that tail of
+     * the upload, keeping the driver and BRR samples intact. */
+    if (song) {
+        if (bytes < 4 || bytes > 0x3000 || song[bytes-1] || (bytes-1)%3) return 5;
+        blob_size = 0x4E00 + bytes;
+    }
     while (REG_APU0001 != 0xBBAA) {
         if (--timeout == 0) return 1;
     }
@@ -72,7 +78,7 @@ u8 sfx_init(void) {
     /* Transfer apu_blob byte by byte. Index in $2140 doubles as the
      * SPC's "ready for next byte" handshake (bounded per byte). */
     for (i = 0; i < blob_size; i++) {
-        REG_APU01 = apu_blob[i];
+        REG_APU01 = (i >= 0x4E00 && song) ? song[i-0x4E00] : apu_blob[i];
         REG_APU00 = (u8)(i & 0xFF);
         to = SFX_SPIN_LIMIT;
         while (REG_APU00 != (u8)(i & 0xFF)) { if (--to == 0) return 3; }
@@ -89,6 +95,10 @@ u8 sfx_init(void) {
     while (REG_APU00 != jmp_cmd) { if (--to == 0) return 4; }
 
     return 0;
+}
+
+u8 sfx_init(void) {
+    return sfx_init_song(0, 0);
 }
 
 void sfx_release(void) {

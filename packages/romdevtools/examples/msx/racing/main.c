@@ -151,16 +151,16 @@ static const uint8_t font[NUM_TILES][8] = {
     /* 36 9 */ {0x7C,0xC6,0xC6,0x7E,0x06,0x0C,0x78,0x00},
     /* 37 - */ {0x00,0x00,0x00,0x7E,0x00,0x00,0x00,0x00},
     /* 38 ASPHALT (sparse tarmac speck so the road isn't a flat void) */
-               {0x00,0x00,0x00,0x10,0x00,0x00,0x02,0x00},
+               {0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00},
     /* 39 GRASS  (roadside hatch texture) */
-               {0xAA,0x55,0xAA,0x55,0xAA,0x55,0xAA,0x55},
+               {0x10,0x20,0x00,0x00,0x00,0x02,0x04,0x00},
     /* 40 LANE   (a vertical dash segment - half on, half off; phase-shifted
      *            by which name-table row it lands on for the marching look) */
                {0x18,0x18,0x18,0x18,0x00,0x00,0x00,0x00},
     /* 41 DIVIDER(solid bar - its 8 COLOR bytes carry the shimmer gradient) */
                {0x3C,0x3C,0x3C,0x3C,0x3C,0x3C,0x3C,0x3C},
     /* 42 TUFT   (a little roadside bush over the grass) */
-               {0x00,0x18,0x3C,0x7E,0xFF,0x7E,0x3C,0x00},
+               {0x18,0x3C,0x7E,0xFF,0xDB,0x7E,0x3C,0x18},
 };
 
 /* ── HARDWARE IDIOM (load-bearing - reshape gameplay around this; see TROUBLESHOOTING) ──
@@ -195,14 +195,14 @@ static const uint8_t font[NUM_TILES][8] = {
 static const uint8_t col_text[3]    = { 0xF1, 0xF1, 0xF1 }; /* white-on-black text everywhere       */
 /* The asphalt speck, banded by third: hazy light-grey far off, mid grey, dark
  * near-road grey close - pure per-third recolor of one tile (bg = the road). */
-static const uint8_t col_asphalt[3] = { 0xE4, 0xE1, 0x1E };
+static const uint8_t col_asphalt[3] = {0x41,0x41,0x41};
 /* The grass shoulders, banded so distant grass reads cooler/darker and near
  * grass brightens - same hatch tile, three colors. */
-static const uint8_t col_grass[3]   = { 0xC1, 0xD1, 0xD1 };
+static const uint8_t col_grass[3]   = {0x2C,0x2C,0x2C};
 /* The marching lane dashes: bright yellow on the road bg, banded subtly. */
-static const uint8_t col_lane[3]    = { 0xB1, 0xB4, 0xB1 };
+static const uint8_t col_lane[3]    = {0xB1,0xB1,0xB1};
 /* Roadside scenery tuft: green bush over the grass band. */
-static const uint8_t col_tuft[3]    = { 0xC1, 0xC1, 0xD1 };
+static const uint8_t col_tuft[3]    = {0x3C,0x3C,0x3C};
 /* T_DIVIDER: 8 DIFFERENT color bytes inside ONE tile = an 8-pixel-row shimmer
  * down the centre divider (black → grey → white and back). The divider pattern
  * is a solid 4px bar so the fg nibbles show. Recolored again per third free. */
@@ -340,27 +340,36 @@ static uint8_t next_rand(void) {
  *
  * The tune: one period entry per half-beat, 0 = rest. AY period =
  * 1789773 / (16 * freq) - e.g. A4 (440Hz) -> 254. Ticked once per frame; a
- * note advances every 8 frames. The lib's built-in demo loop (msx_music_tick)
+ * note advances on the tempo below. The lib's built-in demo loop (msx_music_tick)
  * also uses channel C, so we switch it OFF in main() and run THIS table
  * instead - edit this table to rescore. */
-static const uint16_t tune[32] = {
-    254, 0, 254, 214, 254, 0, 285, 254,   /* A4 A4 C5 A4 G4 A4  (driving riff)   */
-    214, 0, 254, 285, 254, 0,   0,   0,   /* C5 A4 G4 A4 rest                     */
-    190, 0, 214, 254, 190, 0, 214, 190,   /* D5 C5 A4 D5 C5 D5                     */
-    254, 0, 285, 254, 214, 0,   0,   0,   /* A4 G4 A4 C5 rest                     */
+/* Eight bars. The melody uses AY channel C. Channel A plays bass
+ * between effects. A zero in the treble part leaves a gap. */
+static const uint16_t roots[8] = { 679, 570, 679, 762, 679, 570, 509, 855 };
+static const uint16_t tune[64] = {
+    170, 113,   0, 170, 113, 127,   0, 143,
+    191,   0, 113,   0, 143,   0, 143, 113,
+    170, 113,   0, 170, 191, 170,   0, 113,
+    127,   0, 160,   0, 191,   0, 191, 127,
+    170,   0, 143, 170, 113, 127,   0, 143,
+    113,   0, 191, 143,   0, 143, 127, 113,
+    127,   0, 214, 170,   0, 127,   0, 143,
+    170,   0, 214,   0, 143,   0, 191, 170,
 };
 static uint8_t music_step, music_timer;
 static uint8_t sfx_a_t, sfx_b_t;          /* frames left on the A/B SFX channels */
 
 static void music_tick(void) {
     if (music_timer == 0) {
-        uint16_t p = tune[music_step & 31];
-        if (p) msx_psg_tone(2, p, 9);
-        else   msx_psg_off(2);
-        music_step++;
+        uint16_t p = tune[music_step];
+        if (p) msx_psg_tone(2, p, (music_step & 1) ? 9 : 11);
+        else msx_psg_off(2);
+        if (!sfx_a_t && !(music_step & 1))
+            msx_psg_tone(0, roots[music_step >> 3], 8);
+        music_step = (music_step + 1) & 63;
     }
-    music_timer++;
-    if (music_timer >= 8) music_timer = 0;
+    if (music_timer == 7) msx_psg_off(2);
+    if (++music_timer >= 10) music_timer = 0;
 }
 
 static void sfx_tick(void) {
@@ -447,8 +456,8 @@ static void restripe_road(uint8_t phase) {
  * 8x8 one-color hardware sprites. Plane layout: 0 = P1 car, 1 = P2 car,
  * 2..2+MAX_TRAFFIC-1 = traffic. Road art is tiles, not sprites, so the list
  * never exceeds 2 + MAX_TRAFFIC planes. */
-static const uint8_t spr_car[8]     = {0x18,0x3C,0x5A,0x7E,0x3C,0x7E,0x5A,0x66};
-static const uint8_t spr_traffic[8] = {0x66,0x5A,0x7E,0x3C,0x7E,0x5A,0x3C,0x18};
+static const uint8_t spr_car[8]     = {0x3C,0x7E,0xDB,0xDB,0xC3,0x7E,0xA5,0x66};
+static const uint8_t spr_traffic[8] = {0x66,0x7E,0xC3,0xDB,0xDB,0xFF,0x7E,0x42};
 #define PAT_CAR     0
 #define PAT_TRAFFIC 1
 #define COL_P1      15   /* white        */
@@ -510,16 +519,39 @@ static uint8_t hits(uint8_t ax, uint8_t ay, uint8_t bx, uint8_t by) {
 /* ── GAME LOGIC (clay - reshape freely) - the screens ──────────────────────
  * Title rows land across the play thirds - recolored for free by the thirds
  * idiom. A clean name table behind the text. */
+/* The title occupies rows 5 and 6 in the first screen-2 bank.
+ * Double each scanline of a font glyph and shade it with sixteen color
+ * bytes. Tiles 64..95 hold up to sixteen letters from GAME_TITLE. */
+static void logo(uint8_t col) {
+    static const uint8_t ink[16] = {
+        0xF1,0xF1,0xF1,0xF1,0x71,0x71,0x71,0x51,
+        0xB1,0xB1,0xB1,0xA1,0x91,0x91,0x61,0x11
+    };
+    uint8_t tile = 64, letter, r, rows[16];
+    const char *name = GAME_TITLE;
+    while (*name) {
+        char c = *name++;
+        if (c >= 'A' && c <= 'Z') letter = T_A + c - 'A';
+        else if (c >= '0' && c <= '9') letter = T_0 + c - '0';
+        else letter = c == '-' ? T_DASH : T_SPACE;
+        for (r = 0; r < 16; ++r) rows[r] = font[letter][r >> 1];
+        msx_vram_write(VRAM_PATTERN + tile*8, rows, 16);
+        msx_vram_write(VRAM_COLOR + tile*8, ink, 16);
+        put_tile(col, 5, tile++);
+        put_tile(col++, 6, tile++);
+    }
+}
+
 static void paint_title(void) {
     uint8_t len = 0, col;
     const char *p = GAME_TITLE;
     while (*p++) len++;
     col = (uint8_t)((32 - len) / 2);
     clear_field();
-    draw_text(col, 6, GAME_TITLE);
+    logo(col);
     draw_text(7, 11, "1P RACE - FIRE A");
     draw_text(7, 13, "2P VERSUS - FIRE B");
-    draw_text(11, 16, "STEER L-R");
+    draw_text(7, 16, "UP GAS  DOWN BRAKE");
     draw_text(11, 19, "BEST 0000");        /* the space blanks the cell between */
     draw_num4(16, 19, best);
 }
@@ -719,7 +751,7 @@ void main(void) {
                 traffic_y[i] = (uint8_t)(traffic_y[i] + speed);
             }
         }
-        if (++spawn_timer >= SPAWN_PERIOD) { spawn_timer = 0; spawn_traffic(); }
+        if (++spawn_timer >= SPAWN_PERIOD - 4 * speed) { spawn_timer = 0; spawn_traffic(); }
 
         /* Traffic ↔ cars. A just-wrecked car blinks + can't collide for 60f. */
         for (i = 0; i < MAX_TRAFFIC; i++) {

@@ -16,11 +16,9 @@
  *     freely.
  *
  * What depends on what:
- *   genesis_sfx.{h,c} - PSG sound wrapper (tones + noise + a background
- *     melody loop). For full FM music, see the xgm2_demo template
- *     (XGM2_loadDriver + XGM2_play + a .xgc blob incbin'd via a data.s
- *     sibling) - we use the PSG path here so the platformer stays a
- *     single-file game; the swap is three lines plus the data.s sibling.
+ *   arcade.h - title lettering, a PSG sequencer and effects that use
+ *     genesis_sfx.{h,c}. Edit the hook passed to music_start, then
+ *     call music_frame once per vblank. See xgm2_demo for FM playback.
  *   rom_header.c (SGDK) - the Sega header at $100. Its 'RA' block at $1B0
  *     DECLARES the cartridge SRAM that hiscore_load/save below depend on
  *     (see the SRAM idiom). The build assembles it automatically.
@@ -39,7 +37,7 @@
  */
 
 #include <genesis.h>
-#include "genesis_sfx.h"
+#include "arcade.h"
 
 /* The title screen renders this - examples({op:'fork'}) stamps your game's
  * name here automatically. Keep it ≤16 chars of A-Z 0-9 space dash. */
@@ -72,23 +70,22 @@
 #define T_PEAK    (TILE_USER_INDEX + 5)   /* plane B: mountain ridge tip   */
 #define T_MOUNT   (TILE_USER_INDEX + 6)   /* plane B: mountain body        */
 #define T_HUDBAND (TILE_USER_INDEX + 7)   /* plane B: flat band behind HUD */
-#define T_PLAYER  (TILE_USER_INDEX + 8)   /* sprite: idle                  */
-#define T_JUMP    (TILE_USER_INDEX + 9)   /* sprite: airborne              */
+#define T_PLAYER  (TILE_USER_INDEX + 12)   /* sprite: idle                  */
+#define T_JUMP    (TILE_USER_INDEX + 16)   /* sprite: airborne              */
 #define T_COIN    (TILE_USER_INDEX + 10)  /* sprite: pickup                */
 #define T_SPIKE   (TILE_USER_INDEX + 11)  /* sprite: hazard                */
 
-static const u32 tile_grass[8] = {        /* grass lip over speckled dirt  */
-    0x11111111, 0x11111111, 0x22222222, 0x22322222,
-    0x22222232, 0x22222222, 0x23222222, 0x22222322,
+static const u32 tile_grass[8] = {
+    0x77777777, 0x11111111, 0x11161161, 0x16661666,
+    0x63666626, 0x33363223, 0x22232322, 0x22322222,
 };
-static const u32 tile_dirt[8] = {         /* speckles make motion visible  */
-    0x22222222, 0x22232222, 0x22222222, 0x32222223,
-    0x22222222, 0x22223222, 0x22222222, 0x23222222,
+static const u32 tile_dirt[8] = {
+    0x22232222, 0x22322223, 0x23222233, 0x33333333,
+    0x22232222, 0x22322222, 0x23222232, 0x33333333,
 };
-static const u32 tile_slab[8] = {         /* thin one-way platform (top    */
-    0x44444444, 0x45555554, 0x55555555,   /* half only - jump up through   */
-    0x05555550, 0x00000000, 0x00000000,   /* the transparent bottom)       */
-    0x00000000, 0x00000000,
+static const u32 tile_slab[8] = {
+    0x77777777, 0x55555555, 0x45554554, 0x64444446,
+    0x03666330, 0x00300300, 0x00000000, 0x00000000,
 };
 static const u32 tile_sky[8] = {
     0x11111111, 0x11111111, 0x11111111, 0x11111111,
@@ -98,34 +95,45 @@ static const u32 tile_cloud[8] = {
     0x11111111, 0x11222111, 0x12222221, 0x22222222,
     0x12222221, 0x11111111, 0x11111111, 0x11111111,
 };
-static const u32 tile_peak[8] = {         /* ridge tip: triangle over sky  */
-    0x11133111, 0x11333311, 0x13333331, 0x33333333,
-    0x33433333, 0x33333333, 0x33333433, 0x33333333,
+static const u32 tile_peak[8] = {
+    0x11114111, 0x11144111, 0x11444311, 0x14444331,
+    0x14443331, 0x44443333, 0x44344333, 0x43333333,
 };
-static const u32 tile_mount[8] = {        /* body speckled for parallax    */
-    0x33333333, 0x33343333, 0x33333333,   /* visibility - a flat colour    */
-    0x33333343, 0x43333333, 0x33333333,   /* shifted N px looks identical  */
-    0x33334333, 0x33333333,               /* to itself (motion invisible)  */
+static const u32 tile_mount[8] = {
+    0x33333333, 0x33333333, 0x33333333, 0x33333333,
+    0x33333333, 0x33333333, 0x33333333, 0x33333333,
 };
 static const u32 tile_hudband[8] = {
     0x55555555, 0x55555555, 0x55555555, 0x55555555,
     0x55555555, 0x55555555, 0x55555555, 0x55555555,
 };
-static const u32 tile_player[8] = {       /* ember sprite, idle            */
-    0x00222200, 0x02222220, 0x22322322, 0x22222222,
-    0x22222222, 0x02222220, 0x02200220, 0x02200220,
+static const u32 tile_player[32] = {
+    0x00000002, 0x00000022, 0x00020442, 0x00022444,
+    0x00244477, 0x00244222, 0x02442288, 0x05228887,
+    0x05228887, 0x00522888, 0x00522222, 0x00554444,
+    0x00052222, 0x00085555, 0x00088225, 0x00088888,
+    0x20000000, 0x22000000, 0x24402000, 0x44422000,
+    0x77444200, 0x22244200, 0x88224420, 0x78882250,
+    0x78882250, 0x88822500, 0x22222500, 0x44445500,
+    0x22225000, 0x55558000, 0x52288000, 0x88888000,
 };
-static const u32 tile_jump[8] = {         /* arms up, legs tucked          */
-    0x22000022, 0x22222222, 0x02322320, 0x02222220,
-    0x02222220, 0x00222200, 0x02000020, 0x20000002,
+static const u32 tile_jump[32] = {
+    0x00000002, 0x00000022, 0x00020442, 0x00022444,
+    0x00244477, 0x00244222, 0x02442288, 0x75228887,
+    0x45228887, 0x02522888, 0x00522222, 0x00554444,
+    0x00052222, 0x00822555, 0x00888888, 0x00000000,
+    0x20000000, 0x22000000, 0x24402000, 0x44422000,
+    0x77444200, 0x22244200, 0x88224420, 0x78882257,
+    0x78882254, 0x88822520, 0x22222500, 0x44445500,
+    0x22225000, 0x55522800, 0x88888800, 0x00000000,
 };
 static const u32 tile_coin[8] = {
-    0x00444400, 0x04555540, 0x45444454, 0x45444454,
-    0x45444454, 0x45444454, 0x04555540, 0x00444400,
+    0x00444400, 0x04744550, 0x47455455, 0x47454545,
+    0x47454545, 0x04545550, 0x00444450, 0x00055500,
 };
 static const u32 tile_spike[8] = {
-    0x00000000, 0x00077000, 0x00077000, 0x00766700,
-    0x00766700, 0x07666670, 0x07666670, 0x76666667,
+    0x00077000, 0x00076000, 0x00776000, 0x00776600,
+    0x07766660, 0x07666660, 0x76688668, 0x88888888,
 };
 
 /* ── GAME LOGIC (clay - reshape freely) ──────────────────────────────────────
@@ -184,6 +192,7 @@ static u16  py_q44;          /* player y, Q4.4 - gravity adds <1 px/frame  *
                               * near the apex; integer y would stick       */
 static s16  vy_q44;
 static u8   on_ground;
+static u8   jump_buffer, grace;
 static u16  cam;             /* camera/world scroll. NEVER reset mid-run   *
                               * and never wrapped by hand: the plane is    *
                               * 512 px and the VDP masks scroll values to  *
@@ -384,7 +393,7 @@ static void paint_backdrop(void) {
         /* Dusk sky with deterministic clouds (PRNG would repaint different
          * art after a console reset - fine, but determinism helps tests). */
         for (r = HUD_ROWS; r < top; r++) {
-            u16 t = (((r * 5 + c * 11) & 31) == 0 && r >= 3) ? T_CLOUD : T_SKY;
+            u16 t = (((r * 5 + c * 11) & 31) == 0 && r >= 9) ? T_CLOUD : TILE_USER_INDEX+20+min(7,r-2);
             VDP_setTileMapXY(BG_B, TILE_ATTR_FULL(PAL2, 0, 0, 0, t), c, r);
         }
         VDP_setTileMapXY(BG_B, TILE_ATTR_FULL(PAL2, 0, 0, 0, T_PEAK), c, top);
@@ -412,7 +421,7 @@ static void paint_level(void) {
 /* ── GAME LOGIC (clay) - the title screen (text on plane A, scroll 0) ── */
 static void paint_title(void) {
     VDP_clearPlane(BG_A, TRUE);
-    VDP_drawTextBG(BG_A, GAME_TITLE, (40 - (sizeof(GAME_TITLE) - 1)) / 2, 8);
+    marquee(BG_A, GAME_TITLE, 4, 0xAEE, 0x2AE, 0x22C);
     VDP_drawTextBG(BG_A, "1P START - A", 14, 14);
     VDP_drawTextBG(BG_A, "2P TURNS - B", 14, 16);
     VDP_drawTextBG(BG_A, "JUMP THE PITS - GRAB THE COINS", 5, 21);
@@ -459,6 +468,7 @@ static void begin_turn(void) {
     py_q44 = (u16)(GROUND_TOP - 8) << 4;
     vy_q44 = 0;
     on_ground = 1;
+    jump_buffer = grace = 0;
     cam = 0;
     dist_sub = 0;
     coin_x[0] = 120; coin_y[0] = 168;
@@ -482,7 +492,7 @@ static void start_game(u8 players) {
     p_lives[1] = players ? START_LIVES : 0;
     paint_level();
     begin_turn();
-    sfx_tone(0, 523, 10);                    /* start jingle (C5)          */
+    chime(523, 10);                    /* start jingle (C5)          */
     state = ST_PLAY;
 }
 
@@ -503,7 +513,7 @@ static void game_over(void) {
 /* ── GAME LOGIC (clay) - death + alternating-turn handoff ── */
 static void kill_player(void) {
     u8 other;
-    sfx_noise(14);
+    impact(14);
     if (p_lives[cur_player] > 0) --p_lives[cur_player];
     if (two_player) {
         other = cur_player ^ 1;
@@ -552,7 +562,7 @@ static void stage_sprites(void) {
         VDP_setSprite(0, px, HIDE_Y, SPRITE_SIZE(1, 1),
                       TILE_ATTR_FULL(PAL0, 1, 0, 0, T_PLAYER));
     else if (turn_pause == 0 || (turn_pause & 4))   /* blink on handoff    */
-        VDP_setSprite(0, px, player_y, SPRITE_SIZE(1, 1),
+        VDP_setSprite(0, px-4, player_y-8, SPRITE_SIZE(2, 2),
                       TILE_ATTR_FULL(PAL0, 1, 0, 0, on_ground ? T_PLAYER : T_JUMP));
     else
         VDP_setSprite(0, px, HIDE_Y, SPRITE_SIZE(1, 1),
@@ -607,17 +617,28 @@ int main(bool hard) {
     PAL_setColor( 6, 0x0888);  /* spike steel              */
     PAL_setColor( 7, 0x0CCC);  /* spike highlight          */
     PAL_setColor(15, 0x0EEE);  /* font white (index 15 = SGDK font colour) */
-    PAL_setColor(16 + 1, 0x04A2);  /* grass dusk green     */
-    PAL_setColor(16 + 2, 0x0248);  /* dirt brown           */
-    PAL_setColor(16 + 3, 0x0136);  /* dirt speckle         */
+    PAL_setColor(16 + 1, 0x08C8);  /* grass dusk green     */
+    PAL_setColor(16 + 2, 0x0426);  /* dirt brown           */
+    PAL_setColor(16 + 3, 0x0224);  /* dirt speckle         */
     PAL_setColor(16 + 4, 0x0666);  /* slab stone           */
     PAL_setColor(16 + 5, 0x0AAA);  /* slab lip             */
-    PAL_setColor(32 + 1, 0x036C);  /* dusk sky orange      */
+    PAL_setColor(32 + 1, 0x0ACE);  /* dusk sky orange      */
     PAL_setColor(32 + 2, 0x08AE);  /* cloud pink           */
-    PAL_setColor(32 + 3, 0x0413);  /* mountain dark purple */
-    PAL_setColor(32 + 4, 0x0635);  /* mountain speckle     */
+    PAL_setColor(32 + 3, 0x0624);  /* mountain dark purple */
+    PAL_setColor(32 + 4, 0x084A);  /* mountain speckle     */
     PAL_setColor(32 + 5, 0x0202);  /* HUD band near-black  */
 
+    PAL_setColor(8, 0x202);
+    PAL_setColor(16+6, 0x664);
+    PAL_setColor(16+7, 0xAEE);
+    const u16 dusk[] = {0x622,0x824,0x846,0x84A,0x86C,0x88E,0x8AE,0xACE};
+    for (i = 0; i < 8; ++i) {
+        u32 sky[8];
+        PAL_setColor(32+6+i, dusk[i]);
+        for (u16 j = 0; j < 8; ++j)
+            sky[j] = 0x11111111UL*(6+i) + ((j == 7 && i < 7) ? 0x10101010 : 0);
+        VDP_loadTileData(sky, TILE_USER_INDEX+20+i, 1, CPU);
+    }
     VDP_loadTileData(tile_grass,   T_GRASS,   1, DMA);
     VDP_loadTileData(tile_dirt,    T_DIRT,    1, DMA);
     VDP_loadTileData(tile_slab,    T_SLAB,    1, DMA);
@@ -626,13 +647,13 @@ int main(bool hard) {
     VDP_loadTileData(tile_peak,    T_PEAK,    1, DMA);
     VDP_loadTileData(tile_mount,   T_MOUNT,   1, DMA);
     VDP_loadTileData(tile_hudband, T_HUDBAND, 1, DMA);
-    VDP_loadTileData(tile_player,  T_PLAYER,  1, DMA);
-    VDP_loadTileData(tile_jump,    T_JUMP,    1, DMA);
+    VDP_loadTileData(tile_player,  T_PLAYER,  4, DMA);
+    VDP_loadTileData(tile_jump,    T_JUMP,    4, DMA);
     VDP_loadTileData(tile_coin,    T_COIN,    1, DMA);
     VDP_loadTileData(tile_spike,   T_SPIKE,   1, DMA);
 
     paint_backdrop();          /* plane B: painted once, scrolled forever */
-    sfx_init();                /* PSG: sfx channels + background melody   */
+    music_start(8, "10302050300020506050503020102030");                /* PSG: sfx channels + background melody   */
 
     state = ST_TITLE;
     cam = 0;
@@ -658,7 +679,7 @@ int main(bool hard) {
             if (fresh & (BUTTON_A | BUTTON_C | BUTTON_START)) start_game(0);
             else if (fresh & BUTTON_B) start_game(1);
             prev_pad = pad;
-            sfx_update();
+            music_frame();
             SYS_doVBlankProcess();
             continue;
         }
@@ -676,7 +697,7 @@ int main(bool hard) {
             } else {
                 prev_pad = pad;
             }
-            sfx_update();
+            music_frame();
             SYS_doVBlankProcess();
             continue;
         }
@@ -687,7 +708,7 @@ int main(bool hard) {
 
         if (turn_pause) {              /* freeze gameplay, keep frames     */
             --turn_pause;              /* sprites/scroll staged          */
-            sfx_update();
+            music_frame();
             SYS_doVBlankProcess();
             continue;
         }
@@ -704,11 +725,18 @@ int main(bool hard) {
             else { cam += MOVE_SPEED; delta = MOVE_SPEED; }
         }
         if ((pad & BUTTON_LEFT) && px > 8) px -= MOVE_SPEED;
-        if ((pad & BTN_JUMP) && !(prev_pad & BTN_JUMP) && on_ground) {
+        /* Forgive a press just before landing or just after a ledge. */
+        if (on_ground) grace = 6;
+        else if (grace) --grace;
+        if ((pad & BTN_JUMP) && !(prev_pad & BTN_JUMP)) jump_buffer = 6;
+        else if (jump_buffer) --jump_buffer;
+        if (jump_buffer && grace) {
+            jump_buffer = grace = 0;
             vy_q44 = JUMP_VEL_Q44;
             on_ground = 0;
-            sfx_tone(0, 784, 8);                         /* jump whoop     */
+            chime(784, 8);                         /* jump whoop     */
         }
+        if (!(pad & BTN_JUMP) && vy_q44 < -18) vy_q44 = -18;
         prev_pad = pad;
 
         /* World objects drift left as the level scrolls (world-anchored). */
@@ -740,7 +768,7 @@ int main(bool hard) {
         /* Fell into a pit (below the screen) → lose the turn. */
         if (y >= 224) {
             kill_player();
-            sfx_update();
+            music_frame();
             SYS_doVBlankProcess();
             continue;
         }
@@ -755,19 +783,19 @@ int main(bool hard) {
             if (top) {
                 py_q44 = (u16)(top - 8) << 4;
                 vy_q44 = 0;
-                if (!on_ground) sfx_tone(1, 196, 4);     /* landing thud   */
+                if (!on_ground) chime(196, 4);     /* landing thud   */
                 on_ground = 1;
             } else {
                 on_ground = 0;                           /* walked off     */
             }
         }
 
-        /* Coins (collect) + spikes (death). AABB on 8x8 sprites. */
+        /* Coins (collect) + spikes (death). Use a forgiving 8x8 collision core. */
         for (i = 0; i < NUM_COINS; i++) {
             if (coin_x[i] < px + 8 && coin_x[i] + 8 > px &&
                 coin_y[i] < y + 8 && coin_y[i] + 8 > y) {
                 p_score[cur_player] += 10;
-                sfx_tone(0, 1047, 6);                    /* coin ping      */
+                chime(1047, 6);                    /* coin ping      */
                 draw_hud();
                 respawn_coin(i);
             }
@@ -781,7 +809,7 @@ int main(bool hard) {
             }
         }
 
-        sfx_update();
+        music_frame();
         SYS_doVBlankProcess();
     }
     return 0;

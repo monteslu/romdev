@@ -1,5 +1,5 @@
 /*
- * shmup/main.c - STARFALL: a 3D Nintendo 64 rail shooter.
+ * shmup/main.c - SUN RAPTOR: a 3D Nintendo 64 rail shooter.
  *
  * Skim a dusk-lit planet in a delta-wing fighter. Raiders come in from the
  * horizon and grow as they close: drones fly straight, darts weave, carriers
@@ -13,7 +13,7 @@
  *     pyramid enemies, half-transparent bolts, engine glow and explosions
  *   - object pools, box-overlap collision, a wave spawner and a HUD
  *
- * Controls: D-pad flies (left/right/up/down), A fires, START begins.
+ * Controls: D-pad flies (left/right/up/down), A fires, B pulses and slows steering.
  *
  * How it works: the ship flies forward along +z at a steady speed and the
  * camera rides behind it, so "scrolling" is just the camera moving. The ground
@@ -31,7 +31,7 @@
 
 enum { TITLE, PLAY, OVER };
 enum { DRONE, DART, CARRIER };
-enum { TEX_PLATE };
+enum { TEX_WATER };
 
 typedef struct { int alive, kind, hp, age; fix x, y, z, vx; } Enemy;
 typedef struct { int alive; fix x, y, z; } Shot;
@@ -42,6 +42,7 @@ static const color SKY_TOP = RGB(30, 22, 70), SKY_MID = RGB(150, 70, 120), GLOW 
 static Enemy enemy[ENEMIES];
 static Shot shot[SHOTS];
 static Boom boom[BOOMS];
+static int pulse, spawned;
 static int state, score, best, shield, wave, kills, spawn_in, fire_in, hurt, clock;
 static fix ship_x, ship_y, ship_z, roll, cam_x, cam_y;
 static unsigned int prev_pad;
@@ -56,15 +57,13 @@ static fix fabs_(fix a) { return a < 0 ? -a : a; }
 static void make_textures(void)
 {
     int x, y;
-    for (y = 0; y < TEX_SIZE; y++) for (x = 0; x < TEX_SIZE; x++) {       /* hull plating with glowing seams */
-        int n = (int)(n64_rand() & 15), seam = (x == 0 || y == 0 || x == 16 || (y == 16 && x > 16));
-        int rivet = ((x & 15) == 4 && (y & 15) == 4);
-        texel t = TEXEL(52 + n, 50 + n, 92 + n);
-        if (seam) t = TEXEL(120, 210, 230);
-        if (rivet) t = TEXEL(150, 140, 190);
-        tex[y * TEX_SIZE + x] = t;
+    for (y = 0; y < TEX_SIZE; y++) for (x = 0; x < TEX_SIZE; x++) {
+        /* Fine streaks of reflected sun on the water. */
+        int n=(int)(n64_rand()&15), foam=((y*17+(x>>3)*3)&31)==1;
+        int s=(y*7+x/7)&15;
+        tex[y*TEX_SIZE+x]=foam ? TEXEL(232,185,155) : TEXEL(31+n+s,77+s+n,116+n+s);
     }
-    n64_texture(TEX_PLATE, tex);
+    n64_texture(TEX_WATER, tex);
 }
 
 /* ── GAME LOGIC (clay): rules, physics and tuning - reshape freely ── */
@@ -76,7 +75,8 @@ static void new_game(void)
     for (i = 0; i < SHOTS; i++) shot[i].alive = 0;
     for (i = 0; i < BOOMS; i++) boom[i].age = 0;
     ship_x = 0; ship_y = FIX(3); roll = 0;
-    score = 0; shield = 5; wave = 1; kills = 0; spawn_in = FPS; fire_in = 0; hurt = 0;
+    pulse=spawned=0;
+    score = 0; shield = 5; wave = 1; kills = 0; spawn_in = 3; fire_in = 0; hurt = 0;
 }
 
 static void add_boom(fix x, fix y, fix z, color c)
@@ -96,7 +96,11 @@ static void spawn_enemy(void)
         e->kind = (r % 10) < 5 ? DRONE : (r % 10) < 8 ? DART : CARRIER;
         e->hp = e->kind == CARRIER ? 3 : 1;
         e->x = FIX((int)((r >> 8) % 13) - 6); e->y = FIX(1 + (int)((r >> 16) % 5));
-        e->z = ship_z + FIX(78);
+        /* Give the first few seconds a readable, straight target. */
+        if (!spawned++) {
+            e->kind=DRONE; e->hp=1;
+            e->x=0; e->y=FIX(3); e->z=ship_z+FIX(32);
+        } else e->z=ship_z+FIX(55);
         e->vx = 0;
         return;
     }
@@ -109,8 +113,10 @@ static void update(unsigned int pad, int playing)
     fix want_roll = 0;
     clock++;
     if (playing) {
-        if (pad & PAD_LEFT)  { ship_x -= FIXF(0.26f); want_roll = FIX(-22); }
-        if (pad & PAD_RIGHT) { ship_x += FIXF(0.26f); want_roll = FIX(22); }
+        /* Hold the secondary button for precise aiming. */
+        fix step = (pad & PAD_ALT) ? FIXF(0.11f) : FIXF(0.26f);
+        if (pad & PAD_LEFT)  { ship_x -= step; want_roll = FIX(-22); }
+        if (pad & PAD_RIGHT) { ship_x += step; want_roll = FIX(22); }
         if (pad & PAD_UP)    ship_y += FIXF(0.18f);
         if (pad & PAD_DOWN)  ship_y -= FIXF(0.18f);
     } else {                                           /* title: lazy figure of eight */
@@ -127,11 +133,24 @@ static void update(unsigned int pad, int playing)
     cam_x += (FMUL(ship_x, FIXF(0.7f)) - cam_x) >> 2;
     cam_y += (ship_y + FIXF(1.9f) - cam_y) >> 2;
 
+    /* The pulse clears close contacts. Holding B also fine-tunes aim. */
+    if (pulse) --pulse;
+    if (playing && (pad & PAD_ALT) && !(prev_pad & PAD_ALT) && !pulse) {
+        pulse=120;
+        n64_cue(157);
+        for (i=0;i<ENEMIES;++i) {
+            Enemy *e=&enemy[i];
+            if (!e->alive || fabs_(e->z-ship_z)>FIX(26)) continue;
+            add_boom(e->x,e->y,e->z,RGB(117,245,251));
+            e->alive=0;
+            score+=50;
+        }
+    }
     if (fire_in) fire_in--;
     if (playing && (pad & PAD_ACTION) && !fire_in)
         for (i = 0; i < SHOTS; i++) if (!shot[i].alive) {
             shot[i].alive = 1; shot[i].x = ship_x; shot[i].y = ship_y; shot[i].z = ship_z + FIX(1);
-            fire_in = 5;
+            fire_in = 5; n64_cue(740);
             break;
         }
     for (i = 0; i < SHOTS; i++) if (shot[i].alive) {
@@ -139,7 +158,7 @@ static void update(unsigned int pad, int playing)
         if (shot[i].z > ship_z + FIX(70)) shot[i].alive = 0;
     }
 
-    if (--spawn_in <= 0) { spawn_enemy(); spawn_in = FPS - wave * 2; if (spawn_in < 9) spawn_in = 9; }
+    if (--spawn_in <= 0) { spawn_enemy(); spawn_in = FPS - 7 - wave * 2; if (spawn_in < 9) spawn_in = 9; }
     for (i = 0; i < ENEMIES; i++) if (enemy[i].alive) {
         Enemy *e = &enemy[i];
         fix closing = e->kind == CARRIER ? FIXF(0.25f) : e->kind == DART ? FIXF(0.6f) : FIXF(0.4f);
@@ -153,7 +172,7 @@ static void update(unsigned int pad, int playing)
                 shot[j].alive = 0;
                 if (--e->hp <= 0) {
                     e->alive = 0; kills++;
-                    score += e->kind == CARRIER ? 400 : e->kind == DART ? 150 : 100;
+                    n64_cue(220); score += e->kind == CARRIER ? 400 : e->kind == DART ? 150 : 100;
                     add_boom(e->x, e->y, e->z, RGB(255, 170, 60));
                     if (kills % 12 == 0) wave++;
                 } else add_boom(shot[j].x, shot[j].y, e->z - FIX(1), RGB(255, 240, 200));
@@ -190,7 +209,7 @@ static void draw_ship(void)
         { 1, 3, 6 }, { 3, 2, 6 },                  /* rear deck */
         { 0, 1, 4 }, { 0, 4, 2 },                  /* underside */
         { 3, 5, 6 } };                             /* fin */
-    static const color C[7] = { RGB(210, 214, 226), RGB(170, 176, 196), RGB(150, 156, 178), RGB(130, 136, 160),
+    static const color C[7] = { RGB(230, 250, 255), RGB(156, 217, 246), RGB(59, 134, 204), RGB(45, 78, 158),
                                 RGB(90, 96, 120), RGB(80, 84, 110), RGB(226, 70, 60) };
     Vec3 v[7];
     fix s = n64_sin(roll), c = n64_cos(roll), flare;
@@ -206,6 +225,22 @@ static void draw_ship(void)
         if (hurt) a = n64_mix(a, RGB(255, 120, 90), hurt * 12), b = n64_mix(b, RGB(255, 120, 90), hurt * 12);
         n64_gtri(v[T[i][0]], v[T[i][1]], v[T[i][2]], a, b, b);
     }
+    /* Winglets and engine sockets rotate in the same roll plane. */
+    for (i=-1;i<=1;i+=2) {
+        fix x=i*FIXF(0.89f);
+        Vec3 root=V(FMUL(x,c),-FMUL(x,s),FIXF(-1.27f));
+        Vec3 tip=V(root.x+i*c/3+s/2,root.y-i*s/3+c/2,FIXF(-1.72f));
+        Vec3 rear=V(root.x,root.y,FIXF(-1.73f));
+        Vec3 outer=V(root.x+i*c,root.y-i*s,FIXF(-1.21f));
+        fix nozzle=FIXF(0.22f);
+        n64_gtri(root,tip,rear,RGB(255,249,137),RGB(255,109,34),RGB(191,44,43));
+        n64_gtri(root,outer,v[0],RGB(237,68,39),RGB(255,133,41),RGB(255,209,75));
+        n64_gquad(V(root.x-nozzle,root.y+nozzle,rear.z),V(root.x+nozzle,root.y+nozzle,rear.z),
+                  V(root.x+nozzle,root.y-nozzle,rear.z),V(root.x-nozzle,root.y-nozzle,rear.z),
+                  RGB(84,145,188),RGB(36,76,101),RGB(24,41,68),RGB(32,51,81));
+        n64_gtri(V(root.x-nozzle,root.y,rear.z-1000),V(root.x+nozzle,root.y,rear.z-1000),
+                 V(root.x,root.y,FIXF(-2.52f)+(n64_cos(FIX(clock*27))>>3)),RGB(247,254,255),RGB(173,255,255),RGB(21,181,255));
+    }
     /* engine glow: a half-transparent flare that breathes */
     flare = FIXF(0.28f) + FMUL(n64_sin(FIX(clock * 9)), FIXF(0.05f));
     n64_blend(1);
@@ -220,7 +255,10 @@ static void draw_enemy(const Enemy *e)
 {
     if (e->kind == DRONE) {
         n64_model(e->x, e->y, e->z, FIX(e->age * 7));
-        n64_box(FIXF(0.6f), FIXF(0.6f), FIXF(0.6f), RGB(200, 60, 80));
+        n64_taper(FIXF(0.86f),FIXF(0.86f),FIXF(0.7f),FIXF(0.42f),RGB(164,21,45),RGB(255,89,65));
+        n64_cull(0);
+        n64_taper(FIXF(0.86f),FIXF(0.86f),FIXF(-0.7f),0,RGB(255,139,64),RGB(84,35,78));
+        n64_cull(1);
         n64_box(FIXF(1.1f), FIXF(0.16f), FIXF(0.16f), RGB(240, 200, 70));        /* crossbar */
     } else if (e->kind == DART) {
         /* a pyramid with its point toward the player */
@@ -269,31 +307,39 @@ static void draw_world(void)
     for (i = 0; i < 12; i++)
         for (k = 0; k < 9; k++) {
             fix x = FIX((col0 + k) * TILE), z = FIX((row0 + i) * TILE), z0 = z;
-            /* light and dark plates in a checker, a little lift toward the horizon */
-            int lit = (((row0 + i) ^ (col0 + k)) & 1) ? 150 : 104;
-            color c = RGB(lit, lit, lit);
+            int lit = 95 + F2I(13*n64_sin(FIX(17*i+clock*2+k*7)));
+            color c = k==5 ? RGB(128,lit,79) : RGB(lit, lit, 118);
             /* the row under the camera starts just ahead of it, never behind: a polygon
                crossing the camera plane must be clipped, which is slow on PS1 and smears
                its texture (no perspective correction there) */
             if (z0 < cam_z + FIX(1)) z0 = cam_z + FIX(1);
-            n64_tquad(TEX_PLATE, V(x, 0, z + FIX(TILE)), V(x + FIX(TILE), 0, z + FIX(TILE)), V(x + FIX(TILE), 0, z0), V(x, 0, z0), c, c, c, c);
+            n64_tquad(TEX_WATER, V(x, 0, z + FIX(TILE)), V(x + FIX(TILE), 0, z + FIX(TILE)), V(x + FIX(TILE), 0, z0), V(x, 0, z0), c, c, c, c);
         }
     n64_layer(LAYER_OBJECT);
 
-    /* pylons along both sides give the speed away */
-    for (i = 0; i < 6; i++) {
-        int row = F2I(cam_z) / 12 + i + 1;
-        for (k = -1; k <= 1; k += 2) {
-            fix h = FIX(2 + ((row * 7 + (k > 0 ? 3 : 0)) % 5));
-            n64_model(FIX(k * 12), h, FIX(row * 12), 0);
-            n64_box(FIXF(0.7f), h, FIXF(0.7f), RGB(90, 84, 140));
-            n64_model(FIX(k * 12), h * 2 + FIXF(0.3f), FIX(row * 12), 0);
-            n64_box(FIXF(0.9f), FIXF(0.3f), FIXF(0.9f), RGB(120, 220, 235));
+    /* Sunlit mesas. The cap and eroded band share the same footprint. */
+    for (i=0;i<9;++i) {
+        int row=F2I(cam_z)/8+i+1;
+        for (k=-1;k<=1;k+=2) {
+            fix h=FIX(6+((row*7+k*3+13)%12));
+            fix x=k*FIX(16+((row*3+k*2+8)%6)), z=FIX(row*8);
+            fix yaw=FIX((row*19)&31);
+            n64_model(x,FIX(-1),z,yaw);
+            n64_taper(FIX(7),FIX(7),h,FIXF(0.66f),RGB(63,42,84),RGB(236,91,60));
+            n64_model(x,h-FIX(1),z,yaw);
+            n64_taper(FIXF(4.75f),FIXF(4.75f),FIXF(0.78f),FIXF(0.94f),RGB(236,111,53),RGB(255,206,115));
+            if (row&1) {
+                n64_model(x,h-FIXF(0.22f),z,yaw);
+                n64_taper(FIXF(4.12f),FIXF(4.12f),FIX(3),FIXF(0.7f),RGB(180,58,49),RGB(248,157,80));
+            }
         }
     }
 
     for (i = 0; i < ENEMIES; i++) if (enemy[i].alive) draw_enemy(&enemy[i]);
-    if (state != OVER) draw_ship();
+    if (state != OVER) {
+        draw_ship();
+
+    }
 
     /* half-transparent things last: shadow, bolts, explosions */
     n64_model(0, 0, 0, 0);
@@ -306,6 +352,12 @@ static void draw_world(void)
         n64_layer(LAYER_OBJECT);
     }
     n64_cull(0);
+    if (pulse>108) {
+        fix r=FIX(121-pulse);
+        n64_model(ship_x,ship_y,ship_z,0);
+        n64_taper(r,r,FIXF(0.12f),FIXF(1.02f),RGB(68,178,255),RGB(171,255,240));
+        n64_model(0,0,0,0);
+    }
     for (i = 0; i < SHOTS; i++) if (shot[i].alive)
         for (k = -1; k <= 1; k += 2) {
             fix x = shot[i].x + k * FIXF(0.8f), y = shot[i].y, z = shot[i].z, w = FIXF(0.14f);
@@ -327,6 +379,12 @@ static void draw_world(void)
 static void draw_hud(void)
 {
     int i;
+    int cross=160+F2I((ship_x-cam_x)*8);
+    n64_rect(cross-10,96,5,2,RGB(80,255,240));
+    n64_rect(cross+5,96,5,2,RGB(80,255,240));
+    n64_panel(112,6,96,27,RGB(20,10,50));
+    n64_text(144,10,"PULSE",RGB(151,254,243));
+    if (pulse<120) n64_rect(120,22,80*(120-pulse)/120,5,RGB(74,241,225));
     n64_panel(6, 6, 100, 30, RGB(20, 10, 50));
     n64_text(12, 10, "SCORE", RGB(255, 200, 170));
     n64_number(54, 10, (unsigned)score, RGB(255, 255, 255));
@@ -354,10 +412,11 @@ int main(void)
         if (state == TITLE) {
             update(0, 0);
             draw_world();
-            n64_text_big(88, 40, 3, "STARFALL", RGB(255, 226, 120));
-            n64_text(76, 72, "HOLD THE LINE OVER THE PLAIN", RGB(255, 255, 255));
-            n64_text(110, 200, "PRESS START", n64_mix(RGB(255, 255, 255), RGB(160, 110, 170), (n64_sin(FIX(clock * 4)) >> 9) + 128));
-            if (start) { new_game(); state = PLAY; }
+            n64_logo(21,4,"SUN RAPTOR",RGB(255,255,233),RGB(251,88,80));
+            n64_panel(54,192,212,34,RGB(10,28,54));
+            n64_text(109,199,"A FIRE    B PULSE",RGB(255,255,255));
+            n64_text(127,213,"PRESS START",n64_mix(RGB(255,255,255),RGB(251,88,80),128+(n64_sin(FIX(n64_frame*4))>>9)));
+            if (start) { n64_cue(880); new_game(); state = PLAY; }
         } else if (state == PLAY) {
             update(pad, 1);
             draw_world();
@@ -371,7 +430,12 @@ int main(void)
             n64_text(110, 112, "SCORE", RGB(255, 200, 170)); n64_number(160, 112, (unsigned)score, RGB(255, 255, 255));
             n64_text(110, 126, "BEST", RGB(255, 200, 170));  n64_number(160, 126, (unsigned)best, RGB(255, 230, 90));
             n64_text(110, 146, "PRESS START", RGB(255, 255, 255));
-            if (start) { new_game(); state = PLAY; }
+            if (start) { n64_cue(880); new_game(); state = PLAY; }
+        }
+        /* Lead in Hz. The bass follows the first note of each bar. */
+        {
+            static const unsigned short song[16] = { 330, 494, 659, 0, 784, 740, 494, 392, 330, 587, 0, 440, 392, 370, 294, 247 };
+            n64_music(song, 3);
         }
         prev_pad = pad;
         n64_flip();

@@ -44,9 +44,12 @@ renderer. Neither mode has been verified on physical hardware.
 
 The API is the PS1 lib's with an `n64_` prefix (`n64_clear`, `n64_backdrop`,
 `n64_camera`, `n64_model`, `n64_light`, `n64_fog`, `n64_layer`, `n64_gquad`,
-`n64_tquad`, `n64_box`, `n64_billboard`, `n64_text`, `n64_flip`...): the five genre
-examples are the same games on both consoles, so diff them to see what each machine
-does for you.
+`n64_tquad`, `n64_box`, `n64_billboard`, `n64_text`, `n64_flip`...). The genres
+share a starting structure with PS1 and use different sets of models and rules.
+`n64_taper(rx,rz,height,ratio,base,tip)` builds an octagonal mesh with a top cap
+and an open base. Use `FIX(1)` for the ratio to get a cylinder, or zero for a
+cone. See the round mallets in Frost Cup and the roadside trees in Alpine Rush.
+`n64_logo(y,scale,text,top,bottom)` draws a centered gradient heading.
 
 ### Order matters for three things
 
@@ -103,9 +106,19 @@ The examples use `PAD_ACTION` (A, so `b`) and `PAD_ALT` (B, `y`).
 
 ## Sound
 
-The AI (Audio Interface) DMAs a sample buffer from RDRAM to the DAC. `audioDebug`
-decodes the AI register block (`romdev_ai_get`). The helper lib has no sound calls
-yet, and the examples are silent.
+The Audio Interface reads stereo samples from RDRAM by DMA. The examples call
+`n64_music(song, tempo)` once per frame. The helper writes through the uncached
+alias and refills free AI slots. It advances by samples generated, so a slow
+render frame does not change note lengths. A song has 16 frequencies in Hz.
+Each tempo unit advances by 267 samples. With the default HLE renderer this
+gives roughly one game tick per unit. Trigger a short effect with
+`n64_cue(660)`. Use audioDebug to inspect the AI registers.
+
+Check `audio.fromHost` and `audio.paddedSamples` when recording a video. This
+core can deliver audio for VI frames only while reporting both VI and swap
+frames for video. That can leave a silent tail of about half a recording.
+For a synchronized preview, keep only the first `fromHost` samples and stretch
+that audio to the video duration while preserving pitch.
 
 ## MCP debug & inspection tooling
 

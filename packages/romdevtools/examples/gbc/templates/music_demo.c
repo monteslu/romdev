@@ -1,107 +1,108 @@
-/* ── music_demo.c - hUGEDriver music player demo (GBC) ───────────────
- *
- * Plays the bundled sample_song (see song_data.c) on the GBC APU. The
- * APU is identical between DMG and CGB modes, so the driver code is
- * the same - only the BG-palette path differs (BCPS/BCPD instead of
- * BGP). The .gbc extension flips $0143 = $80 → gambatte boots CGB mode.
- *
- * Driver: compact SDCC-native rewrite of the upstream hUGEDriver
- * interface (https://github.com/SuperDisk/hUGEDriver, public domain).
- *
- * Wiring:
- *   - sound_init()         power-on the APU
- *   - hUGE_init(&song)     load song descriptor
- *   - hUGE_dosound()       advance one tick; call once per vblank
- *
- * Visual: BG palette 0 cycles through 4 colors - purple/blue/green/red -
- * via BCPS/BCPD writes, so the demo is unambiguously CGB-mode visible.
- */
-
+/* Step lights. The bundled song drives a sixteen-step display.
+ * A toggles melody, B toggles bass. Left/right cue another pattern.
+ * Channel 4 adds hi-hats and backbeats to the two pulse channels. */
 #include "gb_hardware.h"
 #include "gb_runtime.h"
 #include "hUGEDriver.h"
-
 extern const huge_song_t sample_song;
 
-/* CGB BG palette 0: backdrop colour cycles (bg_colors[shade]) while
- * colours 1..3 stay fixed and bright, so the checkerboard backdrop below
- * always shows several distinct colours (not a single flat field). */
-static const uint16_t bg_colors[4] = {
-  0x4210,  /* dim purple */
-  0x4308,  /* dim blue   */
-  0x0252,  /* dim green  */
-  0x0017,  /* dim red    */
+/* Each row uses two interleaved bitplanes. Tile 0 is clear. */
+static const uint8_t tiles[][16] = {
+  { 0 },
+  { /* meter */
+    0x00, 0x00, 0x7E, 0x7E, 0x00, 0x7E, 0x7E, 0x00,
+    0x00, 0x00, 0x7E, 0x7E, 0x00, 0x7E, 0x7E, 0x00,
+  },
+  { /* cursor */
+    0x00, 0x3C, 0x3C, 0x7E, 0x46, 0xFF, 0x5A, 0xE7,
+    0x5A, 0xE7, 0x42, 0xFF, 0x5A, 0x3C, 0x3C, 0x00,
+  },
+  { /* beat */
+    0x00, 0x00, 0x08, 0x00, 0x08, 0x00, 0x36, 0x08,
+    0x08, 0x00, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00,
+  },
+  { /* rail */
+    0xFF, 0x00, 0x00, 0xFF, 0x7E, 0xFF, 0x7E, 0xFF,
+    0x7E, 0x81, 0x00, 0xFF, 0xFF, 0x00, 0x00, 0x00,
+  },
 };
 
-/* Two 8×8 2bpp tiles so the BG isn't a single flat colour:
- *   tile 1 - solid colour 1
- *   tile 2 - solid colour 2
- * Checkerboarded across the BG map below. */
-static const uint8_t tile_solid1[16] = {
-  0xFF,0x00, 0xFF,0x00, 0xFF,0x00, 0xFF,0x00,
-  0xFF,0x00, 0xFF,0x00, 0xFF,0x00, 0xFF,0x00,
-};
-static const uint8_t tile_solid2[16] = {
-  0x00,0xFF, 0x00,0xFF, 0x00,0xFF, 0x00,0xFF,
-  0x00,0xFF, 0x00,0xFF, 0x00,0xFF, 0x00,0xFF,
-};
-
-/* Write CGB BG palette 0 with the current backdrop shade plus fixed bright
- * colours 1..3 (blue / green / white) so the checkerboard is multi-colour. */
-static void set_bg_palette(uint8_t shade) {
-  BCPS = 0x80;            /* auto-increment, start at palette 0 colour 0 */
-  /* colour 0 - animated backdrop */
-  BCPD = (uint8_t)(bg_colors[shade] & 0xFFu);
-  BCPD = (uint8_t)((bg_colors[shade] >> 8) & 0xFFu);
-  /* colour 1 - bright blue */
-  BCPD = (uint8_t)(0x7C00u & 0xFFu);
-  BCPD = (uint8_t)((0x7C00u >> 8) & 0xFFu);
-  /* colour 2 - bright green */
-  BCPD = (uint8_t)(0x03E0u & 0xFFu);
-  BCPD = (uint8_t)((0x03E0u >> 8) & 0xFFu);
-  /* colour 3 - white */
-  BCPD = (uint8_t)(0x7FFFu & 0xFFu);
-  BCPD = (uint8_t)((0x7FFFu >> 8) & 0xFFu);
+/* BGR555, low byte first. Bit 7 makes the index advance on each write. */
+static void palettes(void) {
+  static const uint16_t bg[4] = { 0x1801, 0x3D07, 0x6F06, 0x7FF9 };
+  static const uint16_t obj[4] = { 0, 0x1118, 0x02FF, 0x7FFF };
+  uint8_t i;
+  BCPS = OCPS = 0x80;
+  for (i = 0; i < 4; i++) {
+    BCPD = (uint8_t)bg[i];
+    BCPD = (uint8_t)(bg[i] >> 8);
+    OCPD = (uint8_t)obj[i];
+    OCPD = (uint8_t)(obj[i] >> 8);
+  }
 }
 
 void main(void) {
-  uint8_t  shade = 0;
-  uint16_t frame = 0;
-  uint8_t *bg_map;
-  uint16_t j;
-
-  lcd_init_default();
-  LCDC = 0;               /* LCD off so we can write VRAM freely */
-
-  /* Upload two tiles to VRAM slots 1 ($8010) and 2 ($8020). Use
-   * memcpy_vram (pointer-walk) - an indexed dst[i]=src[i] loop into VRAM
-   * is miscompiled by SDCC sm83. */
-  memcpy_vram((uint8_t *)0x8010, tile_solid1, 16);
-  memcpy_vram((uint8_t *)0x8020, tile_solid2, 16);
-
-  /* Checkerboard the 32×32 BG map at $9800 with tiles 1 and 2. Pointer-walk
-   * (NOT bg_map[k]=..., which SDCC sm83 miscompiles into VRAM). */
-  bg_map = (uint8_t *)0x9800;
-  for (j = 0; j < 32u * 32u; j++) {
-    *bg_map++ = (uint8_t)((((j ^ (j >> 5)) & 1u) ? 1u : 2u));
-  }
-
-  set_bg_palette(shade);
-
-  /* LCD on with BG enabled, $8000 tile-data addressing. */
-  LCDC = LCDC_LCD_ON | LCDC_BG_ON | LCDC_TILE_DATA_LO;
-
+  volatile uint8_t *map = BG_MAP_0;
+  uint8_t r, c, pad, prev = 0, muted = 0, tick = 0, row = 0, order = 0;
+  const huge_row_t *pattern;
+  lcd_init_default();  /* installs the OAM DMA routine in HRAM */
+  enable_vblank_irq();
   sound_init();
-
+  wait_vblank();
+  LCDC = 0;
+  memcpy_vram((void *)0x8000, tiles, sizeof(tiles));
+  BGP = 0x1B;
+  OBP0 = 0x1B;
+  palettes();
+  for (r = 0; r < 18; r++) {
+    for (c = 0; c < 20; c++)
+      *map++ = (r == 1 || r == 16) ? 4 : (r == 14 && (c & 3) == 2) ? 3 : 0;
+    map += 12;
+  }
   hUGE_init(&sample_song);
+  oam_clear();
+  oam_dma_flush();
+  LCDC = LCDC_LCD_ON | LCDC_BG_ON | LCDC_TILE_DATA_LO | LCDC_OBJ_ON;
 
   for (;;) {
     wait_vblank();
-    hUGE_dosound();
-    frame++;
-    if ((frame & 0x3F) == 0) {     /* every 64 frames ≈ 1 s */
-      shade = (uint8_t)((shade + 1) & 0x03);
-      set_bg_palette(shade);
+    oam_dma_flush();
+    pad = joypad_read();
+    if ((pad & PAD_A) && !(prev & PAD_A)) {
+      muted ^= 1;
+      hUGE_mute_channel(HT_CH1, muted & 1 ? HT_CH_MUTE : HT_CH_PLAY);
     }
+    if ((pad & PAD_B) && !(prev & PAD_B)) {
+      muted ^= 2;
+      hUGE_mute_channel(HT_CH2, muted & 2 ? HT_CH_MUTE : HT_CH_PLAY);
+    }
+    if ((pad & ~prev) & (PAD_LEFT | PAD_RIGHT)) {
+      order = (order + ((pad & PAD_RIGHT) ? 1 : 3)) & 3;
+      row = tick = 0;
+      hUGE_set_position(order);
+    }
+    prev = pad;
+    hUGE_dosound();
+    if (!tick) {
+      /* Draw one column in safe VRAM windows. One write per row, so the
+       * cost does not depend on the number of notes already played. */
+      uint8_t height;
+      pattern = sample_song.ch1.orders[order];
+      height = (pattern[row].note == HUGE_NOTE_REST || (muted & 1))
+               ? 0 : 1 + (pattern[row].note & 7);
+      oam_set(0, 128, 24 + 8*row, 2, 0);
+      NR41 = (row & 3) == 2 ? 46 : 60;
+      NR42 = (row & 3) == 2 ? 0x61 : 0x31;
+      NR43 = (row & 3) == 2 ? 0x43 : 0x14;
+      NR44 = 0xC0;
+      map = BG_MAP_0 + 12*32 + 2 + row;
+      for (r = 0; r < 8; r++) {
+        while (STAT & 2) {}  /* wait for an accessible VRAM mode */
+        *map = r < height ? 1 : 0;
+        map -= 32;
+      }
+      if (++row == HUGE_ROWS_PER_PATTERN) { row = 0; order = (order + 1) & 3; }
+    }
+    if (++tick == sample_song.ticks_per_row) tick = 0;
   }
 }

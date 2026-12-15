@@ -17,6 +17,7 @@
  */
 
 #include <genesis.h>
+#include "arcade.h"
 
 #define WORLD_W 40   /* H40 = 40 cells across at 8px → 320px */
 #define WORLD_H 28   /* enough for the full visible region + margin */
@@ -30,16 +31,16 @@
 
 /* 4bpp 8×8 tiles. */
 static const u32 tile_open[8] = {
-    0x00000000, 0x00000000, 0x00000000, 0x00000000,
-    0x00000000, 0x00000000, 0x00000000, 0x00000000,
+    0x44444444, 0x44444444, 0x44444444, 0x44444444,
+    0x44444444, 0x44444444, 0x44444444, 0x44444424,
 };
 static const u32 tile_wall[8] = {
-    0x22222222, 0x22111122, 0x21111112, 0x21111112,
-    0x21111112, 0x21111112, 0x22111122, 0x22222222,
+    0x33333332, 0x11111112, 0x11111112, 0x22222222,
+    0x33323333, 0x11121111, 0x11121111, 0x22222222,
 };
 static const u32 tile_player[8] = {
-    0x00033000, 0x00333300, 0x03333330, 0x03333330,
-    0x03333330, 0x03333330, 0x00333300, 0x00033000,
+    0x00111100, 0x01133110, 0x01333310, 0x03303030,
+    0x03333330, 0x00222200, 0x02200220, 0x01100110,
 };
 
 /* Tiny 40×28 world. 0 = open, 1 = solid. */
@@ -53,6 +54,9 @@ static void world_build(void) {
                           || y == 6 || y == WORLD_H - 2) ? 1 : 0;
         }
     }
+    for (u16 y = 7; y < 20; ++y) world[y][17] = 1;
+    for (u16 y = 13; y < 26; ++y) world[y][6] = 1;
+    for (u16 y = 17; y < 26; ++y) world[y][32] = 1;
     /* A few interior platforms. */
     for (u16 x = 8;  x < 14; x++) world[12][x] = 1;
     for (u16 x = 20; x < 28; x++) world[16][x] = 1;
@@ -83,8 +87,10 @@ int main(bool hard) {
 
     /* Palette 1 = world (wall colour). Palette 0 stays the SGDK default
      * so the font keeps working. */
-    PAL_setColor(16 + 1, 0x0888); /* wall light */
-    PAL_setColor(16 + 2, 0x0444); /* wall dark */
+    PAL_setColor(16 + 1, 0x0864); /* wall light */
+    PAL_setColor(16 + 2, 0x0642); /* wall dark */
+    PAL_setColor(16+3, 0xEC8);
+    PAL_setColor(16+4, 0x420);
     PAL_setColor(0 + 1, 0x0EEE);
     PAL_setColor(0 + 2, 0x000E);  /* player body */
     PAL_setColor(0 + 3, 0x00CC);
@@ -96,7 +102,12 @@ int main(bool hard) {
     world_build();
     world_draw();
 
-    VDP_drawText("D-PAD: MOVE   START: RESET", 6, 1);
+    VDP_drawText("FIND THE FIVE STARS", 10, 2);
+    VDP_drawText("D-PAD MOVE  START RESET", 8, 4);
+    music_start(9, "10302030105020306050305010502030");
+    const u8 stars[5][2] = {{13,10},{3,23},{11,22},{28,9},{36,22}};
+    u8 collected = 0;
+    for (u8 i = 0; i < 5; ++i) VDP_drawText("*", stars[i][0], stars[i][1]);
 
     s16 px = 80, py = 80, vx = 0, vy = 0;
     u16 prev = 0;
@@ -122,8 +133,20 @@ int main(bool hard) {
 
         if ((pad & BUTTON_START) && !(prev & BUTTON_START)) {
             px = 80; py = 80;
+            collected = 0;
+            VDP_drawText("FIND THE FIVE STARS", 10, 2);
+            for (u8 i = 0; i < 5; ++i) VDP_drawText("*", stars[i][0], stars[i][1]);
+        }
+        for (u8 i = 0; i < 5; ++i) {
+            if (collected & (1<<i)) continue;
+            if (((px+4)>>3) != stars[i][0] || ((py+4)>>3) != stars[i][1]) continue;
+            collected |= 1<<i;
+            VDP_drawText(" ", stars[i][0], stars[i][1]);
+            chime(523 + i*131, 7);
+            if (collected == 31) VDP_drawText("   VAULT CLEARED   ", 10, 2);
         }
         prev = pad;
+        music_frame();
 
         VDP_setSprite(0, px, py, SPRITE_SIZE(1, 1),
                       TILE_ATTR_FULL(PAL0, 1, 0, 0, T_PLR));

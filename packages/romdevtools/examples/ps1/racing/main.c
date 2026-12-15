@@ -1,7 +1,7 @@
 /*
  * racing/main.c - POLE BENDER: a 3D PlayStation checkpoint racer.
  *
- * A road winds over rolling hills toward a mountain horizon. Hold the throttle,
+ * A road winds over rolling hills toward a harbour skyline. Hold the throttle,
  * steer through the bends, pass the slower traffic and reach each checkpoint
  * arch before the clock runs out. Leaving the tarmac or hitting a car costs speed.
  *
@@ -9,11 +9,11 @@
  *   - a real 3D world: textured ground and road built from quads every frame,
  *     Gouraud-shaded by the slope of the hills, fading into depth-cue fog
  *   - lit box models (cars, marker poles, checkpoint arch) with blob shadows
- *   - cutout billboards (trees), a gradient sky and a mountain range
+ *   - cutout billboards (towers), a gradient sky and a moonlit harbour
  *   - a chase camera, a HUD with text, a title / race / results flow
  *
  * Controls: LEFT/RIGHT steer, CROSS (or UP) throttle, SQUARE (or DOWN) brake,
- * START begins and restarts.
+ * CIRCLE burns boost. Clean overtakes recharge it. START begins and restarts.
  *
  * How the world is built: the road centre x and the ground height are pure
  * functions of distance z (sums of sines), so the track is endless and costs no
@@ -32,12 +32,13 @@
 #define FPS        30
 
 enum { TITLE, RACE, RESULTS };
-enum { TEX_GRASS, TEX_ROAD, TEX_TREE };
+enum { TEX_DOCK, TEX_ROAD, TEX_TOWER };
 
-static const color SKY_TOP = RGB(40, 96, 200), HAZE = RGB(176, 208, 236);
+static const color SKY_TOP = RGB(10, 8, 49), HAZE = RGB(225, 60, 122);
 
 static int state, timer, blink;
 static fix car_x, car_z, speed, cam_yaw, cam_y;
+static int charge, boosting, clean, hit[RIVALS];
 static int steer;                           /* -1, 0, 1: for the car's visual lean */
 static int next_check, dist_best, bonus_show;
 static fix rival_z[RIVALS], rival_lane[RIVALS], rival_speed[RIVALS];
@@ -59,35 +60,41 @@ static color grey(int g) { if (g < 0) g = 0; if (g > 255) g = 255; return RGB(g,
 static void make_textures(void)
 {
     int x, y;
-    for (y = 0; y < TEX_SIZE; y++) for (x = 0; x < TEX_SIZE; x++) {       /* grass */
-        int n = (int)(psx_rand() & 31), patch = ((x * 3 + y * 5) ^ (x * y)) & 16;
-        tex[y * TEX_SIZE + x] = TEXEL(34 + n + (patch ? 14 : 0), 110 + n * 2 + (patch ? 18 : 0), 30 + (n >> 1));
+    for (y = 0; y < TEX_SIZE; y++) for (x = 0; x < TEX_SIZE; x++) {       /* dock */
+        int n = psx_rand() & 15;
+        texel t = TEXEL(21+n, 26+n, 64+n);
+        if ((x&15)==0 || (y&15)==0) t=TEXEL(57,66,109);
+        if ((y&15)==1 && (x&15)<6) t=TEXEL(52,180,198);
+        tex[y*TEX_SIZE+x] = t;
     }
-    psx_texture(TEX_GRASS, tex);
-    for (y = 0; y < TEX_SIZE; y++) for (x = 0; x < TEX_SIZE; x++) {       /* tarmac with painted lines */
-        int n = (int)(psx_rand() & 15);
-        texel t = TEXEL(74 + n, 74 + n, 82 + n);
-        if (x == 2 || x == 3 || x == 28 || x == 29) t = TEXEL(225, 225, 215);          /* edge lines */
-        if ((x == 15 || x == 16) && y < 16) t = TEXEL(235, 200, 60);                   /* centre dashes */
+    psx_texture(TEX_DOCK, tex);
+    for (y = 0; y < TEX_SIZE; y++) for (x = 0; x < TEX_SIZE; x++) {
+        int n = psx_rand() & 15;
+        int edge = x < 16 ? x : 31-x;
+        texel t = TEXEL(24+n, 30+n, 54+n);
+        if (edge < 7) t = TEXEL(32+n, 39+n+(7-edge)*7, 64+n+(7-edge)*10);
+        if (edge == 2 || edge == 3) t = TEXEL(80,244,252);
+        if (edge == 15 && y < 13) t = TEXEL(255,185,81);
         tex[y * TEX_SIZE + x] = t;
     }
     psx_texture(TEX_ROAD, tex);
-    for (y = 0; y < TEX_SIZE; y++) for (x = 0; x < TEX_SIZE; x++) {       /* tree: round crown on a trunk */
-        int dx = x - 16, dy = y - 12, d = dx * dx + dy * dy;
+    for (y = 0; y < TEX_SIZE; y++) for (x = 0; x < TEX_SIZE; x++) {       /* harbour towers */
         texel t = TEXEL_CLEAR;
-        if (d < 136) {
-            int lightside = (dx + dy < -4) ? 34 : 0, n = (int)(psx_rand() & 15);
-            t = TEXEL(26 + lightside + n, 96 + lightside + n * 2, 36 + n);
-        } else if (dx >= -2 && dx <= 1 && y >= 12 && y < 31) t = TEXEL(104, 70, 40);
+        if (y > 5 || (x > 5 && x < 20 && y > 1)) {
+            t = x < 22 ? TEXEL(22,22,57) : TEXEL(34,17,50);
+            if ((y&3)==0 && (x&3)!=0 && (psx_rand()&3)) t = TEXEL(106,151,205);
+            if (x==2 || y==6) t = TEXEL(252,62,144);
+        }
         tex[y * TEX_SIZE + x] = t;
     }
-    psx_texture(TEX_TREE, tex);
+    psx_texture(TEX_TOWER, tex);
 }
 
 /* ── GAME LOGIC (clay): rules, physics and tuning - reshape freely ── */
 
 static void place_rival(int i, fix ahead)
 {
+    hit[i] = 0;
     rival_z[i] = car_z + ahead;
     rival_lane[i] = FIX((int)(psx_rand() % 5) - 2) + FIXF(0.5f) * ((int)(psx_rand() & 1) ? 1 : -1);
     rival_speed[i] = FIXF(0.38f) + FIXF(0.04f) * (int)(psx_rand() % 5);
@@ -97,6 +104,7 @@ static void reset_race(void)
 {
     int i;
     car_z = FIX(8); car_x = road_x(car_z); speed = 0; cam_yaw = 0; cam_y = ground_y(car_z) + FIX(3);
+    charge = 75; clean = boosting = 0;
     timer = 40 * FPS; next_check = CHECK_GAP; bonus_show = 0;
     for (i = 0; i < RIVALS; i++) place_rival(i, FIX(40 + i * 34));
 }
@@ -115,16 +123,27 @@ static void update(unsigned int pad, int driving)
     } else accel = (speed < FIXF(0.5f)) ? FIXF(0.014f) : 0;         /* title screen: cruise */
     speed += accel - FMUL(speed, FIXF(0.008f));                     /* throttle minus drag */
     if (speed < 0) speed = 0;
-    if (speed > TOP_SPEED) speed = TOP_SPEED;
+    if (clean) clean--;
+    boosting = driving && (pad & PAD_CIRCLE) && charge;
+    if (boosting) {
+        if (!(prev_pad & PAD_CIRCLE)) psx_cue(392);
+        charge--;
+        speed += FIXF(0.033f);
+        if (speed > FIXF(1.22f)) speed = FIXF(1.22f);
+    } else if (speed > TOP_SPEED) speed -= FIXF(0.023f);
 
-    /* steering moves the car sideways, more at speed */
+    /* Follow the heading of the front wheels. The steepest bend
+       shifts the centre by 0.59 per unit travelled. Following 70%
+       leaves up to 0.18 per unit to steer, inside the 0.22 budget
+       even under boost. Releasing the pad still drifts out wide. */
+    car_x += FMUL(road_x(car_z + speed) - road_x(car_z), FIXF(0.7f));
     car_x += steer * (FIXF(0.05f) + FMUL(speed, FIXF(0.22f)));
     car_z += speed;
     if (!driving) car_x = road_x(car_z);                            /* title screen: follow the road */
     off = car_x - road_x(car_z);
-    if (off > ROAD_HALF || off < -ROAD_HALF) speed -= FMUL(speed, FIXF(0.035f));   /* grass drags */
-    if (off > FIX(11)) car_x = road_x(car_z) + FIX(11);
-    if (off < FIX(-11)) car_x = road_x(car_z) - FIX(11);
+    if (off > ROAD_HALF || off < -ROAD_HALF) speed -= FMUL(speed, FIXF(0.035f));   /* dock drags */
+    if (off > FIX(7)) car_x = road_x(car_z) + FIX(7);
+    if (off < FIX(-7)) car_x = road_x(car_z) - FIX(7);
 
     for (i = 0; i < RIVALS; i++) {
         fix dz, dx;
@@ -133,15 +152,23 @@ static void update(unsigned int pad, int driving)
         dx = road_x(rival_z[i]) + rival_lane[i] - car_x;
         if (dx < 0) dx = -dx;
         if (driving && dz > FIX(-3) && dz < FIX(3) && dx < FIXF(1.9f)) {       /* bump */
-            speed = FMUL(speed, FIXF(0.45f));
+            hit[i] = 1; psx_cue(98); speed = FMUL(speed, FIXF(0.45f));
             rival_z[i] += FIX(4);
+        }
+        /* Detect crossing once. A collision disqualifies this pass. */
+        if (driving && dz < FIX(-3) && !hit[i]) {
+            hit[i] = 1;
+            if (dx < ROAD_HALF) {
+                charge += 40; if (charge > 90) charge = 90;
+                clean = FPS; timer += FPS; psx_cue(660);
+            }
         }
         if (dz < FIX(-12)) place_rival(i, FIX(70 + (int)(psx_rand() % 40)));    /* passed: recycle ahead */
         if (dz > FIX(130)) place_rival(i, FIX(60));
     }
 
     if (driving) {
-        if (F2I(car_z) >= next_check) { next_check += CHECK_GAP; timer += 14 * FPS; bonus_show = 2 * FPS; }
+        if (F2I(car_z) >= next_check) { psx_cue(988); next_check += CHECK_GAP; timer += 14 * FPS; bonus_show = 2 * FPS; }
         if (bonus_show) bonus_show--;
         if (timer > 0) timer--;
     }
@@ -179,6 +206,31 @@ static void draw_car(fix x, fix z, fix yaw, color body, int detailed)
     /* cabin sits a little behind the middle: offset along the car's own forward axis */
     psx_model(x - FMUL(s, FIXF(0.25f)), y + FIXF(1.18f), z - FMUL(c, FIXF(0.25f)), yaw);
     psx_box(FIXF(0.66f), FIXF(0.26f), FIXF(0.8f), RGB(40, 52, 70));
+    /* Local body vertices use raw 16.16 offsets (65536 = one unit).
+     * Sloped rear glass, tail strip and split turbine nozzles. */
+    psx_model(x,y,z,yaw);
+    psx_cull(0);
+    psx_gquad(V(-41000,96000,-55000),V(41000,96000,-55000),
+              V(49000,61000,-102000),V(-49000,61000,-102000),
+              RGB(79,184,245),RGB(72,99,205),RGB(27,20,65),RGB(26,17,51));
+    psx_quad3d(V(-49000,54000,-114000),V(49000,54000,-114000),
+               V(49000,44500,-114000),V(-49000,44500,-114000),RGB(255,38,76));
+    if (detailed) {
+        fix jet = boosting ? FIXF(1.15f) : speed/3;
+        for (i=-1;i<=1;i+=2) {
+            fix a=i*FIXF(0.56f);
+            psx_quad3d(V(a-12000,52000,-119000),V(a+12000,52000,-119000),
+                       V(a+12000,47500,-119000),V(a-12000,47500,-119000),RGB(255,226,159));
+            psx_gtri(V(a-11000,26000,-117000),V(a+11000,26000,-117000),
+                     V(a,22000,-117000-jet-((blink*1537)&4095)),
+                     RGB(96,239,255),RGB(244,255,255),RGB(62,43,236));
+            psx_gtri(V(i*44000,63000,-92000),V(i*66000,98000,-111000),
+                     V(i*61000,54000,-113000),body,RGB(253,247,255),RGB(195,42,121));
+        }
+        psx_model(x-FMUL(s,FIXF(1.62f)),y+FIXF(1.46f),z-FMUL(c,FIXF(1.62f)),yaw);
+        psx_box(FIXF(1.06f),FIXF(0.055f),FIXF(0.14f),RGB(25,28,76));
+    }
+    psx_cull(1);
     if (detailed)
         for (i = 0; i < 4; i++) {            /* wheels */
             fix wx = (i & 1) ? FIXF(0.9f) : FIXF(-0.9f), wz = (i & 2) ? FIXF(1.1f) : FIXF(-1.1f);
@@ -191,29 +243,16 @@ static void draw_world(void)
 {
     static fix rz[ROWS + 1], rx[ROWS + 1], ry[ROWS + 1];
     static int shade[ROWS + 1];
-    /* column edges, measured from the road centre: 4 grass tiles, the road, 4 more */
-    static const signed char EDGE[10] = { -34, -26, -18, -10, -4, 4, 10, 18, 26, 34 };
+    /* column edges, measured from the road centre: 3 dock tiles, the road, 3 more */
+    static const signed char EDGE[8] = { -38, -20, -10, -4, 4, 10, 20, 38 };
     fix cam_z = car_z - FIX(7), cam_x = car_x, base;
     int i, k, base_row, hor;
 
     psx_camera(cam_x, cam_y, cam_z, cam_yaw, FIX(-7));
     psx_clear(HAZE);
     hor = psx_horizon();
-    psx_backdrop(0, hor - 30, SKY_TOP, RGB(120, 170, 228));
-    psx_backdrop(hor - 30, hor + 4, RGB(120, 170, 228), HAZE);
-    psx_backdrop(hor + 4, SCREEN_H, HAZE, RGB(52, 124, 44));     /* in case a gap opens under the ground */
-    psx_model(0, 0, 0, 0);
-
-    /* mountains: far beyond the fog, so drawn with fog off; they follow the camera */
-    psx_fog(0, 0, 0); psx_layer(LAYER_GROUND); psx_cull(0);
-    for (i = 0; i < 9; i++) {
-        fix mx = cam_x + FIX(i * 28 - 112), mz = cam_z + FIX(100 + (i % 3) * 3), w = FIX(22 + (i * 7) % 12);
-        fix top = FIX(13 + (i * 11) % 14);
-        color rock = RGB(96, 118, 160), snow = RGB(236, 242, 250);
-        psx_gtri(V(mx - w, FIX(-4), mz), V(mx, top, mz), V(mx + w, FIX(-4), mz),
-                 psx_mix(rock, HAZE, 120), (i & 1) ? snow : psx_mix(rock, snow, 110), psx_mix(rock, HAZE, 170));
-    }
-    psx_cull(1);
+    psx_skyline(hor+5, -F2I(cam_yaw*4), SKY_TOP, HAZE, RGB(67,233,255));
+    psx_model(0,0,0,0);
     psx_fog(HAZE, FIX(30), FIX(74));
 
     /* row boundaries: z, road centre, height, and a light level from the slope */
@@ -237,17 +276,17 @@ static void draw_world(void)
     psx_layer(LAYER_GROUND);
     for (i = 0; i < ROWS; i++) {
         color c0 = grey(shade[i]), c1 = grey(shade[i + 1]);
-        for (k = 0; k < 9; k++) {
+        for (k = 0; k < 7; k++) {
             fix l = FIX(EDGE[k]), r = FIX(EDGE[k + 1]);
-            psx_tquad(k == 4 ? TEX_ROAD : TEX_GRASS,
+            psx_tquad(k == 3 ? TEX_ROAD : TEX_DOCK,
                       V(rx[i + 1] + l, ry[i + 1], rz[i + 1]), V(rx[i + 1] + r, ry[i + 1], rz[i + 1]),
                       V(rx[i] + r, ry[i], rz[i]), V(rx[i] + l, ry[i], rz[i]), c1, c1, c0, c0);
         }
     }
-    /* red and white kerbs along the near rows */
+    /* luminous kerbs along the near rows */
     psx_layer(LAYER_DECAL);
     for (i = 0; i < NEAR_ROWS; i++) {
-        color kc = ((base_row + i) & 1) ? RGB(214, 52, 44) : RGB(232, 232, 226);
+        color kc = ((base_row + i) & 1) ? RGB(255, 40, 116) : RGB(50, 39, 86);
         for (k = -1; k <= 1; k += 2) {
             fix a = k * ROAD_HALF, b = k * (ROAD_HALF + FIXF(0.7f)), lift = FIXF(0.04f);
             fix l = k < 0 ? b : a, r = k < 0 ? a : b;
@@ -257,7 +296,7 @@ static void draw_world(void)
     }
     psx_layer(LAYER_OBJECT);
 
-    /* roadside: trees and striped marker poles, placed by a hash of the row number */
+    /* roadside: towers and striped marker poles, placed by a hash of the row number */
     for (i = 1; i < 24; i++) {
         int row = base_row + i;
         unsigned int h = (unsigned)row * 2654435761u;
@@ -266,12 +305,12 @@ static void draw_world(void)
             fix side = (h & 0x100) ? FIX(1) : FIX(-1);
             fix d = FIX(8 + (int)((h >> 12) % 16));
             int big = (int)((h >> 20) & 3);
-            psx_billboard(TEX_TREE, x + FMUL(side, d), y - FIXF(0.2f), z, FIX(5 + big), FIX(7 + big * 2), RGB(128, 128, 128));
+            psx_billboard(TEX_TOWER, x + FMUL(side, d), y - FIXF(0.2f), z, FIX(7 + big), FIX(10 + big * 2), RGB(128, 128, 128));
         }
         if (row % 4 == 0 && i < 14) {
             for (k = -1; k <= 1; k += 2) {
                 psx_model(x + k * FIXF(5.4f), y + FIXF(0.9f), z, 0);
-                psx_box(FIXF(0.14f), FIXF(0.9f), FIXF(0.14f), (row & 4) ? RGB(230, 70, 40) : RGB(240, 240, 240));
+                psx_box(FIXF(0.14f), FIXF(0.9f), FIXF(0.14f), (row & 4) ? RGB(255, 69, 143) : RGB(52, 212, 255));
             }
         }
     }
@@ -298,13 +337,14 @@ static void draw_world(void)
     {
         fix yaw = FMUL(road_x(car_z + FIX(2)) - road_x(car_z), FIX(20)) + steer * FIX(5);
         draw_shadow(car_x, ground_y(car_z), car_z, FIXF(1.0f), FIXF(1.9f), yaw);
-        draw_car(car_x, car_z, yaw, RGB(226, 44, 40), 1);
+        draw_car(car_x, car_z, yaw, RGB(255, 159, 42), 1);
     }
 }
 
 static void draw_hud(void)
 {
     int kmh = (speed * 250) >> 16, bar = (speed * 90) / TOP_SPEED, secs = (timer + FPS - 1) / FPS;
+    if (bar > 90) bar = 90;
     psx_panel(6, 6, 96, 30, RGB(8, 16, 48));
     psx_text(12, 10, "TIME", RGB(180, 200, 255));
     psx_number(48, 10, (unsigned)secs, secs <= 8 ? RGB(255, 110, 90) : RGB(255, 255, 255));
@@ -314,7 +354,11 @@ static void draw_hud(void)
     psx_number(218, 10, (unsigned)kmh, RGB(255, 255, 255));
     psx_text(248, 10, "KM/H", RGB(180, 200, 255));
     psx_rect(218, 24, 90, 6, RGB(30, 40, 70));
-    psx_grect(218, 24, bar, 6, RGB(250, 220, 80), RGB(230, 90, 40));
+    psx_grect(218, 24, bar, 6, RGB(40, 246, 255), RGB(65, 102, 245));
+    psx_panel(212,36,102,15,RGB(8,16,48));
+    psx_text(218,39,"BOOST",RGB(255,169,187));
+    psx_grect(255,40,charge*53/90,5,RGB(255,184,126),RGB(253,56,147));
+    if (clean) psx_text(108,18,"CLEAN PASS +1", RGB(69,255,219));
     if (bonus_show) psx_text_big(64, 60, 2, "CHECKPOINT +14", RGB(255, 230, 90));
 }
 
@@ -335,25 +379,27 @@ int main(void)
         if (state == TITLE) {
             update(0, 0);
             draw_world();
-            psx_text_big(46, 40, 3, "POLE BENDER", RGB(255, 226, 80));
-            psx_text(88, 72, "A CHECKPOINT ROAD RACE", RGB(255, 255, 255));
-            /* a slow pulse, not a blink */
-            psx_text(110, 196, "PRESS START", psx_mix(RGB(255, 255, 255), RGB(110, 140, 200), (psx_sin(FIX(blink * 4)) >> 9) + 128));
-            if (start) { reset_race(); state = RACE; }
+            psx_marquee("POLE BENDER", "CROSS GAS   CIRCLE BOOST   PASS TO REFILL", RGB(255,57,130));
+            if (start) { psx_cue(880); reset_race(); state = RACE; }
         } else if (state == RACE) {
             update(pad, 1);
             draw_world();
             draw_hud();
             if (timer == 0) { if (F2I(car_z) > dist_best) dist_best = F2I(car_z); state = RESULTS; }
         } else {
-            update(0, 0);
+            /* Keep the finish distance and the recorded best in sync. */
             draw_world();
             psx_panel(60, 60, 200, 110, RGB(8, 16, 48));
             psx_text_big(94, 72, 2, "TIME UP", RGB(255, 120, 90));
             psx_text(84, 106, "DISTANCE", RGB(180, 200, 255));  psx_number(160, 106, (unsigned)F2I(car_z), RGB(255, 255, 255));
             psx_text(84, 122, "BEST", RGB(180, 200, 255));      psx_number(160, 122, (unsigned)dist_best, RGB(255, 230, 90));
             psx_text(92, 148, "START TO RACE AGAIN", RGB(255, 255, 255));
-            if (start) { reset_race(); state = RACE; }
+            if (start) { psx_cue(880); reset_race(); state = RACE; }
+        }
+        /* Lead in Hz. The bass follows the first note of each bar. */
+        {
+            static const unsigned short song[16] = { 294, 0, 440, 587, 523, 440, 349, 392, 294, 349, 440, 0, 523, 494, 440, 330 };
+            psx_music(song, 3);
         }
         prev_pad = pad;
         psx_vsync();

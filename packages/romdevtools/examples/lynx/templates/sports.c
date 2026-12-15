@@ -268,6 +268,11 @@ static void draw_court(void) {
   for (ny = COURT_TOP; ny < COURT_BOT; ny += 8)
     tgi_bar(79, (unsigned)ny, 80,
             (unsigned)(ny + 3 > COURT_BOT ? COURT_BOT : ny + 3));   /* net */
+  /* Service boxes and baseline marks. */
+  tgi_line(30, COURT_TOP, 30, COURT_BOT);
+  tgi_line(129, COURT_TOP, 129, COURT_BOT);
+  tgi_line(30, 56, 70, 56);
+  tgi_line(90, 56, 129, 56);
   tgi_line(70, 46, 90, 46);
   tgi_line(70, 66, 90, 66);
   tgi_line(70, 46, 70, 66);
@@ -453,17 +458,32 @@ static void frame_play(uint8_t joy) {
   if (bdx < 0
       && bx <= PADDLE_X1 + PADDLE_W && bx + BALL_W >= PADDLE_X1
       && by + BALL_W > p1y && by < p1y + PADDLE_H) {
-    bdx = -bdx; bx = PADDLE_X1 + PADDLE_W; deflect(p1y);
+    bdx = JOY_BTN_1(joy) ? 4 : 2; bx = PADDLE_X1 + PADDLE_W; deflect(p1y);
   }
   if (bdx > 0
       && bx + BALL_W >= PADDLE_X2 && bx <= PADDLE_X2 + PADDLE_W
       && by + BALL_W > p2y && by < p2y + PADDLE_H) {
-    bdx = -bdx; bx = PADDLE_X2 - BALL_W; deflect(p2y);
+    bdx = -2; bx = PADDLE_X2 - BALL_W; deflect(p2y);
   }
 
   /* off either side → point */
   if (bx < -BALL_W) score_point(0);    /* past you → CPU scores */
   if (bx > 160)     score_point(1);    /* past CPU → you score  */
+}
+
+/* Two phrases on MIKEY voice 1. The lead leaves room for SFX
+ * on the three other voices. A zero period is a rest. */
+static void play_phrase(void) {
+  static const uint8_t notes[32] = {
+    60,71,0,95,71,0,60,0,53,0,63,80,63,80,0,0,
+    119,95,80,60,0,80,60,0,106,89,71,53,0,71,53,0
+  };
+  static uint8_t beat, tick;
+  if (!tick) {
+    if (notes[beat]) sfx_tone(1, notes[beat], (beat & 1) ? 4 : 7);
+    beat = (beat + 1) & 31;
+  }
+  if (++tick == 9) tick = 0;
 }
 
 void main(void) {
@@ -472,7 +492,8 @@ void main(void) {
   tgi_install(&lynx_160_102_16_tgi);
   tgi_init();
   joy_install(&lynx_stdjoy_joy);
-  sfx_init();          /* MIKEY up; background melody starts on voice 1 */
+  sfx_init();
+  sfx_music(0);  /* use the local score */
 
   state = ST_TITLE;
   prev_joy = 0;
@@ -511,6 +532,7 @@ void main(void) {
     else if (state == ST_PLAY)  frame_play(joy);
     else                        frame_over(joy);
 
+    play_phrase();
     tgi_updatedisplay();
     sfx_update();
 

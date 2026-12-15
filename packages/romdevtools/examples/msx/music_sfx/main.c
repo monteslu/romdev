@@ -1,7 +1,7 @@
 /* MSX music_sfx - AY-3-8910 PSG melody + trigger-fired sound effect.
  *
  * WHAT IT DOES
- *   - Channel A plays a short looping 8-note melody (~0.2 s per note).
+ *   - Channel A plays a looping 32-step melody (~0.2 s per note).
  *   - Channel B plays a soft bass note under the melody (harmony).
  *   - Pressing the joystick TRIGGER (button A / port-1 fire) fires a quick
  *     descending "blip" SFX on channel C.
@@ -39,24 +39,22 @@
 #define REST    0
 
 #define MELODY_LEN 8
-static const unsigned int MELODY[MELODY_LEN] = {
-    NOTE_C4, NOTE_E4, NOTE_G4, NOTE_C5, NOTE_A4, NOTE_G4, NOTE_E4, NOTE_D4
+/* Four phrases. Each phrase lights the same eight lamps. */
+static const uint16_t melody[32] = {
+    339,285,254,0,214,254,285,381,
+    427,339,285,0,254,214,191,0,
+    320,254,214,254,320,285,339,381,
+    285,226,191,214,254,285,381,0
 };
-/* a slow bass line on channel B, one note per two melody steps */
-static const unsigned int BASS[MELODY_LEN] = {
-    NOTE_C4 * 2, NOTE_C4 * 2, NOTE_E4 * 2, NOTE_E4 * 2,
-    NOTE_C4 * 2, NOTE_C4 * 2, NOTE_G4 * 2, NOTE_G4 * 2
-};
-
-/* note duration in frames (~60 Hz). 12 frames ~= 0.2 s. */
+static const uint16_t bass[8] = {855,570,509,679,640,855,570,762};
 #define NOTE_FRAMES 12
 
-/* --- sprite patterns ---------------------------------------------------- */
-/* Pattern 0: a solid 8x8 blob used for the small "beat" markers. */
-static const unsigned char BLOB8[8] = {
-    0x3C, 0x7E, 0xFF, 0xFF, 0xFF, 0xFF, 0x7E, 0x3C
+/* In 16x16 mode each marker needs four aligned patterns. */
+static const uint8_t lamp[32] = {
+    0,0,31,63,112,103,111,111, 111,111,103,112,63,31,0,0,
+    0,0,248,252,14,230,246,246, 246,246,230,14,252,248,0,0
 };
-/* Patterns 1..4: a 16x16 ring used as the big trigger indicator. A 16x16 MSX
+/* Patterns 4..7: a 16x16 ring used as the big trigger indicator. A 16x16 MSX
  * sprite is four 8x8 patterns laid out TL,BL,TR,BR (column-major). */
 static const unsigned char RING16[32] = {
     /* pattern 1 = top-left quadrant */
@@ -88,10 +86,45 @@ static const unsigned char RING16[32] = {
  * two rows of four (even index -> top row, odd -> bottom row), and within each
  * row spread them out horizontally. */
 #define BEAT_X(i) ((unsigned char)(72 + ((i) >> 1) * 28))
-#define BEAT_Y(i) ((unsigned char)(((i) & 1) ? 168 : 144))
+#define BEAT_Y(i) ((unsigned char)(((i) & 1) ? 122 : 103))
+
+/* Screen 2 stores each pattern in three banks. Slots 16..20 are free
+ * even in the score demo. A tile can change ink on each pixel row. */
+static void draw_sky(void) {
+    static const uint8_t art[5][8] = {
+        {0,0,0,0,0,0,0,0},
+        {0,0,0x10,0x38,0x10,0,0,0},
+        {0,0,0x18,0x3C,0x7E,0xFF,0xFF,0xFF},
+        {0xFF,0xCC,0xCC,0xFF,0xFF,0x33,0x33,0xFF},
+        {0xFF,0xFF,0x81,0xBD,0x81,0xFF,0xFF,0xFF}
+    };
+    static const uint8_t colors[5][8] = {
+        {0x11,0x11,0x11,0x11,0x11,0x11,0x11,0x11},
+        {0x11,0x11,0x51,0x71,0x51,0x11,0x11,0x11},
+        {0x11,0x11,0x41,0x41,0x41,0x41,0x41,0x41},
+        {0x41,0x45,0x45,0x41,0x41,0x41,0x41,0x41},
+        {0x71,0x51,0x41,0x45,0x41,0x51,0x41,0x11}
+    };
+    uint8_t x, y, line[32];
+    for (y = 0; y < 3; y++) {
+        uint16_t offset = ((uint16_t)y << 11) + 16*8;
+        msx_vram_write(VRAM_PATTERN + offset, art[0], sizeof(art));
+        msx_vram_write(VRAM_COLOR + offset, colors[0], sizeof(colors));
+    }
+    for (y = 0; y < 24; ++y) {
+        for (x = 0; x < 32; ++x) {
+            uint8_t roof = 18 + ((x*7 + (x >> 2)) & 3);
+            line[x] = ((x*5 + y*7) & 15) ? 16 : 17;
+            if (y == roof) line[x] = 18;
+            if (y > roof) line[x] = 19;
+            if (y == 21) line[x] = 20;
+        }
+        msx_vram_write(VRAM_NAME + y*32, line, 32);
+    }
+}
 
 void main(void) {
-    unsigned char step = 0;      /* current melody / beat index 0..7 */
+    unsigned char step = 0;      /* phrase position 0..31 */
     unsigned char ticks = 0;     /* frames elapsed on the current note */
     unsigned int  sfx = 0;       /* sfx period; 0 = not playing       */
     unsigned char trig, prev_trig = 0;
@@ -105,43 +138,34 @@ void main(void) {
      * INIGRP is 0x60 -> 0x62 selects 16x16 unmagnified sprites. */
     msx_wrtvdp(1, 0x62);
 
-    /* Upload sprite patterns: BLOB8 at pattern #0, RING16 at patterns #1..#4
-     * (each pattern is 8 bytes; pattern N lives at SPRPAT + N*8). */
-    msx_vram_write(VRAM_SPRPAT + 0 * 8, BLOB8, 8);
-    msx_vram_write(VRAM_SPRPAT + 1 * 8, RING16, 32);
-
-    /* Lay out the eight beat markers in a row near the bottom. With 16x16
-     * sprites the small BLOB8 (pattern 0) draws as a 16x16 magnified-ish block;
-     * that's fine - we want them chunky and visible. Pattern numbers for a
-     * 16x16 sprite must be multiples of 4, so BLOB8 (pattern 0) is valid and
-     * the ring starts at pattern 4... but we uploaded the ring at pattern 1.
-     * To keep both valid in 16x16 mode we give the beat markers pattern 0 and
-     * the indicator pattern 4-aligned; re-upload the ring to pattern 4. */
+    draw_sky();
+    msx_vram_write(VRAM_SPRPAT, lamp, 32);
     msx_vram_write(VRAM_SPRPAT + 4 * 8, RING16, 32);
 
     for (i = 0; i < MELODY_LEN; i++) {
         msx_set_sprite((unsigned char)(PLANE_BEAT0 + i),
                        BEAT_X(i), BEAT_Y(i),
-                       0 /*BLOB8*/, COL_GRAY);
+                       0, COL_GRAY);
     }
 
     for (;;) {
         /* --- melody (chan A) + bass (chan B): advance every NOTE_FRAMES --- */
         if (ticks == 0) {
-            if (MELODY[step] == REST) msx_psg_off(0);
-            else                      msx_psg_tone(0, MELODY[step], 13);
-            msx_psg_tone(1, BASS[step], 7);   /* quiet bass */
+            if (melody[step] == REST) msx_psg_off(0);
+            else                      msx_psg_tone(0, melody[step], 13);
+            msx_psg_tone(1, bass[step >> 2], 7);   /* quiet bass */
 
             /* light the current beat (yellow), dim the rest (gray) */
             for (i = 0; i < MELODY_LEN; i++) {
                 msx_set_sprite((unsigned char)(PLANE_BEAT0 + i),
                                BEAT_X(i), BEAT_Y(i),
                                0,
-                               (i == step) ? COL_YELLOW : COL_GRAY);
+                               (i == (step & 7)) ? COL_YELLOW : COL_GRAY);
             }
-            step = (unsigned char)((step + 1) & (MELODY_LEN - 1));
+            step = (unsigned char)((step + 1) & 31);
         }
-        ticks = (unsigned char)((ticks + 1) % NOTE_FRAMES);
+        if (++ticks == 9) msx_psg_off(0);
+        if (ticks >= NOTE_FRAMES) ticks = 0;
 
         /* --- SFX (chan C): fire a descending blip on the trigger PRESS edge --- */
         trig = gttrig(1);                       /* bit7 set = pressed */
@@ -156,7 +180,7 @@ void main(void) {
         }
 
         /* --- big indicator sprite: RED while trigger held, else WHITE --- */
-        msx_set_sprite(PLANE_INDICATOR, 120, 70, 4 /*RING16*/,
+        msx_set_sprite(PLANE_INDICATOR, 120, (unsigned char)(64 + ticks), 4 /*RING16*/,
                        (unsigned char)((trig & 0x80) ? COL_RED : COL_WHITE));
 
         msx_vblank_wait();

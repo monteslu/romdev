@@ -1,143 +1,224 @@
-; ── Hello, Atari 2600 ──────────────────────────────────────────────
-; A complete 4 KB cart: blue background, single player sprite at center,
-; standard NTSC frame timing (3 vsync + 37 vblank + 192 visible + 30
-; overscan). Read joystick to move the sprite.
-;
-; Build: build({ output: "rom",  platform: "atari2600", source: <this file> })
-
+; Delta Dash - 4K NTSC, DASM. Dodge the riverbanks. Fire speeds the
+; current, touching land returns you to the middle with a splash.
   processor 6502
   org $F000
+VSYNC  = $00
+VBLANK = $01
+WSYNC  = $02
+COLUP0 = $06
+COLUPF = $08
+COLUBK = $09
+CTRLPF = $0A
+PF0    = $0D
+PF1    = $0E
+PF2    = $0F
+RESP0  = $10
+AUDC0  = $15
+AUDC1  = $16
+AUDF0  = $17
+AUDF1  = $18
+AUDV0  = $19
+AUDV1  = $1A
+GRP0   = $1B
+HMP0   = $20
+HMOVE  = $2A
+CXCLR  = $2C
+CXP0FB = $32
+INPT4  = $3C
+SWCHA  = $280
 
-; ── TIA register equates ───────────────────────────────────────────
-VSYNC    = $00
-VBLANK   = $01
-WSYNC    = $02
-COLUP0   = $06
-COLUBK   = $09
-PF1      = $0E
-RESP0    = $10
-GRP0     = $1B
-HMOVE    = $2A
-HMP0     = $20
-SWCHA    = $280
-INPT4    = $3C
-
-; ── Zero-page state ────────────────────────────────────────────────
-P_X      = $80      ; player X (column 0-159)
-P_Y      = $81      ; player top scanline (0-191)
-FRAME    = $82      ; frame counter
+P_X    = $80
+P_Y    = $81
+FRAME  = $82
+RIVER  = $83
+STRIP  = $84
+SPLASH = $86
 
 START:
-  SEI
-  CLD
-  LDX #$FF
-  TXS
-  LDA #0
-.clr:
-  STA $00,X
-  DEX
-  BNE .clr
-
-  LDA #80
-  STA P_X
-  LDA #90
-  STA P_Y
-  LDA #$80       ; blue background
-  STA COLUBK
-  LDA #$0F       ; white player
-  STA COLUP0
+  sei
+  cld
+  ldx #$ff
+  txs
+  lda #0
+.clear:
+  sta $00,x
+  dex
+  bne .clear
+  lda #76
+  sta P_X
+  lda #122
+  sta P_Y
+  lda #1
+  sta CTRLPF             ; mirror the banks
+  lda #$f0
+  sta PF0
+  lda #$ff
+  sta PF1
+  lda #$c6
+  sta COLUPF
+  lda #4
+  sta AUDC0
+  lda #8
+  sta AUDC1
+  lda #14
+  sta AUDF1
+  lda #2
+  sta VBLANK
 
 MAIN:
-  INC FRAME
+  ; 3 sync lines
+  lda #2
+  sta VSYNC
+  sta WSYNC
+  sta WSYNC
+  sta WSYNC
+  lda #0
+  sta VSYNC
 
-  ; ── VSYNC (3 lines) ────────────────────────────────────────────
-  LDA #2
-  STA VSYNC
-  STA WSYNC
-  STA WSYNC
-  STA WSYNC
-  LDA #0
-  STA VSYNC
+  ; 37 blank lines. Keep variable work inside individual WSYNC slots.
+  inc FRAME
+  dec RIVER
+  lda #$2e
+  bit INPT4
+  bmi .cruise
+  dec RIVER
+  dec RIVER
+  lda #$0e
+.cruise:
+  sta COLUP0
+  lda SWCHA
+  asl
+  bcs .noRight
+  inc P_X
+.noRight:
+  asl
+  bcs .noLeft
+  dec P_X
+.noLeft:
+  sta WSYNC               ; 1
+  asl
+  bcs .noDown
+  ldy P_Y
+  cpy #173
+  bcs .noDown
+  inc P_Y
+.noDown:
+  asl
+  bcs .noUp
+  ldy P_Y
+  cpy #6
+  bcc .noUp
+  dec P_Y
+.noUp:
+  bit CXP0FB
+  bpl .safe
+  lda #76
+  sta P_X
+  lda #9
+  sta SPLASH
+.safe:
+  sta CXCLR
+  sta WSYNC               ; 2
 
-  ; ── VBLANK (37 lines) - game logic here ───────────────────────
-  LDA #2
-  STA VBLANK
-  LDX #37
-.vb:
-  STA WSYNC
-  DEX
-  BNE .vb
+  lda FRAME
+  lsr
+  lsr
+  lsr
+  lsr
+  tay
+  lda NOTES,y
+  sta AUDF0
+  lda FRAME
+  and #15
+  tay
+  lda VOLUME,y
+  sta AUDV0
+  lda SPLASH
+  sta AUDV1
+  beq .quiet
+  dec SPLASH
+.quiet:
+  sta WSYNC               ; 3
 
-  ; Read joystick and adjust P_X / P_Y (every 4th frame to throttle).
-  LDA FRAME
-  AND #$03
-  BNE .skip_move
-  LDA SWCHA
-  ASL              ; right
-  BCS .nr
-  INC P_X
-.nr:
-  ASL              ; left
-  BCS .nl
-  DEC P_X
-.nl:
-  ASL              ; down
-  BCS .nd
-  INC P_Y
-.nd:
-  ASL              ; up
-  BCS .nu
-  DEC P_Y
-.nu:
-.skip_move:
+  ; Coarse position via a five-cycle loop, fine offset via HMOVE.
+  sec
+  lda P_X
+.divide:
+  sbc #15
+  bcs .divide
+  eor #7
+  asl
+  asl
+  asl
+  asl
+  sta HMP0
+  sta RESP0
+  sta WSYNC               ; 4
+  sta HMOVE
+  ldx #32
+.wait:
+  sta WSYNC               ; 5..36
+  dex
+  bne .wait
 
-  LDA #0
-  STA VBLANK
-
-  ; ── Visible (192 lines) ─────────────────────────────────────────
-  LDX #192
+  ; Prepare scanline zero in the last blank line. Each later row is
+  ; prepared in the previous row's visible time. Keep the tables aligned.
+.prepare:
+  txa
+  clc
+  adc RIVER
+  lsr
+  lsr
+  lsr
+  sta STRIP
+  txa
+  sec
+  sbc P_Y
+  cmp #16
+  bcc .ship
+  lda #0
+  beq .draw
+.ship:
+  tay
+  lda BOAT,y
 .draw:
-  STA WSYNC
-  TXA
-  SEC
-  SBC P_Y
-  CMP #8
-  BCS .blank
-  TAY
-  LDA SPRITE,Y
-  STA GRP0
-  JMP .next
-.blank:
-  LDA #0
-  STA GRP0
-.next:
-  DEX
-  BNE .draw
+  sta WSYNC
+  sta GRP0
+  lda #0
+  sta VBLANK
+  ldy STRIP
+  lda BANKS,y
+  sta PF2
+  lda COLORS,y
+  sta COLUBK
+  inx
+  cpx #192
+  bne .prepare
+  sta WSYNC              ; last visible line complete
 
-  ; ── Overscan (30 lines) ─────────────────────────────────────────
-  LDA #2
-  STA VBLANK
-  LDX #30
-.os:
-  STA WSYNC
-  DEX
-  BNE .os
+  ; 30 lines of overscan
+  lda #2
+  sta VBLANK
+  ldx #30
+.over:
+  sta WSYNC
+  dex
+  bne .over
+  jmp MAIN
 
-  JMP MAIN
-
-  ; ── Sprite shape (8 rows × 1 byte each) ─────────────────────────
-SPRITE:
-  .byte %00111100
-  .byte %01111110
-  .byte %11011011
-  .byte %11111111
-  .byte %11111111
-  .byte %11011011
-  .byte %01100110
-  .byte %01000010
-
-  ; ── Vector table ────────────────────────────────────────────────
+  align 256
+BOAT:
+  .byte $18,$18,$3c,$3c,$7e,$66,$42,$66
+  .byte $ff,$bd,$bd,$ff,$66,$42,$81,$81
+BANKS:
+  .byte 1,3,7,15,31,63,63,31,15,7,3,1,0,1,3,7
+  .byte 3,1,0,0,1,3,7,15,31,31,15,7,3,1,0,0
+COLORS:
+  .byte $82,$82,$84,$84,$86,$86,$88,$86,$84,$84,$82,$82,$82,$82,$84,$86
+  .byte $86,$84,$84,$82,$82,$82,$84,$84,$86,$88,$86,$84,$84,$82,$82,$82
+NOTES:
+  .byte 29,19,14,19,23,19,14,11,26,17,13,17,23,19,17,19
+VOLUME:
+  .byte 4,4,3,3,2,2,2,1,1,1,1,0,0,0,0,0
   org $FFFA
-  .word START
-  .word START
-  .word START
+  .word START,START,START

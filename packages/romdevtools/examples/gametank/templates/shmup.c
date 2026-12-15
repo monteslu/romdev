@@ -23,6 +23,8 @@
 #include "gt_draw.h"
 #include "gt_sprites.h"
 #include "gt_hud.h"
+#define GT_MELODY { 59,66,71,74,62,69,74,0,55,62,67,71,57,64,69,73 }
+#define GT_TEMPO 5
 #include "gt_sound.h"
 
 /* ── palette ── */
@@ -195,83 +197,104 @@ static unsigned char near16(unsigned char ax, unsigned char ay, unsigned char bx
 
 void main(void) {
   unsigned char i, j;
+  unsigned char stars=0, shield=0, over=0;
   load_art();
-  reset_game();
-
+  lives=0;
   for (;;) {
-    /* ── input ── */
-    if ((player1_buttons & INPUT_MASK_LEFT)  && ship_x > 2)   ship_x -= 2;
-    if ((player1_buttons & INPUT_MASK_RIGHT) && ship_x < 110) ship_x += 2;
-    if (fire_cool) fire_cool--;
-    if ((player1_buttons & (INPUT_MASK_A | INPUT_MASK_START)) && !fire_cool) {
+    gt_start_reset();
+    do {
+      gt_clear(C_SPACE);
+      hud_text(over?"GAME OVER":"STARJET",over?12:24,28,3,GT_GOLD);
+      if (over) hud_number(score,74,57,2,C_HUD);
+      else { gt_blit(32,55,SPR_ENEMY); gt_blit(57,68,SPR_SHIP); gt_blit(83,55,SPR_ENEMY); }
+      hud_text("PRESS A",37,98,2,GT_CYAN);
+      gt_present(); gt_music_tick(); update_inputs();
+    } while (!gt_start_pressed());
+    score=0;
+    reset_game();
+
+    for (;;) {
+      /* ── input ── */
+      if ((player1_buttons & INPUT_MASK_LEFT)  && ship_x > 2)   ship_x -= 2;
+      if ((player1_buttons & INPUT_MASK_RIGHT) && ship_x < 110) ship_x += 2;
+      if (fire_cool) fire_cool--;
+      if ((player1_buttons & (INPUT_MASK_A | INPUT_MASK_START)) && !fire_cool) {
+        for (i = 0; i < N_SHOT; i++) {
+          if (!s_on[i]) { s_on[i] = 1; sx[i] = ship_x + 5; sy[i] = 100; fire_cool = 7; gt_sfx(GT_SFX_SHOOT); break; }
+        }
+      }
+
+      /* ── shots move up ── */
       for (i = 0; i < N_SHOT; i++) {
-        if (!s_on[i]) { s_on[i] = 1; sx[i] = ship_x + 5; sy[i] = 100; fire_cool = 10; gt_sfx(GT_SFX_SHOOT); break; }
+        if (s_on[i]) {
+          if (sy[i] < 6) s_on[i] = 0;
+          else sy[i] -= 6;
+        }
       }
-    }
 
-    /* ── shots move up ── */
-    for (i = 0; i < N_SHOT; i++) {
-      if (s_on[i]) {
-        if (sy[i] < 6) s_on[i] = 0;
-        else sy[i] -= 6;
+      /* ── spawn enemies on a timer ── */
+      spawn_t++;
+      if (spawn_t >= (score>=100?21:32)) { spawn_t = 0; spawn_enemy(); }
+
+      /* ── enemies fall ── */
+      for (i = 0; i < N_ENEMY; i++) {
+        if (e_on[i]) {
+          ey[i]++;
+          if (ey[i] > 120) e_on[i] = 0;           /* off the bottom: just despawn */
+        }
       }
-    }
 
-    /* ── spawn enemies on a timer ── */
-    spawn_t++;
-    if (spawn_t >= 48) { spawn_t = 0; spawn_enemy(); }
-
-    /* ── enemies fall ── */
-    for (i = 0; i < N_ENEMY; i++) {
-      if (e_on[i]) {
-        ey[i]++;
-        if (ey[i] > 120) e_on[i] = 0;           /* off the bottom: just despawn */
-      }
-    }
-
-    /* ── shot vs enemy ── */
-    for (i = 0; i < N_ENEMY; i++) {
-      if (e_on[i]) {
-        for (j = 0; j < N_SHOT; j++) {
-          if (s_on[j] && near16(ex[i] + 8, ey[i] + 8, sx[j] + 3, sy[j] + 4)) {
-            make_boom(ex[i], ey[i]);
-            e_on[i] = 0; s_on[j] = 0; score += 10; gt_sfx(GT_SFX_EXPLODE);
-            break;
+      /* ── shot vs enemy ── */
+      for (i = 0; i < N_ENEMY; i++) {
+        if (e_on[i]) {
+          for (j = 0; j < N_SHOT; j++) {
+            if (s_on[j] && near16(ex[i] + 8, ey[i] + 8, sx[j] + 3, sy[j] + 4)) {
+              make_boom(ex[i], ey[i]);
+              e_on[i] = 0; s_on[j] = 0; score += 10; gt_sfx(GT_SFX_EXPLODE);
+              break;
+            }
           }
         }
       }
-    }
 
-    /* ── enemy vs ship ── */
-    for (i = 0; i < N_ENEMY; i++) {
-      if (e_on[i] && near16(ex[i] + 8, ey[i] + 8, ship_x + 8, 116)) {
-        make_boom(ex[i], ey[i]);
-        e_on[i] = 0;
-        gt_sfx(GT_SFX_EXPLODE);
-        if (lives) lives--;
+      if (shield) shield--;
+      /* ── enemy vs ship ── */
+      for (i = 0; i < N_ENEMY; i++) {
+        if (!shield && e_on[i] && near16(ex[i] + 8, ey[i] + 8, ship_x + 8, 116)) {
+          make_boom(ex[i], ey[i]);
+          e_on[i] = 0;
+          gt_sfx(GT_SFX_EXPLODE);
+          if (lives) lives--; shield=36;
+        }
       }
+
+      /* ── age explosions ── */
+      for (i = 0; i < N_BOOM; i++) if (bt[i]) bt[i]--;
+
+      /* ── draw (scalar copies: indexing inside the gt_blit macro is fragile in cc65) ── */
+      gt_clear(C_SPACE);
+      stars++;
+      for (i=0;i<12;i++) {
+        unsigned char y=(stars + 17*i)&127;
+        gt_rect((i*43+9)&127,y,1,2,(i&1)?GT_SKY:GT_NAVY);
+      }
+      for (i = 0; i < N_ENEMY; i++) if (e_on[i]) { unsigned char dx = ex[i], dy = ey[i]; gt_blit(dx, dy, SPR_ENEMY); }
+      for (i = 0; i < N_SHOT;  i++) if (s_on[i]) { unsigned char dx = sx[i], dy = sy[i]; gt_blit(dx, dy, SPR_SHOT); }
+      for (i = 0; i < N_BOOM;  i++) if (bt[i])   { unsigned char dx = bx[i], dy = by[i]; gt_blit(dx, dy, SPR_BOOM); }
+      if (!(shield&2)) { gt_blit(ship_x, 108, SPR_SHIP); }
+      /* HUD: bar in the play area (y>=7), text inside it. */
+      queue_draw_box(1, 7, 126, 7, C_HUDBAR);
+      hud_number(score, 30, 8, 2, C_HUD);
+      hud_pips(lives, 96, 8, 4, C_LIFE);
+      /* Re-clean the top BORDER (rows 0-6) LAST. Blitting sprites leaves a stray light
+       * line on the framebuffer's top scanline; only the border-clear path can rewrite
+       * rows 0-6, and doing it AFTER the sprite blits removes the flickering 1px seam. */
+      queue_clear_border(C_HUDBAR);
+      gt_present();
+      gt_music_tick();
+
+      update_inputs();
+      if (!lives) { shield=0; over=1; break; }
     }
-
-    /* ── age explosions ── */
-    for (i = 0; i < N_BOOM; i++) if (bt[i]) bt[i]--;
-
-    /* ── draw (scalar copies: indexing inside the gt_blit macro is fragile in cc65) ── */
-    gt_clear(C_SPACE);
-    for (i = 0; i < N_ENEMY; i++) if (e_on[i]) { unsigned char dx = ex[i], dy = ey[i]; gt_blit(dx, dy, SPR_ENEMY); }
-    for (i = 0; i < N_SHOT;  i++) if (s_on[i]) { unsigned char dx = sx[i], dy = sy[i]; gt_blit(dx, dy, SPR_SHOT); }
-    for (i = 0; i < N_BOOM;  i++) if (bt[i])   { unsigned char dx = bx[i], dy = by[i]; gt_blit(dx, dy, SPR_BOOM); }
-    gt_blit(ship_x, 108, SPR_SHIP);
-    /* HUD: bar in the play area (y>=7), text inside it. */
-    queue_draw_box(1, 7, 126, 7, C_HUDBAR);
-    hud_number(score, 30, 8, 2, C_HUD);
-    hud_pips(lives, 96, 8, 4, C_LIFE);
-    /* Re-clean the top BORDER (rows 0-6) LAST. Blitting sprites leaves a stray light
-     * line on the framebuffer's top scanline; only the border-clear path can rewrite
-     * rows 0-6, and doing it AFTER the sprite blits removes the flickering 1px seam. */
-    queue_clear_border(C_HUDBAR);
-    gt_present();
-    gt_sfx_tick();
-
-    update_inputs();
   }
 }

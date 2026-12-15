@@ -1,14 +1,6 @@
-/* SMS hello-world. Writes a yellow 'H' tile to VRAM, places it in the
- * name table, enables display. Pressing P1-B1 scrolls the BG by one
- * pixel per frame.
- *
- * Single-file example - pulls the SMS hardware port declarations
- * directly. For a more realistic multi-file project, see
- * src/platforms/sms/lib/c/ (vdp_init.c, load_tiles.c, etc.) - those
- * snippets are bundled as part of the starter library:
- *
- *   getStarterSnippet({platform:"sms", name:"vdp_init", language:"c"})
- */
+/* Sunset Express. Hold button 1 to scroll the skyline. Button 2 reverses
+ * direction. One note sounds as each new column reaches the edge.
+ * This example is self-contained. No external VDP or PSG helpers. */
 #include <stdint.h>
 
 /* ─── SMS hardware ports ──────────────────────────────────────────── */
@@ -21,7 +13,6 @@ __sfr __at 0xDC PORT_JOY_A;
 #define VDP_CRAM_WRITE 0xC0
 #define JOY_B1         0x10
 
-/* ─── VDP helpers ─────────────────────────────────────────────────── */
 static void vdp_write_reg(uint8_t reg, uint8_t value) {
   PORT_VDP_CTRL = value;
   PORT_VDP_CTRL = VDP_REG_WRITE | reg;
@@ -34,125 +25,107 @@ static void vdp_set_addr(uint16_t addr, uint8_t prefix) {
 
 static void vdp_init(void) {
   vdp_write_reg(0,  0x36);
-  vdp_write_reg(1,  0x80);  /* display OFF for now */
-  vdp_write_reg(2,  0xFF);  /* name table at $3800 */
+  vdp_write_reg(1,  0x80);
+  vdp_write_reg(2,  0xFF);
   vdp_write_reg(3,  0xFF);
-  vdp_write_reg(4,  0xFF);  /* BG tile data at $0000 */
-  vdp_write_reg(5,  0xFF);  /* sprite attr table at $3F00 */
-  vdp_write_reg(6,  0xFB);  /* sprite tile data at $2000 */
+  vdp_write_reg(4,  0xFF);
+  vdp_write_reg(5,  0xFF);
+  vdp_write_reg(6,  0xFB);
   vdp_write_reg(7,  0x00);
   vdp_write_reg(8,  0x00);
   vdp_write_reg(9,  0x00);
   vdp_write_reg(10, 0xFF);
 }
 
-/* ─── Palette + tile data ─────────────────────────────────────────── */
-/* SMS CRAM: 2-2-2 BGR. Entry 0 = backdrop. Entries: 1 = yellow 'H',
- * 2 = blue panel, 3 = dark-blue panel (the checkerboard fill colours). */
-static const uint8_t palette[32] = {
-  0x10, 0x0F, 0x30, 0x14, 0x00, 0x00, 0x00, 0x00,   /* BG: backdrop, yellow, blue, dk-blue */
-  0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-  0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,   /* sprite palette unused */
-  0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+__sfr __at 0x7F PSG;
+
+static const uint8_t palette[] = {
+  0x00, 0x3F, 0x14, 0x10, 0x21, 0x25, 0x24, 0x39,
+  0x25, 0x3E, 0x1F, 0x1B, 0x14, 0x24, 0x3D, 0x3F,
 };
 
-/* One 8x8 tile, 4bpp interleaved (32 bytes = 8 rows × 4 planes per row).
- * Only plane 0 has bits set → renders in color index 1 (yellow). */
-static const uint8_t tile_h[32] = {
-  0x66, 0x00, 0x00, 0x00,
-  0x66, 0x00, 0x00, 0x00,
-  0x66, 0x00, 0x00, 0x00,
-  0x7E, 0x00, 0x00, 0x00,
-  0x7E, 0x00, 0x00, 0x00,
-  0x66, 0x00, 0x00, 0x00,
-  0x66, 0x00, 0x00, 0x00,
-  0x00, 0x00, 0x00, 0x00,
+/* Interleaved planes. Upload all tiles before enabling the screen. */
+static const uint8_t tiles[] = {
+  /* twilight */
+  0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
+  0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
+  /* stars */
+  0x00,0x00,0x00,0x00,0x08,0x00,0x08,0x00,0x08,0x00,0x08,0x00,0x3E,0x00,0x36,0x08,
+  0x08,0x00,0x08,0x00,0x08,0x00,0x08,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
+  /* clouds */
+  0x00,0x00,0x00,0x00,0x00,0x00,0x18,0x00,0x00,0x00,0x3C,0x00,0x00,0x00,0x7E,0x00,
+  0x00,0x00,0xFF,0x00,0x00,0x00,0xFF,0x00,0x00,0x00,0x7E,0x00,0x00,0x00,0x00,0x00,
+  /* tower */
+  0x00,0xFF,0xFF,0xFF,0x00,0x91,0x91,0x91,0x20,0xF7,0x91,0xF7,0x00,0x91,0x91,0x91,
+  0x00,0xFF,0xFF,0xFF,0x00,0x91,0x91,0x91,0x60,0xF1,0x91,0xF1,0x00,0x91,0x91,0x91,
+  /* lit sign - H */
+  0x00,0x66,0x00,0x66,0x00,0x66,0x00,0x66,0x00,0x66,0x00,0x66,0x00,0x7E,0x00,0x7E,
+  0x00,0x7E,0x00,0x7E,0x66,0x00,0x66,0x00,0x66,0x00,0x66,0x00,0x00,0x00,0x66,0x00,
+  /* water */
+  0x00,0x00,0x00,0xFF,0x00,0xFF,0xFF,0x00,0x00,0xFF,0xF0,0x00,0x00,0xFF,0x00,0x00,
+  0x00,0xFF,0x10,0x00,0x00,0xFF,0x00,0x00,0x00,0xFF,0x00,0x00,0x00,0xFF,0x00,0x00,
+  /* pier */
+  0x00,0xFF,0x00,0x00,0xFF,0xFF,0x00,0x00,0xFF,0xFF,0x7E,0x00,0xFF,0xFF,0x7E,0x00,
+  0x81,0xFF,0x00,0x00,0xFF,0xFF,0x00,0x00,0x00,0xFF,0x00,0x00,0x00,0x00,0x00,0x00,
+
 };
 
-/* Tile 2 = solid colour 2 (blue), tile 3 = solid colour 3 (dark blue).
- * The whole 32×24 screen is painted as a 2-colour checkerboard so the
- * screen is obviously not blank and no single colour dominates. Plane 1
- * set → colour 2; planes 0+1 set → colour 3. */
-static const uint8_t tile_fill2[32] = {
-  0x00, 0xFF, 0x00, 0x00,  0x00, 0xFF, 0x00, 0x00,
-  0x00, 0xFF, 0x00, 0x00,  0x00, 0xFF, 0x00, 0x00,
-  0x00, 0xFF, 0x00, 0x00,  0x00, 0xFF, 0x00, 0x00,
-  0x00, 0xFF, 0x00, 0x00,  0x00, 0xFF, 0x00, 0x00,
-};
-static const uint8_t tile_fill3[32] = {
-  0xFF, 0xFF, 0x00, 0x00,  0xFF, 0xFF, 0x00, 0x00,
-  0xFF, 0xFF, 0x00, 0x00,  0xFF, 0xFF, 0x00, 0x00,
-  0xFF, 0xFF, 0x00, 0x00,  0xFF, 0xFF, 0x00, 0x00,
-  0xFF, 0xFF, 0x00, 0x00,  0xFF, 0xFF, 0x00, 0x00,
-};
-
-/* ─── Upload helpers ──────────────────────────────────────────────── */
 static void load_palette(void) {
-  uint8_t i;
+  uint16_t i;
   vdp_set_addr(0, VDP_CRAM_WRITE);
-  for (i = 0; i < 32; i++) PORT_VDP_DATA = palette[i];
+  for (i = 0; i < sizeof(palette); i++) PORT_VDP_DATA = palette[i];
 }
 
-static void load_tile(void) {
-  uint8_t i;
-  /* Tile 1 = 'H' at VRAM offset 32 (= tile_idx * 32). Tile 0 left blank. */
-  vdp_set_addr(32, VDP_VRAM_WRITE);
-  for (i = 0; i < 32; i++) PORT_VDP_DATA = tile_h[i];
-  /* Tile 2 = blue fill (offset 64), tile 3 = dark-blue fill (offset 96). */
-  vdp_set_addr(64, VDP_VRAM_WRITE);
-  for (i = 0; i < 32; i++) PORT_VDP_DATA = tile_fill2[i];
-  vdp_set_addr(96, VDP_VRAM_WRITE);
-  for (i = 0; i < 32; i++) PORT_VDP_DATA = tile_fill3[i];
-}
-
-/* Paint the whole 32×24 visible screen as a blue/dark-blue checkerboard so
- * the screen is obviously not blank and no single colour dominates. */
-static void clear_name_table(void) {
-  uint8_t row, col;
-  vdp_set_addr(0x3800, VDP_VRAM_WRITE);
-  for (row = 0; row < 24; row++) {
-    for (col = 0; col < 32; col++) {
-      PORT_VDP_DATA = ((row ^ col) & 1) ? 2 : 3;   /* checkerboard tiles 2/3 */
-      PORT_VDP_DATA = 0;                            /* attr: BG palette, no flip */
-    }
-  }
-}
-
-static void place_h(void) {
-  /* Cell at row 13, col 15 (center-ish). */
-  vdp_set_addr(0x3800 + (13 * 32 + 15) * 2, VDP_VRAM_WRITE);
-  PORT_VDP_DATA = 1;       /* tile 1 */
-  PORT_VDP_DATA = 0;       /* no flips, BG palette, no priority */
+static void load_tiles(void) {
+  uint16_t i;
+  vdp_set_addr(0, VDP_VRAM_WRITE);
+  for (i = 0; i < sizeof(tiles); i++) PORT_VDP_DATA = tiles[i];
 }
 
 static void wait_vblank(void) {
-  while ((PORT_VDP_CTRL & 0x80) == 0) { }
+  while (!(PORT_VDP_CTRL & 0x80)) {}
 }
 
-/* ─── main ───────────────────────────────────────────────────────── */
 void main(void) {
-  uint8_t scroll = 0;
-  uint8_t pressed;          /* C89: decls must precede statements */
-
+  static const uint8_t skyline[16] = { 9,10,12,12,8,11,9,12,13,11,10,8,10,13,12,10 };
+  static const uint16_t tune[8] = { 339,285,254,214,191,254,285,381 };
+  uint8_t row, col, tile, scroll = 0, pad, step = 0, gate = 0;
+  uint16_t period;
   vdp_init();
   load_palette();
-  load_tile();
-  clear_name_table();
-  place_h();
-
-  /* Enable display: vblank IRQ on, display on, 192-line. */
-  vdp_write_reg(1, 0xE0);
-
-  /* Main loop. SDCC z80 is C89-only; all locals declared above.
-   * The do/while(1) shape works around an SDCC 4.4.0 register-
-   * allocation bug in `for(;;) { if (cond) f(literal, local); }`
-   * (the branchless update is what you'd write for max throughput
-   * on Z80 anyway). */
+  load_tiles();
+  vdp_set_addr(0x3F00, VDP_VRAM_WRITE);
+  PORT_VDP_DATA = 0xD0; /* no sprites */
+  vdp_set_addr(0x3800, VDP_VRAM_WRITE);
+  for (row = 0; row < 28; row++) {
+    for (col = 0; col < 32; col++) {
+      tile = ((col + 5*row) & 7) ? 0 : 1;
+      if (row == 7 && (col & 7) < 3) tile = 2;
+      if (row >= skyline[col & 15]) tile = 3;
+      if (row == 11 && col == 15) tile = 4;
+      if (row == 15) tile = 6;
+      if (row > 15) tile = 5;
+      PORT_VDP_DATA = tile;
+      PORT_VDP_DATA = 0;
+    }
+  }
+  vdp_write_reg(1, 0xE0); /* Display on. The crt0 keeps CPU IRQs masked for polling. */
   do {
     wait_vblank();
-    /* Hold B1 to scroll the BG. */
-    pressed = (~PORT_JOY_A & JOY_B1) ? 1 : 0;
-    scroll = (uint8_t)(scroll + pressed);
-    vdp_write_reg(8, scroll);   /* R8 = BG X scroll */
+    pad = ~PORT_JOY_A;
+    if (gate && !--gate) PSG = 0x9F;
+    if (pad & 0x30) {
+      if (pad & JOY_B1) ++scroll;
+      else --scroll;
+      vdp_write_reg(8, scroll);
+      if (!(scroll & 7)) {
+        period = tune[step];
+        PSG = 0x80 | (period & 15);
+        PSG = period >> 4;
+        PSG = 0x96;
+        gate = 6;
+        step = (step + 1) & 7;
+      }
+    }
   } while (1);
 }

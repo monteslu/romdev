@@ -91,18 +91,45 @@ int __fastcall__ cbm_write(unsigned char lfn, const void *buffer, unsigned int s
 #define IMG_PLAYER 0
 #define IMG_COIN   1
 
-static const uint8_t player_sprite[64] = {  /* a little hopping critter */
-  0x00,0x00,0x00, 0x07,0xE0,0x00, 0x0F,0xF0,0x00, 0x1C,0x38,0x00,
-  0x1B,0xD8,0x00, 0x1F,0xF8,0x00, 0x1F,0xF8,0x00, 0x0F,0xF0,0x00,
-  0x07,0xE0,0x00, 0x07,0xE0,0x00, 0x0F,0xF0,0x00, 0x1E,0x78,0x00,
-  0x3C,0x3C,0x00, 0x38,0x1C,0x00, 0x30,0x0C,0x00, 0x70,0x0E,0x00,
-  0x60,0x06,0x00, 0,0,0, 0,0,0, 0,0,0, 0,0,0, 0,
+static const uint8_t player_sprite[64] = {
+  0x0F,0xFC,0x00,
+  0x0F,0xFC,0x00,
+  0x3E,0xAB,0x00,
+  0x3E,0xAB,0x00,
+  0xFA,0xAA,0xC0,
+  0xFA,0xAA,0xC0,
+  0xE9,0x59,0x70,
+  0xE9,0x59,0x70,
+  0xE9,0xD9,0xF0,
+  0xE9,0xD9,0xF0,
+  0x3A,0x55,0x70,
+  0x3A,0x55,0x70,
+  0x0E,0xAA,0xC0,
+  0x0E,0xAA,0xC0,
+  0x3E,0xAA,0xF0,
+  0x3E,0xAA,0xF0,
+  0x1E,0xFB,0x50,
+  0x1E,0xFB,0x50,
+  0x0F,0x0F,0x00,
+  0x0F,0x0F,0x00,
 };
-static const uint8_t coin_sprite[64] = {    /* a small spinning disc */
-  0,0,0, 0,0,0, 0,0,0, 0,0,0, 0,0,0,
-  0x03,0xC0,0x00, 0x0F,0xF0,0x00, 0x1E,0x78,0x00, 0x1C,0x38,0x00,
-  0x1C,0x38,0x00, 0x1E,0x78,0x00, 0x0F,0xF0,0x00, 0x03,0xC0,0x00,
-  0,0,0, 0,0,0, 0,0,0, 0,0,0, 0,0,0, 0,0,0, 0,0,0, 0,
+static const uint8_t coin_sprite[64] = {
+  0x01,0x50,0x00,
+  0x01,0x50,0x00,
+  0x06,0xA4,0x00,
+  0x06,0xA4,0x00,
+  0x1A,0xE9,0x00,
+  0x1A,0xE9,0x00,
+  0x1B,0xF9,0x00,
+  0x1B,0xF9,0x00,
+  0x1B,0xF9,0x00,
+  0x1B,0xF9,0x00,
+  0x1A,0xE9,0x00,
+  0x1A,0xE9,0x00,
+  0x06,0xA4,0x00,
+  0x06,0xA4,0x00,
+  0x01,0x50,0x00,
+  0x01,0x50,0x00,
 };
 
 /* ── HARDWARE IDIOM (load-bearing - reshape gameplay around this; see TROUBLESHOOTING) ──
@@ -315,6 +342,11 @@ typedef struct { uint16_t freq; uint8_t len; } Note;
 
 /* The table IS the song - edit these to rescore your fork. A bouncy major run. */
 static const Note melody[] = {
+  /* Opening hook. Each line spans eight steps. */
+  { N_E4, STEP }, { N_G4, STEP }, { N_C5, STEP }, { N_E5, STEP }, { N_C5, STEP }, { N_G4, STEP }, { N_E4, STEP }, { N_G4, STEP },
+  { N_F4, STEP }, { N_A4, STEP }, { N_C5, STEP }, { N_D5, STEP }, { N_C5, STEP }, { N_A4, STEP }, { N_F4, STEP }, { N_C4, STEP },
+  { N_A4, STEP }, { N_C5, STEP }, { N_E5, STEP }, { N_D5, STEP }, { N_C5, STEP }, { N_A4, STEP }, { N_G4, STEP }, { N_E4, STEP },
+  { N_F4, STEP }, { N_A4, STEP }, { N_C5, STEP }, { N_A4, STEP }, { N_F4, STEP }, { N_E4, STEP }, { N_C4, STEP }, { N_E4, STEP },
   { N_C4, STEP }, { N_E4, STEP }, { N_G4, STEP*2 }, { N_E4, STEP }, { N_C5, STEP*2 }, { N_G4, STEP },
   { N_F4, STEP }, { N_A4, STEP }, { N_C5, STEP*2 }, { N_A4, STEP }, { N_F4, STEP*2 }, { N_REST, STEP },
   { N_G4, STEP }, { N_B4, STEP }, { N_D5, STEP*2 }, { N_B4, STEP }, { N_G4, STEP*2 }, { N_D5, STEP },
@@ -516,7 +548,9 @@ static void draw_column(uint8_t sc, uint8_t wc) {
     uint8_t ch = CH_BLANK;
     if (pr && r == pr) ch = CH_SOLID;                              /* platform */
     else if (r == GROUND_ROW && spike[wc] && g != NO_GROUND) ch = CH_SPIKE;
-    else if (g != NO_GROUND && r >= g) ch = CH_SOLID;              /* ground   */
+    else if (g != NO_GROUND && r >= g) ch = r == g ? CH_SOLID : 0x66;  /* textured soil */
+    else if (r == 6 && ((wc + 3) & 15) < 4) ch = 0x51;
+    else if (r == 5 && ((wc + 2) & 15) < 2) ch = 0x51;
     else if (((uint8_t)(wc + (r << 2)) & 15) == 0) ch = CH_STAR;   /* sky star */
     *s = ch;
     s += 40;
@@ -675,6 +709,17 @@ static void paint_title(void) {
   draw_u16(17, 19, hiscore);
   field_d016 = D016_BAR;        /* title field holds still (text lives in it) */
   POKE(VIC_SPR_ENA, 0);
+  /* Colour the title and add two rainbow rails. Only the title bands
+   * change, leaving the static scrolling layer intact. */
+  {
+    uint8_t x;
+    static const uint8_t stripe[8] = { 6, 14, 3, 1, 7, 8, 10, 4 };
+    for (x = 3; x < 37; ++x) {
+      uint16_t pos = 7 * 40 + x;
+      COLORS[pos] = stripe[(x >> 1) & 7];
+      if (x < 10 || x >= 30) SCREEN[pos] = 0xA0;
+    }
+  }
   state = ST_TITLE;
 }
 
@@ -782,6 +827,11 @@ void main(void) {
   POKE(CIA1_DDRB, 0x00);                  /* port B reads rows / stick 1 */
 
   init_spikes();
+  POKE(0xD018, 0x14);   /* uppercase and graphics ROM */
+  /* Multicolour pairs: 00 clear, 01 white, 10 actor tint, 11 violet. */
+  POKE(0xD025, COLOR_WHITE);
+  POKE(0xD026, COLOR_PURPLE);
+  POKE(0xD01C, 3);
   sfx_init();
   music_init();
   hiscore = hiscore_load();               /* 0 until the core save round lands */
@@ -855,6 +905,8 @@ void main(void) {
     }
 
     /* Jump (only when grounded). FIRE = jump. */
+    /* Release fire during ascent for a short hop. */
+    if (!(pad & JOY_FIRE) && vy_q44 < -22) vy_q44 = -22;
     if ((pad & JOY_FIRE) && !((cur_player ? prev1 : prev0) & JOY_FIRE) && on_ground) {
       vy_q44 = JUMP_VEL_Q44;
       on_ground = 0;

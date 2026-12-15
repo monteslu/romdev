@@ -262,6 +262,12 @@ static void draw_scene(void) {
   tgi_bar(0, Y_FAR - 4, 159, Y_FAR - 3);            /* horizon glow, outer */
   tgi_setcolor(COLOR_PURPLE);
   tgi_bar(0, Y_FAR - 2, 159, Y_FAR - 1);            /* horizon glow, inner */
+  /* Converging lines show the approach angle of the divers. */
+  tgi_setcolor(COLOR_DARKGREY);
+  for (i = 0; i < 6; ++i) tgi_line(70 + i * 4, Y_FAR, i * 31, 101);
+  tgi_setcolor(COLOR_PURPLE);
+  tgi_line(0, 64, 159, 64);
+  tgi_line(0, 38, 159, 38);
   tgi_setcolor(COLOR_WHITE);
   for (i = 0; i < N_STARS; i++) {
     tgi_setpixel(star_x[i], star_y[i]);
@@ -386,8 +392,8 @@ static void frame_play(uint8_t joy) {
   tgi_outtextxy(140, 1, numbuf);
 
   /* ── update: ship ── */
-  if ((joy & JOY_LEFT_MASK)  && ship_x > 9)   ship_x -= 2;
-  if ((joy & JOY_RIGHT_MASK) && ship_x < 150) ship_x += 2;
+  if ((joy & JOY_LEFT_MASK)  && ship_x > 9)   ship_x -= JOY_BTN_2(joy) ? 1 : 2;
+  if ((joy & JOY_RIGHT_MASK) && ship_x < 150) ship_x += JOY_BTN_2(joy) ? 1 : 2;
   if ((joy & JOY_UP_MASK)    && ship_y > 70)  ship_y--;
   if ((joy & JOY_DOWN_MASK)  && ship_y < 96)  ship_y++;
   if (JOY_BTN_1(joy) && fire_cd == 0) { fire_bullet(); fire_cd = 8; }
@@ -455,6 +461,21 @@ static void frame_play(uint8_t joy) {
   else spawn_timer--;
 }
 
+/* Two phrases on MIKEY voice 1. The lead leaves room for SFX
+ * on the three other voices. A zero period is a rest. */
+static void play_phrase(void) {
+  static const uint8_t notes[32] = {
+    71,0,60,53,47,0,53,0,60,0,71,0,80,89,80,0,
+    95,0,80,63,60,0,63,0,89,0,71,60,53,0,71,0
+  };
+  static uint8_t beat, tick;
+  if (!tick) {
+    if (notes[beat]) sfx_tone(1, notes[beat], (beat & 1) ? 4 : 7);
+    beat = (beat + 1) & 31;
+  }
+  if (++tick == 8) tick = 0;
+}
+
 void main(void) {
   uint8_t joy, i;
   uint32_t srng = 0x1234;
@@ -462,7 +483,8 @@ void main(void) {
   tgi_install(&lynx_160_102_16_tgi);
   tgi_init();
   joy_install(&lynx_stdjoy_joy);
-  sfx_init();          /* MIKEY up; background melody starts on voice 1 */
+  sfx_init();
+  sfx_music(0);  /* use the local score */
 
   for (i = 0; i < N_STARS; i++) {
     srng = srng * 1103515245u + 12345u;
@@ -501,6 +523,7 @@ void main(void) {
     else if (state == ST_PLAY)  frame_play(joy);
     else                        frame_over(joy);
 
+    play_phrase();
     tgi_updatedisplay();
     sfx_update();
 
