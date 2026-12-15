@@ -77,9 +77,9 @@ Three **local previews** have build recipes. Each produces a private archive and
 
 | Preview | Starter | Current scope |
 | --- | --- | --- |
-| [DOS](plugins/dos/README.md) | Skywire | Single-file NASM .COM games, VGA, PC speaker and controller keys |
-| [PSP](packages/romdevtools/scripts/psp/README.md) | Moving band | Homebrew assembly ELF, GLES framebuffer, Cross input and PCM |
-| [PS2](plugins/ps2/README.md) | Orbit Run | Freestanding C ELF, fixed GS framebuffer and PADMAN input |
+| [DOS](plugins/dos/README.md) | Skywire, Aurora | NASM projects with includes and binary assets, VGA, PC speaker and 16 controller keys |
+| [PSP](packages/romdevtools/scripts/psp/README.md) | Sunset Rush | Freestanding MIPS II C, fixed-address ELF, GLES presentation, input and PCM |
+| [PS2](plugins/ps2/README.md) | Orbit Run, Prism Relay | Freestanding C ELF, software 3D on the EE, fixed GS framebuffer and PADMAN input |
 
 ## Examples, sound and docs per platform
 
