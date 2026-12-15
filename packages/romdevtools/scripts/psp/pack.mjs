@@ -12,7 +12,7 @@ const here = import.meta.dirname;
 const tools = path.resolve(here, "../../src/toolchains");
 const mips = path.join(path.dirname(fileURLToPath(import.meta.resolve("romdev-toolchain-mips-gcc"))), "wasm");
 const name = "romdev-platform-psp";
-const version = "0.0.1-preview.1";
+const version = "0.0.1-preview.2";
 const archive = path.join(out, name + "-" + version + ".tgz");
 await mkdir(out, { recursive:true });
 const stage = await mkdtemp(path.join(out, ".stage-"));
@@ -31,11 +31,13 @@ try {
   for (const file of ["common/gcc-toolchain.js", "common/io.js", "common/wasm-tool.js", "_worker", "mips-elf-gcc/gcc.js"]) {
     await copy(path.join(tools, file), "toolchains/" + file);
   }
-  for (const tool of ["as","ld"]) for (const ext of ["mjs","wasm"]) {
-    const file = "mips-elf-" + tool + "." + ext;
+  for (const tool of ["as","ld","cc1"]) for (const ext of ["mjs","wasm"]) {
+    const file = (tool === "cc1" ? "" : "mips-elf-") + tool + "." + ext;
     await copy(path.join(mips, file), "toolchains/mips-elf-gcc/wasm/" + file);
   }
   await copy(path.join(here, "build.mjs"), "build.mjs");
+  await copy(path.join(here, "imports.s"), "imports.s");
+  await copy(path.join(here, "sunset.c"), "examples/psp/sunset.c");
   await copy(path.join(here, "display.s"), "examples/psp/display.s");
   await copy(path.join(here, "MENTAL_MODEL.md"), "src/platforms/psp/MENTAL_MODEL.md");
   await c({ cwd:stage, file:archive, gzip:true, portable:true, noMtime:true }, ["package"]);
@@ -44,8 +46,8 @@ try {
     platform:"psp", displayName:"Sony PSP (experimental)", pkg:name, version, api:1, archive, integrity,
     coreName:"ppsspp", proxied:true, hwRender:true, systemDir:"assets",
     coreOptions:{ ppsspp_cpu_core:"IR Interpreter", ppsspp_cropto16x9:"disabled" },
-    extension:".elf", language:"asm", toolchain:"psp-allegrex",
-    templates:{ default:{ main:"display.s", describe:"Animate a framebuffer with Cross input and a PCM cue" } },
+    extension:".elf", language:"c", toolchain:"psp-allegrex",
+    templates:{ default:{ main:"sunset.c", describe:"Sunset Rush, a neon brick breaker with paddle spin, combos and sound" } },
   }];
   const file = path.join(out, "psp-catalog.json");
   await writeFile(file, JSON.stringify(catalog, null, 2) + "\n");
