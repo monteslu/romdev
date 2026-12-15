@@ -1,0 +1,183 @@
+--- a/libretro.cpp
++++ b/libretro.cpp
+@@ -25,6 +25,7 @@
+ #endif
+
+ #include <stdlib.h>
++#include <sys/stat.h>
+ #include <stdarg.h>
+
+ #ifdef _WIN32
+@@ -186,7 +187,7 @@
+ unsigned disk_count = 0;
+ bool disk_tray_ejected;
+ char disk_load_image[PATH_MAX_LENGTH];
+-bool mount_overlay = true;
++bool mount_overlay = false; // C: is a disposable MEMFS directory.
+
+ /* helper functions */
+ static char last_written_character = 0;
+@@ -1170,14 +1171,16 @@
+     if(!configPath.empty())
+         control->ParseConfigFile(configPath.c_str());
+
+-    check_variables();
++    // The frontend advances an exact number of emulated 60 Hz intervals.
++    // No wall clock pacing or automatic changes to CPU cycles.
++    update_dosbox_variable(false, "cpu", "cycles", "fixed 6000");
+     control->Init();
+
+     /* Init done, go back to the main thread */
+     co_switch(mainThread);
+
+     dosbox_initialiazed = true;
+-    check_variables();
++    DOSBOX_UnlockSpeed(true);
+
+     if (midi_enable)
+     {
+@@ -1366,25 +1369,7 @@
+
+ void retro_set_controller_port_device(unsigned port, unsigned device)
+ {
+-    connected[port] = false;
+-    gamepad[port]    = false;
+-    switch (device)
+-    {
+-        case RETRO_DEVICE_JOYPAD:
+-            connected[port] = true;
+-            gamepad[port] = true;
+-            break;
+-        case RETRO_DEVICE_JOYSTICK:
+-            connected[port] = true;
+-            gamepad[port] = false;
+-            break;
+-        case RETRO_DEVICE_KEYBOARD:
+-        default:
+-            connected[port] = false;
+-            gamepad[port] = false;
+-            break;
+-    }
+-    MAPPER_Init();
++    // poll_keyboard consumes port zero without configuring emulated joysticks.
+ }
+
+ void retro_get_system_info(struct retro_system_info *info)
+@@ -1397,7 +1382,7 @@
+ #else
+     info->library_version = CORE_VERSION;
+ #endif
+-    info->valid_extensions = "exe|com|bat|conf|cue|iso|img";
++    info->valid_extensions = "exe|com";
+     info->need_fullpath = true;
+     info->block_extract = false;
+ }
+@@ -1441,7 +1426,7 @@
+     environ_cb(RETRO_ENVIRONMENT_SET_SUPPORT_ACHIEVEMENTS, &achievements);
+ }
+
+-void retro_deinit(void)
++static void dosbox_deinit(void)
+ {
+     frontend_exit = !dosbox_exit;
+
+@@ -1461,7 +1446,7 @@
+ #endif
+ }
+
+-bool retro_load_game(const struct retro_game_info *game)
++static bool dosbox_load(const struct retro_game_info *game)
+ {
+     if(emuThread)
+     {
+@@ -1533,7 +1518,27 @@
+     return false;
+ }
+
+-void retro_run (void)
++#include "keyboard.h"
++
++static void poll_keyboard() {
++    // Indexed by libretro's RetroPad IDs (B, Y, Select, Start, ...).
++    static const KBD_KEYS keys[] = {
++        KBD_leftctrl, KBD_leftshift, KBD_esc, KBD_enter,
++        KBD_up, KBD_down, KBD_left, KBD_right,
++        KBD_space, KBD_leftalt, KBD_y, KBD_n,
++        KBD_tab, KBD_backspace, KBD_f1, KBD_f2
++    };
++    static bool held[16] = {};
++    for (unsigned i = 0; i < 16; ++i) {
++        const bool down = input_cb(0, RETRO_DEVICE_JOYPAD, 0, i) != 0;
++        if (held[i] != down) {
++            KEYBOARD_AddKey(keys[i], down);
++            held[i] = down;
++        }
++    }
++}
++
++static void dosbox_run(void)
+ {
+     /* TO-DO: Add a core option for this */
+     if (dosbox_exit && emuThread) {
+@@ -1543,12 +1548,6 @@
+         return;
+     }
+
+-    if (core_timing != CORE_TIMING_SYNCED) {
+-        bool fast_forward = false;
+-        environ_cb(RETRO_ENVIRONMENT_GET_FASTFORWARDING, &fast_forward);
+-        DOSBOX_UnlockSpeed(fast_forward);
+-    }
+-
+     if (disk_load_image[0]!='\0')
+     {
+         mount_disk_image(disk_load_image, false);
+@@ -1567,10 +1566,6 @@
+         update_gfx_mode(false);
+     }
+
+-    bool updated = false;
+-    if (environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE_UPDATE, &updated) && updated)
+-        check_variables();
+-
+     if(emuThread)
+     {
+         /* Once C is mounted, mount the overlay */
+@@ -1587,7 +1582,8 @@
+             mount_overlay = false;
+         }
+         /* Read input */
+-        MAPPER_Run(false);
++        poll_cb();
++        poll_keyboard();
+
+         /* Run emulator */
+         co_switch(emuThread);
+@@ -1663,3 +1659,27 @@
+ }
+
+ #endif
++
++// All co_switch entry points must run on the libco-wasm trampoline.
++extern "C" void romdev_co_run(void (*entry)(void));
++static const retro_game_info *media;
++static bool loaded;
++static void load_entry() { loaded = dosbox_load(media); }
++bool retro_load_game(const retro_game_info *game) {
++    if (!game || !game->path || !game->size) return false;
++    if (strcasecmp(game->path, "/rom.com") && strcasecmp(game->path, "/rom.exe")) return false;
++    // A root-level /rom.com splits into an empty mount directory in DOSBox.
++    // Stage only this program in MEMFS, never mounting the host filesystem.
++    const char *path = !strcasecmp(game->path, "/rom.com") ? "/game/GAME.COM" : "/game/GAME.EXE";
++    if (mkdir("/game", 0700) != 0 && errno != EEXIST) return false;
++    if (rename(game->path, path) != 0) return false;
++    retro_game_info staged = *game;
++    staged.path = path;
++    media = &staged;
++    romdev_co_run(load_entry);
++    media = nullptr;
++    return loaded;
++}
++void retro_run() { romdev_co_run(dosbox_run); }
++void retro_deinit() { romdev_co_run(dosbox_deinit); }
++extern "C" void retro_sleep(unsigned) {} // Host steps own the clock.
