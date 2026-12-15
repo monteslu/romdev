@@ -413,7 +413,7 @@ export async function analyzeFunctions(romPath, platformOverride, opts = {}) {
     callers: f.indegree ?? (f.codexrefs?.length ?? 0),
     callees: f.outdegree ?? 0,
     // A3: rizin's flat sweep folds DATA regions into pseudo-functions with absurd
-    // `size` (megabyte "functions", phantoms exceeding the ROM). The honest
+    // `size` (megabyte "functions", phantoms exceeding the ROM). The accurate
     // signal is the BYTES-PER-BLOCK ratio, not raw size: real code averages tens
     // of bytes per basic block; a "function" of thousands of bytes per block (or
     // a single huge block with no control flow) is a data table / graphics blob
@@ -440,9 +440,8 @@ export async function analyzeFunctions(romPath, platformOverride, opts = {}) {
    *
    * A 32KB cc65 NROM yields ~91-115 functions, roughly half of them 1-15 byte
    * runtime stubs with no RE signal at all. Returned whole that is ~12KB of
-   * JSON, and a field report measured this single response as costing more
-   * context than every cross-platform enum loaded in a whole session -- the
-   * highest-value context fix in the tool set.
+   * JSON, which costs more context than every cross-platform enum loaded in
+   * a whole session.
    *
    * Same knobs symbols({op:'analyze'}) already has, so there is one convention
    * to learn: `minSize` drops the stub noise, `topN` raises or lowers the cap.
@@ -457,7 +456,7 @@ export async function analyzeFunctions(romPath, platformOverride, opts = {}) {
   // The old default of 25 got worse the bigger the ROM -- 25 of 116 on a NES
   // cart, 25 of 406 on Genesis -- and `truncated:true` next to a field still
   // called `functions` reads as a complete list to anyone skimming. Returning
-  // everything is the honest default; callers that want a preview pass topN.
+  // everything is the default; callers that want a preview pass topN.
   const cap = Number.isFinite(opts.topN) ? Math.max(1, opts.topN) : Infinity;
   const shown = Number.isFinite(cap) ? filtered.slice(0, cap) : filtered;
   const truncated = shown.length < filtered.length;
@@ -1248,7 +1247,7 @@ export async function analyzeDecompile(romPath, address, platformOverride, bank 
       provenance = { method: dcIsElf ? "elf-load-segment" : "flat-at-0x8C010000", requestedVa: hx(address), resolvedVa: hx(address), imageOffset: hx(fileOff), loadedAt: hx(loadVa), analysisAddressSpace: "absolute: the image is loaded at its load address, so calls/globals/jump tables resolve to real addresses", analyzedBytes: romBytes.length,
         bytesSha1: fileOff < romBytes.length ? sha1Hex(romBytes.subarray(fileOff, fileOff + 64)) : null, preview: fileOff < romBytes.length ? hexPreview(romBytes.subarray(fileOff, fileOff + 16)) : null };
     } else {
-      let loadAddr = 0, mapped = null;
+      let loadAddr = 0;
       const mappingPs1 = await ps1SegmentMapping(address, opts);
       if (mappingPs1) {
         // A splat psx project: segment-exact, like N64.
@@ -1259,7 +1258,6 @@ export async function analyzeDecompile(romPath, address, platformOverride, bank 
         symbolize = mappingPs1.symbolize;
         provenance = { method: "splat-segment", requestedVa: hx(address), resolvedVa: hx(address), segment: seg.name, overlay: seg.overlay, romOffset: hx(mappingPs1.romOffset), segmentVram: hx(seg.vram), loadedAt: hx(seg.vram), analysisAddressSpace: "absolute: the segment is loaded at its VA", analyzedBytes: romBytes.length,
           bytesSha1: sha1Hex(romBytes.subarray(fileOff, fileOff + 64)), preview: hexPreview(romBytes.subarray(fileOff, fileOff + 16)), project: mappingPs1.project ?? null, candidates: mappingPs1.candidates ?? undefined };
-        mapped = true;
       } else {
         if (romBytes.length >= 0x800 && romBytes[0] === 0x50 && romBytes[1] === 0x53 && romBytes[2] === 0x2d && romBytes[3] === 0x58) {
           loadAddr = (romBytes[0x18] | (romBytes[0x19] << 8) | (romBytes[0x1a] << 16) | (romBytes[0x1b] << 24)) >>> 0;
@@ -1462,10 +1460,10 @@ async function splatSegmentMapping(address, { project, splatYaml, segment } = {}
     for (const [n, v] of sa) if (!byVa.has(v.va)) byVa.set(v.va, n);
     nameFor = (va) => byVa.get(va >>> 0) ?? null;
   }
-  const symbolize = (code, fileOff, va) => {
+  const symbolize = (code, _fileOff, _va) => {
     const stats = { rebased: 0, named: 0, unresolved: [] };
     const seen = new Set();
-    const rewrite = (prefix, hexStr, absolute) => {
+    const rewrite = (prefix, hexStr, _absolute) => {
       // The image is loaded at its VA: every Ghidra name (FUN_801de690, DAT_801542b4,
       // func_0x801de690) already carries the real address. Only names are swapped.
       const vaOut = parseInt(hexStr, 16) >>> 0;

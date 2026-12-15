@@ -1,14 +1,15 @@
 # Nintendo 64 - source you can read
 
-Trust hierarchy (try in order before filing a feedback round):
+Trust hierarchy (try in order before filing an issue):
 
 1. **Bundled examples** (`examples/n64/{shmup,platformer,puzzle,racing,sports}/main.c`) -
    verified building + rendering on the GPU. Start here for "how do I draw / animate / use
    the 3D helpers."
 2. **Bundled helper lib source** (`src/platforms/n64/lib/c/n64.c` + `n64.h`) - the GPU
    drawing backend. Read this when a draw call doesn't render the way you expect: it shows
-   exactly how `n64_clear`/`n64_rect`/`n64_tri*`/`n64_flip` build a **GBI (F3DEX2) display
-   list** + the OSTask kick (NOT a software framebuffer - see MENTAL_MODEL).
+   exactly how each call becomes **GBI (F3DEX2) display list** commands (matrices,
+   vertices, triangles, texture loads, combiner and render modes) + the OSTask kick
+   (NOT a software framebuffer - see MENTAL_MODEL).
 3. **The core source** (NOT bundled - fetch on demand):
 
    | What | Upstream |

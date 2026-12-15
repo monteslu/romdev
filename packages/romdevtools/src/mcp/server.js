@@ -3,14 +3,32 @@
 // (rungame) sandboxes games in a vm.SourceTextModule realm, which requires that flag.
 // It's harmless for everything else, so we enable it once up front rather than making
 // users remember it. Guard against a re-exec loop via a sentinel env var.
-if (
-  !process.execArgv.some((a) => a.includes("experimental-vm-modules")) &&
-  !process.env.ROMDEV_REEXEChild
-) {
+//
+// --no-wasm-code-gc on V8 13.6 (every Node 24): its process-wide wasm import
+// wrapper cache can free a wrapper twice when wasm code GC runs while
+// instances come and go, and the process dies with "Check failed:
+// jit_page.has_value()" (or "end > addr") in ThreadIsolation, under
+// Runtime_TierUpWasmToJSWrapper -> WasmImportWrapperCache::Free. A server
+// loading and unloading many carts hits it (reproduced after 65-76
+// WebGPU cart loads). V8
+// fixed it in 9b8ca54d5a ("Fix lookup of wrappers marked is_dying"); no Node
+// 24 release has it yet (nodejs/node#66366). Without code GC, dead import
+// wrappers and code a module tiered past are not freed early; a module's code
+// still goes with the module. Measured: RSS stayed flat (1.4-2.1 GB) over 200
+// WebGPU/GL cart loads, where code GC crashed the server by load 76.
+// The GPU pin (ROMDEV_GPU or $XDG_CONFIG_HOME/romdev/gpu) goes into the
+// environment first, so the re-exec'd child and every GPU library after it
+// see it (src/host/gpu-pin.js).
+import { applyGpuPin } from "../host/gpu-pin.js";
+applyGpuPin({ log: (m) => console.error(m) });
+const reexecFlags = ["--experimental-vm-modules"];
+if (process.versions.v8.startsWith("13.6.")) reexecFlags.push("--no-wasm-code-gc");
+const missingFlags = reexecFlags.filter((f) => !process.execArgv.some((a) => a.includes(f.slice(2))));
+if (missingFlags.length && !process.env.ROMDEV_REEXEChild) {
   const { spawnSync } = await import("node:child_process");
   const r = spawnSync(
     process.execPath,
-    ["--experimental-vm-modules", ...process.execArgv, process.argv[1], ...process.argv.slice(2)],
+    [...missingFlags, ...process.execArgv, process.argv[1], ...process.argv.slice(2)],
     { stdio: "inherit", env: { ...process.env, ROMDEV_REEXEChild: "1" } },
   );
   // A child killed by a SIGNAL reports status === null, so `r.status ?? 0`
@@ -67,15 +85,17 @@ import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/
 import { localhostHostValidation } from "@modelcontextprotocol/sdk/server/middleware/hostHeaderValidation.js";
 import { isInitializeRequest } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
-import { registerTools } from "./tools/index.js";
+import { registerTools, setSessionStatusSource, setServerHealthSource } from "./tools/index.js";
+import { createHostRunnerPool, hostWorkersEnabled, installHostForwarding } from "./host-runners.js";
+import { setRemoteExclusiveStatus } from "./exclusive-gate.js";
 import { stopAllPlaytest, stopPlaytestForSession, isPlaytestRunning } from "./tools/playtest.js";
-import { clearHost, reapIdleHosts, setHostProtectedPredicate } from "./state.js";
+import { clearHost, reapIdleHosts, setHostProtectedPredicate, setRemoteHostView } from "./state.js";
 import { resolveSessionKey, SESSION_META_KEY, SESSION_ARG, rememberMinted, sessionHandleNote } from "./session-key.js";
 import { AGENT_META_KEY, setSessionAgent } from "./agent-identity.js";
 import { createMcpHandler, isLegacyRequest, McpServer as McpServerV2 } from "@modelcontextprotocol/server";
 import { toNodeHandler, toWebRequest } from "@modelcontextprotocol/node";
-import { withV1ToolApi } from "./v2-adapter.js";
-import { pushCartLine } from "./cart-log.js";
+import { withV1ToolApi, markAlwaysLoad } from "./v2-adapter.js";
+import { installCartLogFilter } from "./cart-log.js";
 import { log } from "./log.js";
 import { attachObserver } from "../observer/server.js";
 import { installObserverMiddleware } from "../observer/tool-wrap.js";
@@ -118,6 +138,11 @@ async function loadInstructions() {
   return body ? `${mcpPreamble}\n\n${body}` : mcpPreamble;
 }
 
+// Host runners (src/mcp/host-runners.js): each session's host in its own
+// process. null = every host in this process (ROMDEV_HOST_WORKERS=0).
+/** @type {null | ReturnType<typeof createHostRunnerPool>} */
+let pool = null;
+
 function buildMcpServer(instructions, sessionKey) {
   const server = new McpServer(
     {
@@ -134,7 +159,11 @@ function buildMcpServer(instructions, sessionKey) {
   // invocation. Must install BEFORE registerTools() so the wrapping
   // catches every registration.
   installObserverMiddleware(server, sessionKey);
+  if (pool) installHostForwarding(server, sessionKey, pool);
   registerTools(server, z, sessionKey);
+  // The modern era sets this in withV1ToolApi; the legacy SDK's .tool() takes
+  // no _meta, so mark the core tools here.
+  markAlwaysLoad(server);
   return server;
 }
 
@@ -150,39 +179,6 @@ function cliArg(name) {
   return undefined;
 }
 
-/**
- * Cart stdout/stderr is DEBUG output, not server output. wasmcart's CartHost
- * writes every wc_log line and every cart printf straight to process.stderr
- * prefixed `[cart] `, so a driven cart emits a line or two PER FRAME. One day
- * of gate runs put 58 MB of per-frame telemetry into the server log, which
- * buried the actual server events -- including, on 2026-08-19, the fact that
- * the process had been OOM-killed: the log simply stopped mid-boot with no
- * marker, because nothing server-level had been written for hours.
- *
- * The cart lines still matter WHILE DEBUGGING a cart, so they are kept in a
- * per-process ring buffer (readable via catalog({op:'status'})) and can be
- * restored to the log wholesale with ROMDEV_LOG_CART=1. What they must not do
- * is drown the log by default.
- */
-function installCartLogFilter() {
-  if (process.env.ROMDEV_LOG_CART === "1") return; // opt back in, unfiltered
-  const realWrite = process.stderr.write.bind(process.stderr);
-  process.stderr.write = (chunk, ...rest) => {
-    try {
-      const text = typeof chunk === "string" ? chunk : chunk?.toString?.("utf8") ?? "";
-      if (text.startsWith("[cart] ")) {
-        for (const line of text.split("\n")) pushCartLine(line);
-        // Swallow: tell the caller we wrote it. A callback-style write still
-        // needs its callback, or a writer awaiting drain would hang.
-        const cb = rest.find((a) => typeof a === "function");
-        if (cb) cb();
-        return true;
-      }
-    } catch { /* fall through to a real write */ }
-    return realWrite(chunk, ...rest);
-  };
-}
-
 async function main() {
   installCartLogFilter();
 
@@ -194,6 +190,21 @@ async function main() {
   resolveXauthority({ log });
 
   const instructions = await loadInstructions();
+
+  if (hostWorkersEnabled()) {
+    pool = createHostRunnerPool();
+    setRemoteHostView(pool.view);
+    setSessionStatusSource((key) => pool.sessionStatus(key));
+    setServerHealthSource(() => ({
+      pids: pool.pids(),
+      extra: {
+        hostRunners: pool.info(),
+        playtestWindowsOpen: pool.openPlaytestWindows(),
+        ...(pool.crashes().length ? { hostRunnerDeaths: pool.crashes() } : {}),
+      },
+    }));
+    setRemoteExclusiveStatus(() => pool.timingStatus());
+  }
   const host = cliArg("host") ?? process.env.HOST ?? "127.0.0.1";
   // Precedence: --port flag > PORT env > default 7331.
   const portRaw = cliArg("port") ?? process.env.PORT ?? 7331;
@@ -262,7 +273,7 @@ async function main() {
   const transports = new Map();
   // Session id → last-activity timestamp (ms). Bumped on every request so
   // the idle reaper below can evict sessions whose client vanished without
-  // a clean MCP close (restarted Codex/Claude, crashed client, abandoned
+  // a clean MCP close (restarted client, crashed client, abandoned
   // tab). Without this the transports map - and the /livestream session
   // list - grows forever: each reconnect mints a new session and the dead
   // one is never closed.
@@ -287,8 +298,6 @@ async function main() {
     // Mcp-Session-Id), but an explicit client handle must WIN so a caller can
     // pin its own session -- which is the only mechanism that still exists
     // under MCP 2026-07-28, where there is no protocol session at all.
-    // Workstream B of
-    // internal-romdev/PLAN_mcp_v2_stateless_and_host_lifetime.md.
     const { sessionKey } = resolveSessionKey({
       meta: requestedHandle ? { [SESSION_META_KEY]: requestedHandle } : undefined,
     });
@@ -321,7 +330,7 @@ async function main() {
     transport.onclose = () => {
       // Close THIS session's playtest window (if any) - one agent disconnecting
       // tears down only its own window/host; other agents' games keep running.
-      try { stopPlaytestForSession(sessionKey); } catch {}
+      if (!pool) { try { stopPlaytestForSession(sessionKey); } catch {} }
       try { clearHost(sessionKey); } catch {}
       try { observer.sessionDisconnected(sessionKey); } catch {}
       if (transport.sessionId) {
@@ -341,7 +350,7 @@ async function main() {
   // _initialized) passes - i.e. we adopt the client's session instead of
   // forcing a reinitialize.
   //
-  // ⚠ SDK-COUPLING: the streamable-HTTP transport only binds its sessionId by
+  // SDK-COUPLING: the streamable-HTTP transport only binds its sessionId by
   // running a real `initialize` HTTP request through Hono - which needs
   // genuine Node req/res stream objects, not fabricable here. So we set the
   // two state fields on the inner web-standard transport directly. These are
@@ -412,6 +421,7 @@ async function main() {
       );
       const wrapped = withV1ToolApi(server, { sessionParam: true, sessionNote });
       installObserverMiddleware(wrapped, sessionKey);
+      if (pool) installHostForwarding(wrapped, sessionKey, pool);
       registerTools(wrapped, z, sessionKey);
       return server;
     },
@@ -559,8 +569,10 @@ async function main() {
   // same localhost trust, per-agent dynamic sessions. Lets MCP-wary users (or
   // agents that prefer the Agent Skills standard) use romdev with near-zero
   // always-on context - the skill metadata is ~100 tokens until invoked.
-  const agentsBody = await loadAgentsBody();
-  mountHttpToolRoutes(app, { agentsBody, version: PKG_VERSION, idleMs: SESSION_IDLE_MS });
+  mountHttpToolRoutes(app, {
+    version: PKG_VERSION, idleMs: SESSION_IDLE_MS,
+    ...(pool ? { wrapRegistry: (server, key) => installHostForwarding(server, key, pool) } : {}),
+  });
 
   // JSON-RPC-shaped error handler. Without this, body-parser failures
   // (e.g. PayloadTooLargeError) return HTML, which MCP clients can't parse.
@@ -623,6 +635,9 @@ async function main() {
     // matching "shutting down" line was KILLED (OOM, SIGKILL), not stopped --
     // which is otherwise indistinguishable from a truncated log.
     log.info(`romdev: server up pid=${process.pid} v${PKG_VERSION}`);
+    log.info(pool
+      ? "romdev: host isolation on: each session's host runs in its own process (ROMDEV_HOST_WORKERS=0 turns it off)"
+      : "romdev: host isolation off: every session's host runs in the server process");
     // A STALE DISTRIBUTED SKILL IS WORSE THAN NO SKILL: an agent reading a
     // confidently wrong document stops, where an agent with no document asks.
     // Reported once at startup so the mismatch is visible without anyone
@@ -679,6 +694,7 @@ async function main() {
     // clean exit tears them down anyway, but closing them explicitly here avoids
     // a flash of dead windows and frees SDL before we drop the event loop.
     try { stopAllPlaytest(); } catch {}
+    if (pool) { try { await pool.shutdownAll(); } catch {} }
     for (const t of transports.values()) {
       try { await t.close(); } catch {}
     }
@@ -691,7 +707,7 @@ async function main() {
   process.on("SIGTERM", () => shutdown("SIGTERM"));
   // Last-resort: on ANY exit path (including ones that bypass `shutdown`),
   // make sure the in-process window is torn down. exit handlers must be sync.
-  process.on("exit", () => { try { stopAllPlaytest(); } catch {} });
+  process.on("exit", () => { try { stopAllPlaytest(); } catch {} try { pool?.killAll(); } catch {} });
 
   // Idle-session reaper. MCP transports don't time themselves out, and a
   // client that restarts/crashes/abandons its tab never sends a clean
@@ -726,7 +742,7 @@ async function main() {
   // is what stops a suite run from stacking 20+ live cores. (Two OOM kills,
   // 2026-08-19.) Playtest sessions are exempt: a human may be mid-game.
   setHostProtectedPredicate((key) => {
-    try { return isPlaytestRunning(key); } catch { return false; }
+    try { return pool ? pool.isProtected(key) : isPlaytestRunning(key); } catch { return false; }
   });
   const hostReaper = setInterval(() => {
     try {

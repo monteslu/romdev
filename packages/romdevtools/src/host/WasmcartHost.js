@@ -14,12 +14,19 @@
 // clock so frame N is reproducible (setFixedStep), matching how romdev steps a core.
 
 import fs from "node:fs";
+import os from "node:os";
+import crypto from "node:crypto";
 import path from "node:path";
 import zlib from "node:zlib";
 import { CartHost, BUTTON, noteGlCurrent as _noteGlCurrent } from "wasmcart";
 import { framebufferToRgba } from "romdev-core-host/framebuffer.js";
 import { framebufferToScreenshot } from "romdev-core-host/framebuffer-png.js";
 import { RETRO_PIXEL_FORMAT_XRGB8888, ROMDEV_PIXEL_FORMAT_RGBA8888 } from "romdev-core-host/retroConstants.js";
+import { installTimestampFeature, TIMESTAMP_ADAPTER_OPTION, WgpuFrameTimer } from "./gpu-timing/wgpu-timer.js";
+import { GlFrameTimer } from "./gpu-timing/gl-timer.js";
+import { postDebugCommand, takeDebugReply } from "./debug-channel.js";
+import { keyScancodes, modifiersOf } from "./wasmcart-keys.js";
+import { parseWasmMemoryLimits, memoryReport } from "./wasm-memory.js";
 
 // ── Headless GL for GL carts ─────────────────────────────────────────────────
 // wasmcart takes glBackend as a FACTORY invoked only when the cart's wasm
@@ -202,10 +209,31 @@ async function _getOffscreenGl(wantW, wantH) {
 // memory, identical to libretro's XRGB8888, so romdev's decoder handles it as-is.
 const WASMCART_FB_FORMAT = RETRO_PIXEL_FORMAT_XRGB8888;
 
-// libretro RETRO_DEVICE_ID_JOYPAD bit → wasmcart pad button field. romdev's
-// setInput speaks the libretro button vocabulary (b,y,select,start,up,down,left,
-// right,a,x,l,r,...); wasmcart pads carry the same conceptual buttons. We translate
-// the input bitmask/object into the pad object shape CartHost._writePads expects.
+// romdev's setInput speaks the libretro RetroPad vocabulary, and the RetroPad
+// names its face buttons by POSITION with the Nintendo labels: b = SOUTH,
+// a = EAST, y = WEST, x = NORTH. wasmcart names its face buttons by position
+// too, but with the Xbox labels: WC_BTN_A = SOUTH (wasmcart docs/input.md:
+// "an Xbox controller's A button = WC_BTN_A = W3C buttons[0]"), B = EAST,
+// X = WEST, Y = NORTH.
+//
+// This used to translate BY NAME (libretro 'a' -> WC_BTN_A), which pressed a
+// DIFFERENT physical button on a wasmcart than the same input call pressed on
+// every core: input({ports:[{a:true}]}) was EAST (SMS button 2) on
+// genesis_plus_gx and SOUTH (button 1) on a recompiled SMS cart, so a game's
+// character attacked on one and jumped on the other and a whole verification run
+// diverged from that frame. Translate by POSITION, so one input schedule
+// presses the same physical button on both sides. The spatial names
+// (south/east/west/north) are accepted too, exactly as the cores accept them.
+const RETROPAD_TO_WASMCART = {
+  b: "A", a: "B", y: "X", x: "Y",
+  south: "A", east: "B", west: "X", north: "Y",
+  l: "L", r: "R", l3: "L3", r3: "R3",
+  start: "START", select: "SELECT", up: "UP", down: "DOWN", left: "LEFT", right: "RIGHT",
+  // wasmcart-only buttons (no RetroPad equivalent); the playtest window sends them
+  guide: "GUIDE", paddle1: "PADDLE1", paddle2: "PADDLE2", paddle3: "PADDLE3", paddle4: "PADDLE4",
+};
+
+// libretro RETRO_DEVICE_ID_JOYPAD bit indices (kept for callers that pass a bitmask).
 const _JOYPAD = {
   b: 0, y: 1, select: 2, start: 3, up: 4, down: 5, left: 6, right: 7,
   a: 8, x: 9, l: 10, r: 11, l2: 12, r2: 13, l3: 14, r3: 15,
@@ -227,6 +255,9 @@ export class WasmcartHost {
     // and idle so carts that check pad.connected see a controller before the
     // first setInput - the same contract as a libretro port.
     this._inputPorts = [this._padFromInput({})];
+    // The keyboard keys held (USB HID scancodes), applied to the cart as
+    // key down/up events the way a host's SDL loop delivers them: see setKeys.
+    this._keysHeld = new Set();
     this.status = {
       loaded: false,
       platform: null,
@@ -271,6 +302,8 @@ export class WasmcartHost {
       // GL carts render on a real (offscreen) WebGL2 context and screenshots
       // show the actual draws. 2D carts: false (they never request a context).
       hasGlRendering: !!this._gl,
+      // wasmcart's WebGPU tier: frames come back by async GPU readback.
+      hasWgpuRendering: !!this.cart?.usesWgpu,
       // Named debug state (opt-in wasmcart debug ABI). True only when the cart
       // opted in AND the wasmcart build exposes the reader - feature-detected.
       hasDebugState: this.debugSupported(),
@@ -292,11 +325,16 @@ export class WasmcartHost {
    * in-memory cart zip. Mirrors LibretroHost.loadMedia's post-conditions:
    * status.loaded + a first framebuffer so screenshot works immediately.
    */
-  async loadMedia({ platform, path: mediaPath, bytes, glBackend, deterministic, presentWindow } = {}) {
+  async loadMedia({ platform, path: mediaPath, bytes, glBackend, deterministic, presentWindow, gpuPower, wgpu, wgpuFeatureLevel, gpuTiming, preferredSize, firstCommand, beforeSettle } = {}) {
     const source = bytes ?? mediaPath;
     if (!source) throw new Error("WasmcartHost.loadMedia: provide `path` or `bytes`.");
+    // The load options that shape the run, so frame({op:'video', seed}) can reload the same cart
+    // fresh on the same GPU API, adapter and size.
+    this.loadOptions = { gpuPower, wgpu, wgpuFeatureLevel, gpuTiming, preferredSize };
 
     this.cart = new CartHost();
+    this._captureWasmBytes(this.cart);
+    this._keysHeld = new Set(); // a fresh cart starts with no key down
     // Deterministic replay (wasmcart 0.5.0+): {seed, stepMs?}. Feature-detect
     // via the constructor field - an older CartHost would silently ignore the
     // option and hand back a non-deterministic run the caller believes is seeded.
@@ -368,7 +406,20 @@ export class WasmcartHost {
         // (the shared offscreen one is every other session's too), so build a
         // private one. Falls through to the shared context if that fails --
         // a slower present is better than no cart.
-        if (presentWindow) {
+        //
+        // EVERY GL cart gets a private context now, not just presentWindow
+        // ones. Carts cache GL state (bound VAO/buffers/program/textures) and
+        // trust it across frames; on the one shared context another session's
+        // cart rebinds everything in between, so the next cart's
+        // glBufferData lands with nothing (or someone else's buffer) bound.
+        // Measured 2026-10-01: several OpenArena carts in parallel sessions
+        // segfaulted the server inside mesa's glBufferData five times in an
+        // hour (gdb: native-gles gl::_bufferData -> libgallium); each cart
+        // alone, or on its own server process, ran clean. native-gles is
+        // multi-context and a private context is destroyed with its host, so
+        // isolation costs one context per live GL session.
+        // ROMDEV_SHARED_GL=1 restores the old shared context.
+        if (presentWindow || process.env.ROMDEV_SHARED_GL !== "1") {
           const priv = await _createPrivateGl(wantW, wantH);
           if (priv) {
             this._glCtx = priv;
@@ -431,17 +482,48 @@ export class WasmcartHost {
     // though the bytes it writes mid-session are real and readable. See
     // _sramCache's comment for why this is a memory cache, not a `<path>.sav`.
     const cacheKey = typeof mediaPath === "string" && mediaPath ? path.resolve(mediaPath) : null;
-    const savedData = cacheKey ? WasmcartHost._sramCache.get(cacheKey) : undefined;
+    const savedData = cacheKey ? (WasmcartHost._sramCache.get(cacheKey) ?? WasmcartHost._readSramSpill(cacheKey)) : undefined;
+    // said in the load result, so a gate that restarts a cart sees whether its save came back
+    this.status.saveRestored = !!savedData;
+    // A WebGPU cart gets wasmcart's default: a core device where the GPU has
+    // one, else compatibility mode. wgpuFeatureLevel forces one.
+    const featureLevel = wgpu === false ? null : wgpuFeatureLevel;
+    // gpuTiming: the WebGPU device gets the timestamp-query feature (where the
+    // adapter has it), so frame({op:'timing'}) can time the GPU and a cart's
+    // own pass timers can run. Asked for at load because a device's features
+    // are fixed when it is made. Off by default: the device is then wasmcart's
+    // floor, the same one a browser host gives.
+    this._wantTimestamps = !!gpuTiming && wgpu !== false;
+    if (this._wantTimestamps) await installTimestampFeature();
+    this._stopTiming();
     await this.cart.load(source, {
       glBackend: glBackend ?? glFactory,
       ...(deterministic ? { deterministic } : {}),
       ...(savedData ? { saveData: savedData } : {}),
+      ...(gpuPower || featureLevel || this._wantTimestamps ? { adapterOptions: { ...(gpuPower ? { powerPreference: gpuPower } : {}), ...(featureLevel ? { featureLevel } : {}), ...(this._wantTimestamps ? { [TIMESTAMP_ADAPTER_OPTION]: true } : {}) } } : {}),
+      ...(wgpu === false ? { wgpu: false } : {}),
+      // the host's preferred size (wc_host_info_t preferred_width/height): a
+      // cart that sizes itself from it renders at that size (cartwheel's auto
+      // render scale, outside deterministic runs)
+      ...(preferredSize ? { preferredWidth: preferredSize.width | 0, preferredHeight: preferredSize.height | 0 } : {}),
     });
     if (glBackend && this.cart.usesGL) this._gl = glBackend;
+    this._memLimits = this._wasmBytes ? parseWasmMemoryLimits(this._wasmBytes) : null;
+    this._wasmBytes = null; // only the limits are kept
+    this._memAtLoad = this.wasmMemorySize();
+    this._guardHostWrites();
     // Surfaced in status: are this GL cart's draws real pixels or stubs?
     // "stubbed" is no longer reachable: the factory either supplies a context
     // or throws, so a loaded GL cart is always really rendering.
     this.status.gl = this.cart.usesGL ? "rendered" : null;
+    // WebGPU carts (wasmcart's `wgpu` tier) render on a device the cart host
+    // owns, and their frames come back by an async GPU readback.
+    this.status.gpu = this.cart.usesWgpu ? "webgpu" : this.cart.usesGL ? "gl" : null;
+    this.status.gpuAdapter = this.cart.usesWgpu ? this.cart.getGpuAdapterInfo() : null;
+    if (this.status.gpuAdapter) this.status.gpuAdapter.timestampQuery = !!this.cart.getGpuDevice?.()?.features?.has?.("timestamp-query");
+    // The GL renderer string names the GPU a GL cart really runs on.
+    this.status.glRenderer = null;
+    if (this._gl && this.cart.usesGL) { try { this.status.glRenderer = String(this._gl.getParameter(this._gl.RENDERER)); } catch { /* no context */ } }
     // Deterministic clock: romdev steps frames, so frame N should be reproducible.
     // Feature-detect - setFixedStep is a newer CartHost addition; older published
     // versions fall back to wall-clock (still works, just non-deterministic timing).
@@ -466,9 +548,22 @@ export class WasmcartHost {
     try { this.status.audioSampleRate = this.cart.getInfo()?.audioSampleRate || 0; }
     catch { this.status.audioSampleRate = 0; }
 
+    // A caller that must observe the settle frame itself (the instruction
+    // differ traces power-on) arms its hooks here, after wc_init.
+    if (typeof beforeSettle === "function") beforeSettle(this);
+    // firstCommand: a debug-channel request posted before the settle frame, so
+    // the cart answers it in its first frame: how a test switch the game reads
+    // from frame 1 on (cartwheel's `env NAME=value`) reaches it in time.
+    let firstSeq = null;
+    this.status.firstCommandReply = undefined;
+    if (firstCommand) firstSeq = postDebugCommand(this, firstCommand);
     // Settle a first frame so width/height and a framebuffer exist (carts often
     // finalize their resolution during the first render).
-    this.stepFrames(1);
+    await this.stepFrames(1);
+    if (firstSeq != null) {
+      const reply = takeDebugReply(this, firstSeq);
+      this.status.firstCommandReply = reply === undefined ? { error: "the cart did not answer in its first frame" } : reply;
+    }
     this.status.fbWidth = this.state.lastFrame?.width || 0;
     this.status.fbHeight = this.state.lastFrame?.height || 0;
     // A cart's display IS its framebuffer (square pixels, no CRT stretch) -
@@ -478,6 +573,39 @@ export class WasmcartHost {
     return this.status;
   }
 
+  /**
+   * CartHost writes 80 bytes of pad state (4 x 20-byte wc_pad_t, ABI v4) at WCInfo.inputPtr and 20 bytes of
+   * clock (f64 time, f64 delta, u32 frame) at WCInfo.timePtr EVERY frame, with
+   * no check for 0 - so a cart that leaves either field unset gets the host
+   * scribbling over linear offset 0, underneath the running program. For a
+   * recompiled console that is the emulated zero page / direct page: four
+   * recompiler agents spent hours on "CPU bugs" that were this one write (an
+   * NES cart's PPUCTRL shadow at $10 cycled with the frame counter). timePtr
+   * is also indexed through a Float64Array, so a pointer that is not 8-byte
+   * aligned lands somewhere else entirely.
+   *
+   * Skip those writes instead, and say so: status.abiWarnings, the loadMedia
+   * result and wasm({op:'conformance'}) all carry it.
+   */
+  _guardHostWrites() {
+    const info = this.cart?.info ?? this.cart?.getInfo?.();
+    const warnings = [];
+    if (info && this.cart) {
+      if (!info.inputPtr) {
+        this.cart._writePads = () => {};
+        warnings.push({ code: "input-ptr-zero", message: "cart declares inputPtr=0 (WCInfo field 7, byte 28): pad state is NOT delivered (the host would otherwise write 80 bytes at linear offset 0 every frame). Fill the field to receive input." });
+      }
+      if (!info.timePtr || info.timePtr % 8 !== 0) {
+        this.cart._writeTime = () => {};
+        warnings.push({ code: info.timePtr ? "time-ptr-misaligned" : "time-ptr-zero",
+          message: info.timePtr
+            ? `cart declares timePtr=${info.timePtr}, which is not 8-byte aligned: the host indexes it as a Float64Array, so the clock would land at ${info.timePtr & ~7}. The clock is NOT delivered. Align WCInfo field 10 (byte 40) to 8.`
+            : "cart declares timePtr=0 (WCInfo field 10, byte 40): the clock is NOT delivered (the host would otherwise write 20 bytes at linear offset 0 every frame). Point it at 20 bytes of 8-byte-aligned memory." });
+      }
+    }
+    this.status.abiWarnings = warnings;
+  }
+
   /** Translate romdev's setInput vocabulary into the pad object
    *  CartHost._writePads expects: {connected, buttons: <BUTTON bitmask>,
    *  leftX..rightTrigger}. A pad without `connected` is ZEROED by CartHost,
@@ -485,15 +613,27 @@ export class WasmcartHost {
   _padFromInput(input) {
     const src = input && typeof input === "object" ? input : {};
     let buttons = 0;
-    for (const [name, bit] of Object.entries(BUTTON)) {
-      if (src[name.toLowerCase()]) buttons |= bit;
+    for (const [name, wc] of Object.entries(RETROPAD_TO_WASMCART)) {
+      if (src[name] && BUTTON[wc] != null) buttons |= BUTTON[wc];
     }
+    // The validated analog channel is `axes` ({lx,ly,rx,ry} in -1..1, {lt,rt}
+    // in 0..1). It used to be accepted by input({op:'set'}) and then dropped
+    // here, so every stick move a harness sent a wasmcart cart was a silent
+    // no-op. The raw leftX..rightTrigger keys (wasmcart units) still win when
+    // given, for callers that already speak the pad struct.
+    const ax = src.axes && typeof src.axes === "object" ? src.axes : {};
+    const stick = (v) => Math.max(-32768, Math.min(32767, Math.round((Number(v) || 0) * 32767)));
+    // 0..32767 as of wasmcart ABI v4, the same scale as the sticks above: a
+    // trigger is just an axis that never goes negative. It was 0..255 while
+    // the pad struct stored it in a byte.
+    const trigger = (v) => Math.max(0, Math.min(32767, Math.round((Number(v) || 0) * 32767)));
+    const pick = (raw, scaled) => (raw !== undefined ? raw | 0 : scaled);
     return {
       connected: true,
       buttons,
-      leftX: src.leftX | 0, leftY: src.leftY | 0,
-      rightX: src.rightX | 0, rightY: src.rightY | 0,
-      leftTrigger: src.leftTrigger | 0, rightTrigger: src.rightTrigger | 0,
+      leftX: pick(src.leftX, stick(ax.lx)), leftY: pick(src.leftY, stick(ax.ly)),
+      rightX: pick(src.rightX, stick(ax.rx)), rightY: pick(src.rightY, stick(ax.ry)),
+      leftTrigger: pick(src.leftTrigger, trigger(ax.lt)), rightTrigger: pick(src.rightTrigger, trigger(ax.rt)),
     };
   }
 
@@ -546,6 +686,49 @@ export class WasmcartHost {
       const w = input.wheel;
       this.cart.wheel(w.dx | 0, w.dy | 0);
     }
+    /* The keyboard: `keys` names (or scancodes) held from the next frame on.
+     * The same rule as buttons: a pad set that names no keys releases them
+     * all, so a sequence step without `keys` holds none. A pointer-only or
+     * wheel-only call leaves the keys alone (it is not a pad set). */
+    if (input && (Array.isArray(input.keys) || input.ports || !(input.pointer || input.wheel))) {
+      this.setKeys(input.keys ?? []);
+    }
+  }
+
+  /**
+   * Hold exactly these keys (names such as 'space', 'w', 'left', 'lshift', or
+   * USB HID scancodes) from the next frame on. Delivered to the cart as a real
+   * host delivers a keyboard: a key down event (with the modifier bits of the
+   * keys then held) for each key newly down, a key up for each released,
+   * and the 256-bit held mask written before every wc_render. CartHost queues
+   * the events and writes the mask on the next runFrame, so a change made
+   * between frames is seen by the next frame exactly, never a frame late.
+   * Returns the scancodes now held.
+   */
+  setKeys(keys) {
+    const want = keyScancodes(keys);
+    const wantSet = new Set(want);
+    const mods = modifiersOf(want);
+    if (this.cart && typeof this.cart.keyDown === "function") {
+      // every event carries the modifier bits of the keys held after this change
+      for (const c of this._keysHeld) if (!wantSet.has(c)) this.cart.keyUp(c, mods);
+      for (const c of want) if (!this._keysHeld.has(c)) this.cart.keyDown(c, mods);
+    }
+    this._keysHeld = wantSet;
+    return want;
+  }
+
+  /** The scancodes held now. */
+  keysHeld() { return [...this._keysHeld].sort((a, b) => a - b); }
+
+  /**
+   * Whether the loaded cart asked for the keyboard (WC_FLAG_KEYBOARD): null
+   * before a load. A cart that did not opt in never sees a key: its mask is
+   * not written and its events are not called, exactly as on a real host.
+   */
+  keyboardWanted() {
+    if (!this.cart?.info) return null;
+    return !!this.cart.info.wantsKeyboard;
   }
 
   /** Advance n frames, driving CartHost.runFrame with the current input. Each
@@ -567,6 +750,7 @@ export class WasmcartHost {
   stepFrames(n) {
     if (!this.cart) throw new Error("no cart loaded - loadMedia first");
     if (this.status.paused) return 0;
+    if (this.cart.usesWgpu) return this._stepFramesWgpu(n);
     // Claim OUR context for this burst. native-gles is multi-context (another
     // cart, a bezel compositor, another session), so whoever rendered last
     // owns currency -- draws land in someone else's context otherwise.
@@ -578,25 +762,37 @@ export class WasmcartHost {
     if (this._glCtx) _claimCurrent(this._glCtx);
     else if (this._gl && this._gl === _offscreenGl) _claimCurrent(_offscreenCtx);
     let r = null;
-    for (let i = 0; i < n; i++) {
-      r = this.cart.runFrame(this._inputPorts);
-      this.status.frameCount++;
-      if (r?.audio && r.audio.length) {
-        // Copy out (the buffer is a subarray into WASM memory that moves next
-        // frame) and normalize Float32 [-1,1] → Int16 so the ring is uniform.
-        const a = r.audio;
-        if (a instanceof Float32Array) {
-          const i16 = new Int16Array(a.length);
-          for (let k = 0; k < a.length; k++) {
-            const s = a[k] < -1 ? -1 : a[k] > 1 ? 1 : a[k];
-            i16[k] = s < 0 ? s * 0x8000 : s * 0x7fff;
-          }
-          this.state.audioRing.push(i16);
-        } else {
-          this.state.audioRing.push(new Int16Array(a)); // Int16 copy
-        }
+    try {
+      for (let i = 0; i < n; i++) {
+        r = this.cart.runFrame(this._inputPorts);
+        this.status.frameCount++;
+        this._pushAudio(r);
       }
+    } catch (e) { throw this._annotateTrap(e); }
+    this._afterCpuBurst(r);
+    return n;
+  }
+
+  /** Copy a frame's audio into state.audioRing (Int16; Float32 is converted). */
+  _pushAudio(r) {
+    if (!(r?.audio && r.audio.length)) return;
+    // Copy out (the buffer is a subarray into WASM memory that moves next
+    // frame) and normalize Float32 [-1,1] → Int16 so the ring is uniform.
+    const a = r.audio;
+    if (a instanceof Float32Array) {
+      const i16 = new Int16Array(a.length);
+      for (let k = 0; k < a.length; k++) {
+        const s = a[k] < -1 ? -1 : a[k] > 1 ? 1 : a[k];
+        i16[k] = s < 0 ? s * 0x8000 : s * 0x7fff;
+      }
+      this.state.audioRing.push(i16);
+    } else {
+      this.state.audioRing.push(new Int16Array(a)); // Int16 copy
     }
+  }
+
+  /** After a burst of 2D or GL frames: the last frame's pixels and size. */
+  _afterCpuBurst(r) {
     if (r) {
       // Copy the framebuffer view out (CartHost returns a subarray into WASM memory,
       // which can move on the next frame). pitch = width*4 (no row padding).
@@ -638,7 +834,7 @@ export class WasmcartHost {
       const fromFbo = this.cart?.withRenderedFrame?.((fw, fh) => { w = fw; h = fh; });
       if (!fromFbo || !(w > 0 && h > 0)) {
         // No redirect FBO: the cart really does draw into the default
-        // framebuffer, so the context size is the honest answer there.
+        // framebuffer, so the context size is the correct answer there.
         w = Math.min(this.status.fbWidth || gl.drawingBufferWidth, gl.drawingBufferWidth);
         h = Math.min(this.status.fbHeight || gl.drawingBufferHeight, gl.drawingBufferHeight);
       }
@@ -648,7 +844,106 @@ export class WasmcartHost {
         this.status.displayAspect = h > 0 ? w / h : 0;
       }
     }
-    return n;
+  }
+
+  /**
+   * stepFrames for a WebGPU cart. The frames run synchronously, exactly as on
+   * the GL path, so a caller that sets input, steps and releases without
+   * awaiting still gets its input on the right frames. The difference is the
+   * pixels: a GPU readback is asynchronous. The copy of the burst's last frame
+   * is encoded right here (so it is THAT frame, whatever runs next), and
+   * state.lastFrame is filled when it lands; the returned promise resolves
+   * then. Callers that await stepFrames (most do) see the new frame.
+   *
+   * A cart's own async results (buffer maps, error scopes) reach it when the
+   * event loop runs, i.e. between tool calls, not inside a burst: the
+   * contract allows that ("delivered between frames, when the host yields").
+   */
+  // Bursts run in order: a call made while an earlier one is still yielding
+  // waits for it, so frames never interleave. A call made on an idle host
+  // starts its first frames synchronously, as before.
+  _stepFramesWgpu(n) {
+    const run = () => this._wgpuBurst(n);
+    const p = this._wgpuPending ? this._wgpuTail.then(run) : run();
+    this._wgpuPending = (this._wgpuPending || 0) + 1;
+    const done = () => { this._wgpuPending--; };
+    this._wgpuTail = p.then(done, done);
+    return p;
+  }
+
+  async _wgpuBurst(n) {
+    if (!this.cart) return n;
+    WasmcartHost.activeBursts++;
+    try { return await this._wgpuBurstInner(n); } catch (e) { throw this._annotateTrap(e); } finally { WasmcartHost.activeBursts--; }
+  }
+
+  async _wgpuBurstInner(n) {
+    if (!this.cart) return n;
+    let r = null;
+    // Where the burst's time went (lastBurst, shown on frame({op:'step'})):
+    // inside the cart's frames, waiting for the GPU's work, and waiting for the
+    // event-loop turns between frames. On a shared server those turns run
+    // whatever other sessions queued (their frames, a GL burst, a build), so a
+    // long turnWaitMs is the server's load, not this cart.
+    const b = { frames: 0, inFramesMs: 0, gpuWaitMs: 0, turnWaitMs: 0, t0: performance.now() };
+    this.lastBurst = null;
+    for (let i = 0; i < n; i++) {
+      // Between every two frames: the GPU work the last frame submitted, then
+      // an event-loop turn, as a browser or a native player gives a WebGPU
+      // cart. Asynchronous results (buffer maps, error scopes) then arrive
+      // before the next frame on this host too, so one step call of N frames
+      // matches N one-frame calls; callers used to step one frame per call to
+      // get that, thousands of calls per run. A bare turn was not enough: a
+      // map is answered only once the GPU has finished the work before it, so
+      // a frame with more GPU work than one turn's worth read results a
+      // varying number of frames old (a per-frame stats readback, dozens of
+      // frames late). The turn also frees what the cart released: Dawn
+      // objects go only after V8 collects their JS wrappers AND a later turn
+      // runs the native finalizer, and a long synchronous burst grew VRAM
+      // about 0.9 MiB per frame. Input timing is unchanged: ports are set
+      // before the burst and each frame still reads them.
+      if (i > 0) {
+        const device = this.cart.getGpuDevice?.();
+        let t = performance.now();
+        if (device) await device.queue.onSubmittedWorkDone().catch(() => {});
+        b.gpuWaitMs += performance.now() - t;
+        t = performance.now();
+        await new Promise(resolve => setImmediate(resolve));
+        b.turnWaitMs += performance.now() - t;
+        if (!this.cart) return n;
+      }
+      const t = performance.now();
+      r = this.cart.runFrame(this._inputPorts);
+      b.inFramesMs += performance.now() - t;
+      b.frames++;
+      this.status.frameCount++;
+      this._pushAudio(r);
+    }
+    if (r) this.state.lastAudio = r.audio || null;
+    const round = (x) => Math.round(x * 10) / 10;
+    this.lastBurst = { frames: b.frames, wallMs: round(performance.now() - b.t0), inFramesMs: round(b.inFramesMs), gpuWaitMs: round(b.gpuWaitMs), turnWaitMs: round(b.turnWaitMs) };
+    return this._wgpuReadback(n);
+  }
+
+  /** Read the last WebGPU frame back into state.lastFrame; resolves to n. */
+  _wgpuReadback(n) {
+    const seq = (this._wgpuReadSeq = (this._wgpuReadSeq || 0) + 1);
+    return this.cart.readGpuFrame().then(f => {
+      // An older read landing after a newer one must not overwrite it.
+      if (!f || seq !== this._wgpuReadSeq) return n;
+      // Top-down RGBA already; WebGPU's alpha is whatever the cart wrote, so
+      // force opaque as the GL path does (alpha 0 composites to black).
+      const px = f.data;
+      for (let i = 3; i < px.length; i += 4) px[i] = 255;
+      this.state.lastFrame = {
+        width: f.width, height: f.height, pixels: px, pitch: f.width * 4,
+        format: ROMDEV_PIXEL_FORMAT_RGBA8888,
+      };
+      this.status.fbWidth = f.width;
+      this.status.fbHeight = f.height;
+      this.status.displayAspect = f.height > 0 ? f.width / f.height : 0;
+      return n;
+    });
   }
 
   /** Bring state.lastFrame up to date if a GL cart has stepped since the last
@@ -961,9 +1256,31 @@ export class WasmcartHost {
    * loadMedia of a tracked .wasc would otherwise leave an untracked .sav next
    * to it in the repo on every run). Explicit persistence to disk is still
    * available and unaffected: state({op:'exportSram'/'importSram'}).
-   * Process-lifetime only, same as everything else a session holds in memory.
+   * Server-lifetime: each session's host runs in its own runner process, and
+   * host({op:'shutdown'}) ends that process, so a runner also spills the
+   * bytes to a directory of the SERVER's (os tmpdir, keyed by the server pid,
+   * never next to the cart) and the next runner reads them back. Without it a
+   * shutdown and a fresh loadMedia started the cart from a zeroed save.
    */
   static _sramCache = new Map();
+
+  /** The server's spill directory when this host runs in a host runner process, else null. */
+  static _sramSpillDir() {
+    if (process.env.ROMDEV_HOST_RUNNER !== "1" || !process.ppid) return null;
+    return path.join(os.tmpdir(), `romdev-sram-${process.ppid}`);
+  }
+
+  static _sramSpillPath(key) {
+    const dir = WasmcartHost._sramSpillDir();
+    return dir ? path.join(dir, crypto.createHash("sha1").update(key).digest("hex") + ".sav") : null;
+  }
+
+  /** A save another runner of this server spilled for this cart, or undefined. */
+  static _readSramSpill(key) {
+    const p = WasmcartHost._sramSpillPath(key);
+    if (!p) return undefined;
+    try { return new Uint8Array(fs.readFileSync(p)); } catch { return undefined; }
+  }
 
   /** Cache key for the currently loaded cart, or null with nothing to key by
    *  (loaded from bytes - no path to distinguish one cart from another). */
@@ -986,6 +1303,8 @@ export class WasmcartHost {
       const sram = this.cart.getSaveData();
       if (!sram) return; // cart declares no save region
       WasmcartHost._sramCache.set(key, Uint8Array.from(sram));
+      const spill = WasmcartHost._sramSpillPath(key);
+      if (spill) { fs.mkdirSync(path.dirname(spill), { recursive: true }); fs.writeFileSync(spill, Uint8Array.from(sram)); }
     } catch { /* best-effort - never let a save stash break teardown/reload */ }
   }
 
@@ -1001,6 +1320,46 @@ export class WasmcartHost {
   wasmMemorySize() {
     if (!this.cart?.memory) return 0;
     return this.cart.memory.buffer.byteLength;
+  }
+
+  /**
+   * The cart's linear memory: size now (also its peak: wasm memory never
+   * shrinks), declared ceiling (maxPages, from the module's bytes), headroom.
+   * wasm({op:'info'}), catalog status and the `wasm.memory` field report it.
+   */
+  wasmMemoryInfo() {
+    if (!this.cart?.memory) return null;
+    return memoryReport(this.wasmMemorySize(), this._memLimits ?? null, this._memAtLoad ?? null);
+  }
+
+  /** Keep the module bytes the cart's loader returns (only long enough to read its memory limits). */
+  _captureWasmBytes(cart) {
+    this._wasmBytes = null;
+    for (const m of ["_loadFromWasc", "_loadFromWascBuffer", "_loadFromDirectory"]) {
+      const orig = cart[m];
+      if (typeof orig !== "function") continue;
+      cart[m] = (...a) => {
+        const r = orig.apply(cart, a);
+        const keep = (b) => { if (b instanceof Uint8Array || b instanceof ArrayBuffer) this._wasmBytes = b instanceof Uint8Array ? b : new Uint8Array(b); return b; };
+        return r && typeof r.then === "function" ? r.then(keep) : keep(r);
+      };
+    }
+  }
+
+  /**
+   * A trap in the cart's frame says what its memory was: an `unreachable`
+   * at the ceiling is almost always an allocator that could not grow.
+   */
+  _annotateTrap(e) {
+    if (!(e instanceof WebAssembly.RuntimeError) || e._romdevMemory) return e;
+    let m = null;
+    try { m = this.wasmMemoryInfo(); } catch { /* the memory is gone too */ }
+    if (!m) return e;
+    e._romdevMemory = m;
+    const mb = (b) => (b / 1048576).toFixed(1);
+    e.message = `${e.message} (wasm trap in the cart's frame at frame ${this.status.frameCount}; its memory then: ${mb(m.bytes)} MB, ${m.pages} pages of ${m.maxPages ?? "?"} max${m.maxBytes ? ` (${mb(m.maxBytes)} MB), ${mb(m.headroomBytes)} MB left` : ""}` +
+      (m.nearCeiling ? "; AT THE CEILING: a failed memory.grow in the cart's allocator usually ends as this trap" : "") + ")";
+    return e;
   }
 
   /**
@@ -1187,6 +1546,35 @@ export class WasmcartHost {
         message: "cart exports wc_set_seed() but WC_FLAG_DETERMINISTIC isn't set - hosts won't seed it (default is a normal run). Set the flag if the cart truly honors seeded replay." });
     }
 
+    // 7. Host-written pointers. CartHost writes pads at inputPtr and the clock
+    //    at timePtr every frame without checking them; 0 means "linear offset
+    //    0" to it, not "none". The host now skips those writes (see
+    //    _guardHostWrites), but a cart relying on them is still broken:
+    //    it gets no input, or no clock.
+    if (!info.inputPtr) {
+      issues.push({ severity: "error", code: "input-ptr-zero",
+        message: "WCInfo.inputPtr (field 7, byte 28) is 0. The cart receives NO input, and an unguarded host writes 80 bytes of pad state over linear offset 0 every frame. Point it at 80 bytes of cart memory (4 x 20-byte wc_pad_t, ABI v4)." });
+    }
+    // The pad block is 80 bytes as of ABI v4 (it was 64): a cart laid out for
+    // v3 that put its clock or host info right after 64 bytes of pads now
+    // has the host's pad write landing on them every frame.
+    if (info.inputPtr) {
+      const spans = [["timePtr", info.timePtr, 20], ["hostInfoPtr", info.hostInfoPtr, 20], ["audioWritePtr", info.audioWritePtr, 4]];
+      for (const [name, p, len] of spans) {
+        if (p && p < info.inputPtr + 80 && info.inputPtr < p + len) {
+          issues.push({ severity: "error", code: "input-span-overlap",
+            message: `WCInfo.inputPtr (${info.inputPtr}) + 80 bytes of pads overlaps ${name} (${p}, ${len} bytes): the host writes 4 x 20-byte wc_pad_t every frame (ABI v4), so ${name}'s bytes are overwritten. Move one of them.` });
+        }
+      }
+    }
+    if (!info.timePtr) {
+      issues.push({ severity: "error", code: "time-ptr-zero",
+        message: "WCInfo.timePtr (field 10, byte 40) is 0. The cart receives NO clock, and an unguarded host writes 20 bytes (f64 time, f64 delta, u32 frame) over linear offset 0 every frame. Point it at 20 bytes of 8-byte-aligned memory." });
+    } else if (info.timePtr % 8 !== 0) {
+      issues.push({ severity: "error", code: "time-ptr-misaligned",
+        message: `WCInfo.timePtr is ${info.timePtr}, not 8-byte aligned. The host indexes it as a Float64Array, so the clock lands at ${info.timePtr & ~7}. Align it to 8.` });
+    }
+
     return {
       conforms: issues.every((i) => i.severity !== "error"),
       abi: info.version ?? null,
@@ -1196,6 +1584,153 @@ export class WasmcartHost {
       requiredExportsPresent: ["wc_get_info", "wc_init", "wc_render"].every((e) => exportNames.has(e)),
       issues,
     };
+  }
+
+  // ── Frame timing (frame({op:'timing'}), host/gpu-timing/measure.js) ─────────
+  //
+  // The host-kind contract: timingInfo() says what can be measured,
+  // timingBegin() prepares, timedFrame() runs ONE frame on the current input
+  // and returns its numbers, timingEnd() leaves the host as a step would.
+
+  /** WebGPU bursts running right now across every WasmcartHost (contention). */
+  static activeBursts = 0;
+
+  _glTimerFor() {
+    if (!this._gl) return { available: false, reason: "this GL cart has no host GL context (a caller-supplied backend)" };
+    if (!this._glTimer || this._glTimer.gl !== this._gl) {
+      if (this._glCtx) _claimCurrent(this._glCtx);
+      else if (this._gl === _offscreenGl) _claimCurrent(_offscreenCtx);
+      this._glTimer = new GlFrameTimer(this._gl);
+      this._glTimer.wrap();
+    }
+    return this._glTimer;
+  }
+
+  /** What frame timing can measure on this cart. */
+  timingInfo() {
+    if (!this.cart) throw new Error("no cart loaded - loadMedia first");
+    const api = this.cart.usesWgpu ? "webgpu" : this.cart.usesGL ? "gl" : "2d";
+    let gpu;
+    if (api === "webgpu") {
+      const dev = this.cart.getGpuDevice?.();
+      gpu = dev?.features?.has?.("timestamp-query")
+        ? { available: true, measure: "busy", method: "timestamp queries around every render and compute pass the cart encodes (the host adds them; passes the cart times itself are read from its own queries)" }
+        : { available: false, reason: this._wantTimestamps
+          ? "loaded with gpuTiming:true, but this WebGPU adapter has no timestamp-query feature"
+          : "the cart's WebGPU device has no timestamp-query feature: load the cart with loadMedia({gpuTiming:true}) (a device's features are fixed when it is made)" };
+    } else if (api === "gl") {
+      const t = this._glTimerFor();
+      gpu = t.available
+        ? { available: true, measure: "span", method: "a GL_TIME_ELAPSED query (EXT_disjoint_timer_query_webgl2) around the whole frame on the cart's own context" }
+        : { available: false, reason: t.reason };
+    } else {
+      gpu = { available: false, reason: "a 2D cart draws on the CPU into its framebuffer: there is no GPU work to time" };
+    }
+    return {
+      host: "wasmcart", api,
+      cpu: "time inside CartHost.runFrame: the cart's wc_render plus the host's per-frame clock and input writes",
+      wall: api === "2d" ? "the frame's runFrame" : "frame start until the GPU finished the frame (GL: glFinish; WebGPU: onSubmittedWorkDone), so CPU and GPU run back to back, without the overlap a pipelined player gets",
+      gpu,
+      adapter: this.cart.usesWgpu ? this.cart.getGpuAdapterInfo?.() ?? null : null,
+      glRenderer: this.status.glRenderer ?? null,
+      size: { width: this.status.fbWidth, height: this.status.fbHeight },
+    };
+  }
+
+  async timingBegin() {
+    if (!this.cart) throw new Error("no cart loaded - loadMedia first");
+    if (this.status.paused) throw new Error("the cart is paused (host({op:'resume'}) first): a paused cart runs no frames");
+    if (this.cart.usesWgpu) {
+      // wait for a step burst still running on this host
+      if (this._wgpuPending) await this._wgpuTail;
+      const dev = this.cart.getGpuDevice();
+      if (dev?.features?.has?.("timestamp-query")) {
+        if (!this._wgpuTimer || this._wgpuTimer.device !== dev) {
+          const { globals } = await import("webgpu-node");
+          this._wgpuTimer = new WgpuFrameTimer(dev, globals);
+        }
+      }
+    } else if (this.cart.usesGL) {
+      this._glTimerFor();
+    }
+    this._timingR = null;
+  }
+
+  /**
+   * Run one frame on the current input and time it.
+   * @returns {Promise<{wallMs:number, cpuMs:number, gpuMs:number|null, gpuSpanMs:number|null, passes?:number, cartTimedPasses?:number, gpuNote?:string}>}
+   */
+  async timedFrame() {
+    const cart = this.cart;
+    if (!cart) throw new Error("no cart loaded - loadMedia first");
+    if (this.status.paused) throw new Error("the cart was paused during the timing run");
+    const wg = cart.usesWgpu, gl = !wg && cart.usesGL && this._gl;
+    if (gl) {
+      if (this._glCtx) _claimCurrent(this._glCtx);
+      else if (this._gl === _offscreenGl) _claimCurrent(_offscreenCtx);
+    }
+    const glT = gl && this._glTimer?.available ? this._glTimer : null;
+    const wgT = wg && this._wgpuTimer?.available ? this._wgpuTimer : null;
+    if (wg) WasmcartHost.activeBursts++;
+    try {
+      const t0 = performance.now();
+      glT?.beginFrame();
+      wgT?.beginFrame();
+      const r = cart.runFrame(this._inputPorts);
+      const cpuMs = performance.now() - t0;
+      this.status.frameCount++;
+      this._pushAudio(r);
+      this._timingR = r;
+      if (wg) {
+        const p = wgT ? wgT.endFrame() : null;
+        const device = cart.getGpuDevice?.();
+        if (device) await device.queue.onSubmittedWorkDone().catch(() => {});
+        const wallMs = performance.now() - t0;
+        const g = p ? await p.catch((e) => ({ error: e.message })) : null;
+        // An event-loop turn between frames, as a step burst gives: the cart's
+        // own async results (buffer maps, error scopes) arrive before its next frame.
+        await new Promise((res) => setImmediate(res));
+        return {
+          wallMs, cpuMs, gpuMs: g?.busyMs ?? null, gpuSpanMs: g?.spanMs ?? null,
+          passes: g?.passes ?? null, cartTimedPasses: g?.cartTimed ?? null,
+          ...(g?.error ? { gpuNote: `timestamp readback failed: ${g.error}` }
+            : g?.overflow ? { gpuNote: "more passes than the host's 1024 query pairs: the rest were not timed" }
+            : g?.lost ? { gpuNote: "more cart-timed stamps than the host's resolve buffer holds: some passes not timed" } : {}),
+        };
+      }
+      if (gl) {
+        glT?.endFrame();
+        this._gl.finish();
+        const wallMs = performance.now() - t0;
+        const g = glT ? glT.readFrame() : null;
+        return {
+          wallMs, cpuMs, gpuMs: g?.gpuMs ?? null, gpuSpanMs: g?.gpuMs ?? null,
+          ...(g?.disjoint ? { gpuNote: "GPU timer disjoint this frame (clock change or reset): no GPU time" } : g?.incomplete ? { gpuNote: "the cart ran its own TIME_ELAPSED query: its interval is not in this frame's GPU time" } : {}),
+        };
+      }
+      return { wallMs: performance.now() - t0, cpuMs, gpuMs: null, gpuSpanMs: null };
+    } finally {
+      if (wg) WasmcartHost.activeBursts--;
+    }
+  }
+
+  /** Leave the host as a step of the same frames would: last frame readable. */
+  async timingEnd() {
+    const r = this._timingR;
+    this._timingR = null;
+    if (!this.cart || !r) return;
+    if (this.cart.usesWgpu) {
+      this.state.lastAudio = r.audio || null;
+      await this._wgpuReadback(1);
+    } else {
+      this._afterCpuBurst(r);
+    }
+  }
+
+  _stopTiming() {
+    try { this._wgpuTimer?.detach(); } catch { /* device gone */ }
+    this._wgpuTimer = null;
+    this._glTimer = null;
   }
 
   cheatsSupported() { return false; }
@@ -1209,6 +1744,7 @@ export class WasmcartHost {
     // The last chance to write SRAM out before this cart's heap goes away -
     // must run BEFORE cart.destroy(), which frees the memory getSaveData() reads.
     this._persistSaveData();
+    this._stopTiming();
     if (this.cart) { try { this.cart.destroy(); } catch { /* ignore */ } }
     this.cart = null;
     this.state.lastFrame = null;
@@ -1229,10 +1765,8 @@ export class WasmcartHost {
       // SHARED offscreen context then made GL calls against a null current
       // context and died with "Cannot read properties of null (reading
       // '_id')" - so ONE presentWindow load poisoned every later plain load
-      // in the process. (Found by the MCP client agent screenshotting five
-      // shipped carts: 4 of 5 came back black or failed, and the discriminator
-      // turned out to be a presentWindow load earlier in the run, not
-      // anything about the carts.) Hand currency back to the shared context
+      // in the process (screenshots of later carts came back black or failed).
+      // Hand currency back to the shared context
       // if this process has one.
       //
       // ONLY IF WE HELD IT. Doing this unconditionally stole currency from

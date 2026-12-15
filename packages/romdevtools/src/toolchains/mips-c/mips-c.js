@@ -92,7 +92,10 @@ export async function buildMipsC(args) {
   /** @type {Record<string,string>} */
   let autoHelperSrc = null;
   if (helperName) {
-    const helperDir = path.join(__dirname, "..", "..", "platforms", platform, "lib", "c");
+    // The flat-colour renderer has a different colour type. Select its header
+    // and implementation together, keeping caller-provided files authoritative.
+    const lle = platform === "n64" && cc1Options.includes("-DROMDEV_N64_LLE");
+    const helperDir = path.join(__dirname, "..", "..", "platforms", platform, "lib", "c", lle ? "lle" : "");
     const hPath = path.join(helperDir, `${helperName}.h`);
     const cPath = path.join(helperDir, `${helperName}.c`);
     if (headers[`${helperName}.h`] == null) {

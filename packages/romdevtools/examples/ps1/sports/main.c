@@ -1,127 +1,316 @@
 /*
- * sports/main.c - SLAM COURT: a 3D PlayStation sports game (air-hockey / pong).
+ * sports/main.c - SLAM COURT: 3D PlayStation air hockey.
  *
- * A 3D playfield seen in perspective: you control the near paddle, the CPU the far
- * one. A ball bounces down the court in 3D (X across, Z into the screen); rally it
- * past the CPU to score, miss and the CPU scores. First to 7. Title -> match ->
- * game-over. The whole court is drawn with the perspective pipeline; the ball's
- * size changes with depth, selling the 3D.
+ * You hold the near mallet, the computer the far one. Knock the puck into the
+ * goal mouth at the far end and keep it out of yours. The puck keeps the speed
+ * you hit it with, bounces off the boards, and gets faster through a rally.
+ * First to 7 wins.
  *
- * Build: build({ platform:"ps1", language:"c" }). Controls: LEFT/RIGHT move your
- * paddle, START begin/restart.
+ * What it shows off:
+ *   - an arena in perspective: a textured table, lit boards and goal frames,
+ *     painted lines, sloped stands with a crowd texture, blob shadows
+ *   - circle-against-circle collision with the mallet's own velocity added to
+ *     the bounce, a computer opponent that tracks and strikes
+ *   - a match flow: serve, rally, goal, first to 7
  *
- * 3D technique: the court floor is a big no-cull quad; paddles + ball are cubes at
- * world positions. The CPU paddle tracks the ball's X with a capped speed. 16.16 fp.
+ * Controls: D-pad moves your mallet (all four directions, your half only),
+ * START begins and restarts.
+ *
+ * Coordinates: the table is 12 wide (x from -6 to 6) and 24 long (z from -12
+ * at your end to 12 at the far end). The goal mouths are 4.4 wide.
  */
 #include "psx.h"
 
-enum { TITLE, PLAY, OVER };
+#define FPS       30
+#define HALF_W    FIX(6)
+#define HALF_L    FIX(12)
+#define GOAL_HALF FIXF(2.2f)
+#define MALLET_R  FIXF(0.95f)
+#define PUCK_R    FIXF(0.5f)
+#define WIN_SCORE 7
 
-static fix px;               /* player paddle X (near, z = small) */
-static fix cx;               /* cpu paddle X (far, z = big) */
-static fix bx, bz, bvx, bvz; /* ball position + velocity */
-static int you, cpu, state;
+enum { TITLE, SERVE, RALLY, GOAL, OVER };
+enum { TEX_TABLE, TEX_CROWD };
+
+static const color DARK = RGB(14, 16, 34), BOARD = RGB(200, 60, 50);
+
+static int state, wait, score_you, score_cpu, last_scorer, clock;
+static fix px, pz, pvx, pvz;                 /* puck */
+static fix mx, mz, mvx, mvz;                 /* your mallet + its velocity */
+static fix cx, cz, cvx, cvz;                 /* computer mallet */
 static unsigned int prev_pad;
+static texel tex[TEX_SIZE * TEX_SIZE];
 
-#define COURT_HW  FIX(5)     /* court half-width */
-#define NEAR_Z    FIX(3)
-#define FAR_Z     FIX(22)
-
-static void draw_cube_at(fix x, fix y, fix z, fix s, unsigned int col)
+static Vec3 V(fix x, fix y, fix z) { Vec3 v; v.x = x; v.y = y; v.z = z; return v; }
+static fix fabs_(fix a) { return a < 0 ? -a : a; }
+static fix clampf(fix v, fix lo, fix hi) { return v < lo ? lo : v > hi ? hi : v; }
+/* integer square root of a 16.16 number, result 16.16 */
+static fix fsqrt(fix v)
 {
-    Vec3 v[8]; int i;
-    static const int sx[8]={-1,1,1,-1,-1,1,1,-1},sy[8]={-1,-1,1,1,-1,-1,1,1},sz[8]={-1,-1,-1,-1,1,1,1,1};
-    psx_model(x,y,z,0);
-    for(i=0;i<8;i++){v[i].x=sx[i]*s;v[i].y=sy[i]*s;v[i].z=sz[i]*s;}
-    psx_quad3d(v[0],v[1],v[2],v[3],col); psx_quad3d(v[5],v[4],v[7],v[6],col);
-    psx_quad3d(v[4],v[0],v[3],v[7],col); psx_quad3d(v[1],v[5],v[6],v[2],col);
-    psx_quad3d(v[4],v[5],v[1],v[0],col); psx_quad3d(v[3],v[2],v[6],v[7],col);
+    unsigned int r = 0, b = 1u << 30, n = (unsigned)v;
+    while (b > n) b >>= 2;
+    while (b) { if (n >= r + b) { n -= r + b; r = (r >> 1) + b; } else r >>= 1; b >>= 2; }
+    return (fix)(r << 8);
 }
 
-static void serve(int toward_cpu)
+/* ── HARDWARE IDIOM: textures are 32x32 texel arrays painted in code at boot and uploaded once ── */
+/* needs: a TEX_SIZE*TEX_SIZE texel buffer; TEXEL(r,g,b) for a colour, TEXEL_CLEAR for a hole
+   (cutouts); up to TEX_SLOTS textures. Call before the first frame. */
+static void make_textures(void)
 {
-    bx = 0; bz = (NEAR_Z + FAR_Z) >> 1;
-    bvx = (psx_rand() & 1) ? FIXF(0.12f) : FIXF(-0.12f);
-    bvz = toward_cpu ? FIXF(0.45f) : FIXF(-0.45f);
-}
-
-static void reset_game(void) { px = 0; cx = 0; you = 0; cpu = 0; serve(1); }
-
-static void update(void)
-{
-    unsigned int pad = psx_pad();
-    if (pad & PAD_LEFT)  px -= FIXF(0.22f);
-    if (pad & PAD_RIGHT) px += FIXF(0.22f);
-    if (px < -COURT_HW) px = -COURT_HW; if (px > COURT_HW) px = COURT_HW;
-
-    /* cpu tracks the ball, capped */
-    { fix d = bx - cx; if (d > FIXF(0.16f)) d = FIXF(0.16f); if (d < -FIXF(0.16f)) d = -FIXF(0.16f); cx += d; }
-
-    bx += bvx; bz += bvz;
-    if (bx < -COURT_HW || bx > COURT_HW) bvx = -bvx;  /* side walls */
-
-    /* near paddle (player) */
-    if (bz <= NEAR_Z) {
-        fix d = bx - px; if (d < 0) d = -d;
-        if (d < FIX(2)) { bvz = -bvz; bz = NEAR_Z; bvx += (bx - px) >> 4; }
-        else { cpu++; if (cpu >= 7) { state = OVER; } else serve(1); }
+    int x, y;
+    for (y = 0; y < TEX_SIZE; y++) for (x = 0; x < TEX_SIZE; x++) {       /* table: pale blue with air holes */
+        int n = (int)(psx_rand() & 7), hole = ((x & 7) == 3 && (y & 7) == 3), edge = (x == 0 || y == 0);
+        texel t = TEXEL(214 + n, 228 + n, 244);
+        if (hole) t = TEXEL(150, 170, 200);
+        if (edge) t = TEXEL(196, 212, 232);
+        tex[y * TEX_SIZE + x] = t;
     }
-    /* far paddle (cpu) */
-    if (bz >= FAR_Z) {
-        fix d = bx - cx; if (d < 0) d = -d;
-        if (d < FIX(2)) { bvz = -bvz; bz = FAR_Z; }
-        else { you++; if (you >= 7) { state = OVER; } else serve(0); }
+    psx_texture(TEX_TABLE, tex);
+    for (y = 0; y < TEX_SIZE; y++) for (x = 0; x < TEX_SIZE; x++) {       /* crowd: rows of heads and shirts */
+        unsigned int r = psx_rand();
+        int row = y & 7, head = row < 3 && ((x + (y >> 3) * 2) & 3) < 2;
+        texel t = TEXEL(30, 30, 52);
+        if (head) t = TEXEL(200 + (r & 31), 160 + (r & 31), 130);
+        else if (row >= 3 && row < 7) {
+            static const unsigned char SHIRT[4][3] = { {200, 60, 60}, {60, 110, 200}, {230, 200, 70}, {70, 170, 110} };
+            const unsigned char *s = SHIRT[((x >> 2) + (y >> 3) * 3) & 3];
+            t = TEXEL(s[0], s[1], s[2]);
+        }
+        tex[y * TEX_SIZE + x] = t;
     }
-    prev_pad = pad;
+    psx_texture(TEX_CROWD, tex);
 }
 
-static void render(void)
+/* ── GAME LOGIC (clay): rules, physics and tuning - reshape freely ── */
+
+static void place_serve(int toward_you)
 {
-    Vec3 a,b,c,d;
-    psx_clear(RGB(20, 40, 30));
-    psx_camera(0, FIX(4), FIX(-1), 0, FIXF(-0.30f)); /* look down the court */
-
-    /* court floor */
-    a.x=-COURT_HW; a.y=0; a.z=NEAR_Z; b.x=COURT_HW; b.y=0; b.z=NEAR_Z;
-    c.x=COURT_HW;  c.y=0; c.z=FAR_Z;  d.x=-COURT_HW; d.y=0; d.z=FAR_Z;
-    psx_quad3d_nc(a,b,c,d, RGB(40, 90, 60));
-    /* center line */
-    a.x=-COURT_HW; a.z=(NEAR_Z+FAR_Z)>>1; b.x=COURT_HW; b.z=a.z;
-    c.x=COURT_HW; c.z=a.z+FIXF(0.3f); d.x=-COURT_HW; d.z=c.z;
-    a.y=FIXF(0.02f);b.y=a.y;c.y=a.y;d.y=a.y;
-    psx_quad3d_nc(a,b,c,d, RGB(220,220,220));
-
-    draw_cube_at(px, FIXF(0.5f), NEAR_Z, FIXF(0.9f), RGB(80, 180, 255)); /* you */
-    draw_cube_at(cx, FIXF(0.5f), FAR_Z,  FIXF(0.9f), RGB(255, 100, 80)); /* cpu */
-    draw_cube_at(bx, FIXF(0.5f), bz, FIXF(0.4f), RGB(255, 240, 120));    /* ball */
-
-    psx_number(40, 8, (unsigned)you, RGB(80, 180, 255));
-    psx_number(240, 8, (unsigned)cpu, RGB(255, 100, 80));
+    px = 0; pz = toward_you ? FIX(-3) : FIX(3); pvx = 0; pvz = 0;
+    mx = 0; mz = FIX(-9); cx = 0; cz = FIX(9); mvx = mvz = cvx = cvz = 0;
+    state = SERVE; wait = FPS;
 }
 
+static void new_match(void) { score_you = score_cpu = 0; place_serve(1); }
+
+/* push the puck out of a mallet and bounce it, adding the mallet's own motion */
+static void hit(fix ax, fix az, fix avx, fix avz)
+{
+    fix dx = px - ax, dz = pz - az, d2 = FMUL(dx, dx) + FMUL(dz, dz), reach = MALLET_R + PUCK_R, d, nx, nz, rel, sp;
+    if (d2 >= FMUL(reach, reach)) return;
+    d = fsqrt(d2);
+    if (d < FIXF(0.05f)) { dx = 0; dz = FIX(1); d = FIX(1); }
+    nx = FDIV(dx, d); nz = FDIV(dz, d);
+    px = ax + FMUL(nx, reach); pz = az + FMUL(nz, reach);             /* separate */
+    rel = FMUL(pvx - avx, nx) + FMUL(pvz - avz, nz);                  /* closing speed along the normal */
+    if (rel < 0) {
+        pvx -= FMUL(nx, rel) * 2; pvz -= FMUL(nz, rel) * 2;           /* reflect */
+        pvx += FMUL(avx, FIXF(0.6f)); pvz += FMUL(avz, FIXF(0.6f));   /* and take some of the swing */
+    }
+    sp = fsqrt(FMUL(pvx, pvx) + FMUL(pvz, pvz));
+    if (sp > FIXF(0.62f)) { pvx = FMUL(pvx, FDIV(FIXF(0.62f), sp)); pvz = FMUL(pvz, FDIV(FIXF(0.62f), sp)); }
+    if (sp < FIXF(0.12f)) { pvx += FMUL(nx, FIXF(0.14f)); pvz += FMUL(nz, FIXF(0.14f)); }
+}
+
+/* a computer player for one end of the table (side = 1 far end, -1 near end):
+   stay on the goal line while the puck is away; when it is in our half, get
+   behind it, line up, then drive through it toward the other goal */
+static void computer(fix *ax, fix *az, int side, fix pace)
+{
+    fix tx, tz, step = pace;
+    fix rel = side * pz, mine = side * *az;              /* distances measured toward our own end */
+    if (rel > 0 && state == RALLY) {
+        if (mine > rel + FIXF(0.9f) && fabs_(*ax - px) < FIXF(0.7f)) { tx = px; tz = side * (rel - FIX(2)); step = pace + FIXF(0.1f); }
+        else { tx = px; tz = side * (rel + FIXF(1.7f)); }
+    } else { tx = px >> 1; tz = side * FIX(9); }
+    *ax += clampf(tx - *ax, -step, step); *az += clampf(tz - *az, -step, step);
+    *ax = clampf(*ax, -HALF_W + MALLET_R, HALF_W - MALLET_R);
+    if (side > 0) *az = clampf(*az, MALLET_R, HALF_L - MALLET_R);
+    else *az = clampf(*az, -HALF_L + MALLET_R, -MALLET_R);
+}
+
+static void update(unsigned int pad, int demo)
+{
+    fix ox = mx, oz = mz;
+    clock++;
+    /* your mallet (the title screen plays it by itself) */
+    if (demo) computer(&mx, &mz, -1, FIXF(0.17f));
+    else {
+        if (pad & PAD_LEFT) mx -= FIXF(0.3f);
+        if (pad & PAD_RIGHT) mx += FIXF(0.3f);
+        if (pad & PAD_UP) mz += FIXF(0.3f);
+        if (pad & PAD_DOWN) mz -= FIXF(0.3f);
+        mx = clampf(mx, -HALF_W + MALLET_R, HALF_W - MALLET_R);
+        mz = clampf(mz, -HALF_L + MALLET_R, -MALLET_R);
+    }
+    mvx = mx - ox; mvz = mz - oz;
+
+    /* the computer sharpens up as you score */
+    ox = cx; oz = cz;
+    computer(&cx, &cz, 1, FIXF(0.15f) + FIXF(0.012f) * score_you);
+    cvx = cx - ox; cvz = cz - oz;
+
+    if (state == SERVE) { if (--wait <= 0) { state = RALLY; pvz = pz < 0 ? FIXF(-0.12f) : FIXF(0.12f); pvx = FIXF(0.05f); } return; }
+    if (state == GOAL) { if (--wait <= 0) { if (score_you >= WIN_SCORE || score_cpu >= WIN_SCORE) { state = OVER; } else place_serve(last_scorer == 0); } }
+
+    /* the puck: glide, bounce off the side boards, score or bounce at the ends */
+    px += pvx; pz += pvz;
+    if (px > HALF_W - PUCK_R) { px = HALF_W - PUCK_R; pvx = -pvx; }
+    if (px < -HALF_W + PUCK_R) { px = -HALF_W + PUCK_R; pvx = -pvx; }
+    if (state == RALLY) {
+        hit(mx, mz, mvx, mvz);
+        hit(cx, cz, cvx, cvz);
+        if (fabs_(pz) > HALF_L - PUCK_R) {
+            if (fabs_(px) < GOAL_HALF - FIXF(0.2f)) {
+                if (fabs_(pz) > HALF_L + FIX(1)) {             /* fully in */
+                    last_scorer = pz > 0 ? 0 : 1;
+                    if (last_scorer == 0) score_you++; else score_cpu++;
+                    state = GOAL; wait = 2 * FPS;
+                }
+            } else { pz = pz > 0 ? HALF_L - PUCK_R : -HALF_L + PUCK_R; pvz = -pvz; }
+        }
+    } else if (fabs_(pz) > HALF_L + FIX(2)) { pvx = pvz = 0; }
+}
+
+/* ── HARDWARE IDIOM: frame order and surface layers ── */
+/* needs: every frame goes clear -> backdrop -> solid 3D -> half-transparent 3D -> HUD ->
+   psx_vsync, and floors / things painted on them / blob shadows are tagged with psx_layer.
+   The PS1 sorts polygons by distance (the layer nudges the sort); the N64 has a Z-buffer
+   (the layer picks its decal mode). Keep both rules and the same code draws right on both. */
+static void box_at(fix x, fix y, fix z, fix hx, fix hy, fix hz, color c)
+{ psx_model(x, y, z, 0); psx_box(hx, hy, hz, c); }
+
+static void shadow_at(fix x, fix z, fix r)
+{
+    psx_model(x, FIXF(0.03f), z, 0);
+    psx_layer(LAYER_SHADOW); psx_blend(1);
+    psx_quad3d(V(-r, 0, r), V(r, 0, r), V(r, 0, -r), V(-r, 0, -r), RGB(0, 0, 40));
+    psx_blend(0); psx_layer(LAYER_OBJECT);
+}
+
+static void draw_mallet(fix x, fix z, color c)
+{
+    shadow_at(x + FIXF(0.2f), z - FIXF(0.2f), FIXF(1.05f));
+    box_at(x, FIXF(0.22f), z, MALLET_R, FIXF(0.22f), MALLET_R, c);
+    box_at(x, FIXF(0.72f), z, FIXF(0.38f), FIXF(0.32f), FIXF(0.38f), psx_mix(c, RGB(255, 255, 255), 90));
+}
+
+static void draw_world(void)
+{
+    int i, k;
+    color line = RGB(60, 110, 220), red = RGB(220, 60, 60);
+    fix sway = FMUL(psx_sin(FIX(clock)), FIXF(0.6f));          /* the camera breathes a little */
+
+    psx_camera(sway + (px >> 3), FIXF(10.5f), FIX(-21), 0, FIX(-17));
+    psx_clear(DARK);
+    psx_backdrop(0, SCREEN_H, RGB(8, 10, 26), RGB(44, 48, 92));      /* the hall floor is just the backdrop */
+    psx_fog(0, 0, 0);
+    psx_model(0, 0, 0, 0);
+
+    /* stands: two sloped banks of crowd either side, one behind the far goal */
+    psx_layer(LAYER_GROUND);
+    for (i = -3; i < 3; i++)
+        for (k = 0; k < 2; k++) {
+            fix z0 = FIX(i * 5), z1 = z0 + FIX(5), y0 = FIX(k * 3), y1 = y0 + FIX(3), x0 = FIX(9 + k * 3), x1 = x0 + FIX(3);
+            color lo = RGB(110 - k * 20, 110 - k * 20, 120), hi = RGB(84 - k * 20, 84 - k * 20, 100);
+            psx_tquad(TEX_CROWD, V(x1, y1, z1), V(x1, y1, z0), V(x0, y0, z0), V(x0, y0, z1), hi, hi, lo, lo);
+            psx_tquad(TEX_CROWD, V(-x1, y1, z0), V(-x1, y1, z1), V(-x0, y0, z1), V(-x0, y0, z0), hi, hi, lo, lo);
+        }
+    for (i = -3; i < 3; i++) {
+        fix x0 = FIX(i * 4), x1 = x0 + FIX(4);
+        psx_tquad(TEX_CROWD, V(x0, FIX(6), FIX(22)), V(x1, FIX(6), FIX(22)), V(x1, 0, FIX(16)), V(x0, 0, FIX(16)),
+                  RGB(70, 70, 90), RGB(70, 70, 90), RGB(100, 100, 112), RGB(100, 100, 112));
+    }
+    /* the table: 6 x 8 textured tiles, brighter under the centre lights */
+    for (i = 0; i < 8; i++)
+        for (k = 0; k < 6; k++) {
+            fix x = FIX(k * 2 - 6), z = FIX(i * 3 - 12);
+            int a = 116 + (i == 3 || i == 4 ? 12 : 0), b = 116 + (i == 2 || i == 3 || i == 4 || i == 5 ? 12 : 0);
+            psx_tquad(TEX_TABLE, V(x, 0, z + FIX(3)), V(x + FIX(2), 0, z + FIX(3)), V(x + FIX(2), 0, z), V(x, 0, z),
+                      RGB(a, a, a), RGB(a, a, a), RGB(b, b, b), RGB(b, b, b));
+        }
+    /* painted lines: centre line, two goal creases */
+    psx_layer(LAYER_DECAL);
+    psx_gquad(V(-HALF_W, FIXF(0.02f), FIXF(0.3f)), V(HALF_W, FIXF(0.02f), FIXF(0.3f)), V(HALF_W, FIXF(0.02f), FIXF(-0.3f)), V(-HALF_W, FIXF(0.02f), FIXF(-0.3f)), red, red, red, red);
+    for (k = -1; k <= 1; k += 2) {
+        fix z0 = k * FIXF(11.9f), z1 = k * FIXF(9.6f), a = k > 0 ? z0 : z1, b = k > 0 ? z1 : z0;
+        psx_gquad(V(-GOAL_HALF, FIXF(0.02f), a), V(GOAL_HALF, FIXF(0.02f), a), V(GOAL_HALF, FIXF(0.02f), b), V(-GOAL_HALF, FIXF(0.02f), b),
+                  psx_mix(line, RGB(255, 255, 255), 150), psx_mix(line, RGB(255, 255, 255), 150), line, line);
+    }
+    psx_layer(LAYER_OBJECT);
+
+    /* boards: long side rails in three pieces each, end rails either side of the goal mouths */
+    for (i = -1; i <= 1; i++) {
+        box_at(-HALF_W - FIXF(0.3f), FIXF(0.3f), FIX(i * 8), FIXF(0.3f), FIXF(0.4f), FIX(4), BOARD);
+        box_at(HALF_W + FIXF(0.3f), FIXF(0.3f), FIX(i * 8), FIXF(0.3f), FIXF(0.4f), FIX(4), BOARD);
+    }
+    for (k = -1; k <= 1; k += 2) {
+        fix z = k * (HALF_L + FIXF(0.3f)), w = (HALF_W - GOAL_HALF) / 2 + FIXF(0.3f);
+        color goalc = k > 0 ? RGB(240, 200, 60) : RGB(70, 200, 240);
+        box_at(-GOAL_HALF - w + FIXF(0.0f), FIXF(0.3f), z, w, FIXF(0.4f), FIXF(0.3f), BOARD);
+        box_at(GOAL_HALF + w, FIXF(0.3f), z, w, FIXF(0.4f), FIXF(0.3f), BOARD);
+        box_at(0, FIXF(0.95f), z + k * FIXF(0.9f), GOAL_HALF, FIXF(0.12f), FIXF(0.12f), goalc);       /* goal back bar */
+        box_at(-GOAL_HALF, FIXF(0.5f), z + k * FIXF(0.45f), FIXF(0.12f), FIXF(0.5f), FIXF(0.5f), goalc);
+        box_at(GOAL_HALF, FIXF(0.5f), z + k * FIXF(0.45f), FIXF(0.12f), FIXF(0.5f), FIXF(0.5f), goalc);
+    }
+
+    draw_mallet(cx, cz, RGB(240, 190, 50));
+    if (state != GOAL || (wait & 8)) {                     /* the puck fades in and out after a goal */
+        shadow_at(px + FIXF(0.12f), pz - FIXF(0.12f), FIXF(0.55f));
+        psx_model(px, FIXF(0.14f), pz, FIX(clock * 5));
+        psx_box(PUCK_R, FIXF(0.13f), PUCK_R, RGB(30, 30, 36));
+        psx_model(px, FIXF(0.28f), pz, FIX(clock * 5));
+        psx_box(FIXF(0.3f), FIXF(0.02f), FIXF(0.3f), RGB(240, 90, 60));
+    }
+    draw_mallet(mx, mz, RGB(60, 190, 240));
+}
+
+static void draw_hud(void)
+{
+    psx_panel(100, 6, 120, 26, RGB(10, 14, 40));
+    psx_text(106, 9, "YOU", RGB(110, 210, 250));
+    psx_text(190, 9, "CPU", RGB(250, 200, 80));
+    { char a[2], b[2]; a[0] = (char)('0' + score_you); a[1] = 0; b[0] = (char)('0' + score_cpu); b[1] = 0;
+      psx_text_big(132, 11, 2, a, RGB(255, 255, 255)); psx_text(157, 15, "-", RGB(200, 200, 220)); psx_text_big(170, 11, 2, b, RGB(255, 255, 255)); }
+    if (state == GOAL) psx_text_big(118, 60, 3, "GOAL", last_scorer == 0 ? RGB(110, 210, 250) : RGB(250, 200, 80));
+    if (state == SERVE) psx_text(136, 44, "READY", RGB(255, 255, 255));
+}
+
+/* ── GAME LOGIC (clay): the title / play / game-over state machine ── */
 int main(void)
 {
     psx_init();
-    psx_srand(0x5A11);
-    state = TITLE; prev_pad = 0;
+    psx_srand(0x51A9);
+    make_textures();
+    psx_light(FIXF(-0.3f), FIX(1), FIXF(-0.6f), 120);
+    new_match();
+    state = RALLY; pvz = FIXF(0.2f); pvx = FIXF(0.1f);
+    { int title = 1; prev_pad = 0;
     for (;;) {
         unsigned int pad = psx_pad();
-        if (state == TITLE) {
-            static fix t; t += FIX(3);
-            psx_clear(RGB(15, 30, 25));
-            psx_camera(0, 0, FIX(-1), 0, 0);
-            draw_cube_at(0, 0, FIX(6), FIX(1), RGB(80, 180, 255));
-            if ((pad & PAD_START) && !(prev_pad & PAD_START)) { reset_game(); state = PLAY; }
-            prev_pad = pad;
-        } else if (state == PLAY) { update(); render(); }
-        else {
-            psx_clear(RGB(8, 20, 16));
-            psx_number(120, 100, (unsigned)you, RGB(80, 180, 255));
-            psx_number(160, 100, (unsigned)cpu, RGB(255, 100, 80));
-            if ((pad & PAD_START) && !(prev_pad & PAD_START)) { reset_game(); state = PLAY; }
-            prev_pad = pad;
+        int start = (pad & PAD_START) && !(prev_pad & PAD_START);
+        if (title) {
+            /* attract mode: the match plays itself behind the title */
+            update(0, 1);
+            if (state == OVER) new_match();
+            draw_world();
+            psx_text_big(70, 36, 3, "SLAM COURT", RGB(255, 226, 80));
+            psx_text(98, 68, "AIR HOCKEY, FIRST TO 7", RGB(255, 255, 255));
+            psx_text(110, 204, "PRESS START", psx_mix(RGB(255, 255, 255), RGB(110, 140, 200), (psx_sin(FIX(clock * 4)) >> 9) + 128));
+            if (start) { title = 0; new_match(); }
+        } else {
+            if (state != OVER) update(pad, 0); else clock++;
+            draw_world();
+            draw_hud();
+            if (state == OVER) {
+                psx_panel(60, 84, 200, 70, RGB(10, 14, 40));
+                psx_text_big(score_you > score_cpu ? 98 : 92, 94, 2, score_you > score_cpu ? "YOU WIN!" : "CPU WINS", score_you > score_cpu ? RGB(110, 230, 160) : RGB(255, 130, 100));
+                psx_text(92, 130, "START FOR A REMATCH", RGB(255, 255, 255));
+                if (start) new_match();
+            }
         }
+        prev_pad = pad;
         psx_vsync();
-    }
+    } }
     return 0;
 }

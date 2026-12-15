@@ -1,7 +1,7 @@
 // Tool registry harvester - the single source the HTTP route/skill/OpenAPI
 // surfaces build from.
 //
-// The MCP path registers 32 tools via registerTools(server, z, sessionKey),
+// The MCP path registers 38 tools via registerTools(server, z, sessionKey),
 // where `server` is an McpServer and each handler closes over `sessionKey` for
 // per-session host isolation. The HTTP surfaces (POST /tool/{name},
 // /skills/romdev/SKILL.md, /openapi.json, /documentation) want the EXACT same handlers,
@@ -16,9 +16,12 @@
 
 import { z } from "zod";
 import { registerTools } from "../mcp/tools/index.js";
+import { enterCall } from "../mcp/exclusive-gate.js";
 import { withClearToolErrors } from "../mcp/util.js";
 import { observer, summarizeForLog, extractImages, pushObserverFrame } from "../observer/bus.js";
+import { noteToolCall } from "../mcp/autoplay.js";
 import { getHostOrNull } from "../mcp/state.js";
+import { floodWarning } from "../observer/request-stats.js";
 
 /**
  * Build a tool registry for a given session key. Each entry's handler closes
@@ -26,9 +29,12 @@ import { getHostOrNull } from "../mcp/state.js";
  * as an MCP session).
  *
  * @param {string} sessionKey  per-agent session id (randomUUID); scopes the host
+ * @param {{wrap?: (server: object, sessionKey: string) => void}} [opts]
+ *   wrap: patch the capture's `.tool()` before registration (the server uses
+ *   it to run handlers in the session's host runner, src/mcp/host-runners.js)
  * @returns {Map<string, {name:string, description:string, handler:Function, inputSchema:any, shape:any}>}
  */
-export function buildToolRegistry(sessionKey) {
+export function buildToolRegistry(sessionKey, opts = {}) {
   /** @type {Map<string, any>} */
   const tools = new Map();
 
@@ -59,6 +65,7 @@ export function buildToolRegistry(sessionKey) {
   // Same wrap the MCP server gets: clean errors + strict schema stamped onto
   // _registeredTools[name].inputSchema.
   withClearToolErrors(capture, z);
+  if (typeof opts.wrap === "function") opts.wrap(capture, sessionKey);
   registerTools(capture, z, sessionKey);
 
   // After registration, _registeredTools[name].inputSchema holds the strict
@@ -88,9 +95,23 @@ export function buildToolRegistry(sessionKey) {
  * @param {object} args  the request body
  * @returns {Promise<{ok:true, result:any}|{ok:false, error:string}>}
  */
-export async function runTool(tool, args, sessionKey) {
+/**
+ * @param {{signal?: AbortSignal}} [extra] signal: aborts when the caller is gone
+ *   (the HTTP route ties it to the request's connection), so a host process
+ *   still running a call nobody waits for is ended instead of burning a CPU.
+ */
+export async function runTool(tool, args, sessionKey, extra = {}) {
+  // A timing run elsewhere holds other sessions' calls here (mcp/exclusive-gate.js).
+  const leave = await enterCall(sessionKey ?? "http", tool.name);
+  try { return await runToolInner(tool, args, sessionKey, extra); } finally { leave(); }
+}
+
+async function runToolInner(tool, args, sessionKey, extra = {}) {
   const a = args ?? {};
   const startedAt = Date.now();
+  // A real-time host({op:'play'}) run on this session ends when the agent
+  // drives again (autoplay.js) - the same rule as the MCP path.
+  try { noteToolCall(sessionKey, tool.name, a); } catch { /* never blocks a call */ }
   // Emit the SAME `call` event the MCP path's observer middleware emits, so the
   // /livestream view updates for HTTP/skill tool calls too (the MCP path wraps
   // server.tool with installObserverMiddleware; the HTTP path runs handlers
@@ -149,14 +170,14 @@ export async function runTool(tool, args, sessionKey) {
     effectiveArgs = parsed.data;
   }
   try {
-    const r = await tool.handler(effectiveArgs, {});
+    const r = await tool.handler(effectiveArgs, extra.signal ? { signal: extra.signal } : {});
     // Re-resolve the platform AFTER the handler: a call like loadMedia /
     // build({output:'run'}) sets it during the call, so the post-call value
     // correctly labels this call's event + frame (the pre-call value was null).
     try { platform = getHostOrNull(sessionKey)?.status?.platform ?? platform; } catch { /* keep */ }
     // Unwrap the MCP content envelope to plain JSON for HTTP clients.
     if (r && r.isError) {
-      const text = r.content?.[0]?.text ?? "tool error";
+      const text = r.content?.[0]?.text || "tool error with no message";
       emit({ ok: false, error: text });
       return { ok: false, error: text };
     }
@@ -209,6 +230,8 @@ export async function runTool(tool, args, sessionKey) {
         return { ok: false, error: err, result: parsed };
       }
       emit({ ok: true, result: summarizeForLog(parsed), ...(images.length ? { images } : {}) });
+      const flood = floodWarning(sessionKey, tool.name);
+      if (flood && parsed && typeof parsed === "object" && !Array.isArray(parsed)) parsed.floodWarning = flood;
       return { ok: true, result: parsed };
     }
     // image / multi-part content: hand back the raw content array.

@@ -1,14 +1,14 @@
 # PlayStation (PS1) - source you can read
 
-Trust hierarchy (try in order before filing a feedback round):
+Trust hierarchy (try in order before filing an issue):
 
 1. **Bundled examples** (`examples/ps1/{shmup,platformer,puzzle,racing,sports}/main.c` +
    `sprite_move/`) - verified building + rendering on the GPU. Start here.
 2. **Bundled helper lib source** (`src/platforms/ps1/lib/c/psx.c` + `psx.h`) - the GPU
-   front end. Read this when a primitive renders wrong: it shows how the software-3D
-   transform feeds **GP0 GPU primitives** (the real console path - the GPU rasterizes the
-   command stream; this is NOT a software framebuffer). The GP0 `0x60` rect-vs-poly gotcha
-   is in here + TROUBLESHOOTING.
+   front end. Read this when a primitive renders wrong: it shows the GTE transform, the
+   ordering table and the **GP0 GPU primitives** it emits (the real console path - the
+   GPU rasterizes the command stream; this is NOT a software framebuffer). The GP0 `0x60`
+   rect-vs-poly gotcha is in here + TROUBLESHOOTING.
 3. **The core source** (NOT bundled - fetch on demand):
 
    | What | Upstream |
@@ -16,7 +16,7 @@ Trust hierarchy (try in order before filing a feedback round):
    | beetle-psx (Mednafen PSX, libretro, HW renderer) | https://github.com/libretro/beetle-psx-libretro |
    | R3000A CPU / SPU / GPU internals | (in the beetle tree: `mednafen/psx/cpu.c`, `spu.c`, `gpu.cpp`) |
 
-   The cpuState/audioDebug exports we patch in (`romdev_mips_regs_get`,
+   The cpu({op:'read'}) and audioDebug exports romdev patches in (`romdev_mips_regs_get`,
    `romdev_spu_get`) live in `scripts/patches/romdev-snippets/beetle-psx-regsnap.c` +
    `beetle-psx-spu.c`.
 

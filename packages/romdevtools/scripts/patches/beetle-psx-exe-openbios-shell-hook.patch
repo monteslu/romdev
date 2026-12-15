@@ -1,0 +1,26 @@
+--- a/libretro.c
++++ b/libretro.c
+@@ -2823,8 +2823,21 @@
+ 
+    memcpy(&TextMem[TextStart - TextMem_Start], data + 0x800, TextSize);
+ 
+-   /* BIOS patch */
+-   MASMEM_WriteU32(BIOSROM, 0x6990, (3 << 26) | ((0xBF001000 >> 2) & ((1 << 26) - 1)));
++   /* BIOS patch: replace the call that starts the BIOS shell with a call to the
++    * loader stub below. The Sony BIOS makes that call at ROM offset 0x6990.
++    * romdev: the embedded OpenBIOS makes it at 0x6F50 (jal 0xBFC075CC, its
++    * startShell) and has unrelated code at 0x6990, so with the Sony offset alone
++    * a PS-X EXE never started under OpenBIOS: the core sat in the OpenBIOS shell
++    * (a spinning cube) and RAM at 0x80010000 stayed zero. */
++   {
++      const uint32_t call_stub = (3 << 26) | ((0xBF001000 >> 2) & ((1 << 26) - 1));
++      const uint32_t openbios_shell_call = (3 << 26) | ((0xBFC075CC >> 2) & ((1 << 26) - 1));
++
++      if (MASMEM_ReadU32(BIOSROM, 0x6F50) == openbios_shell_call)
++         MASMEM_WriteU32(BIOSROM, 0x6F50, call_stub);
++      else
++         MASMEM_WriteU32(BIOSROM, 0x6990, call_stub);
++   }
+ 
+    po = &PIOMem->data8[0x0800];
+ 

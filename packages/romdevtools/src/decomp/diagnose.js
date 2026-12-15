@@ -293,13 +293,13 @@ export function groupResiduals(target, candidate, strict, { gap = 3 } = {}) {
  *
  * Every verdict carries a confidence and the reason, because "scheduling" and
  * "register allocation" call for completely different experiments and a
- * confident wrong label costs more than an honest "unclassified".
+ * confident wrong label costs more than a plain "unclassified".
  */
 export function classifyGroup(group, target, candidate) {
   const idx = group.indices;
   const ta = idx.map((i) => target[i]).filter(Boolean);
   const ca = idx.map((i) => candidate[i]).filter(Boolean);
-  const ev = {};
+  const _ev = {};
 
   // A relocation spelling difference: identical words AND identical decoded
   // text, differing only in how the relocation is named. Testing the word

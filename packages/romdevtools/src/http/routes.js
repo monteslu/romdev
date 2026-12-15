@@ -18,7 +18,7 @@
 // (the app already mounts localhostHostValidation()).
 
 import { buildToolRegistry, runTool, toolJsonSchema } from "./tool-registry.js";
-import { buildSkillDoc } from "./skill-doc.js";
+import { liveSkillDoc } from "./skill-doc.js";
 import { schemaForTarget, filterableTargets } from "./schema-subset.js";
 import { swaggerHtml, swaggerAsset } from "./swagger.js";
 import { observer } from "../observer/bus.js";
@@ -43,9 +43,9 @@ export let _httpSessionsByAgent = () => ({});
  * Mount the HTTP tool surface on an Express app.
  * @param {import('express').Express} app
  * @param {object} [opts]
- * @param {string} [opts.agentsBody]  the channel-neutral AGENTS.md body (for the skill doc)
  * @param {string} [opts.version]     package version (for OpenAPI info)
  * @param {number} [opts.idleMs]      session idle timeout (default 30m)
+ * @param {(server: object, sessionKey: string) => void} [opts.wrapRegistry]  passed to buildToolRegistry
  */
 export function mountHttpToolRoutes(app, opts = {}) {
   const version = opts.version ?? "0.0.0";
@@ -107,7 +107,7 @@ export function mountHttpToolRoutes(app, opts = {}) {
         if (!victim) break;
         dropSession(victim, "evicted at session cap");
       }
-      s = { registry: buildToolRegistry(sessionKey), lastSeen: Date.now(), sticky, created: true };
+      s = { registry: buildToolRegistry(sessionKey, { wrap: opts.wrapRegistry }), lastSeen: Date.now(), sticky, created: true };
       sessions.set(sessionKey, s);
       log.debug(`[http] session ${sessionKey.slice(0, 8)} created (${sessions.size} active)`);
       // Surface sticky sessions in /livestream (like the MCP path does on init).
@@ -196,7 +196,12 @@ export function mountHttpToolRoutes(app, opts = {}) {
     }
     // echo the session id back (convenience for clients that log it)
     res.setHeader(SESSION_HEADER, sessionKey);
-    const out = await runTool(tool, req.body, sessionKey);
+    // The caller hanging up (a killed job, a client timeout) aborts the call:
+    // with host processes that ends the session's process, instead of leaving
+    // it to finish (or spin in a cart's load) for nobody until the watchdog.
+    const gone = new AbortController();
+    res.on("close", () => { if (!res.writableFinished) gone.abort(); });
+    const out = await runTool(tool, req.body, sessionKey, { signal: gone.signal });
     // A DECLARED agent opening a NEW session gets reminded of what it already
     // holds. This is the fixable half of "an agent keeps minting sessions and
     // forgetting them": the server cannot know intent, but it can put the
@@ -283,13 +288,14 @@ export function mountHttpToolRoutes(app, opts = {}) {
   //   /skills/romdev/SKILL.md  - primary: full disk mirror (~/.claude/skills/romdev/SKILL.md)
   //   /romdev/SKILL.md         - alias: the <name>/SKILL.md tail
   //   /romdev-skill.md         - alias: flat form (older refs)
-  const serveSkill = (req, res) => {
-    const md = buildSkillDoc({
-      registry: metaRegistry,
-      agentsBody: opts.agentsBody ?? "",
-      version,
-    });
-    res.type("text/markdown").send(md);
+  // ONE skill document: served here, and written to disk by
+  // decomp({op:'skill', action:'write'}), both through liveSkillDoc().
+  const serveSkill = async (req, res) => {
+    try {
+      res.type("text/markdown").send(await liveSkillDoc());
+    } catch (e) {
+      res.status(500).type("text/plain").send(`could not build the skill document: ${e?.message ?? e}`);
+    }
   };
   app.get("/skills/romdev/SKILL.md", serveSkill);
   app.get("/romdev/SKILL.md", serveSkill);

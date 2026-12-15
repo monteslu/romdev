@@ -10,14 +10,41 @@
 
 import { getHost } from "../state.js";
 import { jsonContent, safeTool, parseHexBytes } from "../util.js";
+import { runDebugCommand, runDebugCommands } from "../../host/debug-channel.js";
+import { bytesText } from "./step-fields.js";
 
 const INLINE_HEX_LIMIT = 4096;
+
+/** A bytes field comes back from CartHost as a Uint8Array, which JSON turns
+ *  into an object with one key per byte (a 256-byte command buffer printed
+ *  as 256 lines). Render it as hex, plus the text up to the first NUL when
+ *  that prefix is printable: most byte fields are strings. */
+const BYTES_LIST_CAP = 256;
+function renderBytes(v, cap = Infinity) {
+  if (!v || !(v.bytes instanceof Uint8Array)) return v;
+  const b = Buffer.from(v.bytes);
+  const nul = b.indexOf(0);
+  const head = b.subarray(0, nul < 0 ? b.length : nul);
+  const printable = head.every((c) => c === 9 || c === 10 || c === 13 || (c >= 32 && c < 127));
+  const { bytes: _b, ...rest } = v;
+  if (b.length > cap) {
+    // a listing of every field must stay readable: a 256 KB mailbox printed
+    // as hex overflowed tool output; read it by name for the full contents
+    return { ...rest, length: b.length, truncated: true, ...(printable ? { text: head.subarray(0, cap).toString("latin1") } : { hex: b.subarray(0, cap).toString("hex") }),
+      note: `${b.length} bytes: read it with wasm({op:'read', name}) for the whole field` };
+  }
+  return { ...rest, length: b.length, hex: b.toString("hex"), ...(printable ? { text: head.toString("latin1") } : {}) };
+}
 
 /** Decode a named debug field to {value} or {values}/{bytes}, dropping the
  *  redundant name/type the caller already has from the field descriptor. */
 function decodeName(host, fieldName) {
-  const v = host.readDebugValue(fieldName);
+  const raw = host.readDebugValue(fieldName);
+  const v = renderBytes(raw, BYTES_LIST_CAP); /* the debugState listing */
   const { name: _n, type: _t, ...rest } = v;
+  // a bytes field's `value` is its text, exactly as `fields` on the range ops reads it (step-fields.js:
+  // UTF-8 up to the last non-zero byte, '' when empty), so the listing and a range read agree
+  if (raw && raw.bytes instanceof Uint8Array) rest.value = bytesText(raw.bytes.length > BYTES_LIST_CAP ? raw.bytes.subarray(0, BYTES_LIST_CAP) : raw.bytes);
   return rest;
 }
 
@@ -44,25 +71,35 @@ export function registerWasmInspectTools(server, z, sessionKey) {
     "resolution vs actual? manifest shape) → {conforms, issues[]} with each issue naming the fix. The one failure " +
     "you can't diagnose from your own source (the code compiled; the cart still won't run). Language-agnostic - the " +
     "wasmcart analogue of 'is this a valid iNES header'.\n" +
-    "• 'info' - the running instance's WCInfo (abi, width, height, fbPtr, savePtr/saveSize): manifest-vs-reality.\n" +
+    "• 'info' - the running instance's WCInfo (abi, width, height, fbPtr, savePtr/saveSize): manifest-vs-reality; and `memory`: the cart's linear memory now (bytes, pages; also its peak, wasm memory never shrinks), its declared ceiling (maxPages, maxBytes), headroomBytes and nearCeiling. A cart that traps `unreachable` near its ceiling has usually failed a memory.grow; a trap in a step names the memory it had. Over a range: fields:['wasm.memory'] on frame({op:'step'}) and the other range ops.\n" +
     "• 'exports' - the module's exported functions/globals/memory/tables (+ abiComplete): 'did my build produce the " +
     "right ABI surface'.\n" +
     "• 'debugState' - the cart's OPT-IN named debug table (wasmcart debug ABI): the values the cart chose to expose " +
     "BY NAME (player_x, hp, ...), each with type + current value. The source-level view an emulator can't give - reading " +
     "`player_x` instead of a raw offset. Only present when the cart set WC_FLAG_DEBUG + exports wc_debug_state(); " +
     "otherwise says so.\n" +
-    "• 'read' {name} OR {offset,length} / 'write' {name,value} OR {offset,hex|base64} - with `name`, resolves a debug " +
+    "• 'read' {name} OR {offset,length} / 'write' {name,value} OR {name,hex} (a bytes field) OR {offset,hex|base64} - with `name`, resolves a debug " +
     "field to its offset+type and reads/writes it DECODED (the preferred path when the cart exposes debug state). With " +
     "`offset`, peeks/pokes the RAW heap byte-wise (the fallback: raw offsets are opaque without the debug table, and " +
     "you own the source, so prefer `name`).\n" +
     "• 'events' - DRAIN the frame-stamped debug event trace: wc_log lines ({frame, text}) and wc_debug_mark(id) " +
     "annotations ({frame, id}) the cart emitted since the last drain. The navigable timeline of a run ('level " +
-    "loaded at frame 312') - pull-model, clears on read. wasmcart 0.5.0+.\n" +
+    "loaded at frame 312') - pull-model, clears on read.\n" +
     "• 'save' - the cart's declared save-data bytes (savePtr/saveSize), to assert a game persisted what it should.\n" +
+    "• 'command' {text} - the DEBUG CHANNEL: ask a running cart a question it answers itself (scene tree, get/set a " +
+    "property by path, spawn/free nodes, stats...). Convention, no ABI change: the cart exposes bytes fields `dbg.cmd` " +
+    "and `dbg.reply` plus u32 fields `dbg.cmd_seq`, `dbg.reply_seq`, `dbg.reply_len` in its debug table; this op writes " +
+    "`text` to dbg.cmd, bumps dbg.cmd_seq, steps frames until dbg.reply_seq catches up (the cart answers at the start of " +
+    "its next frame, so ONE frame runs per command; pause the game first if that matters), and returns the reply " +
+    "(parsed as JSON when it is JSON). `help` lists a cart's commands. Only carts built with a debug channel answer. " +
+    "`texts:[...]` sends several in ONE call, in order (replies[] back, stopping at the first error reply); never a call per command.\n" +
     "REFUSES on an emulator host (use disasm/symbols/memory there).",
     {
-      op: z.enum(["conformance", "info", "exports", "debugState", "events", "read", "write", "save"])
-        .describe("conformance = spec-validation verdict; info = running WCInfo; exports = module export list; debugState = the cart's opt-in named debug fields; events = drain the frame-stamped wc_log/wc_debug_mark trace; read/write = a named debug field (`name`) OR the raw heap (`offset`); save = declared save-data bytes."),
+      op: z.enum(["conformance", "info", "exports", "debugState", "events", "read", "write", "save", "command"])
+        .describe("conformance = spec-validation verdict; info = running WCInfo; exports = module export list; debugState = the cart's opt-in named debug fields; events = drain the frame-stamped wc_log/wc_debug_mark trace; read/write = a named debug field (`name`) OR the raw heap (`offset`); save = declared save-data bytes; command = send `text` over the cart's debug channel and return its reply."),
+      text: z.string().optional().describe("op=command: the request, e.g. 'tree', 'get /root/Level/Player position', 'set /root/Level/Player position vec3(0, 2, 0)', 'help'."),
+      texts: z.array(z.string()).min(1).max(1000).optional().describe("op=command: SEVERAL requests in ONE call, in order, each answered before the next (a frame or so each, counted): ['pause', 'hud', 'hud labels 0', 'resume']. Returns replies[{text, reply, framesRun}] and the total framesRun. Stops at the first reply that is an error ({error}) and fails naming that text and the replies before it. Screenshots or reads between commands at chosen frames: the looks option of frame({op:'step'}) / input({op:'sequence'}) / input({op:'policy'})."),
+      maxFrames: z.number().int().min(1).max(600).default(8).describe("op=command: frames to step at most while waiting for the reply."),
       name: z.string().optional().describe("op=read/write: a debug field name from debugState (resolves to offset+type, reads/writes DECODED). Preferred over `offset` when the cart exposes debug state."),
       value: z.number().optional().describe("op=write: the value to write to the named scalar debug field (use with `name`)."),
       offset: z.number().int().min(0).optional().describe("op=read/write: RAW byte offset into the cart's WASM linear memory (fallback when there's no named field)."),
@@ -71,8 +108,21 @@ export function registerWasmInspectTools(server, z, sessionKey) {
       base64: z.string().optional().describe("op=write: bytes as base64 (alternative to hex) - raw-offset write."),
       inline: z.boolean().default(false).describe(`op=read: for reads >${INLINE_HEX_LIMIT}B, return hex in the response anyway.`),
     },
-    safeTool(async ({ op, name, value, offset, length, hex, base64, inline }) => {
+    safeTool(async ({ op, name, value, offset, length, hex, base64, inline, text, texts, maxFrames }) => {
       const host = requireWasmHost(sessionKey);
+
+      if (op === "command" && texts != null) {
+        if (text != null) throw new Error("wasm({op:'command'}): pass `text` (one request) OR `texts` (several in order), not both.");
+        return jsonContent(await runDebugCommands(host, texts, maxFrames, "wasm({op:'command'})"));
+      }
+      if (op === "command") {
+        if (text == null) throw new Error("wasm({op:'command'}): pass `text` (try 'help'), or `texts` for several requests in one call.");
+        try {
+          return jsonContent(await runDebugCommand(host, text, maxFrames));
+        } catch (e) {
+          throw new Error(`wasm({op:'command'}): ${e.message}`);
+        }
+      }
 
       if (op === "conformance") {
         return jsonContent({
@@ -84,7 +134,7 @@ export function registerWasmInspectTools(server, z, sessionKey) {
       if (op === "info") {
         const info = host.getInfo();
         if (!info) throw new Error("wasm({op:'info'}): no WCInfo - is a cart loaded and stepped once?");
-        return jsonContent({ info, manifest: host.getManifest?.() ?? null });
+        return jsonContent({ info, memory: host.wasmMemoryInfo?.() ?? null, manifest: host.getManifest?.() ?? null });
       }
 
       if (op === "exports") {
@@ -131,10 +181,26 @@ export function registerWasmInspectTools(server, z, sessionKey) {
       }
 
       if (op === "read" && name != null) {
-        return jsonContent({ ...host.readDebugValue(name) });
+        const raw = host.readDebugValue(name);
+        return jsonContent({ ...renderBytes(raw), ...(raw && raw.bytes instanceof Uint8Array ? { value: bytesText(raw.bytes) } : {}) });
+      }
+      if (op === "write" && name != null && value == null && (hex != null || base64 != null)) {
+        // A bytes field written by name: the descriptor bounds the write, so a
+        // harness never needs the raw offset (which moves on every rebuild).
+        const field = (host.readDebugState?.() ?? []).find((f) => f.name === name);
+        if (!field) throw new Error(`wasm({op:'write', name}): the cart has no debug field '${name}'.`);
+        if (field.type !== 8) {
+          throw new Error(`wasm({op:'write', name:'${name}'}): hex/base64 writes need a bytes field; '${name}' is ${field.typeName ?? field.type}, so pass \`value\`.`);
+        }
+        const buf = hex != null ? parseHexBytes(hex, "wasm write: hex") : new Uint8Array(Buffer.from(base64, "base64"));
+        if (buf.length > field.len) {
+          throw new Error(`wasm({op:'write', name:'${name}'}): ${buf.length} bytes exceeds the field's ${field.len}.`);
+        }
+        const n = host.writeMemory(field.valuePtr, buf);
+        return jsonContent({ name, wrote: n, atOffset: field.valuePtr, note: "wrote the named bytes field; step a frame to see it take effect." });
       }
       if (op === "write" && name != null) {
-        if (value == null) throw new Error("wasm({op:'write', name}): `value` is required for a named scalar write.");
+        if (value == null) throw new Error("wasm({op:'write', name}): `value` is required for a named scalar write (or `hex`/`base64` for a bytes field).");
         const at = host.writeDebugValue(name, value);
         return jsonContent({ name, wrote: value, atOffset: at, note: "wrote the named debug field; step a frame to see it take effect." });
       }

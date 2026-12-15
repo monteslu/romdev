@@ -1,157 +1,350 @@
 /*
  * platformer/main.c - BLOCK HOP: a 3D Nintendo 64 platformer.
  *
- * A 3D character (cube hero) runs and jumps across floating platforms rendered in
- * perspective. Gravity + jump physics in 16.16 fixed point, AABB landing tests
- * against platform tops, coins to collect, a pit you can fall into (lose a life),
- * a chase camera that follows the hero. Title -> play -> game-over, score + lives.
+ * Hop across a chain of floating islands above the sea, grab the coins and
+ * reach the beacon on the last island. Some islands slide from side to side.
+ * Fall in the water and you lose a life; clear the course and the next one is
+ * longer and faster.
  *
- * Build: build({ platform:"n64", language:"c" }). Controls: LEFT/RIGHT run,
- * CROSS jump, START begin/restart.
+ * What it shows off:
+ *   - free 3D movement with gravity, a variable-height jump and landing on
+ *     moving platforms (all 16.16 fixed point)
+ *   - lit box models with textured tops, a blob shadow that shows where you
+ *     will land, spinning coins, cutout cloud billboards, depth-cue fog
+ *   - a smooth follow camera and a HUD
  *
- * 3D technique: platforms are flat-topped boxes drawn as no-cull quads; the hero
- * is a culled cube. The camera tracks the hero's X with a slight downward tilt so
- * you see the platform tops. Coins are small spinning cubes.
+ * Controls: D-pad moves (left/right and into/out of the screen), A jumps
+ * (hold for a higher jump), START begins and restarts.
+ *
+ * How it works: a course is a list of islands made by a seeded random walk, so
+ * every course is reachable by construction (each gap is shorter than a jump).
+ * Collision is the classic platformer test: while falling, did the feet cross
+ * an island's top inside its footprint this frame?
  */
 #include "n64.h"
 
-#define NPLAT 6
-#define NCOIN 6
-enum { TITLE, PLAY, OVER };
+#define MAX_ISLES 14
+#define FPS       30
+#define GRAVITY   FIXF(0.034f)
+#define JUMP_V    FIXF(0.43f)
+#define WALK      FIXF(0.17f)
+#define WATER_Y   FIX(-5)
 
-typedef struct { fix x, y, z, w; } Plat;   /* top-center + half-width */
-static Plat plat[NPLAT];
-static struct { fix x, y, z; int got; } coin[NCOIN];
+enum { TITLE, PLAY, CLEAR, OVER };
+enum { TEX_GRASS, TEX_STONE, TEX_CLOUD };
 
-static fix hx, hy, vy;       /* hero pos + vertical velocity */
-static int onground;
-static int state, score, lives, hi;
-static fix cam_x, spin;
-static unsigned int prev_pad;
+typedef struct {
+    fix x, y, z;          /* centre of the top surface */
+    fix hx, hz;           /* half size */
+    fix home_x, swing;    /* sliders move home_x +- swing */
+    int phase, coin;      /* coin: 1 = still there */
+} Isle;
 
-static void box_top(fix cx, fix top, fix z, fix hw, fix depth, unsigned short col)
+static const color SKY_TOP = RGB(60, 110, 210), SKY_LOW = RGB(190, 220, 240);
+static const color SEA_FAR = RGB(120, 180, 220), SEA_NEAR = RGB(24, 84, 150);
+
+static Isle isle[MAX_ISLES];
+static int isles, state, lives, score, coins, coins_total, level, clock, msg_time;
+static fix hx, hy, hz, vx, vy, vz, face, cam_x, cam_y, cam_z;
+static int on_isle, last_isle, air_time, walk_anim;
+static unsigned int prev_pad, seed;
+static texel tex[TEX_SIZE * TEX_SIZE];
+
+static Vec3 V(fix x, fix y, fix z) { Vec3 v; v.x = x; v.y = y; v.z = z; return v; }
+static unsigned int rnd(void) { seed ^= seed << 13; seed ^= seed >> 17; seed ^= seed << 5; return seed; }
+static fix rnd_range(fix lo, fix hi) { return lo + (fix)(rnd() % (unsigned)(hi - lo)); }
+
+/* ── HARDWARE IDIOM: textures are 32x32 texel arrays painted in code at boot and uploaded once ── */
+/* needs: a TEX_SIZE*TEX_SIZE texel buffer; TEXEL(r,g,b) for a colour, TEXEL_CLEAR for a hole
+   (cutouts); up to TEX_SLOTS textures. Call before the first frame. */
+static void make_textures(void)
 {
-    Vec3 a,b,c,d;
-    a.x=cx-hw; a.y=top; a.z=z-depth; b.x=cx+hw; b.y=top; b.z=z-depth;
-    c.x=cx+hw; c.y=top; c.z=z+depth; d.x=cx-hw; d.y=top; d.z=z+depth;
-    n64_quad3d_nc(a,b,c,d,col);                       /* top face */
-    /* front face for thickness */
-    a.y=top; b.y=top; c.y=top-FIX(2); d.y=top-FIX(2);
-    a.x=cx-hw; a.z=z+depth; b.x=cx+hw; b.z=z+depth; c.x=cx+hw; c.z=z+depth; d.x=cx-hw; d.z=z+depth;
-    n64_quad3d_nc(a,b,c,d, col - RGB(20,20,20));
+    int x, y;
+    for (y = 0; y < TEX_SIZE; y++) for (x = 0; x < TEX_SIZE; x++) {       /* grass with a darker rim */
+        int n = (int)(n64_rand() & 31), rim = (x < 2 || y < 2 || x > 29 || y > 29) ? 40 : 0;
+        int tuft = (((x * 7) ^ (y * 13)) & 12) == 12 ? 22 : 0;
+        tex[y * TEX_SIZE + x] = TEXEL(50 + n + tuft - rim / 2, 150 + n + tuft - rim, 44 + (n >> 1));
+    }
+    n64_texture(TEX_GRASS, tex);
+    for (y = 0; y < TEX_SIZE; y++) for (x = 0; x < TEX_SIZE; x++) {       /* goal: pale stone tiles */
+        int n = (int)(n64_rand() & 15), joint = ((x & 15) == 0 || (y & 15) == 0) ? 50 : 0;
+        int alt = ((x >> 4) ^ (y >> 4)) & 1 ? 24 : 0;
+        tex[y * TEX_SIZE + x] = TEXEL(190 + n - joint + alt, 186 + n - joint + alt, 170 + n - joint);
+    }
+    n64_texture(TEX_STONE, tex);
+    for (y = 0; y < TEX_SIZE; y++) for (x = 0; x < TEX_SIZE; x++) {       /* cloud: three overlapping puffs */
+        int a = (x - 10) * (x - 10) + (y - 18) * (y - 18) * 2, b = (x - 17) * (x - 17) + (y - 14) * (y - 14) * 2;
+        int c = (x - 23) * (x - 23) + (y - 19) * (y - 19) * 2;
+        int in = a < 70 || b < 110 || c < 60;
+        tex[y * TEX_SIZE + x] = in ? TEXEL(250 - (y > 19 ? (y - 19) * 6 : 0), 250 - (y > 19 ? (y - 19) * 5 : 0), 255) : TEXEL_CLEAR;
+    }
+    n64_texture(TEX_CLOUD, tex);
 }
 
-static void draw_cube_at(fix x, fix y, fix z, fix s, fix yaw, unsigned short col)
-{
-    Vec3 v[8]; int i;
-    static const int sx[8]={-1,1,1,-1,-1,1,1,-1},sy[8]={-1,-1,1,1,-1,-1,1,1},sz[8]={-1,-1,-1,-1,1,1,1,1};
-    n64_model(x,y,z,yaw);
-    for(i=0;i<8;i++){v[i].x=sx[i]*s;v[i].y=sy[i]*s;v[i].z=sz[i]*s;}
-    n64_quad3d(v[0],v[1],v[2],v[3],col); n64_quad3d(v[5],v[4],v[7],v[6],col);
-    n64_quad3d(v[4],v[0],v[3],v[7],col); n64_quad3d(v[1],v[5],v[6],v[2],col);
-    n64_quad3d(v[4],v[5],v[1],v[0],col); n64_quad3d(v[3],v[2],v[6],v[7],col);
-}
+/* ── GAME LOGIC (clay): rules, physics and tuning - reshape freely ── */
 
-static void reset_game(void)
+static void build_course(void)
 {
     int i;
-    /* a run of platforms along +X with a gap (pit) in the middle */
-    for (i = 0; i < NPLAT; i++) {
-        plat[i].x = (fix)(i * 4 - 4) << 16;
-        plat[i].y = (fix)((i % 3) - 1) << 16;
-        plat[i].z = FIX(8);
-        plat[i].w = FIX(2);
+    isles = 8 + level; if (isles > MAX_ISLES) isles = MAX_ISLES;
+    seed = 0xC0FFEEu + (unsigned)level * 7919u;
+    coins = 0; coins_total = 0;
+    for (i = 0; i < isles; i++) {
+        Isle *p = &isle[i], *q = &isle[i ? i - 1 : 0];
+        p->hx = rnd_range(FIXF(1.5f), FIXF(2.4f)); p->hz = rnd_range(FIXF(1.5f), FIXF(2.3f));
+        p->swing = 0; p->phase = (int)(rnd() & 255); p->coin = 0;
+        if (i == 0) { p->x = 0; p->y = 0; p->z = 0; p->hx = FIXF(2.4f); p->hz = FIXF(2.4f); }
+        else {
+            /* next island: far enough to need a jump, near enough to make it */
+            p->z = q->z + q->hz + p->hz + rnd_range(FIXF(1.4f), FIXF(2.3f));
+            p->x = q->x + rnd_range(FIX(-3), FIX(3));
+            p->y = q->y + rnd_range(FIXF(-0.5f), FIXF(1.1f));
+            if (p->y < FIX(-1)) p->y = FIX(-1);
+            if (i % 3 == 2 && i < isles - 1) p->swing = FIXF(1.6f) + FIXF(0.2f) * level;
+            if (i < isles - 1) { p->coin = 1; coins_total++; }
+        }
+        p->home_x = p->x;
     }
-    plat[3].y = FIX(-6);          /* the pit: a platform dropped far below */
-    for (i = 0; i < NCOIN; i++) { coin[i].x = (fix)(i*4-3)<<16; coin[i].y = plat[i].y + FIX(2); coin[i].z = FIX(8); coin[i].got = 0; }
-    hx = FIX(-4); hy = FIX(2); vy = 0; onground = 0;
-    score = 0; lives = 3;
+    isle[isles - 1].hx = FIXF(2.6f); isle[isles - 1].hz = FIXF(2.6f);
 }
 
-/* find the platform top under the hero's x (or a very low floor = pit). */
-static fix ground_at(fix x)
+static void spawn(int at)
 {
-    int i; fix best = FIX(-20);
-    for (i = 0; i < NPLAT; i++) {
-        fix dx = x - plat[i].x; if (dx < 0) dx = -dx;
-        if (dx < plat[i].w) { if (plat[i].y > best) best = plat[i].y; }
-    }
-    return best;
+    hx = isle[at].x; hz = isle[at].z; hy = isle[at].y + FIX(2);
+    vx = vy = vz = 0; on_isle = -1; air_time = 0;
 }
 
-static void update(void)
+static void new_game(void) { level = 0; lives = 3; score = 0; build_course(); last_isle = 0; spawn(0); clock = 0; }
+
+/* update */
+static void move_isles(void)
 {
-    unsigned int pad = n64_pad();
     int i;
-    if (pad & PAD_LEFT)  hx -= FIXF(0.18f);
-    if (pad & PAD_RIGHT) hx += FIXF(0.18f);
-    if (hx < FIX(-6)) hx = FIX(-6); if (hx > FIX(14)) hx = FIX(14);
+    for (i = 0; i < isles; i++) {
+        Isle *p = &isle[i];
+        if (p->swing) {
+            fix nx = p->home_x + FMUL(n64_sin(FIX(p->phase) + FIX(clock) * (2 + level / 2)), p->swing);
+            if (on_isle == i) hx += nx - p->x;          /* a slider carries whoever stands on it */
+            p->x = nx;
+        }
+    }
+}
 
-    if ((pad & PAD_A) && !(prev_pad & PAD_A) && onground) { vy = FIXF(0.55f); onground = 0; }
+static void update_hero(unsigned int pad)
+{
+    int i;
+    fix old_y = hy;
+    vx = 0; vz = 0;
+    if (pad & PAD_LEFT) vx = -WALK;
+    if (pad & PAD_RIGHT) vx = WALK;
+    if (pad & PAD_UP) vz = WALK;
+    if (pad & PAD_DOWN) vz = -WALK;
+    if (vx || vz) {
+        /* face the way we move: one of 8 directions, as a binary angle */
+        static const short DIR[3][3] = { {160, 128, 96}, {192, 0, 64}, {224, 0, 32} };
+        face = FIX(DIR[vz > 0 ? 2 : vz < 0 ? 0 : 1][vx > 0 ? 2 : vx < 0 ? 0 : 1]);
+        walk_anim += 24;
+    }
+    if (on_isle >= 0) air_time = 0; else air_time++;
+    /* jump: allowed on the ground and for a few frames after walking off an edge */
+    if ((pad & PAD_ACTION) && !(prev_pad & PAD_ACTION) && air_time < 5) { vy = JUMP_V; on_isle = -1; air_time = 5; }
+    if (!(pad & PAD_ACTION) && vy > FIXF(0.12f)) vy = FIXF(0.12f);      /* released early: cut the jump short */
 
-    vy -= FIXF(0.04f);            /* gravity */
+    hx += vx; hz += vz;
+    vy -= GRAVITY;
+    if (vy < FIXF(-0.6f)) vy = FIXF(-0.6f);
     hy += vy;
-    {
-        fix g = ground_at(hx) + FIX(1);  /* hero sits 1 unit above the platform top */
-        if (hy <= g && vy <= 0) {
-            if (g < FIX(-8)) { /* fell in the pit */
-                if (--lives <= 0) { if (score>hi) hi=score; state = OVER; }
-                hx = FIX(-4); hy = FIX(4); vy = 0;
-            } else { hy = g; vy = 0; onground = 1; }
-        } else onground = 0;
-    }
 
-    for (i = 0; i < NCOIN; i++) if (!coin[i].got) {
-        fix dx = hx - coin[i].x, dy = hy - coin[i].y;
-        if (dx<0)dx=-dx; if (dy<0)dy=-dy;
-        if (dx < FIX(1) && dy < FIX(2)) { coin[i].got = 1; score += 100; }
-    }
+    /* land: falling, and the feet crossed an island top inside its footprint */
+    on_isle = -1;
+    if (vy <= 0)
+        for (i = 0; i < isles; i++) {
+            Isle *p = &isle[i];
+            if (hx > p->x - p->hx - FIXF(0.25f) && hx < p->x + p->hx + FIXF(0.25f) &&
+                hz > p->z - p->hz - FIXF(0.25f) && hz < p->z + p->hz + FIXF(0.25f) &&
+                old_y >= p->y - FIXF(0.05f) && hy <= p->y) {
+                hy = p->y; vy = 0; on_isle = i; last_isle = i;
+                break;
+            }
+        }
 
-    cam_x += (hx - cam_x) >> 3;   /* smooth follow */
-    spin += FIX(4);
-    prev_pad = pad;
+    for (i = 0; i < isles; i++) {                       /* coins hover above each island */
+        Isle *p = &isle[i];
+        fix dx = hx - p->x, dz = hz - p->z, dy = hy + FIXF(0.6f) - (p->y + FIXF(1.3f));
+        if (p->coin && dx > FIX(-1) && dx < FIX(1) && dz > FIX(-1) && dz < FIX(1) && dy > FIXF(-1.2f) && dy < FIXF(1.2f)) {
+            p->coin = 0; coins++; score += 100;
+        }
+    }
+    if (hy < WATER_Y) {                                 /* splash */
+        if (--lives <= 0) { state = OVER; msg_time = 0; }
+        else spawn(last_isle);
+    }
+    if (on_isle == isles - 1) { state = CLEAR; msg_time = 0; score += 500 + coins * 50; }
 }
 
-static void render(void)
+static void update_camera(fix tx, fix ty, fix tz)
+{
+    cam_x += (tx - cam_x) >> 3;
+    cam_y += (ty + FIXF(3.9f) - cam_y) >> 3;
+    cam_z += (tz - FIXF(8.0f) - cam_z) >> 2;
+}
+
+/* ── HARDWARE IDIOM: frame order and surface layers ── */
+/* needs: every frame goes clear -> backdrop -> solid 3D -> half-transparent 3D -> HUD ->
+   n64_flip, and floors / things painted on them / blob shadows are tagged with n64_layer.
+   The PS1 sorts polygons by distance (the layer nudges the sort); the N64 has a Z-buffer
+   (the layer picks its decal mode). Keep both rules and the same code draws right on both. */
+static void draw_isle(const Isle *p, int goal)
+{
+    color g = RGB(128, 128, 128);
+    /* earth body, then a darker rock hanging underneath */
+    n64_layer(LAYER_GROUND);
+    n64_model(p->x, p->y - FIXF(0.45f), p->z, 0);
+    n64_box(p->hx, FIXF(0.45f), p->hz, goal ? RGB(170, 168, 160) : RGB(150, 104, 62));
+    n64_model(p->x, p->y - FIXF(1.5f), p->z, 0);
+    n64_box(p->hx - FIXF(0.5f), FIXF(0.6f), p->hz - FIXF(0.5f), goal ? RGB(120, 118, 112) : RGB(104, 72, 46));
+    /* textured top, a hair above the box */
+    n64_layer(LAYER_DECAL);
+    n64_model(p->x, p->y + FIXF(0.02f), p->z, 0);
+    n64_tquad(goal ? TEX_STONE : TEX_GRASS, V(-p->hx, 0, p->hz), V(p->hx, 0, p->hz), V(p->hx, 0, -p->hz), V(-p->hx, 0, -p->hz), g, g, g, g);
+    n64_layer(LAYER_OBJECT);
+}
+
+static void draw_hero(void)
+{
+    fix bob = on_isle >= 0 && (vx || vz) ? FMUL(n64_sin(FIX(walk_anim)), FIXF(0.06f)) : 0;
+    fix step = on_isle >= 0 ? FMUL(n64_sin(FIX(walk_anim)), FIXF(0.16f)) : FIXF(0.1f);
+    fix s = n64_sin(face), c = n64_cos(face);
+    int i;
+    /* blob shadow on whatever is below, so you can judge a landing */
+    for (i = 0; i < isles; i++) {
+        const Isle *p = &isle[i];
+        if (hx > p->x - p->hx && hx < p->x + p->hx && hz > p->z - p->hz && hz < p->z + p->hz && hy >= p->y - FIXF(0.1f)) {
+            fix r = FIXF(0.42f) - ((hy - p->y) >> 4); if (r < FIXF(0.16f)) r = FIXF(0.16f);
+            n64_model(hx, p->y + FIXF(0.05f), hz, 0);
+            n64_layer(LAYER_SHADOW); n64_blend(1);
+            n64_quad3d(V(-r, 0, r), V(r, 0, r), V(r, 0, -r), V(-r, 0, -r), RGB(0, 0, 0));
+            n64_blend(0); n64_layer(LAYER_OBJECT);
+            break;
+        }
+    }
+    for (i = -1; i <= 1; i += 2) {                      /* feet swing fore and aft */
+        fix fx = i * FIXF(0.17f), fz = i * step;
+        n64_model(hx + FMUL(fx, c) + FMUL(fz, s), hy + FIXF(0.1f), hz - FMUL(fx, s) + FMUL(fz, c), face);
+        n64_box(FIXF(0.13f), FIXF(0.1f), FIXF(0.2f), RGB(70, 50, 40));
+    }
+    n64_model(hx, hy + FIXF(0.52f) + bob, hz, face);
+    n64_box(FIXF(0.3f), FIXF(0.32f), FIXF(0.24f), RGB(230, 96, 40));      /* body */
+    n64_model(hx, hy + FIXF(1.06f) + bob, hz, face);
+    n64_box(FIXF(0.25f), FIXF(0.22f), FIXF(0.24f), RGB(246, 204, 160));   /* head */
+    n64_model(hx + FMUL(FIXF(0.06f), s), hy + FIXF(1.32f) + bob, hz + FMUL(FIXF(0.06f), c), face);
+    n64_box(FIXF(0.27f), FIXF(0.07f), FIXF(0.3f), RGB(40, 90, 200));      /* cap with a peak */
+}
+
+static void draw_world(void)
+{
+    int i, hor;
+    n64_camera(cam_x, cam_y, cam_z, 0, FIX(-11));
+    n64_clear(SKY_LOW);
+    hor = n64_horizon();
+    n64_backdrop(0, hor, SKY_TOP, SKY_LOW);
+    n64_backdrop(hor, hor + 40, SEA_FAR, n64_mix(SEA_FAR, SEA_NEAR, 150));
+    n64_backdrop(hor + 40, SCREEN_H, n64_mix(SEA_FAR, SEA_NEAR, 150), SEA_NEAR);
+
+    /* clouds: far away, no fog, drifting slowly past */
+    n64_fog(0, 0, 0);
+    for (i = 0; i < 6; i++) {
+        fix x = cam_x + FIX(((i * 37 + (clock >> 4)) % 150) - 75), z = cam_z + FIX(70 + (i * 13) % 34);
+        n64_billboard(TEX_CLOUD, x, FIX(9 + (i * 5) % 12), z, FIX(22 + (i * 3) % 8), FIX(11), RGB(128, 128, 128));
+    }
+    n64_fog(SKY_LOW, FIX(26), FIX(62));
+
+    for (i = 0; i < isles; i++) {
+        const Isle *p = &isle[i];
+        if (p->z - cam_z < FIX(-4) || p->z - cam_z > FIX(64)) continue;
+        draw_isle(p, i == isles - 1);
+        if (p->coin) {
+            n64_model(p->x, p->y + FIXF(1.3f) + FMUL(n64_sin(FIX(clock * 5 + i * 40)), FIXF(0.12f)), p->z, FIX(clock * 6 + i * 30));
+            n64_box(FIXF(0.34f), FIXF(0.34f), FIXF(0.07f), RGB(250, 208, 50));
+        }
+    }
+    /* the beacon on the last island: a pillar with a slowly turning lamp */
+    {
+        const Isle *p = &isle[isles - 1];
+        if (p->z - cam_z < FIX(64)) {
+            n64_model(p->x, p->y + FIXF(1.2f), p->z + FIX(1), 0);
+            n64_box(FIXF(0.22f), FIXF(1.2f), FIXF(0.22f), RGB(230, 230, 236));
+            n64_model(p->x, p->y + FIXF(2.75f), p->z + FIX(1), FIX(clock * 3));
+            n64_box(FIXF(0.42f), FIXF(0.36f), FIXF(0.42f), RGB(255, 120, 60));
+        }
+    }
+    draw_hero();
+}
+
+static void draw_hud(void)
 {
     int i;
-    n64_clear(RGB(40, 60, 120));   /* sky */
-    n64_camera(cam_x, FIX(2), FIX(-1), 0, FIXF(-0.22f));
-
-    for (i = 0; i < NPLAT; i++)
-        box_top(plat[i].x, plat[i].y, plat[i].z, plat[i].w, FIX(2),
-                (i==3)?RGB(120,40,40):RGB(90, 150, 70));
-    for (i = 0; i < NCOIN; i++) if (!coin[i].got)
-        draw_cube_at(coin[i].x, coin[i].y, coin[i].z, FIXF(0.3f), spin, RGB(255, 220, 40));
-
-    draw_cube_at(hx, hy, FIX(8), FIXF(0.6f), 0, RGB(230, 90, 60));
-
-    n64_number(8, 6, (unsigned)score, RGB(255,255,255));
-    for (i = 0; i < lives; i++) n64_rect(290 - i*10, 8, 6, 6, RGB(230, 90, 60));
+    n64_panel(6, 6, 104, 30, RGB(8, 24, 60));
+    n64_text(12, 10, "COINS", RGB(255, 220, 90));
+    n64_number(54, 10, (unsigned)coins, RGB(255, 255, 255));
+    n64_text(66, 10, "/", RGB(200, 200, 200));
+    n64_number(76, 10, (unsigned)coins_total, RGB(255, 255, 255));
+    n64_text(12, 22, "SCORE", RGB(180, 200, 255));
+    n64_number(54, 22, (unsigned)score, RGB(255, 255, 255));
+    n64_panel(236, 6, 78, 18, RGB(8, 24, 60));
+    n64_text(242, 10, "LIVES", RGB(180, 200, 255));
+    for (i = 0; i < lives; i++) n64_rect(282 + i * 10, 10, 7, 7, RGB(230, 96, 40));
 }
 
+/* ── GAME LOGIC (clay): the title / play / game-over state machine ── */
 int main(void)
 {
     n64_init();
-    n64_srand(0xBEEF);
-    state = TITLE; prev_pad = 0; cam_x = 0;
+    n64_srand(0xB10C);
+    make_textures();
+    n64_light(FIXF(-0.5f), FIX(1), FIXF(-0.7f), 105);
+    new_game();
+    cam_x = hx; cam_y = hy + FIX(5); cam_z = hz - FIX(10);
+    state = TITLE; prev_pad = 0;
+
     for (;;) {
         unsigned int pad = n64_pad();
+        int start = (pad & PAD_START) && !(prev_pad & PAD_START);
+        clock++;
+        move_isles();
         if (state == TITLE) {
-            n64_clear(RGB(20, 30, 60));
-            n64_camera(0, 0, FIX(-1), 0, 0);
-            spin += FIX(3);
-            draw_cube_at(0, 0, FIX(6), FIX(1), spin, RGB(230, 90, 60));
-            if ((pad & PAD_START) && !(prev_pad & PAD_START)) { reset_game(); state = PLAY; }
-            prev_pad = pad;
-        } else if (state == PLAY) { update(); render(); }
-        else {
-            n64_clear(RGB(8, 8, 30));
-            n64_number(110, 100, (unsigned)score, RGB(255, 220, 40));
-            n64_number(120, 130, (unsigned)hi, RGB(255, 255, 120));
-            if ((pad & PAD_START) && !(prev_pad & PAD_START)) { reset_game(); state = PLAY; }
-            prev_pad = pad;
+            /* the camera tours the course while the title shows */
+            fix tz = FMUL(n64_sin(FIX(clock) / 2) + FIX(1), (isle[isles - 1].z >> 1));
+            int k = 0, i;
+            for (i = 0; i < isles; i++) if (isle[i].z <= tz) k = i;
+            if (on_isle < 0 && hy < isle[0].y) { hy = isle[0].y; on_isle = 0; }
+            update_camera(isle[k].x, isle[k].y, tz);
+            draw_world();
+            n64_text_big(70, 36, 3, "BLOCK HOP", RGB(255, 226, 80));
+            n64_text(82, 68, "HOP THE FLOATING ISLANDS", RGB(255, 255, 255));
+            n64_text(110, 200, "PRESS START", n64_mix(RGB(255, 255, 255), RGB(110, 140, 200), (n64_sin(FIX(clock * 4)) >> 9) + 128));
+            if (start) { new_game(); state = PLAY; }
+        } else if (state == PLAY) {
+            update_hero(pad);
+            update_camera(hx, hy, hz);
+            draw_world();
+            draw_hud();
+        } else if (state == CLEAR) {
+            update_camera(hx, hy, hz);
+            draw_world();
+            draw_hud();
+            n64_text_big(58, 84, 2, "COURSE CLEAR!", RGB(255, 230, 90));
+            if (++msg_time > 3 * FPS) { level++; build_course(); last_isle = 0; spawn(0); state = PLAY; }
+        } else {
+            update_camera(hx, isle[last_isle].y, hz);
+            draw_world();
+            n64_panel(70, 76, 180, 80, RGB(8, 24, 60));
+            n64_text_big(98, 88, 2, "GAME OVER", RGB(255, 120, 90));
+            n64_text(118, 118, "SCORE", RGB(180, 200, 255)); n64_number(160, 118, (unsigned)score, RGB(255, 255, 255));
+            n64_text(110, 136, "PRESS START", RGB(255, 255, 255));
+            if (start) { new_game(); state = PLAY; }
         }
+        prev_pad = pad;
         n64_flip();
     }
     return 0;

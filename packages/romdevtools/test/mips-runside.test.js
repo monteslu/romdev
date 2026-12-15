@@ -23,7 +23,12 @@ const HAS_MIPS_GCC = (() => {
   return existsSync(p);
 })();
 
-test("N64: a toolchain-built homebrew boots + RENDERS on the GPU (glide64 GBI dlist)", { timeout: 180000 }, async () => {
+for (const lle of [false, true]) {
+  const renderer = lle ? "flat-colour RDP" : "F3DEX2";
+  test(`N64: ${renderer} homebrew boots, renders and reads the pad`, { timeout: 180000 }, () => checkN64(lle));
+}
+
+async function checkN64(lle) {
   if (!HAS_MIPS_GCC) { console.log("mips-elf-gcc not built; skipping"); return; }
   const core = resolveCore("n64");
   if (!core) { console.log("no n64 core staged; skipping"); return; }
@@ -32,15 +37,24 @@ test("N64: a toolchain-built homebrew boots + RENDERS on the GPU (glide64 GBI dl
   // The bundled n64.c helper emits a GBI (F3DEX2) display list that glide64 HLEs onto
   // the GPU - NOT a software framebuffer (which would be black on glide64 + <1fps).
   // n64.h/n64.c auto-bundle, so a bare #include works. A spinning cube + a 2D rect +
-  // a clear exercises clear/rect/quad3d (the scan-converted triangle path).
+  // a clear exercises the API shared by both renderers.
   const src = `#include "n64.h"
     int main(){ Vec3 v[8]={{FIX(-1),FIX(-1),FIX(-1)},{FIX(1),FIX(-1),FIX(-1)},{FIX(1),FIX(1),FIX(-1)},{FIX(-1),FIX(1),FIX(-1)},
       {FIX(-1),FIX(-1),FIX(1)},{FIX(1),FIX(-1),FIX(1)},{FIX(1),FIX(1),FIX(1)},{FIX(-1),FIX(1),FIX(1)}}; fix a=0;
       n64_init(); n64_camera(0,0,FIX(-5),0,0);
       for(;;){ a+=FIX(2); n64_model(0,0,0,a); n64_clear(RGB(10,10,40));
         n64_quad3d(v[0],v[1],v[2],v[3],RGB(220,40,40)); n64_quad3d(v[1],v[5],v[6],v[2],RGB(40,220,40));
-        n64_quad3d(v[4],v[5],v[1],v[0],RGB(40,40,220)); n64_rect(20,20,40,40,RGB(240,240,40)); n64_flip(); } }`;
-  const built = await buildForPlatform({ platform: "n64", source: src, sourceName: "main.c" });
+        n64_quad3d(v[4],v[5],v[1],v[0],RGB(40,40,220)); n64_rect(20,20,40,40,RGB(240,240,40)); n64_flip();
+        // Expose the submitted task and the first installed RSP instruction in RDRAM.
+        volatile unsigned *task = (volatile unsigned *)0xA4000FC0;
+        volatile unsigned *probe = (volatile unsigned *)0xA0300000;
+        probe[0] = task[6]; probe[1] = task[7];
+        probe[2] = task[4]; probe[3] = task[12];
+        probe[4] = *(volatile unsigned *)0xA4001000;
+        probe[5] = n64_pad();
+      } }`;
+  const options = lle ? ["-DROMDEV_N64_LLE"] : [];
+  const built = await buildForPlatform({ platform: "n64", source: src, sourceName: "main.c", options });
   assert.ok(built.ok, `homebrew builds: ${(built.log || "").slice(-200)}`);
   assert.equal(built.binary[0], 0x80, "valid .z64 header magic (0x80371240)");
 
@@ -51,6 +65,31 @@ test("N64: a toolchain-built homebrew boots + RENDERS on the GPU (glide64 GBI dl
     await host.loadMedia({ platform: "n64", bytes: built.binary, virtualName: "/game.z64" });
     assert.ok(host.hwRender?.active, "glide64 GL engaged through native-gles (hwActive)");
     for (let i = 0; i < 180; i++) host.stepFrames(1);
+
+    // GLideN64 selects F3DEX2 from the task data even when Glide64's checksum matches.
+    // The parallel_n64 core exposes RDRAM as little-endian 32-bit words.
+    const probe = Buffer.from(host.readMemory("system_ram", 0x300000, 20));
+    const data = probe.readUInt32LE(0);
+    assert.equal(probe.readUInt32LE(4), 0x800);
+    const id = Buffer.from(host.readMemory("system_ram", data, 36)).swap32().toString("ascii");
+    assert.equal(id.slice(0, 7), "RSP Gfx");
+    assert.equal(id.slice(14, 17), "F3D");
+    assert.equal(id[31], "2");
+
+    if (lle) {
+      // This host uses HLE. Check that LLE would start with the same task code
+      // in IMEM and that the list sets fill mode with a native RDP command.
+      const code = Buffer.from(host.readMemory("system_ram", probe.readUInt32LE(8), 4));
+      assert.notEqual(probe.readUInt32LE(16), 0);
+      assert.equal(probe.readUInt32LE(16), code.readUInt32LE());
+      const list = Buffer.from(host.readMemory("system_ram", probe.readUInt32LE(12), 40));
+      assert.equal(list.readUInt32LE(8) >>> 24, 0xfc, "Set Combine for glN64");
+      assert.equal(list.readUInt32LE(32), 0xef300000, "RDP Set Other Modes, fill cycle");
+    } else {
+      const list = Buffer.from(host.readMemory("system_ram", probe.readUInt32LE(12), 16));
+      assert.equal(list.readUInt32LE(0), 0xdb060000, "F3DEX2 segment setup");
+      assert.equal(list.readUInt32LE(8), 0xdc080008, "F3DEX2 viewport setup");
+    }
 
     // The homebrew's GBI display list renders on the GPU - assert non-black + multiple
     // distinct colors (clear + the three cube faces + the yellow rect).
@@ -64,6 +103,15 @@ test("N64: a toolchain-built homebrew boots + RENDERS on the GPU (glide64 GBI dl
     assert.ok(nonBlack > 20000, `N64 GBI dlist rendered on the GPU (not black): ${nonBlack} px`);
     assert.ok(colors.size >= 3, `multiple colors (clear + faces + rect): ${colors.size}`);
 
+    const buttons = () => Buffer.from(host.readMemory("system_ram", 0x300014, 4)).readUInt32LE();
+    assert.equal(buttons(), 0, "idle controller");
+    host.setInput({ ports: [{ start: true }] });
+    host.stepFrames(12);
+    assert.equal(buttons(), 0x1000, "Start reaches the game");
+    host.setInput({ ports: [{}] });
+    host.stepFrames(12);
+    assert.equal(buttons(), 0, "Start released");
+
     // cpuState - the R4300 register file (cheat+regsnap-enabled core build).
     if (host.mipsRegsSupported()) {
       const cpu = getCPUState(host, "n64");
@@ -74,7 +122,7 @@ test("N64: a toolchain-built homebrew boots + RENDERS on the GPU (glide64 GBI dl
   } finally {
     host.dispose?.();
   }
-});
+}
 
 test("PS1: beetle_psx_hw (OpenBIOS) boots + presents a frame", { timeout: 120000 }, async () => {
   const core = resolveCore("ps1");

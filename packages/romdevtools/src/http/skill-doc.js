@@ -10,7 +10,9 @@
 // preambles here, not in AGENTS.md. The tool reference is generated from the live
 // registry (descriptions + JSON-Schema params), so it never drifts from the code.
 
-import { toolJsonSchema } from "./tool-registry.js";
+import { readFile } from "node:fs/promises";
+import { toolJsonSchema, buildToolRegistry } from "./tool-registry.js";
+import { decompSkillSection } from "../decomp/skill-sync.js";
 
 /**
  * MCP-channel preamble - prepended to the shared AGENTS body when the server
@@ -18,9 +20,10 @@ import { toolJsonSchema } from "./tool-registry.js";
  */
 export const mcpPreamble = [
   "romdev: homebrew retro game development + reverse-engineering for coding agents - 19 platforms (NES through GBA, C64, GameTank, sync32, + the 3D consoles N64/PlayStation/Dreamcast).",
-  "HARD RULE: NEVER install a host compiler or emulator (no clang/gcc/Xcode/devkitPro/brew/apt, no downloaded emulator). romdev BUNDLES every compiler (cc65, sdcc, gcc, arm/m68k/mips/sh-gcc, tcc, wla, rgbds, vasm, asar, dasm) + every emulator core as WASM and runs them through these tools - build({output:'rom'|'run'}) compiles, loadMedia+frame runs. If you're about to install or call a host toolchain, STOP and use the romdev build tool instead; an install kicking off is a DEFECT to report.",
-  "All ~32 tools register at session init - call any by name directly, no loading step. Each is a domain VERB with an operation axis: memory({op}), build({output}), breakpoint({on}), cpu({op}), sprites({op}), tiles({op}), disasm({target}), romPatch({op}), ...",
-  "RE engine (all 18 platforms): disasm({target:'functions'}) auto-detects functions, disasm({target:'cfg'}) graphs control flow, disasm({target:'xrefs'}) finds cross-references, disasm({target:'decompile'}) emits Ghidra C pseudocode, symbols({op:'analyze'}) maps a ROM's structure in one call.",
+  "HARD RULE: NEVER install a host compiler or emulator (no clang/gcc/Xcode/devkitPro/brew/apt, no downloaded emulator). romdev BUNDLES every compiler (cc65, sdcc, gcc, arm/m68k/mips/sh-gcc, tcc, wla, rgbds, asar, dasm) + every emulator core as WASM and runs them through these tools - build({output:'rom'|'run'}) compiles, loadMedia+frame runs. If you're about to install or call a host toolchain, STOP and use the romdev build tool instead; an install kicking off is a DEFECT to report.",
+  "RUNNING A WASMCART CART (.wasc, a cart directory, or a cart .wasm, from any SDK: C, Rust, Lua, Ruby, Python, JavaScript, Defold, cartwheel)? Run it HERE: loadMedia({platform:'wasmcart', path}) then frame({op:'stepAndShot'}), input({op:'sequence'}) (input({op:'policy'}) for a bot that reacts to what it reads, a whole stretch in one call), wasm({op:'debugState'}). Prefer this over the wasmcart CLI's headless --frames/--shot, a repo's own CartHost scripts or a native build for every look, play and behaviour check: those give one frame and nothing else, while romdev gives screenshots, input, named debug state, audio and timing, and the person you work for can watch the session live. A repo's own test scripts still run as its tests; this is where you look at and play the cart.",
+  "All 38 tools register at session init. Some clients (Claude Code among them) list tools by name only and load each one's schema on first use: catalog, loadMedia, input and wasm come preloaded; load frame (and any other tool) that way the first time you need it. Each is a domain VERB with an operation axis: memory({op}), build({output}), breakpoint({on}), cpu({op}), sprites({op}), tiles({op}), disasm({target}), romPatch({op}), ...",
+  "RE engine (18 platforms, all but sync32): disasm({target:'functions'}) auto-detects functions, disasm({target:'cfg'}) graphs control flow, disasm({target:'xrefs'}) finds cross-references, disasm({target:'decompile'}) emits Ghidra C pseudocode, symbols({op:'analyze'}) maps a ROM's structure in one call.",
   "catalog({op:'categories'}) maps the tools by purpose (a guide, not a gate); catalog({op:'status'}) is a session re-orient.",
 ].join("\n");
 
@@ -29,10 +32,13 @@ export const mcpPreamble = [
  */
 export const skillPreamble = [
   "romdev gives you homebrew retro game development + reverse-engineering for 19 platforms (NES, SNES, Game Boy, Genesis, GBA, Atari, C64, GameTank, sync32, the 3D consoles N64/PlayStation/Dreamcast, and more) - build, run, screenshot, inspect, patch, disassemble, convert assets, drive emulators.",
-  "It also ships a full RE analysis engine (Rizin + Ghidra, all 18 platforms): control-flow graphs, cross-references, auto-detected functions, a one-shot structural map, and a C-pseudocode decompiler - `disasm({target:'cfg'|'xrefs'|'functions'|'decompile'})` and `symbols({op:'analyze'})`.",
+  "It also ships a full RE analysis engine (Rizin + Ghidra, 18 platforms: all but sync32): control-flow graphs, cross-references, auto-detected functions, a one-shot structural map, and a C-pseudocode decompiler - `disasm({target:'cfg'|'xrefs'|'functions'|'decompile'})` and `symbols({op:'analyze'})`.",
   "",
   "## HARD RULE: never install a compiler or emulator - romdev already bundles every one",
-  "Every compiler/assembler/linker (cc65, sdcc, gcc, arm/m68k/mips/sh-gcc, tcc, wla, rgbds, vasm, asar, dasm) and every emulator core ships as WASM INSIDE romdev and runs in-process through these tools - `build({output:'rom'|'run'})` compiles, `loadMedia`+`frame` runs. You do NOT need, and must NOT install, a host `clang`/`gcc`/Xcode/Command-Line-Tools/devkitPro/`brew`/`apt` compiler or any emulator to build or run a ROM here. If you catch yourself about to install or invoke a host compiler/emulator - STOP. That's never the move: use the romdev `build` tool. (`platform({op:'toolchains'})` lists what's bundled for each platform.) A compiler/emulator install kicking off while using romdev is a DEFECT to report, not a step to take.",
+  "Every compiler/assembler/linker (cc65, sdcc, gcc, arm/m68k/mips/sh-gcc, tcc, wla, rgbds, asar, dasm) and every emulator core ships as WASM INSIDE romdev and runs in-process through these tools - `build({output:'rom'|'run'})` compiles, `loadMedia`+`frame` runs. You do NOT need, and must NOT install, a host `clang`/`gcc`/Xcode/Command-Line-Tools/devkitPro/`brew`/`apt` compiler or any emulator to build or run a ROM here. If you catch yourself about to install or invoke a host compiler/emulator - STOP. That's never the move: use the romdev `build` tool. (`platform({op:'toolchains'})` lists what's bundled for each platform.) A compiler/emulator install kicking off while using romdev is a DEFECT to report, not a step to take.",
+  "",
+  "## Running a wasmcart cart",
+  "A wasmcart cart (.wasc, a cart directory, or a cart .wasm, from any SDK: C, Rust, Lua, Ruby, Python, JavaScript, Defold, cartwheel) runs HERE: POST /tool/loadMedia {\"platform\":\"wasmcart\",\"path\":...}, then /tool/frame {\"op\":\"stepAndShot\"}, /tool/input {\"op\":\"sequence\"} (or {\"op\":\"policy\"} for a bot that reacts to what it reads, a whole stretch in one call), /tool/wasm {\"op\":\"debugState\"}. Prefer this over the wasmcart CLI's headless --frames/--shot, a repo's own CartHost scripts or a native build for every look, play and behaviour check: those give one frame and nothing else, while romdev gives screenshots, input, named debug state, audio and timing, and a person can watch the session live at /livestream.",
   "",
   "## Prerequisite: romdev runs LOCALLY (same machine as you)",
   "The romdev SERVER hosts all that bundled WASM in-process; start it once with `npx romdevtools` (listens on http://localhost:7331 - that single `npx` is the ONLY install, and it pulls the toolchains/cores as bundled WASM, never a host compiler). If a call gets connection-refused, the server isn't running - start it.",
@@ -47,6 +53,8 @@ export const skillPreamble = [
   "## Sessions - IMPORTANT for stateful work (load → step → read)",
   "**Pick ONE session id for yourself and send it as the `x-romdev-session` header on EVERY call.** Make it UNIQUE and DESCRIPTIVE of what you're doing - e.g. `nes-platformer-build`, `rpg-romhack-text`, `gba-sprite-debug` (a slug, optionally with a short random suffix to stay unique). A human may be watching the live observer at /livestream, where your session id is the label for all your activity - a descriptive id tells them at a glance which agent/task each call belongs to; a bare uuid or `default` is opaque. The emulator/host is per-session: the ROM you `loadMedia` lives in YOUR session, and the next `frame`/`memory`/`cpu` call only sees it if it carries the SAME id. Do NOT send a new id each call - that's a fresh empty session every time (your loaded ROM vanishes; \"No ROM loaded\"). Several agents can share one server safely: each just sends a DIFFERENT id, so nobody clobbers another's ROM (another reason to make yours distinctive). The header is REQUIRED on every `/tool/{name}` call - omit it and you get a **401** (the server will NOT silently run you in a throwaway session). Pure file tools (romPatch/cart/encodeAudio) still need the header; just reuse your one id everywhere.",
   "",
+  "**Showing a game running on /livestream: one call, never a loop.** POST /tool/host {\"op\":\"play\",\"seconds\":120} runs your session in real time on the server and returns at once; it stops on time, on {\"op\":\"stop\"}, or on your session's next tool call. Do NOT script a loop of frame step calls to keep the stream alive.",
+  "",
   "Each tool is a domain VERB keyed by an operation axis - e.g. POST /tool/memory {\"op\":\"read\",...},",
   "POST /tool/build {\"output\":\"rom\",...}, POST /tool/romPatch {\"op\":\"findPointer\",...}. The full per-tool",
   "parameter list is in the TOOL REFERENCE at the end of this doc (and /openapi.json).",
@@ -58,19 +66,24 @@ export const skillPreamble = [
  * @param {{registry: Map<string,any>, agentsBody: string, version?: string}} args
  * @returns {string}
  */
-export function buildSkillDoc({ registry, agentsBody, version }) {
+export function buildSkillDoc({ registry, agentsBody, version, decompPlatforms = [], decompOps = [], generatedAt }) {
   const frontmatter = [
     "---",
     "name: romdev",
-    "description: Homebrew retro game development and ROM reverse-engineering for 19 platforms (NES, SNES, Game Boy/Color, Genesis, GBA, Atari 2600/7800, Lynx, C64, SMS, Game Gear, PC Engine, MSX, GameTank, sync32, N64, PlayStation, Dreamcast). Use when building, running, debugging, disassembling, asset-converting, or romhacking a retro game - drives bundled emulators and toolchains over HTTP. NEVER install a host compiler/emulator; romdev bundles all of them as WASM (use the build tool).",
+    "description: Homebrew retro game development and ROM reverse-engineering for 19 platforms (NES, SNES, Game Boy/Color, Genesis, GBA, Atari 2600/7800, Lynx, C64, SMS, Game Gear, PC Engine, MSX, GameTank, sync32, N64, PlayStation, Dreamcast). Also runs, plays and inspects wasmcart carts (.wasc, cart directories) and jsgame games from any SDK. Use when building, running, debugging, disassembling, asset-converting, or romhacking a retro game, or running or testing a wasmcart cart - drives bundled emulators and toolchains over HTTP. NEVER install a host compiler/emulator; romdev bundles all of them as WASM (use the build tool).",
     `metadata:`,
     `  version: "${version ?? "0.0.0"}"`,
+    ...(generatedAt ? [
+      `  generated: "${generatedAt}"`,
+      `  generatedFrom: "the running romdev server - do not hand-edit; re-run decomp({op:'skill', action:'write'}) after a server upgrade"`,
+    ] : []),
     "---",
     "",
   ].join("\n");
 
   const body = sanitizeForSkillChannel((agentsBody || "").trim());
   const reference = skillToolReference(registry);
+  const decomp = decompSkillSection({ decompPlatforms, ops: decompOps });
 
   // Update note - stamped with the running server's version. A saved skill is a
   // static snapshot (it doesn't auto-update), but this doc is GENERATED live from
@@ -92,6 +105,7 @@ export function buildSkillDoc({ registry, agentsBody, version }) {
     skillPreamble,
     "\n" + updateNote,
     body ? "\n---\n\n" + body : "",
+    decomp ? "\n---\n\n" + decomp : "",
     "\n---\n\n" + reference,
     "",
   ].join("\n");
@@ -180,4 +194,36 @@ export function skillToolReference(registry) {
     lines.push("");
   }
   return lines.join("\n");
+}
+
+/** The platforms whose capability entry offers matching decompilation. */
+export function decompPlatformsOf(capabilities) {
+  return Object.keys(capabilities).filter((p) => capabilities[p]?.ops?.decompile || capabilities[p]?.decomp);
+}
+
+/**
+ * The one skill document, built from this package's own files and registry, so
+ * any process can build it: GET /skills/romdev/SKILL.md serves it and
+ * decomp({op:'skill', action:'write'}) writes it (that call runs in a host
+ * runner process, where the HTTP routes do not exist). The written copy adds
+ * only its `generated` stamp.
+ */
+export async function liveSkillDoc({ generatedAt } = {}) {
+  const [{ CAPABILITIES }, { DECOMP_OPS }] = await Promise.all([
+    import("../cores/capabilities.js"),
+    import("../mcp/tools/decomp.js"),
+  ]);
+  const root = new URL("../../", import.meta.url);
+  const [agentsBody, pkg] = await Promise.all([
+    readFile(new URL("AGENTS.md", root), "utf8"),
+    readFile(new URL("package.json", root), "utf8"),
+  ]);
+  return buildSkillDoc({
+    registry: buildToolRegistry("__meta__"),
+    agentsBody,
+    version: JSON.parse(pkg).version,
+    decompPlatforms: decompPlatformsOf(CAPABILITIES),
+    decompOps: [...DECOMP_OPS],
+    generatedAt,
+  });
 }

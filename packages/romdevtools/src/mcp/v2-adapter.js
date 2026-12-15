@@ -1,6 +1,6 @@
 // A `.tool()` face over the v2 (2026-07-28) McpServer.
 //
-// romdev registers 35 tools through the v1 shape:
+// romdev registers 38 tools through the v1 shape:
 //
 //     server.tool(name, description, zodRawShape, handler)
 //
@@ -17,8 +17,7 @@
 // call. It is deliberately tiny and does nothing else: no behaviour, no
 // policy, no error shaping -- those already live in safeTool /
 // withClearToolErrors, which wrap the handler before it ever gets here.
-//
-// See internal-romdev/PLAN_mcp_v2_stateless_and_host_lifetime.md (workstream C).
+
 
 import { z } from "zod";
 import { SESSION_ARG } from "./session-key.js";
@@ -35,6 +34,40 @@ import { SESSION_ARG } from "./session-key.js";
  *   passes the handle it chose for a caller that never named one).
  * @returns {object} the same server, plus a v1-style `.tool()`
  */
+/**
+ * Tools a client that defers MCP tools (lists names only, loads a schema on
+ * first use: Claude Code's tool search) should load up front instead. An agent
+ * that has to search for loadMedia before it can call it reaches for a shell
+ * command first; with these in hand, running a cart here is the obvious step.
+ * Every tool listed here costs every session its full definition. Measured
+ * (romdev 0.155): catalog ~0.4K tokens, loadMedia ~3.4K, input ~3.8K, wasm
+ * ~1.3K; frame alone is ~13K (103 params, most for its analysis ops), so it
+ * stays deferred and loadMedia's result names it as the next call.
+ */
+export const ALWAYS_LOAD = new Set(["catalog", "loadMedia", "input", "wasm"]);
+/** The tools/list `_meta` key Claude Code reads (docs: "Mark a tool to load upfront"). */
+export const ALWAYS_LOAD_KEY = "anthropic/alwaysLoad";
+
+/**
+ * Mark ALWAYS_LOAD on a server whose tools were registered through the v1 SDK
+ * (the legacy era, which is every client shipping today): its `.tool()` takes
+ * no `_meta`, so the flag goes on the registered tools after registration.
+ * Set directly rather than through RegisteredTool.update(), which would send a
+ * tools/list_changed notification for a server that is not connected yet.
+ * @param {{_registeredTools?: Record<string, any>}} server
+ * @returns {string[]} the names it marked
+ */
+export function markAlwaysLoad(server) {
+  const marked = [];
+  for (const name of ALWAYS_LOAD) {
+    const t = server._registeredTools?.[name];
+    if (!t) continue;
+    t._meta = { ...(t._meta ?? {}), [ALWAYS_LOAD_KEY]: true };
+    marked.push(name);
+  }
+  return marked;
+}
+
 export function withV1ToolApi(v2Server, opts = {}) {
   const { sessionParam = false, sessionNote = null } = opts;
   // Later layers (installObserverMiddleware, withClearToolErrors) wrap
@@ -76,6 +109,7 @@ export function withV1ToolApi(v2Server, opts = {}) {
 
           const config = {};
           if (description) config.description = description;
+          if (ALWAYS_LOAD.has(name)) config._meta = { [ALWAYS_LOAD_KEY]: true };
           // A raw zod shape is accepted by registerTool's legacy overload
           // (auto-wrapped in z.object). Passing an EMPTY shape is not the same
           // as passing none -- omit it so a no-arg tool stays no-arg.

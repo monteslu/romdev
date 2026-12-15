@@ -63,6 +63,19 @@ if ! grep -q "romdev_beetle_step" "$CPU_C"; then
   echo "romdev: instrumented $CPU_C (write/read/step hooks + shared lib)"
 fi
 
+# ── PS-X EXE boot under OpenBIOS ─────────────────────────────────────────────
+# Upstream starts a raw PS-X EXE by overwriting the call that launches the BIOS
+# shell with a call to its loader stub, at the Sony BIOS offset (ROM 0x6990). The
+# embedded OpenBIOS makes that call at 0x6F50 and has unrelated code at 0x6990, so
+# an EXE never started: the core sat in the OpenBIOS shell (a spinning cube), RAM
+# at 0x80010000 stayed zero, and every PS1 homebrew build showed that cube. The
+# patch hooks the OpenBIOS call when it recognises it and keeps the Sony offset
+# otherwise.
+if ! grep -q "openbios_shell_call" libretro.c; then
+  git apply "$SCRIPT_DIR/patches/beetle-psx-exe-openbios-shell-hook.patch"
+  echo "romdev: applied beetle-psx-exe-openbios-shell-hook.patch"
+fi
+
 # The emscripten target already enables HAVE_OPENGL/GLES/GLES3 + libchdr (CHD discs).
 emmake make platform=emscripten clean >/dev/null 2>&1 || true
 emmake make platform=emscripten -j"$(nproc)"
