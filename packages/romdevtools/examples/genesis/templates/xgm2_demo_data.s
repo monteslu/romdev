@@ -13,7 +13,7 @@
  * .vgm (also shipped under romdev-toolchain-m68k-gcc/share/genesis/lib/sgdk/music/). To
  * rebuild from the source .vgm:
  *
- *   java -jar xgm2tool.jar demo.vgm demo.xgc -s -n
+ *   encodeAudio({target:"xgm2", vgmPath:".../demo.vgm", outputPath:".../demo.xgc"})
  *
  * This pattern mirrors src/platforms/snes/lib/c/snes_sfx_data.asm
  * - both ship audio assets as binary siblings incbin'd from a tiny .asm.
@@ -22,6 +22,7 @@
     .section .rodata
 
     .globl  music_xgm
-    .align  2
+    /* The Z80 driver drops the low address byte of each stream. */
+    .balign 256
 music_xgm:
     .incbin "demo.xgc"

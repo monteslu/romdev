@@ -24,7 +24,7 @@ test("R26 Genesis shmup_2p builds via buildGenesisC", { timeout: 180000 }, async
   const sfxC = await readSource("../romdev-toolchain-m68k-gcc/share/genesis/lib/c/genesis_sfx.c");
   const r = await buildGenesisC({
     sources: { "main.c": src, "genesis_sfx.c": sfxC },
-    headers: { "genesis_sfx.h": sfxH },
+    headers: { "genesis_sfx.h": sfxH, "arcade.h": await readSource("examples/genesis/templates/arcade.h") },
     sgdk: true,
   });
   assert.equal(r.ok, true, `genesis/shmup_2p build failed at ${r.stage}: ${(r.log || "").slice(-300)}`);

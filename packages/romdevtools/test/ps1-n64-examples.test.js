@@ -30,7 +30,7 @@ import { LibretroHost } from "romdev-core-host/LibretroHost.js";
 import { glStackAvailable } from "romdev-core-host/glOptionalDep.js";
 import { resolveCore } from "../src/cores/registry.js";
 import { buildForPlatform } from "../src/toolchains/index.js";
-import { frameRichness, frameDifference } from "./frame-richness.js";
+import { frameRichness, frameDifference, hasGameAudio } from "./frame-richness.js";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const EX_DIR = path.join(HERE, "..", "examples");
@@ -132,6 +132,7 @@ for (const platform of Object.keys(PLATFORMS)) {
         hold(host, { start: true }, 4);
         hold(host, {}, 20);
         const f0 = readGlobal(host, built, platform, PLATFORMS[platform].counter);
+        host.state.audioRing.length = 0;
         const steps = PLAY[genre];
         let mid = null, hostFrames = 0;
         steps.forEach(([pad, frames], i) => {
@@ -142,6 +143,7 @@ for (const platform of Object.keys(PLATFORMS)) {
         const end = host.screenshotRgba();
         const f1 = readGlobal(host, built, platform, PLATFORMS[platform].counter);
 
+        assert.ok(hasGameAudio(host.state.audioRing), "audio continues during play");
         r = frameRichness(mid);
         assert.ok(r.ok, `gameplay frame is a rich scene: ${r.why}`);
         r = frameRichness(end);

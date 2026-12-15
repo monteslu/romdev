@@ -61,6 +61,8 @@
  *   $7F00  shadow SATB destination (satb_dma copies it here, VDC reads it) */
 #define BAT_VRAM      0x0000
 #define FONT_VRAM     0x1000
+#define CLOUD_VRAM    0x1450
+#define PEAK_VRAM     0x1460
 #define SKY_VRAM      0x1400   /* solid colour 1 - sky                       */
 #define DIRT_VRAM     0x1410   /* solid colour 2 - ground body               */
 #define GRASS_VRAM    0x1420   /* colour-3 lip over colour-2 body            */
@@ -282,6 +284,7 @@ static void make_grass_tile(u16 *t) {
     make_solid_tile(t, 2);            /* body = colour 2 (plane1)             */
     t[0] |= 0x00FF;                   /* rows 0,1: set plane0 too → colour 3  */
     t[1] |= 0x00FF;
+    t[2] |= 0x00DB; t[3] |= 0x0082;
 }
 
 /* one-way slab: a colour-3 bar on the TOP 4 rows only (you jump up through
@@ -360,6 +363,16 @@ static void upload_hero(const u16 *body) {
 
 static void upload_art(void) {
     upload_font();
+    /* White cloud scallops and a dimmer, distant ridge. */
+    make_solid_tile(tile_buf, 1);
+    tile_buf[1 + 8] = 0x18; tile_buf[2 + 8] = 0x3C;
+    tile_buf[3 + 8] = 0x7E; tile_buf[4 + 8] = 0xFF;
+    tile_buf[5 + 8] = 0xFF;
+    load_tiles(CLOUD_VRAM, tile_buf, 16);
+    make_solid_tile(tile_buf, 1);
+    tile_buf[8] = tile_buf[9] = tile_buf[10] = tile_buf[11] = 0xFF00;
+    tile_buf[12] = tile_buf[13] = tile_buf[14] = tile_buf[15] = 0xFF00;
+    load_tiles(PEAK_VRAM, tile_buf, 16);
     make_solid_tile(tile_buf, 1); load_tiles(SKY_VRAM, tile_buf, 16);
     make_solid_tile(tile_buf, 2); load_tiles(DIRT_VRAM, tile_buf, 16);
     make_grass_tile(tile_buf);    load_tiles(GRASS_VRAM, tile_buf, 16);
@@ -425,6 +438,13 @@ static u16 bat_entry_for(int16_t worldCol, u8 row) {
             if (row == g) return BAT_ENTRY(0, GRASS_VRAM);   /* grass top     */
             if (row > g)  return BAT_ENTRY(0, DIRT_VRAM);    /* ground body   */
         }
+    }
+    if ((row == 6 || row == 9) && ((worldCol + row * 3) & 15) < 4)
+        return BAT_ENTRY(0, CLOUD_VRAM);
+    if (row >= 14 && row < 24) {
+        u8 peak = worldCol & 15;
+        if (row >= 14 + (peak < 8 ? peak : 15 - peak))
+            return BAT_ENTRY(0, PEAK_VRAM);
     }
     return BAT_ENTRY(0, SKY_VRAM);                           /* sky backdrop  */
 }
@@ -516,7 +536,10 @@ static const u16 NOTE_DIV[17] = {
 /* 16 melody steps + 8 bass steps (one bass note per 2 melody steps) */
 static const u8 MEL_TITLE[16] = { G4,C5,E5,C5, A4,C5,G4,E4, F4,A4,C5,A4, G4,E4,D4,C4 };
 static const u8 BAS_TITLE[8]  = { C3,C3, F3,F3, A2N,A2N, G3,G3 };
-static const u8 MEL_PLAY[16]  = { C4,E4,G4,E4, F4,A4,G4,E4, D4,F4,A4,G4, E4,G4,C5,R  };
+static const u8 MEL_PLAY[32] = {
+    C4,E4,G4,E4, F4,A4,G4,E4, D4,F4,A4,G4, E4,G4,C5,R ,
+    C5,G4,E4,G4, A4,R,F4,A4, D5,C5,B4,G4, A4,G4,E4,R
+};
 static const u8 BAS_PLAY[8]   = { C3,C3, F3,F3, A2N,A2N, G3,G3 };
 static const u8 MEL_OVER[16]  = { C5,R,A4,R, G4,R,E4,R, D4,R,C4,R, A2N,R,R,R };
 
@@ -539,8 +562,8 @@ static void music_tick(void) {
     if (music_timer == 0) {
         mel = (music_song == ST_PLAY) ? MEL_PLAY
             : (music_song == ST_OVER) ? MEL_OVER : MEL_TITLE;
-        n = mel[music_step & 15];
-        if (n != R) psg_tone(5, NOTE_DIV[n], 26);
+        n = mel[music_step & (music_song == ST_PLAY ? 31 : 15)];
+        if (n != R) psg_tone(5, NOTE_DIV[n], (music_step & 3) ? 22 : 26);
         else psg_off(5);
         if (music_song != ST_OVER) {       /* the game-over jingle has no bass */
             n = ((music_step & 1) == 0)
@@ -556,6 +579,9 @@ static void music_tick(void) {
             psg_off(5);
         }
     }
+    /* Short gaps between the lead notes leave room for the bass. */
+    if (music_timer == 5) psg_off(5);
+    if (!(music_step & 1) && music_timer == 4) psg_off(4);
     ++music_timer;
     if (music_timer >= 9) music_timer = 0;
 }
@@ -773,6 +799,7 @@ static void update_play(void) {
     if ((pad & PCE_JOY_LEFT) && px > 8) px = (int16_t)(px - ((MOVE >> 4) + 1));
 
     /* jump (button I), only when grounded */
+    if (!(pad & PCE_JOY_I) && vy_q44 < -54) vy_q44 = -54;  /* short hop */
     if ((pad & PCE_JOY_I) && !(prev_pad & PCE_JOY_I) && on_ground) {
         vy_q44 = JUMP_VEL;
         on_ground = 0;
@@ -877,6 +904,8 @@ void main(void) {
     vce_set_color(1,   PCE_RGB(2, 4, 7));   /* BG c1: sky                     */
     vce_set_color(2,   PCE_RGB(3, 2, 1));   /* BG c2: brown dirt              */
     vce_set_color(3,   PCE_RGB(1, 6, 1));   /* BG c3: grassy green            */
+    vce_set_color(5, PCE_RGB(7,7,7));
+    vce_set_color(9, PCE_RGB(2,3,6));
     vce_set_color(17,  PCE_RGB(7, 7, 7));   /* text: white                    */
     /* sprite sub-palettes (256 + pal*16 + index) */
     vce_set_color(257, PCE_RGB(7, 4, 1));   /* pal0 c1: hero orange body      */

@@ -1,6 +1,6 @@
 /* sms_music.c - 3-voice PSG tracker for SMS.
  *
- * Hand-authored song: a relaxed C-major arpeggio loop. Voice 0 carries
+ * Song 0 (three independent voices): a relaxed C-major arpeggio loop. Voice 0 carries
  * the melody (octave-5/4 line), voice 1 plays a slower harmony, voice 2
  * drives a walking bass. Each voice has its own independent step cursor
  * + per-step countdown, so the three tracks can be different lengths
@@ -12,7 +12,7 @@
  * we (a) advance the step cursor (wrapping at the track length), (b)
  * write the new divider to the PSG via the SN76489 latch+data protocol,
  * and (c) reload the frame counter from the new step's duration. We
- * keep the volume latched at "loud" (attenuation 0) for tone channels
+ * set the attack to attenuation 5 for tone channels
  * while a note is held, and write attenuation 0xF (silent) on rests.
  *
  * Why not reuse sms_sfx.c's psg_write?
@@ -105,7 +105,7 @@ static void psg_silence(uint8_t channel) {
 static void psg_tone(uint8_t channel, uint16_t divider) {
   psg_write(0x80 | (channel << 5) | (divider & 0x0F));
   psg_write((divider >> 4) & 0x3F);
-  psg_write(0x90 | (channel << 5) | 0x00);   /* volume max */
+  psg_write(0x90 | (channel << 5) | 0x05);   /* reserve headroom for effects */
 }
 
 /* Fetch the (freq, len) at step `s` of voice `v`. We keep the song
@@ -136,6 +136,101 @@ static void start_step(uint8_t v) {
   remaining[v] = len;
 }
 
+/* Songs 1..5 use eight bars of eight steps. Tone 0 stays free for
+ * effects. Tone 1 plays the bass, tone 2 the melody. */
+typedef struct {
+  uint8_t tempo;
+  uint16_t roots[8];
+  uint8_t lead[64]; /* treble dividers fit in a byte */
+} Score;
+static const Score scores[] = {
+  { /* 1 shmup */
+    11, { 509, 855, 640, 570, 509, 855, 640, 679 }, {
+      127,   0, 170,   0, 143,   0, 127,   0,
+      214, 170, 143,   0, 170,   0, 214,   0,
+      160,   0, 214, 127,   0, 214,   0, 160,
+      143,   0, 191,   0, 143, 113,   0, 191,
+      127,   0, 214, 170,   0, 143, 127,   0,
+      143,   0, 170, 214, 127,   0, 214, 170,
+      160,   0, 127, 214, 127,   0, 143, 214,
+      113,   0, 143, 170,   0,   0, 113, 127,
+    }
+  },
+  { /* 2 racing */
+    10, { 679, 570, 679, 762, 679, 570, 509, 855 }, {
+      170, 113,   0, 170, 113, 127,   0, 143,
+      191,   0, 113,   0, 143,   0, 143, 113,
+      170, 113,   0, 170, 191, 170,   0, 113,
+      127,   0, 160,   0, 191,   0, 191, 127,
+      170,   0, 143, 170, 113, 127,   0, 143,
+      113,   0, 191, 143,   0, 143, 127, 113,
+      127,   0, 214, 170,   0, 127,   0, 143,
+      170,   0, 214,   0, 143,   0, 191, 170,
+    }
+  },
+  { /* 3 platformer */
+    13, { 855, 509, 570, 640, 855, 640, 570, 509 }, {
+      170, 143,   0, 127,   0, 143, 170, 191,
+      214, 127,   0, 214,   0, 170,   0, 143,
+      113, 191,   0, 143,   0, 113, 127, 143,
+      127, 214,   0, 160,   0, 127,   0,   0,
+      170, 143,   0, 127,   0, 143, 170, 191,
+      160, 127,   0, 214,   0, 127,   0, 160,
+      143, 191,   0, 113, 143, 191,   0, 113,
+      127,   0, 170,   0, 214,   0, 191, 170,
+    }
+  },
+  { /* 4 sports */
+    12, { 762, 855, 570, 509, 762, 855, 570, 509 }, {
+      191,   0, 160,   0, 127, 191,   0, 214,
+      170,   0, 143,   0, 170, 214,   0, 143,
+      113,   0, 191,   0, 143,   0, 113, 191,
+      127,   0, 170,   0, 127, 214,   0, 170,
+      191,   0, 160,   0, 127,   0, 214, 191,
+      170,   0, 214, 143,   0, 214,   0, 113,
+      143,   0, 191, 113,   0, 143, 113, 191,
+      127,   0, 214,   0, 170,   0, 214, 127,
+    }
+  },
+  { /* 5 puzzle */
+    16, { 509, 640, 855, 679, 509, 640, 762, 570 }, {
+      127,   0,   0, 214,   0, 170,   0, 143,
+      127,   0, 214,   0,   0,   0, 160, 127,
+      143,   0,   0, 170,   0, 214,   0, 191,
+      113,   0,   0, 143,   0, 170,   0,   0,
+      127,   0,   0, 214,   0, 170,   0, 127,
+      160,   0,   0, 127,   0, 214,   0, 170,
+      191,   0,   0, 160,   0, 127,   0, 214,
+      113,   0, 143,   0,   0, 170, 191,   0,
+    }
+  },
+};
+static const Score *score;
+static uint8_t step, delay;
+
+static void play_score(void) {
+  uint16_t n;
+  if (delay) {
+    --delay;
+    if (delay == 4) psg_write(0xDB); /* soften the release */
+    if (delay == 1) psg_silence(2);
+    return;
+  }
+  delay = score->tempo - 1;
+  n = score->lead[step];
+  if (n) {
+    psg_tone(2, n);
+    psg_write((step & 1) ? 0xD8 : 0xD5);
+  }
+  if (!(step & 1) || (step & 7) == 3) {
+    n = score->roots[step >> 3];
+    if ((step & 7) == 3) n >>= 1;
+    psg_tone(1, n);
+    psg_write(0xB7);
+  }
+  step = (step + 1) & 63;
+}
+
 void music_init(void) {
   uint8_t i;
   for (i = 0; i < 3; i++) {
@@ -148,7 +243,14 @@ void music_init(void) {
 
 void music_play(uint8_t song_idx) {
   uint8_t i;
-  (void)song_idx;          /* one bundled song for now - future banks */
+  score = 0;
+  if (song_idx && song_idx <= 5) {
+    music_stop();
+    score = &scores[song_idx - 1];
+    step = delay = 0;
+    playing = 1;
+    return;
+  }
   for (i = 0; i < 3; i++) {
     cursor[i] = 0;
     start_step(i);
@@ -159,6 +261,7 @@ void music_play(uint8_t song_idx) {
 void music_update(void) {
   uint8_t v;
   if (!playing) return;
+  if (score) { play_score(); return; }
   for (v = 0; v < 3; v++) {
     if (remaining[v] > 0) {
       remaining[v]--;

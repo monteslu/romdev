@@ -1,18 +1,6 @@
-/* ── gt_sound.h - simple SFX for the romdev GameTank examples (no music) ──────
- *
- * One-shot sound effects on the ACP FM synth - NO song engine. The SDK music
- * player (play_song/tick_music) drove a continuous buzz on un-keyed channels and
- * bogged the frame; for examples, punchy SFX (shoot / hit / explode) are clearer
- * and dead simple. Each gt_sfx() keys a note on one FM channel at a chosen
- * amplitude; gt_sfx_tick() (call once/frame) fades active SFX so they don't ring
- * forever. No per-frame song parsing, no buzz.
- *
- * USAGE:
- *   gt_sfx_tick();          once per frame (fades out SFX envelopes)
- *   gt_sfx(GT_SFX_SHOOT);   fire a shoot blip
- *   gt_sfx(GT_SFX_HIT);     a hit/score blip
- *   gt_sfx(GT_SFX_EXPLODE); a low explosion
- */
+/* Four ACP voices. A quiet piano phrase and bass share channels 3 and 1
+ * with rewards and impacts. The effect wins when they coincide. Every
+ * attack fades to silence, including rests and interrupted notes. */
 #ifndef GT_SOUND_H
 #define GT_SOUND_H
 #include "music.h"
@@ -84,7 +72,25 @@ static void gt_sfx(unsigned char id) {
   set_audio_param(AMPLITUDE + op+3, (amp >> 1) + 128);
 }
 
-/* compatibility shim: games still call gt_music_tick() each frame → just fades SFX. */
-#define gt_music_tick() gt_sfx_tick()
+/* Sequencer. Each game defines a sixteen-note phrase before this include.
+ * Tick the envelopes even during rests or the last note will keep ringing. */
+static void gt_music_tick(void) {
+  static unsigned char beat, step;
+  static const unsigned char melody[16] = GT_MELODY;
+  unsigned char note;
+  gt_sfx_tick();
+  if (beat) { --beat; return; }
+  beat = GT_TEMPO;
+  note = melody[step];
+  if (note && !gt_sfx_amp[3]) {
+    set_note(12, note);
+    gt_sfx_amp[3] = 42; gt_sfx_fade[3] = 8;
+  }
+  if (!(step & 3) && !gt_sfx_amp[1]) {
+    set_note(4, (unsigned char)(note - 24));
+    gt_sfx_amp[1] = 34; gt_sfx_fade[1] = 4;
+  }
+  step = (step + 1) & 15;
+}
 
-#endif /* GT_SOUND_H */
+#endif

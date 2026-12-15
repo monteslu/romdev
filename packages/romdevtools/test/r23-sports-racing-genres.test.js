@@ -46,7 +46,7 @@ test("R23 Genesis sports + racing templates build via buildGenesisC", { timeout:
     const src = await readSource(`examples/genesis/templates/${t}.c`);
     const r = await buildGenesisC({
       sources: { "main.c": src, "genesis_sfx.c": sfxC },
-      headers: { "genesis_sfx.h": sfxH },
+      headers: { "genesis_sfx.h": sfxH, "arcade.h": await readSource("examples/genesis/templates/arcade.h") },
       sgdk: true,
     });
     assert.equal(r.ok, true, `genesis/${t} build failed at ${r.stage}: ${(r.log || "").slice(-300)}`);

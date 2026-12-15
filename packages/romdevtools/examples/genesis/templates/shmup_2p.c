@@ -2,8 +2,8 @@
  *
  * Same shape as `shmup` but with TWO player ships, one per controller
  * port. Each player has their own bullet pool (4 slots each) and their
- * own score. Enemies are shared - first hit wins the points. Cooperate
- * to survive longer; compete on the score counter.
+ * own score. The first ship to reach 100 wins the round. Press
+ * START after the result for a rematch.
  *
  * Designed for the romdev playtest window with two USB
  * controllers plugged in (R23c hot-plug lands a 2nd pad in port 1).
@@ -20,50 +20,10 @@
  */
 
 #include <genesis.h>
-#include "genesis_sfx.h"
+#include "arcade.h"
 
 #define MAX_BULLETS_PP 4
 #define MAX_ENEMIES    6
-
-#define T_BLANK   (TILE_USER_INDEX + 0)
-#define T_SHIP_P1 (TILE_USER_INDEX + 1)
-#define T_SHIP_P2 (TILE_USER_INDEX + 2)
-#define T_BULLET  (TILE_USER_INDEX + 3)
-#define T_ENEMY   (TILE_USER_INDEX + 4)
-#define T_SPACE   (TILE_USER_INDEX + 5)   /* nebula backdrop A (BG_B) */
-#define T_STARS   (TILE_USER_INDEX + 6)   /* nebula backdrop B (BG_B) */
-
-static const u32 tile_blank[8]   = { 0,0,0,0,0,0,0,0 };
-/* Deep-space backdrop tiled across BG_B so the shared playfield isn't a
- * flat black void. Two distinct nebula blocks are checkerboarded so no
- * single colour dominates: T_SPACE is colour-5 nebula with colour-6 star
- * dots; T_STARS swaps the roles. Palette 1, colours set in main(). */
-static const u32 tile_space[8]   = {
-    0x55555555, 0x55566555, 0x55555555, 0x65555556,
-    0x55555555, 0x55566555, 0x55555555, 0x65555556,
-};
-static const u32 tile_stars[8]   = {
-    0x66666666, 0x66655666, 0x66666666, 0x56666665,
-    0x66666666, 0x66655666, 0x66666666, 0x56666665,
-};
-/* P1 ship - palette 0 colour 1 (white). */
-static const u32 tile_ship_p1[8] = {
-    0x00011000, 0x00011000, 0x00111100, 0x00111100,
-    0x01111110, 0x01111110, 0x11111111, 0x11000011,
-};
-/* P2 ship - palette 0 colour 4 (we'll set to red below). */
-static const u32 tile_ship_p2[8] = {
-    0x00044000, 0x00044000, 0x00444400, 0x00444400,
-    0x04444440, 0x04444440, 0x44444444, 0x44000044,
-};
-static const u32 tile_bullet[8]  = {
-    0x00022000, 0x00022000, 0x00222200, 0x00222200,
-    0x00222200, 0x00222200, 0x00022000, 0x00022000,
-};
-static const u32 tile_enemy[8]   = {
-    0x33000033, 0x03333330, 0x33333333, 0x33033033,
-    0x33333333, 0x03333330, 0x30000003, 0x03000030,
-};
 
 typedef struct { s16 x, y; bool alive; } Obj;
 
@@ -108,7 +68,7 @@ static void spawn_enemy(void) {
     for (i = 0; i < MAX_ENEMIES; i++) {
         if (!enemies[i].alive) {
             enemies[i].x = (s16)((((u16)rand8()) * (320 - 16)) >> 8) + 8;
-            enemies[i].y = -8;
+            enemies[i].y = 20;
             enemies[i].alive = TRUE;
             return;
         }
@@ -123,7 +83,7 @@ static void render_scores(void) {
     v = score_p1;
     for (i = 4; i >= 0; i--) { buf[i] = '0' + (v % 10); v /= 10; }
     buf[5] = 0;
-    VDP_drawText(buf, 2, 1);
+    VDP_drawText(buf, 4, 1);
     /* P2 score in top-right. */
     v = score_p2;
     for (i = 4; i >= 0; i--) { buf[i] = '0' + (v % 10); v /= 10; }
@@ -133,42 +93,8 @@ static void render_scores(void) {
 int main(bool hard) {
     (void)hard;
 
-    /* Palette 0:
-     *   1 = white  (P1 ship)
-     *   2 = yellow (bullets)
-     *   3 = (unused)
-     *   4 = red    (P2 ship)
-     */
-    PAL_setColor(0 + 1, 0x0EEE);
-    PAL_setColor(0 + 2, 0x00EE);
-    PAL_setColor(0 + 4, 0x000E);
-    /* Palette 1 = space backdrop (colours 5/6, kept clear of the PAL0
-     * sprite colours so the shared planes never clash). */
-    PAL_setColor(16 + 5, 0x0600); /* nebula deep blue */
-    PAL_setColor(16 + 6, 0x0402); /* nebula violet    */
-    /* Palette 2 = enemy red */
-    PAL_setColor(32 + 3, 0x00EE);
-
-    sfx_init();
-
-    VDP_loadTileData(tile_blank,   T_BLANK,   1, DMA);
-    VDP_loadTileData(tile_ship_p1, T_SHIP_P1, 1, DMA);
-    VDP_loadTileData(tile_ship_p2, T_SHIP_P2, 1, DMA);
-    VDP_loadTileData(tile_bullet,  T_BULLET,  1, DMA);
-    VDP_loadTileData(tile_enemy,   T_ENEMY,   1, DMA);
-    VDP_loadTileData(tile_space,   T_SPACE,   1, DMA);
-    VDP_loadTileData(tile_stars,   T_STARS,   1, DMA);
-
-    /* Fill the far plane (BG_B) with the space backdrop so the shared
-     * playfield isn't an empty black void; sprites always draw above the
-     * planes, so both ships + bullets + enemies read on top with no
-     * priority juggling. */
-    for (u16 cy = 0; cy < 28; cy++)
-        for (u16 cx = 0; cx < 40; cx++)
-            VDP_setTileMapXY(BG_B,
-                TILE_ATTR_FULL(PAL1, 0, 0, 0,
-                    ((cx ^ cy) & 1) ? T_STARS : T_SPACE),
-                cx, cy);
+    space_init();
+    music_start(6, "30201030506050703530201030306050");
 
     p1.x = 100; p1.y = 180; p1.alive = TRUE;
     p2.x = 220; p2.y = 180; p2.alive = TRUE;
@@ -183,12 +109,14 @@ int main(bool hard) {
     spawn_timer = 0;
 
     VDP_drawText("P1",    1, 1);
-    VDP_drawText("P2",   32, 1);
+    VDP_drawText("P2",   30, 1);
     VDP_drawText("D-PAD MOVE  A/C FIRE", 10, 26);
 
-    u16 prev1 = 0, prev2 = 0;
+    u16 clock = 0;
 
+    VDP_drawText("FIRST TO 100", 14, 1);
     while (TRUE) {
+        VDP_setVerticalScroll(BG_B, -(s16)(++clock & 255));
         u16 pad1 = JOY_readJoypad(JOY_1);
         u16 pad2 = JOY_readJoypad(JOY_2);
 
@@ -197,16 +125,20 @@ int main(bool hard) {
         if (pad1 & BUTTON_RIGHT && p1.x < 320 - 16)   p1.x += 2;
         if (pad1 & BUTTON_UP    && p1.y > 16)         p1.y -= 2;
         if (pad1 & BUTTON_DOWN  && p1.y < 224 - 16)   p1.y += 2;
-        if ((pad1 & BUTTON_A) && !(prev1 & BUTTON_A)) { fire(&p1, p1_bullets); sfx_tone(1, 200, 4); }
-        prev1 = pad1;
+        if ((pad1 & (BUTTON_A | BUTTON_C)) && !(clock & 7)) {
+            fire(&p1, p1_bullets);
+            chime(660, 3);
+        }
 
-        /* P2 movement + fire (uses C button so A/C → P1 fire, P2 fire feel symmetric). */
+        /* P2 uses the same controls on the second pad. */
         if (pad2 & BUTTON_LEFT  && p2.x > 8)          p2.x -= 2;
         if (pad2 & BUTTON_RIGHT && p2.x < 320 - 16)   p2.x += 2;
         if (pad2 & BUTTON_UP    && p2.y > 16)         p2.y -= 2;
         if (pad2 & BUTTON_DOWN  && p2.y < 224 - 16)   p2.y += 2;
-        if ((pad2 & BUTTON_A) && !(prev2 & BUTTON_A)) { fire(&p2, p2_bullets); sfx_tone(2, 250, 4); }
-        prev2 = pad2;
+        if ((pad2 & (BUTTON_A | BUTTON_C)) && !(clock & 7)) {
+            fire(&p2, p2_bullets);
+            chime(880, 3);
+        }
 
         /* Bullet motion + offscreen cleanup. */
         u16 i, j;
@@ -221,10 +153,24 @@ int main(bool hard) {
             }
         }
 
+        if (score_p1 >= 100 || score_p2 >= 100) {
+            marquee(BG_A, score_p1 >= 100 ? "P1 WINS" : "P2 WINS", 10, 0xEEE, 0x8EA, 0x282);
+            VDP_drawText("START FOR REMATCH", 12, 16);
+            do {
+                music_frame();
+                SYS_doVBlankProcess();
+            } while (!(JOY_readJoypad(JOY_1) & BUTTON_START));
+            VDP_clearTextArea(0, 10, 40, 7);
+            score_p1 = score_p2 = 0;
+            for (i = 0; i < MAX_ENEMIES; ++i) enemies[i].alive = FALSE;
+            for (i = 0; i < MAX_BULLETS_PP; ++i)
+                p1_bullets[i].alive = p2_bullets[i].alive = FALSE;
+        }
+
         /* Enemy motion + cleanup. */
         for (i = 0; i < MAX_ENEMIES; i++) {
             if (!enemies[i].alive) continue;
-            enemies[i].y += 1;
+            enemies[i].y += 1 + (i & 1);
             if (enemies[i].y > 224) enemies[i].alive = FALSE;
         }
         if (++spawn_timer >= 28) {
@@ -240,7 +186,7 @@ int main(bool hard) {
                     p1_bullets[i].alive = FALSE;
                     enemies[j].alive = FALSE;
                     if (score_p1 < 65500u) score_p1 += 10;
-                    sfx_noise(8);
+                    impact(8);
                     break;
                 }
             }
@@ -250,37 +196,38 @@ int main(bool hard) {
                     p2_bullets[i].alive = FALSE;
                     enemies[j].alive = FALSE;
                     if (score_p2 < 65500u) score_p2 += 10;
-                    sfx_noise(8);
+                    impact(8);
                     break;
                 }
             }
         }
 
         /* SAT staging - fixed slot layout. */
-        VDP_setSprite(0, p1.x, p1.y, SPRITE_SIZE(1, 1),
-                      TILE_ATTR_FULL(PAL0, 1, 0, 0, T_SHIP_P1));
-        VDP_setSprite(1, p2.x, p2.y, SPRITE_SIZE(1, 1),
-                      TILE_ATTR_FULL(PAL0, 1, 0, 0, T_SHIP_P2));
+        VDP_setSprite(0, p1.x-4, p1.y-4, SPRITE_SIZE(2, 2),
+                      TILE_ATTR_FULL(PAL0, 1, 0, 0, T_SHIP));
+        VDP_setSprite(1, p2.x-4, p2.y-4, SPRITE_SIZE(2, 2),
+                      TILE_ATTR_FULL(PAL3, 1, 0, 0, T_SHIP));
         for (i = 0; i < MAX_BULLETS_PP; i++) {
             s16 by = p1_bullets[i].alive ? p1_bullets[i].y : -16;
             VDP_setSprite(2 + i, p1_bullets[i].x, by, SPRITE_SIZE(1, 1),
-                          TILE_ATTR_FULL(PAL0, 1, 0, 0, T_BULLET));
+                          TILE_ATTR_FULL(PAL1, 1, 0, 0, T_BULLET));
         }
         for (i = 0; i < MAX_BULLETS_PP; i++) {
             s16 by = p2_bullets[i].alive ? p2_bullets[i].y : -16;
             VDP_setSprite(6 + i, p2_bullets[i].x, by, SPRITE_SIZE(1, 1),
-                          TILE_ATTR_FULL(PAL0, 1, 0, 0, T_BULLET));
+                          TILE_ATTR_FULL(PAL1, 1, 0, 0, T_BULLET));
         }
         for (i = 0; i < MAX_ENEMIES; i++) {
             s16 ey = enemies[i].alive ? enemies[i].y : -16;
-            VDP_setSprite(10 + i, enemies[i].x, ey, SPRITE_SIZE(1, 1),
+            VDP_setSprite(10 + i, enemies[i].x-4, ey-4, SPRITE_SIZE(2, 2),
                           TILE_ATTR_FULL(PAL2, 1, 0, 0, T_ENEMY));
         }
-        VDP_updateSprites(16, DMA);
+        VDP_linkSprites(0, 16);
+        VDP_updateSprites(16, DMA_QUEUE);
 
         render_scores();
 
-        sfx_update();
+        music_frame();
         SYS_doVBlankProcess();
     }
     return 0;

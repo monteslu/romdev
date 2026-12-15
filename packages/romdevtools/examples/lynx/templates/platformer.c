@@ -298,14 +298,22 @@ static void draw_level(void) {
  * one colour comfortably under the render-health blank threshold. */
 static const unsigned char hill_x[6] = { 8, 44, 78, 112, 138, 156 };
 static void draw_scene(void) {
-  uint8_t i, hx;
+  uint8_t i, hx, top;
   tgi_setcolor(COLOR_BLUE);
   tgi_bar(0, 0, SCRW - 1, SCRH - 1);                  /* sky                 */
   /* far parallax hills (drift slower than the camera → depth) */
   tgi_setcolor(COLOR_PURPLE);
   for (i = 0; i < 6; i++) {
     hx = (uint8_t)((hill_x[i] + SCRW - (uint8_t)((cam_x >> 2) % SCRW)) % SCRW);
-    tgi_bar(hx, 62, (hx + 26 < SCRW ? hx + 26 : SCRW - 1), 89);
+    top = 60 + (i & 3) * 5;
+    tgi_setcolor(COLOR_PURPLE);
+    tgi_bar(hx, top, (hx + 26 < SCRW ? hx + 26 : SCRW - 1), 89);
+    if (hx < 132) {
+      tgi_bar(hx + 5, top - 5, hx + 20, top);
+      tgi_setcolor(COLOR_LIGHTGREY);
+      tgi_bar(hx + 8, top - 8, hx + 17, top - 5);
+      tgi_bar(hx + 12, 26 + i * 3, hx + 26, 28 + i * 3);
+    }
   }
   tgi_setcolor(COLOR_DARKGREY);
   tgi_bar(0, 0, SCRW - 1, HUD_H - 1);                 /* HUD bar             */
@@ -510,6 +518,7 @@ static void frame_play(uint8_t joy) {
     else { cam_x += MOVE_SPEED; moved = MOVE_SPEED; }
   }
   if ((joy & JOY_LEFT_MASK) && px > 8) px -= MOVE_SPEED;
+  if (!JOY_BTN_1(joy) && vy_q44 < -22) vy_q44 = -22; /* short hop */
   if (JOY_BTN_1(joy) && !JOY_BTN_1(prev_joy) && on_ground) {
     vy_q44 = JUMP_VEL_Q44;
     on_ground = 0;
@@ -581,13 +590,29 @@ static void frame_play(uint8_t joy) {
   }
 }
 
+/* Two phrases on MIKEY voice 1. The lead leaves room for SFX
+ * on the three other voices. A zero period is a rest. */
+static void play_phrase(void) {
+  static const uint8_t notes[32] = {
+    119,95,80,60,0,80,60,0,106,89,71,53,0,71,53,0,
+    80,0,80,63,53,0,63,0,89,0,89,71,60,0,71,0
+  };
+  static uint8_t beat, tick;
+  if (!tick) {
+    if (notes[beat]) sfx_tone(1, notes[beat], (beat & 1) ? 4 : 7);
+    beat = (beat + 1) & 31;
+  }
+  if (++tick == 10) tick = 0;
+}
+
 void main(void) {
   uint8_t joy;
 
   tgi_install(&lynx_160_102_16_tgi);
   tgi_init();
   joy_install(&lynx_stdjoy_joy);
-  sfx_init();          /* MIKEY up; background melody starts on voice 1 */
+  sfx_init();
+  sfx_music(0);  /* use the local score */
 
   state = ST_TITLE;
   prev_joy = 0;
@@ -623,6 +648,7 @@ void main(void) {
     else if (state == ST_PLAY)  frame_play(joy);
     else                        frame_over(joy);
 
+    play_phrase();
     tgi_updatedisplay();
     sfx_update();
 

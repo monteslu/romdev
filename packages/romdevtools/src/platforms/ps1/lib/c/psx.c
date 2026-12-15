@@ -868,3 +868,155 @@ static unsigned int rng_state = 0x12345678u;
 void psx_srand(unsigned int s) { rng_state = s ? s : 1; }
 unsigned int psx_rand(void)
 { unsigned int x = rng_state; x ^= x << 13; x ^= x >> 17; x ^= x << 5; return rng_state = x; }
+
+
+/* A skyline in the background chain. Draw it before the world. Nothing
+   here changes the camera, ordering table layers or the gameplay RNG. */
+static void sky_tile(int x, int y, int w, int h, color a, color b)
+{
+    if (h > 0 && x < SCREEN_W && x + w > 0)
+        grad_rect(&bg_tail, x, y, w, h, a, b, 0);
+}
+
+void psx_skyline(int horizon, int pan, color sky, color haze, color lamps)
+{
+    int i, j;
+    color night = RGB(9, 9, 33), dark = RGB(17, 16, 54);
+    psx_backdrop(0, horizon, sky, haze);
+    psx_backdrop(horizon, SCREEN_H, psx_mix(haze, dark, 150), night);
+    for (i = 0; i < 46; i++) {
+        int x = ((i * 53 + pan / 4 + 384) % 384) - 32;
+        int y = 3 + (i * i * 17 % 83) * (horizon - 10) / 83;
+        color star = ((psx_frame + 5*i) & 63) < 8 ? RGB(245,245,255) : RGB(138,145,212);
+        sky_tile(x, y, 1 + (i % 11 == 0), 1, star, star);
+    }
+    /* Striped disc. Chord lengths for the top and bottom semicircles. */
+    for (i = -12; i <= 12; i++) {
+        static const unsigned char radius[13] = {25,25,25,24,24,23,22,21,19,17,15,12,8};
+        int r = radius[i < 0 ? -i : i];
+        color tint = psx_mix(RGB(255,252,216), haze, (i+12)*9);
+        sky_tile(239 + pan / 3 - r, horizon - 46 + i*2, r*2, i > 1 && (i & 1) ? 1 : 2, tint, tint);
+    }
+    for (i = 0; i < 32; i++) {
+        int x = ((i * 12 + pan/2 + 384) % 384) - 32;
+        int h = 8 + ((i * 37) & 31);
+        sky_tile(x, horizon - h, 13, h, psx_mix(haze, sky, 128), haze);
+    }
+    for (i = 0; i < 16; i++) {
+        int x = ((i * 24 + pan + 384) % 384) - 32;
+        int h = 10 + ((i * 13) & 31), w = 12 + ((i * 7) & 7);
+        int y = horizon - h;
+        color tint = (i & 1) ? lamps : psx_mix(haze, RGB(255,220,185), 130);
+        sky_tile(x, y, w, h, night, dark);
+        sky_tile(x+2, y-4, 5, 4, night, night);
+        sky_tile(x+1, y+2, 1, h-2, tint, dark);
+        for (j = 5; j < h; j += 5)
+            sky_tile(x+5, y+j, (j+i)%3 ? w-7 : 3, 1, tint, dark);
+        if (horizon < 204)
+            sky_tile(x+4, horizon, 3, h, psx_mix(dark,tint,110), night);
+    }
+}
+
+/* A slanted logo with per-vertex colour. The glyph texture is the same
+   one used for HUD text. Each corner gets its own modulation colour. */
+static void logo_letter(int x, int y, int ch, color top, color bottom)
+{
+    unsigned *p, u, v;
+    if (ch <= 32 || ch > 95) return;
+    u = ((ch-32)&7)*8; v = ((ch-32)>>3)*8;
+    p = prim_chain(12, &hud_tail);
+    if (!p) return;
+    top = (top>>1) & 0x7f7f7f; bottom = (bottom>>1) & 0x7f7f7f;
+    p[0] = 0x3c000000 | top; p[1] = XY(x+6,y); p[2] = u | v<<8;
+    p[3] = top; p[4] = XY(x+38,y); p[5] = (u+8) | v<<8 | TPAGE_FONT<<16;
+    p[6] = bottom; p[7] = XY(x,y+32); p[8] = u | (v+8)<<8;
+    p[9] = bottom; p[10] = XY(x+32,y+32); p[11] = (u+8) | (v+8)<<8;
+}
+
+void psx_marquee(const char *title, const char *tip, color accent)
+{
+    int i, x = 160 - 2*psx_text_width(title);
+    int pulse = (psx_sin(FIX(psx_frame*4))>>9) + 128;
+    color dark = RGB(7,8,31), white = RGB(255,255,255);
+    psx_panel(x-11, 22, 342-2*x, 44, dark);
+    psx_rect(x-11, 22, 49, 2, accent);
+    psx_rect(282-x, 64, 49, 2, accent);
+    for (i=0; title[i]; i++) logo_letter(x+i*24-1, 35, title[i], accent, dark);
+    for (i=0; title[i]; i++) logo_letter(x+i*24-2, 31, title[i], dark, dark);
+    for (i=0; title[i]; i++) logo_letter(x+i*24-3, 29, title[i], white, accent);
+    x = 160-psx_text_width(tip)/2;
+    psx_panel(x-6, 70, 332-2*x, 14, dark);
+    psx_text(x, 73, tip, white);
+    psx_grect(105, 203, 110, 18, RGB(34,29,68), dark);
+    psx_rect(105, 220, 110, 1, accent);
+    psx_text(127,208,"PRESS START",psx_mix(white,accent,pulse));
+    i = pulse >> 6;
+    psx_tri2d(110+i,207,116+i,212,110+i,217,accent);
+    psx_tri2d(210-i,207,204-i,212,210-i,217,accent);
+}
+/* Optional arcade synth. Upload a looping 28-sample triangle to SPU RAM,
+ * then shape six hardware voices by changing pitch and volume each tick. */
+#define SONG_SPU(offset) (*(volatile unsigned short *)(0x1f801c00u + (offset)))
+static unsigned song_fx, song_left;
+void psx_cue(unsigned hz) { song_fx=hz; song_left=5; }
+
+static void song_voice(unsigned channel, unsigned hz, unsigned gain)
+{
+    unsigned base=channel*16;
+    /* Pan the lead and its echo to opposite sides. */
+    SONG_SPU(base) = channel == 3 ? gain/3 : gain;
+    SONG_SPU(base+2) = channel == 0 ? gain*3/4 : gain;
+    SONG_SPU(base+4) = hz*28u*4096u/44100u;
+}
+
+void psx_music(const unsigned short notes[16], unsigned tempo)
+{
+    static unsigned ready, tick, step;
+    if (!ready) {
+        unsigned i;
+        /* Two ADPCM blocks per FIFO transfer. Triangle and short noise loops. */
+        static const unsigned short wave[16] = {
+            0x0700,0xcba9,0xfed,0x4321,0x6765,0x2345,0xef01,0xabcd,
+            0x0700,0xf387,0xa91b,0x3d71,0x6829,0xcd69,0x93e7,0x498e
+        };
+        SONG_SPU(0x1aa)=0x8000;
+        SONG_SPU(0x1ac)=4;
+        SONG_SPU(0x1a6)=0x200;
+        for (i=0;i<16;i++) SONG_SPU(0x1a8)=wave[i];
+        SONG_SPU(0x1aa)=0xc010;
+        for (i=0;i<2048;i++) if (SONG_SPU(0x1ae)&0x400) break;
+        for (i=0;i<4096;i++) if (!(SONG_SPU(0x1ae)&0x400)) break;
+        SONG_SPU(0x1aa)=0xc000;
+        SONG_SPU(0x180)=SONG_SPU(0x182)=0x3fff;
+        for (i=0;i<6;i++) {
+            SONG_SPU(i*16+6)=i == 5 ? 0x202 : 0x200;
+            SONG_SPU(i*16+8)=0x000f;
+            SONG_SPU(i*16+10)=0;
+            SONG_SPU(i*16+14)=i == 5 ? 0x202 : 0x200;
+        }
+        SONG_SPU(0x188)=63;
+        ready=1;
+    }
+    /* Four phrases share a 16-step motif. Vary the last measure, then
+       answer the lead on voice 3. The gate envelope is tempo independent. */
+    {
+        unsigned beat = step & 15, phrase = step >> 4;
+        unsigned index = (phrase & 1) && beat >= 12 ? 27-beat : beat;
+        unsigned lead = notes[index], bass = notes[beat & 12]/4;
+        unsigned echo = notes[(beat+13)&15];
+        unsigned gate = tempo > tick ? 255*(tempo-tick)/tempo : 0;
+        if (phrase == 2 && (beat & 3) == 2) lead = lead*3/2;
+        if (phrase == 3 && (beat & 3) == 3) bass *= 2;
+        song_voice(0, lead, lead ? gate*11 : 0);
+        song_voice(1, bass, bass ? gate*8 + 420 : 0);
+        song_voice(2, song_fx*(12+song_left)/16, song_left*850);
+        song_voice(3, echo, echo ? gate*4 : 0);
+        /* Kick sweeps down. A pitched noise sample alternates between
+           short offbeat hats and a longer snare on beats two and four. */
+        song_voice(4, tick == 0 ? 131 : 58, (beat&3) ? 0 : gate*13);
+        song_voice(5, (beat&7)==4 ? 450 : 1580,
+                   (beat&7)==4 ? gate*4 : ((beat&1) && tick == 0 ? 570 : 0));
+    }
+    if (song_left) song_left--;
+    if (++tick >= tempo) { tick=0; step=(step+1)&63; }
+}

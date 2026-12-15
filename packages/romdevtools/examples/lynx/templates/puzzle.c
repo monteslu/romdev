@@ -415,6 +415,8 @@ static void draw_well(uint8_t scaled) {
         px = WELL_PX_X + c * CELL; py = WELL_PX_Y + r * CELL;
         tgi_setcolor(gem_pen[v]);
         tgi_bar(px + 1, py + 1, px + 6, py + 6);
+        tgi_setcolor(COLOR_WHITE);
+        tgi_bar(px + 2, py + 2, px + 3, py + 2);
       }
     }
 }
@@ -472,6 +474,11 @@ static void frame_play(uint8_t joy) {
   uint8_t newp, fd, t;
 
   /* ── draw: well (scaled gems while the clear-pop runs), falling trio, HUD ── */
+  tgi_setcolor(COLOR_DARKGREY);
+  tgi_bar(0, 0, 53, 101);
+  tgi_setcolor(COLOR_YELLOW);
+  tgi_outtextxy(4, 78, "UP");
+  tgi_outtextxy(4, 88, "DROP");
   draw_well(pop_timer != 0);
   draw_piece();
 
@@ -505,6 +512,11 @@ static void frame_play(uint8_t joy) {
     piece_col[2] = t;
     sfx_tone(0, 120, 3);
   }
+  if (newp & JOY_UP_MASK) {
+    while (can_place((int8_t)piece_x, (int8_t)(piece_y + 1))) ++piece_y;
+    lock_piece();
+    return;
+  }
   if (joy & JOY_DOWN_MASK) fall_t += 4;          /* soft drop */
 
   if (pop_timer) pop_timer--;                    /* ease the clear-pop back to 1.0x */
@@ -521,13 +533,29 @@ static void frame_play(uint8_t joy) {
   }
 }
 
+/* Two phrases on MIKEY voice 1. The lead leaves room for SFX
+ * on the three other voices. A zero period is a rest. */
+static void play_phrase(void) {
+  static const uint8_t notes[32] = {
+    95,0,80,63,60,0,63,0,89,0,71,60,53,0,71,0,
+    60,71,0,95,71,0,60,0,53,0,63,80,63,80,0,0
+  };
+  static uint8_t beat, tick;
+  if (!tick) {
+    if (notes[beat]) sfx_tone(1, notes[beat], (beat & 1) ? 4 : 7);
+    beat = (beat + 1) & 31;
+  }
+  if (++tick == 12) tick = 0;
+}
+
 void main(void) {
   uint8_t joy;
 
   tgi_install(&lynx_160_102_16_tgi);
   tgi_init();
   joy_install(&lynx_stdjoy_joy);
-  sfx_init();          /* MIKEY up; background melody starts on voice 1 */
+  sfx_init();
+  sfx_music(0);  /* use the local score */
 
   state = ST_TITLE;
   prev_joy = 0;
@@ -570,6 +598,7 @@ void main(void) {
     else if (state == ST_PLAY)  frame_play(joy);
     else                        frame_over(joy);
 
+    play_phrase();
     tgi_updatedisplay();
     sfx_update();
 

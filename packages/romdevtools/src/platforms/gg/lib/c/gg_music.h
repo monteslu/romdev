@@ -24,7 +24,7 @@
  *     music_update();              // advance one frame of music
  *   }
  *
- * The engine uses PSG channel 2 by default (leaves ch 0/1 free for
+ * The engine uses PSG 2 for melody and 1 for bass (leaves ch 0 free for
  * gg_sfx tones and ch 3 for noise). Change MUSIC_CHANNEL in gg_music.c
  * if you want a different one.
  *

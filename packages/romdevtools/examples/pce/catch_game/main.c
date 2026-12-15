@@ -132,7 +132,7 @@ static void upload_sprites(void) {
     for (i = 0; i < 64; ++i) catcher_cell[i] = 0;
     for (i = 0; i < 16; ++i) {
         catcher_cell[i]      = 0xFFFF;  /* plane0 all 16 rows (full width)   */
-        catcher_cell[16 + i] = 0xFFFF;  /* plane1 -> colour index 3          */
+        catcher_cell[16 + i] = i < 3 ? 0xFFFF : 0x8181;  /* plane1 -> colour index 3          */
     }
     load_tiles(CATCHER_VRAM, catcher_cell, 64);
 
@@ -143,7 +143,10 @@ static void upload_sprites(void) {
             0x0180, 0x03C0, 0x07E0, 0x0FF0, 0x1FF8, 0x3FFC, 0x7FFE, 0xFFFF,
             0xFFFF, 0x7FFE, 0x3FFC, 0x1FF8, 0x0FF0, 0x07E0, 0x03C0, 0x0180,
         };
-        for (i = 0; i < 16; ++i) fruit_cell[i] = diamond[i];  /* plane0 */
+        for (i = 0; i < 16; ++i) {
+            fruit_cell[i] = diamond[i];
+            fruit_cell[16 + i] = diamond[i] & 0x0E00; /* glint */
+        }  /* plane0 */
     }
     load_tiles(FRUIT_VRAM, fruit_cell, 64);
 }
@@ -157,6 +160,9 @@ static void upload_field(void) {
     u16 i;
     for (i = 0; i < 16; ++i) font_cell[i] = 0;
     for (i = 0; i < 8; ++i) font_cell[i] = 0xFF00;  /* plane1 (hi byte) = ci 2 */
+    font_cell[1] = 0x1000;
+    font_cell[2] = 0x3800;
+    font_cell[3] = 0x1000;
     load_tiles(FIELD_VRAM, font_cell, 16);
 }
 
@@ -169,7 +175,7 @@ static void clear_bat(void) {
     for (r = 0; r < 32; ++r) {
         vram_set_write_addr((u16)(BAT_VRAM + r * 32));
         for (c = 0; c < 32; ++c) {
-            u16 e = (((r >> 1) ^ (c >> 1)) & 1) ? blank : field;
+            u16 e = (r == 3 || r == 25 || ((r * 9 + c * 7) & 15) == 0) ? field : blank;
             VDC_DATA_LO = (u8)(e & 0xFF);
             VDC_DATA_HI = (u8)(e >> 8);
         }
@@ -249,9 +255,10 @@ void main(void) {
     vce_set_color(2,   PCE_RGB(1, 1, 3));     /* BG colour 2: dim field blue */
     vce_set_color(256, PCE_RGB(0, 0, 0));     /* sprite transparent          */
     vce_set_color(257, PCE_RGB(2, 5, 7));     /* sprite c1: cyan (catcher 0) */
-    vce_set_color(259, PCE_RGB(2, 5, 7));     /* sprite c3: cyan (catcher)   */
+    vce_set_color(259, PCE_RGB(6, 7, 7));     /* sprite c3: cyan (catcher)   */
     /* sprite sub-palette 1 (entries 272..287) for the fruit = red/orange */
     vce_set_color(272, PCE_RGB(0, 0, 0));     /* fruit pal1 transparent      */
+    vce_set_color(275, PCE_RGB(7,7,4));
     vce_set_color(273, PCE_RGB(7, 4, 0));     /* fruit pal1 c1: orange       */
 
     upload_font();
@@ -280,12 +287,24 @@ void main(void) {
 
     for (;;) {
         waitvsync();
+        {
+            static u8 step, beat;
+            static const u16 notes[8] = { 427,339,285,214,254,320,285,381 };
+            if (!beat) {
+                psg_tone(1, notes[step], 21);
+                step = (step + 1) & 7;
+            }
+            if (++beat == 7) psg_off(1);
+            if (beat >= 14) beat = 0;
+        }
         pad = pce_joy_read();
 
         if (!game_over) {
+            /* A nimble sprint for cross-field saves. */
+            u8 stride = (pad & PCE_JOY_I) ? 5 : 3;
             /* move catcher */
-            if ((pad & PCE_JOY_LEFT)  && catcher_x > 8)              catcher_x -= 3;
-            if ((pad & PCE_JOY_RIGHT) && catcher_x < (256 - CATCHER_W - 8)) catcher_x += 3;
+            if ((pad & PCE_JOY_LEFT)  && catcher_x > 8)              catcher_x -= stride;
+            if ((pad & PCE_JOY_RIGHT) && catcher_x < (256 - CATCHER_W - 8)) catcher_x += stride;
 
             /* fall */
             fruit_y += fall_speed;

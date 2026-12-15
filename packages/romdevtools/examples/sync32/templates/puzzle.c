@@ -44,11 +44,6 @@
 #define IDX_TRANSPARENT 0
 #define RGB(r, g, b) ((uint16_t)((((r) >> 3) << 11) | (((g) >> 2) << 5) | ((b) >> 3)))
 
-#define COL_SPACE   RGB(0x08, 0x0A, 0x14)
-#define COL_STAR    RGB(0x9A, 0xA6, 0xC8)
-#define COL_STAR_HI RGB(0xFF, 0xFF, 0xFF)
-#define COL_HUD     RGB(0xE8, 0xEE, 0xF8)
-#define COL_WARN    RGB(0xFF, 0x6A, 0x3B)
 
 static const uint8_t GLYPH_DIGIT[10][5] = {
     {7,5,5,5,7},{2,6,2,2,7},{7,1,7,4,7},{7,1,7,1,7},{5,5,7,1,1},
@@ -86,6 +81,9 @@ static void draw_text(const sync32_api_t *api, const char *t, int x, int y, int 
 }
 
 
+
+
+
 /* ── HARDWARE IDIOM: persistence ─────────────────────────────────────────────
  * `save_read`/`save_write` take a SLOT index, not a filename. A short read
  * means "nothing saved yet" - not an error. */
@@ -112,6 +110,58 @@ static void hiscore_save(const sync32_api_t *api, uint32_t score, uint32_t *hi) 
 #define COL_HUD   RGB(0xE8, 0xEE, 0xF8)
 #define COL_WARN  RGB(0xFF, 0x8A, 0x3B)
 
+/* HARDWARE IDIOM: mix stereo in short batches. Advance the sequencer only
+ * for samples the console has room to accept. One tick is 800 samples. */
+static unsigned fx_hz, fx_left;
+static void chime(unsigned hz) { fx_hz = hz; fx_left = 4800; }
+
+static void soundtrack(const sync32_api_t *api) {
+    static const unsigned lead[] = {392,494,587,740,659,587,494,0,440,523,659,0,587,523,440,370};
+    static unsigned sample, step, melody, bass, effect;
+    static int16_t pcm[1600];
+    const unsigned period = 800 * 11;
+    int n = api->audio_space();
+    if (n > 800) n = 800;
+    for (int i = 0; i < n; i++) {
+        unsigned note = lead[step & 15];
+        melody += note * 89478u; /* 2^32 / 48000 */
+        bass += lead[step & 12] * 22370u;
+        int v = (int)(melody >> 24) - 128;
+        if (v < 0) v = -v;
+        int top = note ? (v - 64) * (int)(period - sample) / 120 : 0;
+        int low = (bass >> 31 ? 1 : -1) * (int)(period - sample) / 4;
+        if (fx_left) {
+            effect += fx_hz * 89478u;
+            low += (effect >> 31 ? 1 : -1) * (int)fx_left--;
+        }
+        pcm[2*i] = low + top;
+        pcm[2*i+1] = low + top * 3 / 4;
+        if (++sample == period) { sample = 0; step = (step + 1) & 15; }
+    }
+    api->audio_push(pcm, n);
+}
+
+#define INK RGB(9,14,36)
+#define SLATE RGB(38,47,86)
+#define MINT RGB(74,226,218)
+#define GOLD RGB(255,206,89)
+
+static void marquee(const sync32_api_t *api, const char *hint) {
+    int len = sizeof(GAME_TITLE)-1, scale = len > 11 ? 3 : 5;
+    int x = (SCR_W - (len*4-1)*scale)/2;
+    api->rect(14, 67, 292, 96, INK);
+    for (int i=0; i<6; i++) {
+        api->rect(18+i*10, 71, 7, 3, GOLD);
+        api->rect(245+i*10, 156, 7, 3, MINT);
+    }
+    draw_text(api, GAME_TITLE, x+2, 85, scale, SLATE);
+    draw_text(api, GAME_TITLE, x, 82, scale, MINT);
+    draw_text(api, "PRESS START", 117, 119, 2, GOLD);
+    int n=0;
+    while (hint[n]) n++;
+    draw_text(api, hint, 161-n*4, 139, 2, COL_HUD);
+}
+
 /* ── GAME LOGIC (clay) ─────────────────────────────────────────────────────
  * A match-4 gravity puzzle: pieces fall down a grid, land, and any run of 4+
  * in a row or column clears and cascades. Fork this for anything grid+state:
@@ -120,7 +170,7 @@ static void hiscore_save(const sync32_api_t *api, uint32_t score, uint32_t *hi) 
 #define ROWS 14
 #define CELL 16
 #define GRID_X ((SCR_W - COLS * CELL) / 2)
-#define GRID_Y 24
+#define GRID_Y 15
 #define KINDS 4
 #define MATCH_RUN 4
 
@@ -148,7 +198,11 @@ static void build_sheet(void) {
         for (int y = 0; y < CELL; y++) {
             for (int x = 0; x < CELL; x++) {
                 int edge = (x == 0 || y == 0 || x == CELL - 1 || y == CELL - 1);
-                int lit  = (x + y < 6);
+                int lit = (x + y < 6 || (y == 2 && x < 12));
+                int dx=x-7, dy=y-7;
+                int mark = k==0 ? dx*dx+dy*dy<10 : k==1 ? dx==dy || dx==-dy :
+                           k==2 ? dx==0 || dy==0 : dx*dx==9 || dy*dy==9;
+                if (mark && dx*dx+dy*dy<=18) edge=1;
                 sheet[y * SHEET_W + ox + x] = edge ? IDX_EDGE : (lit ? IDX_HILITE : face);
             }
         }
@@ -172,6 +226,10 @@ static void build_palette(const sync32_api_t *api) {
     pal[9] = COL_GRID;
     pal[10] = COL_HUD;
     pal[11] = COL_WARN;
+    pal[241] = RGB(9,14,36);
+    pal[242] = RGB(38,47,86);
+    pal[243] = RGB(74,226,218);
+    pal[244] = RGB(255,206,89);
     api->palette_set(pal);
 }
 
@@ -239,12 +297,13 @@ static int settle(void) {
 }
 
 static void lock_piece(const sync32_api_t *api) {
+    chime(210);
     g.grid[g.py][g.px] = (uint8_t)g.pkind;
     g.chain = 0;
     for (;;) {
         int hits = clear_matches();
         if (!hits) break;
-        g.chain++;
+        g.chain++; chime(523 + 110*g.chain);
         g.score += (uint32_t)(hits * 10 * g.chain);   /* cascades pay more */
         while (settle()) { }
     }
@@ -271,12 +330,16 @@ void game_main(const sync32_api_t *api) {
         uint16_t pressed = (uint16_t)(pad.buttons & ~prev);
 
         if (g.state != ST_PLAY) {
-            if (pressed & (S32_PAD_START | S32_PAD_A)) { reset_game(api); g.state = ST_PLAY; }
+            if (pressed & (S32_PAD_START | S32_PAD_A)) { reset_game(api); chime(784); g.state = ST_PLAY; }
         } else {
             if ((pressed & S32_PAD_LEFT)  && !blocked(g.px - 1, g.py)) g.px--;
             if ((pressed & S32_PAD_RIGHT) && !blocked(g.px + 1, g.py)) g.px++;
             if (pressed & S32_PAD_A) g.pkind = 1 + (g.pkind % KINDS);   /* cycle colour */
 
+            if (pressed & S32_PAD_B) {
+                while (!blocked(g.px,g.py+1)) g.py++;
+                g.fall_timer = 0;
+            }
             int drop = (pad.buttons & S32_PAD_DOWN) ? 4 : 1;
             g.fall_timer -= drop;
             if (g.fall_timer <= 0) {
@@ -290,6 +353,15 @@ void game_main(const sync32_api_t *api) {
 
         /* ---- draw ---- */
         api->clear(COL_BG);
+        api->rect(GRID_X-3, GRID_Y, 2, ROWS*CELL, MINT);
+        api->rect(GRID_X+COLS*CELL+2, GRID_Y, 2, ROWS*CELL, GOLD);
+        if (g.state == ST_PLAY) {
+            int y=g.py;
+            while (!blocked(g.px,y+1)) y++;
+            api->rect(GRID_X+g.px*CELL+2, GRID_Y+y*CELL+12, 12, 2, MINT);
+            draw_text(api,"CHAIN",8,42,2,MINT);
+            draw_num(api,g.chain,8,56,2,GOLD);
+        }
         for (int c = 0; c <= COLS; c++) api->rect(GRID_X + c * CELL, GRID_Y, 1, ROWS * CELL, COL_GRID);
         for (int r = 0; r <= ROWS; r++) api->rect(GRID_X, GRID_Y + r * CELL, COLS * CELL, 1, COL_GRID);
 
@@ -307,15 +379,14 @@ void game_main(const sync32_api_t *api) {
         if (g.hiscore) draw_num(api, g.hiscore, SCR_W - 72, 6, 2, COL_WARN);
 
         if (g.state == ST_TITLE) {
-            api->rect(40, 88, 240, 60, COL_BG);
-            draw_text(api, GAME_TITLE, 72, 96, 3, COL_HUD);
-            draw_text(api, "PRESS START", 96, 126, 2, COL_GRID);
+            marquee(api, "A COLOR   B HARD DROP");
         } else if (g.state == ST_OVER) {
             api->rect(48, 92, 224, 56, COL_BG);
             draw_text(api, "GAME OVER", 84, 104, 3, COL_HUD);
             draw_num(api, g.score, 132, 128, 2, COL_WARN);
         }
 
+        soundtrack(api);
         api->present();
         if ((pad.buttons & S32_PAD_START) && (pad.buttons & S32_PAD_SELECT)) api->exit();
     }

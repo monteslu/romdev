@@ -190,29 +190,29 @@
 /* Player car, 12px wide (3 bytes) x 10 rows - nose up. Colours: 1 body,
  * 2 window/shade, 3 highlight. Drawn with palette 1 (P1) or 2 (P2). */
 static const uint8_t GFX_CAR[10 * 3] = {
-  0x01, 0x55, 0x40,    /*   1111111   (roof)  */
-  0x05, 0x55, 0x50,    /*  111111111          */
-  0x06, 0xAA, 0x90,    /*  1222222 1  (glass) */
-  0x06, 0xAA, 0x90,    /*  1222222 1          */
-  0x15, 0x55, 0x54,    /* 11111111111 (hood)  */
-  0x15, 0x55, 0x54,    /* 11111111111         */
-  0x36, 0xAA, 0x9C,    /* 31222222 13 (mirrr) */
-  0x05, 0x55, 0x50,    /*  111111111          */
-  0x05, 0x55, 0x50,    /*  111111111          */
-  0x14, 0x00, 0x14,    /* 11       11 (wheels)*/
+  0x0A,0xAA,0xA0,
+  0x1B,0xFF,0xE4,
+  0x5F,0xFF,0xF5,
+  0x56,0xAA,0x95,
+  0x15,0x55,0x54,
+  0x16,0xAA,0x94,
+  0x17,0xFF,0xD4,
+  0x57,0xFF,0xD5,
+  0x5A,0x55,0xA5,
+  0x05,0x55,0x50,
 };
 
 /* Traffic car, 12px wide (3 bytes) x 8 rows - tail up (you overtake it).
  * Drawn with palette 3 (rival red). */
 static const uint8_t GFX_TRAFFIC[8 * 3] = {
-  0x14, 0x00, 0x14,    /* 11       11 (wheels)*/
-  0x05, 0x55, 0x50,    /*  111111111          */
-  0x36, 0xAA, 0x9C,    /* 31222222 13         */
-  0x15, 0x55, 0x54,    /* 11111111111 (hood)  */
-  0x15, 0x55, 0x54,    /* 11111111111         */
-  0x06, 0xAA, 0x90,    /*  1222222 1  (glass) */
-  0x05, 0x55, 0x50,    /*  111111111          */
-  0x01, 0x55, 0x40,    /*   1111111   (tail)  */
+  0x0A,0xAA,0xA0,
+  0x1B,0xFF,0xE4,
+  0x5F,0xFF,0xF5,
+  0x16,0xAA,0x94,
+  0x15,0x55,0x54,
+  0x5F,0xFF,0xF5,
+  0x5A,0x55,0xA5,
+  0x05,0x55,0x50,
 };
 
 /* DL mode bytes for the 4-byte (direct) entry form: palette in bits 5-7,
@@ -287,6 +287,19 @@ static const uint8_t NIB2[16] = {
  * vanishes, any SOLID8 address works). */
 #define S16 0x55,0x55,0x55,0x55,0x55,0x55,0x55,0x55,0x55,0x55,0x55,0x55,0x55,0x55,0x55,0x55
 #define S256 S16,S16,S16,S16,S16,S16,S16,S16,S16,S16,S16,S16,S16,S16,S16,S16
+/* MARIA starts an eight-line zone at +7 pages and counts down.
+ * Pad each pattern row to a page, storing the bottom row first. */
+#define MOTIF(a,b,c,d) a,b,c,d,a,b,c,d,a,b,c,d,a,b,c,d,a,b,c,d,a,b,c,d,a,b,c,d,a,b,c,d
+static const uint8_t trim[8][256] = {
+  { MOTIF(0xFF,0x55,0x00,0x00) },
+  { MOTIF(0xFF,0x55,0x00,0x00) },
+  { MOTIF(0x55,0xAA,0x00,0x00) },
+  { MOTIF(0x55,0xAA,0x00,0x00) },
+  { MOTIF(0xFF,0x55,0x00,0x00) },
+  { MOTIF(0xFF,0x55,0x00,0x00) },
+  { MOTIF(0x55,0xAA,0x00,0x00) },
+  { MOTIF(0x55,0xAA,0x00,0x00) },
+};
 static const uint8_t SOLID8[2048] = { S256,S256,S256,S256,S256,S256,S256,S256 };
 
 /* Full-width band DL: a DL drawable is at most 32 bytes (128px), so a
@@ -486,20 +499,26 @@ static void canvas_dls(uint8_t* dls, const uint8_t* canvas, uint8_t pal) {
  * voices): when the game fires an effect, sfx_hold mutes the bass for the
  * effect's length, then the bass re-enters on its next note. That
  * steal-and-return is the standard 2-voice arbitration trick. */
-static const uint8_t MEL_F[16] = { 12,13,15,13, 12,15,17,255, 13,15,17,15, 13,12,10,255 };
+static const uint8_t MEL_F[32] = {
+  12,13,15,13, 12,15,17,255, 13,15,17,15, 13,12,10,255,
+  12,255,12,10, 8,10,12,15, 13,255,13,10, 8,10,12,255
+};
 static const uint8_t MEL_L[16] = {  8, 8, 8, 8,  8, 8,16, 8,  8, 8, 8, 8,  8, 8,16, 8 };
 static const uint8_t BAS_F[8]  = { 25,25,29,29, 23,23,27,25 };
 static uint8_t mel_i, mel_t, bas_i, bas_t, sfx_hold;
 
 static void music_tick(void) {
   if (mel_t) --mel_t;
+  /* Gate each note early for articulation. Leave rests silent. */
+  if (MEL_F[mel_i] != 255 && mel_t == 5) AUDV0 = 2;
+  if (mel_t == 2) AUDV0 = 0;
   if (mel_t == 0) {
-    mel_i = (uint8_t)((mel_i + 1) & 15);
-    mel_t = MEL_L[mel_i];
+    mel_i = (uint8_t)((mel_i + 1) & 31);
+    mel_t = MEL_L[mel_i & 15];
     if (MEL_F[mel_i] == 255) {
       AUDV0 = 0;                          /* 255 = rest                   */
     } else {
-      AUDC0 = 4; AUDF0 = MEL_F[mel_i]; AUDV0 = 6;
+      AUDC0 = 4; AUDF0 = MEL_F[mel_i]; AUDV0 = 4;
     }
   }
   if (sfx_hold) {                         /* an effect owns voice 1       */
@@ -508,10 +527,12 @@ static void music_tick(void) {
     return;
   }
   if (bas_t) --bas_t;
+  if (bas_t == 9) AUDV1 = 1;
+  if (bas_t == 5) AUDV1 = 0;
   if (bas_t == 0) {
     bas_i = (uint8_t)((bas_i + 1) & 7);
     bas_t = 16;
-    AUDC1 = 6; AUDF1 = BAS_F[bas_i]; AUDV1 = 5;
+    AUDC1 = 6; AUDF1 = BAS_F[bas_i]; AUDV1 = 3;
   }
 }
 
@@ -690,6 +711,8 @@ static void paint_title(void) {
     point_field_zone((uint8_t)(56 + i), (uint16_t)(uintptr_t)(td + 56 + i * 7));
     point_field_zone((uint8_t)(76 + i), (uint16_t)(uintptr_t)(td + 112 + i * 7));
   }
+  for (i = 0; i < 8; ++i)
+    point_field_zone(100 + i, (uint16_t)(uintptr_t)dl_band_b);
   draw_hud_title();
   state = ST_TITLE;
   CTRL = 0x40;                            /* DMA back on                  */
@@ -831,8 +854,10 @@ void main(void) {
   a = (uint16_t)(uintptr_t)SOLID8;
   dl_band_a[0] = dl_band_a[5] = (uint8_t)(a & 0xFF);
   dl_band_a[2] = dl_band_a[7] = (uint8_t)(a >> 8);
+  a = (uint16_t)(uintptr_t)trim;
   dl_band_b[0] = dl_band_b[5] = (uint8_t)(a & 0xFF);
   dl_band_b[2] = dl_band_b[7] = (uint8_t)(a >> 8);
+  a = (uint16_t)(uintptr_t)SOLID8;
 
   build_road_drawables();
   canvas_dls(hud_dls, hud_canvas, 5);
@@ -873,6 +898,8 @@ void main(void) {
   P4C1 = 0x0F;                            /* (spare)                       */
   P5C1 = 0x06;                            /* road asphalt grey             */
   P6C1 = 0x0E;                            /* lane dash / HUD white-ish      */
+  *(volatile uint8_t*)0x3E = 0x9A;   /* trim midtone */
+  *(volatile uint8_t*)0x3F = 0x0E;   /* trim highlight */
   P7C1 = 0x0A;                            /* horizon decor band            */
   CHARBASE = 0;
   OFFSET = 0;                             /* must stay 0 (7800 standard)   */
@@ -952,6 +979,10 @@ void main(void) {
       if (dist_frac >= 16) {
         dist_frac -= 16;
         if (dist < 65535u) ++dist;
+        if (!(dist & 63) && crashes[0] < LIVES_START) {
+          ++crashes[0];  /* Repair at each 64-unit checkpoint. */
+          fx_start();
+        }
         dirty = 1;
       }
     }

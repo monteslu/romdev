@@ -60,48 +60,48 @@
  * With BGP = $E4 below the BG reads 0 = white (sky), 1 = light grey,
  * 2 = dark grey (dirt), 3 = black (text/grass tops). */
 static const uint8_t tile_blank[16] = { 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0 };
-static const uint8_t tile_player[16] = {         /* round body + legs */
-    0x3C,0x00, 0x7E,0x24, 0xFF,0x24, 0xFF,0x00,  /* body c1, eyes c3  */
-    0xFF,0x00, 0x7E,0x00, 0x66,0x00, 0x66,0x00,
+static const uint8_t tile_player[16] = {
+    0x3C, 0x3C, 0x7E, 0x66, 0x61, 0x5F, 0xEB, 0xDF,
+    0x61, 0x5F, 0x3E, 0x26, 0x7E, 0x5A, 0x66, 0x66,
 };
-static const uint8_t tile_player_jump[16] = {    /* arms up           */
-    0x18,0x00, 0x7E,0x24, 0xFF,0x24, 0xFF,0x00,
-    0xE7,0x00, 0xC3,0x00, 0x81,0x00, 0x00,0x00,
+static const uint8_t tile_player_jump[16] = {
+    0x3C, 0x3C, 0x7E, 0x66, 0x61, 0x5F, 0xEB, 0xDF,
+    0xE1, 0xDF, 0x3E, 0x26, 0x7E, 0x7E, 0xC3, 0xC3,
 };
-static const uint8_t tile_coin[16] = {           /* disc c1, ring c3  */
-    0x3C,0x00, 0x7E,0x3C, 0xFF,0x66, 0xFF,0x5A,
-    0xFF,0x5A, 0xFF,0x66, 0x7E,0x3C, 0x3C,0x00,
+static const uint8_t tile_coin[16] = {
+    0x3C, 0x3C, 0x7A, 0x46, 0x6A, 0x56, 0x6A, 0x56,
+    0x6A, 0x56, 0x52, 0x6E, 0x3C, 0x3C, 0x00, 0x00,
 };
-static const uint8_t tile_spike[16] = {          /* solid c3 spike    */
-    0x00,0x00, 0x18,0x18, 0x18,0x18, 0x3C,0x3C,
-    0x3C,0x3C, 0x7E,0x7E, 0x7E,0x7E, 0xFF,0xFF,
+static const uint8_t tile_spike[16] = {
+    0x18, 0x18, 0x18, 0x10, 0x2C, 0x30, 0x2C, 0x30,
+    0x4E, 0x70, 0x5E, 0x60, 0x9F, 0xE0, 0xFF, 0xFF,
 };
 /* Backdrop tiles. tile_sky carries two colour-1 dot pixels so even "empty"
  * sky is never one flat colour (the render-health floor every example
  * keeps), and the dots make horizontal scroll motion visible everywhere. */
-static const uint8_t tile_sky[16] = {            /* white + c1 specks */
-    0x00,0x00, 0x20,0x00, 0x00,0x00, 0x00,0x00,
-    0x02,0x00, 0x00,0x00, 0x08,0x00, 0x00,0x00,
+static const uint8_t tile_sky[16] = {
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
 };
-static const uint8_t tile_cloud[16] = {          /* c1 puff           */
-    0x00,0x00, 0x18,0x00, 0x3C,0x00, 0x7E,0x00,
-    0x7E,0x00, 0x00,0x00, 0x00,0x00, 0x00,0x00,
+static const uint8_t tile_cloud[16] = {
+    0x00, 0x00, 0x18, 0x00, 0x24, 0x00, 0x42, 0x00,
+    0x81, 0x00, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00,
 };
-static const uint8_t tile_dirt[16] = {           /* c2 fill, c0 pores */
-    0x00,0xFF, 0x00,0xEF, 0x00,0xFF, 0x00,0xFE,
-    0x00,0xFF, 0x00,0xDF, 0x00,0xFF, 0x00,0xFB,
+static const uint8_t tile_dirt[16] = {
+    0x10, 0xFF, 0x42, 0xFD, 0x04, 0xFB, 0x00, 0xFF,
+    0x82, 0x7F, 0x44, 0xBF, 0x00, 0xFF, 0x00, 0xFF,
 };
-static const uint8_t tile_grass[16] = {          /* c3 turf over dirt */
-    0xFF,0xFF, 0xFF,0xFF, 0x00,0xFF, 0x00,0xEF,
-    0x00,0xFF, 0x00,0xFE, 0x00,0xFF, 0x00,0xFF,
+static const uint8_t tile_grass[16] = {
+    0xFF, 0x00, 0xFF, 0x08, 0xFF, 0xBD, 0xEF, 0xFF,
+    0x42, 0xFF, 0x00, 0xFF, 0x10, 0xEF, 0x00, 0xFF,
 };
-static const uint8_t tile_plat[16] = {           /* one-way slab      */
-    0xFF,0xFF, 0xFF,0xFF, 0x00,0xFF, 0x00,0xDB,
-    0x00,0xFF, 0x00,0x00, 0x00,0x00, 0x00,0x00,
+static const uint8_t tile_plat[16] = {
+    0xFF, 0xFF, 0xFF, 0x81, 0xFD, 0xAB, 0xF9, 0x87,
+    0x81, 0xFF, 0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00,
 };
-static const uint8_t tile_hudbar[16] = {         /* solid colour 2    */
-    0x00,0xFF, 0x00,0xFF, 0x00,0xFF, 0x00,0xFF,
-    0x00,0xFF, 0x00,0xFF, 0x00,0xFF, 0x00,0xFF,
+static const uint8_t tile_hudbar[16] = {
+    0x00, 0x00, 0x00, 0x00, 0xFF, 0x00, 0x44, 0xFF,
+    0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
 };
 
 /* Tile indices ($8000 unsigned addressing - LCDC bit 4 set below). Sprites
@@ -386,7 +386,20 @@ static void stage_text(const char *s, uint8_t *out) {
  * untouched). Clouds use a running divide-free pattern counter - the sm83
  * has no divide instruction; treat every / and % in a loop as a red flag
  * (SDCC's software modulo is ~700 cycles a call). */
+static const uint8_t tile_rise[16] = {
+    0x01, 0x01, 0x03, 0x02, 0x07, 0x04, 0x0F, 0x08,
+    0x1F, 0x10, 0x3F, 0x20, 0x7F, 0x40, 0xFF, 0x80,
+};
+static const uint8_t tile_drop[16] = {
+    0x80, 0x80, 0xC0, 0x40, 0xE0, 0x20, 0xF0, 0x10,
+    0xF8, 0x08, 0xFC, 0x04, 0xFE, 0x02, 0xFF, 0x01,
+};
+static const uint8_t tile_hill[16] = {
+    0xFF, 0x00, 0xFF, 0x00, 0xFF, 0x00, 0xFF, 0x00,
+    0xFF, 0x00, 0xFF, 0x00, 0xFF, 0x00, 0xFF, 0x00,
+};
 static void paint_scene(uint8_t with_plats) {
+  static const uint8_t ridge[16] = { 9,8,7,6,6,7,8,9,10,10,9,8,7,7,8,9 };
   uint8_t *p = BG_MAP_0;
   uint8_t r, c, t, g;
   uint8_t cl = 0;                        /* (r*7 + c*5) mod 13, incremental */
@@ -396,12 +409,16 @@ static void paint_scene(uint8_t with_plats) {
     for (c = 0; c < 32; c++) {
       g = ground_row[c];
       t = T_SKY;
-      if (with_plats && r == plat_row[c]) t = T_PLAT;
+      if (with_plats && r && r == plat_row[c]) t = T_PLAT;
       else if (g != NO_GROUND) {
         if (r == g) t = T_GRASS;
         else if (r > g) t = T_DIRT;
       } else if (r >= 16) {
         t = T_DIRT;                      /* pit walls below the playfield */
+      }
+      if (t == T_SKY && r >= ridge[c & 15] && r < GROUND) {
+        if (r > ridge[c & 15]) t = 13;
+        else t = ridge[(c + 1) & 15] <= r ? 11 : 12;
       }
       if (t == T_SKY && r >= 2 && r <= 6 && cl == 0) t = T_CLOUD;
       *p++ = t;
@@ -411,13 +428,36 @@ static void paint_scene(uint8_t with_plats) {
   }
 }
 
+/* LCD off. Stretch the fork's title glyphs into spare tiles 64..95.
+ * A one-pixel cast shadow uses shade 1 and the lower face uses shade 2. */
+static void marquee(uint8_t row) {
+  const char *name = GAME_TITLE;
+  uint8_t x = (20 - (sizeof(GAME_TITLE) - 1)) / 2;
+  uint8_t id = 64, y, bits, last, shade;
+  volatile uint8_t *dst = (volatile uint8_t *)0x8400;
+  while (*name) {
+    volatile uint8_t *src = (volatile uint8_t *)(0x8000 + 16u * char_tile(*name++));
+    last = 0;
+    for (y = 0; y < 16; y++) {
+      bits = y < 14 ? src[y & 14] : 0;
+      shade = (last >> 1) & ~bits;
+      *dst++ = shade | ((y >= 8 && y < 13) ? 0 : bits);
+      *dst++ = bits;
+      last = bits;
+    }
+    BG_MAP_0[(uint16_t)row * 32 + x] = id++;
+    BG_MAP_0[(uint16_t)(row + 1) * 32 + x] = id++;
+    ++x;
+  }
+}
+
 static void paint_title(void) {
   paint_scene(0);                        /* plain scene - text owns the sky */
-  draw_text(BG_MAP_0, 3, (uint8_t)((20 - (sizeof(GAME_TITLE) - 1)) / 2), GAME_TITLE);
+  marquee(2);
   draw_text(BG_MAP_0, 6, 4, "PRESS START");
   draw_text(BG_MAP_0, 8, 6, "HI");
   draw_u16(BG_MAP_0, 8, 9, hiscore);
-  draw_text(BG_MAP_0, 11, 6, "1P ONLY");       /* see header: no link 2P */
+  draw_text(BG_MAP_0, 10, 2, "HOLD A HIGH JUMP");
   SCX = 0; SCY = 0;
   scroll_x = 0;
 }
@@ -460,24 +500,69 @@ static void repaint_with_lcd_off(uint8_t to_title) {
   }
 }
 
-/* ── GAME LOGIC (clay) - sound: frame-ticked tune + jump/coin/death SFX ──────
- * Channel plan keeps SFX from cutting the music: ch2 = music (one
- * sound_play_tone trigger per note, the APU sustains it), ch1 = jump and
- * coin blips, ch4 = noise for deaths. music_tick() runs once per frame
- * from the main loop; the APU needs no other upkeep. Periods are the
- * 11-bit GB frequency code: 2048 - (131072 / Hz). 0 = rest. */
-static const uint16_t tune[16] = {
-  1714, 0, 1750, 0, 1783, 0, 1798, 0,     /* G4 A4 B4 C5 */
-  1825, 0, 1798, 0, 1783, 0, 1750, 0,     /* D5 C5 B4 A4 */
+/* GAME LOGIC - Eight bars of eighth notes. Pulse 2 plays the melody,
+ * leaving pulse 1 to effects. Channel 3 plays a rounded bass, half the
+ * clock rate of pulse. Period = 2048 - clock / Hz. Zero lets a note decay. */
+static const uint16_t tune[64] = {
+  1849, 1881,    0, 1899,    0, 1881, 1849, 1825,
+  1798, 1899,    0, 1798,    0, 1849,    0, 1881,
+  1915, 1825,    0, 1881,    0, 1915, 1899, 1881,
+  1899, 1798,    0, 1860,    0, 1899,    0,    0,
+  1849, 1881,    0, 1899,    0, 1881, 1849, 1825,
+  1860, 1899,    0, 1798,    0, 1899,    0, 1860,
+  1881, 1825,    0, 1915, 1881, 1825,    0, 1915,
+  1899,    0, 1849,    0, 1798,    0, 1825, 1849,
 };
-static uint8_t music_pos, music_timer;
+static const uint16_t bass[8] = { 1046, 1452, 1379, 1298, 1046, 1298, 1379, 1452 };
+static uint8_t music_on = 1, music_pos, music_timer;
+
+static void music_init(void) {
+  static const uint8_t wave[16] = {
+    0x89,0xBC,0xDE,0xEF,0xFF,0xED,0xCB,0xA9,
+    0x87,0x54,0x32,0x11,0x00,0x12,0x34,0x67
+  };
+  volatile uint8_t *dst = (volatile uint8_t *)0xFF30;
+  uint8_t i;
+  NR30 = 0;  /* wave RAM is only safe to edit with its DAC off */
+  for (i = 0; i < 16; i++) *dst++ = wave[i];
+}
+
 static void music_tick(void) {
   uint16_t n;
-  if (++music_timer < 14) return;
-  music_timer = 0;
+  uint8_t beat = music_pos & 7;
+  if (!music_on) return;
+  if (music_timer) { --music_timer; return; }
+  music_timer = 12;
   n = tune[music_pos];
-  music_pos = (uint8_t)((music_pos + 1) & 15);
-  if (n) sound_play_tone(2, n, 12);
+  if (n) {
+    NR21 = (beat & 1) ? 0x40 : 0x80;
+    NR22 = (beat & 1) ? 0x62 : 0x83;
+    NR23 = (uint8_t)n;
+    NR24 = (uint8_t)(0x80 | (n >> 8));
+  }
+  if (beat == 0 || beat == 3 || beat == 4 || beat == 6) {
+    n = bass[music_pos >> 3];
+    if (beat == 3) n = 1024 + (n >> 1); /* octave pickup */
+    NR30 = 0x80;
+    NR31 = (beat & 1) ? 220 : 180;
+    NR32 = 0x40;
+    NR33 = (uint8_t)n;
+    NR34 = (uint8_t)(0xC0 | (n >> 8));
+  }
+  /* Snare on beats two and four. Let a crash finish before using noise. */
+  if (!(NR52 & 8) && (beat & 3)) {
+    NR41 = (beat & 1) ? 59 : 48;
+    NR42 = (beat & 1) ? 0x21 : 0x51;
+    NR43 = (beat & 1) ? 0x14 : 0x44;
+    NR44 = 0xC0;
+  }
+  music_pos = (music_pos + 1) & 63;
+}
+
+static void music_toggle(void) {
+  music_on = !music_on;
+  music_timer = music_pos = 0;
+  if (!music_on) { NR22 = 0; NR30 = 0; }
 }
 
 /* ── GAME LOGIC (clay) - coins + spikes (sprite objects in the world) ────────
@@ -523,11 +608,14 @@ static uint8_t land_top(uint8_t c, uint8_t feet) {
 }
 
 /* ── GAME LOGIC (clay) - state transitions ── */
+/* Remember an early press, and allow a few frames after leaving a ledge. */
+static uint8_t jump_buffer, ledge_grace;
 static void begin_life(void) {
   uint8_t i;
   px = 24;
   py_q44 = (uint16_t)(GROUND_TOP - 8) << 4;
   vy_q44 = 0;
+  jump_buffer = ledge_grace = 0;
   on_ground = 1;
   scroll_x = 0;
   dist_sub = 0;
@@ -592,7 +680,12 @@ static void update_play(uint8_t pad) {
     else { scroll_x += MOVE_SPEED; delta = MOVE_SPEED; }
   }
   if ((pad & PAD_LEFT) && px > 8) px -= MOVE_SPEED;
-  if ((pad & PAD_A) && !(prev_pad & PAD_A) && on_ground) {
+  if (on_ground) ledge_grace = 5;
+  else if (ledge_grace) --ledge_grace;
+  if ((pad & PAD_A) && !(prev_pad & PAD_A)) jump_buffer = 6;
+  else if (jump_buffer) --jump_buffer;
+  if (jump_buffer && ledge_grace) {
+    jump_buffer = ledge_grace = 0;
     vy_q44 = JUMP_VEL_Q44;
     on_ground = 0;
     sound_play_tone(1, 1849, 6);                     /* jump whoop (E5) */
@@ -621,6 +714,8 @@ static void update_play(uint8_t pad) {
   for (i = 0; i < NUM_SPIKES; i++)
     if (!spike_active[i]) try_spawn_spike(i);
 
+  /* Release A on the ascent for a short hop. */
+  if (!(pad & PAD_A) && vy_q44 < -23) vy_q44 = -23;
   /* Physics: gravity + sub-pixel Y. */
   if (vy_q44 < MAX_VY_Q44) vy_q44 += GRAVITY_Q44;
   py_q44 += vy_q44;
@@ -684,7 +779,7 @@ static void stage_sprites(void) {
     /* Guaranteed-visible sprite from the first title frame - proof the
      * whole OAM pipeline (shadow → HRAM DMA stub → OAM) is alive before
      * any gameplay complicates the picture. */
-    oam_set(0, 96 + 16, 76 + 8, T_PLAYER, 0);
+    oam_set(0, 96 + 16, 44 + 8, T_PLAYER, 0);
     return;
   }
   y8 = (uint8_t)(py_q44 >> 4);
@@ -780,6 +875,7 @@ void main(void) {
   lcd_init_default();
   enable_vblank_irq();
   sound_init();
+  music_init();
 
   wait_vblank();
   LCDC = 0;                     /* LCD off - free VRAM access from here */
@@ -795,14 +891,17 @@ void main(void) {
   upload_tile(T_GRASS,  tile_grass);
   upload_tile(T_PLAT,   tile_plat);
   upload_tile(T_HUDBAR, tile_hudbar);
+  upload_tile(11, tile_rise);
+  upload_tile(12, tile_drop);
+  upload_tile(13, tile_hill);
   upload_font();
 
   /* DMG palettes (2 bits per colour index, low bits = index 0):
    * BGP $E4 → 0=white (sky) 1=light 2=dark (dirt) 3=black (text/turf).
-   * OBP0 $1C → player: body black, eyes white.
+   * OBP0 $C4 → black outline and a white visor.
    * OBP1 $C4 → coins light grey with black ring; spikes black. */
   BGP  = 0xE4;
-  OBP0 = 0x1C;
+  OBP0 = 0xC4;
   OBP1 = 0xC4;
 
   /* Window position - set once; LCDC bit 5 decides if it shows. */
@@ -819,6 +918,7 @@ void main(void) {
   for (;;) {
     /* ── full-frame work: input, game state, shadow-OAM staging ── */
     pad = joypad_read();
+    if ((pad & PAD_SELECT) && !(prev_pad & PAD_SELECT)) music_toggle();
 
     if (state == ST_TITLE) {
       if ((pad & PAD_START) && !(prev_pad & PAD_START)) start_game();

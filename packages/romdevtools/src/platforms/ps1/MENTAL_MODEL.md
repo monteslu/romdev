@@ -44,8 +44,14 @@ Textures are 32x32, 15-bit, uploaded to a VRAM texture page (16 slots). Texturin
   `psx_text_big`, `psx_number` (built-in 8x8 font, drawn as textured quads)
 - `psx_texture(slot, texels)`, `psx_pad`, `psx_sin`/`psx_cos`, `psx_rand`
 
-The N64 lib (`n64.h`) has the same calls with an `n64_` prefix, so a game ports by
-renaming them; the five genre examples are the same games on both consoles.
+The PlayStation samples also use `psx_skyline(horizon, pan, sky, haze, lamps)`
+after clearing the frame and `psx_marquee(title, tip, accent)` after the scene.
+The skyline is a procedural background. It avoids consuming texture slots or
+changing the gameplay random sequence. The title uses tinted, slanted glyphs
+from the same atlas as the HUD. Allow up to twelve uppercase characters.
+
+The N64 helper shares much of the camera and polygon API. Its games have
+different controls, art, audio and platform-specific rendering code.
 
 ### The polygon budget
 
@@ -95,7 +101,8 @@ Homebrew reads the pad from **hardware** - the SIO handshake at `0x1F80_1040`
 each byte). `input({op:'set'})` and `build({output:'run', holdInputs})` drive the
 emulated pad; the game polls SIO with `psx_pad()`. RetroPad to PS1: `b` = CROSS,
 `a` = CIRCLE, `y` = SQUARE, `x` = TRIANGLE, `l`/`r` = L1/R1. The examples use
-`PAD_ACTION` (CROSS, so `b`) and `PAD_ALT` (SQUARE, `y`).
+`PAD_ACTION` (CROSS, so `b`) and `PAD_ALT` (SQUARE, `y`). Racing and puzzle also use
+`PAD_CIRCLE` (`a`) for boost and hold respectively.
 
 Two details that hang a hand-rolled pad read on this core: the transmit-ready flag is
 `SIO_STAT` bit 0 (bit 2 never sets), and the receiver only arms after `SIO_DATA` has
@@ -103,9 +110,13 @@ been read once, so read it to flush before the first byte.
 
 ## Sound
 
-The SPU (24 ADPCM voices) at `0x1F80_1C00`. Samples are SPU-ADPCM in SPU RAM, keyed on
-via the voice registers. The helper lib has no sound calls yet, and the examples are
-silent: write the SPU registers yourself and check with `audioDebug`.
+Call `psx_music(song, tempo)` once before each `psx_vsync()`. A song holds
+16 frequencies in Hz, with zero marking a rest. Tempo is the number of game
+ticks per step. Four phrase variations play before the arrangement repeats.
+The synth uploads two ADPCM loops at SPU byte offsets 0x1000 and 0x1010.
+It uses voices 0 and 1 for lead and bass, 2 for a pitch-bent event such as
+`psx_cue(660)`, 3 for echo, 4 for kick, and 5 for percussion. For additional
+sounds, use voices 6 through 23 and leave those two sample blocks intact.
 
 ## MCP debug & inspection tooling - current state
 

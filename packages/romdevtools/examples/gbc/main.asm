@@ -1,16 +1,6 @@
-; Game Boy Color hello-world - yellow 'H' on a real BLUE background
-; (only possible on GBC; DMG can only do 4 shades).
+; Orbital post. Hold A to scroll and play a repeating pulse motif.
+; Standalone RGBDS example for romdev build, language "asm".
 ;
-; Differences from the DMG example:
-;   - byte at $0143 = $C0  → "GBC only" cart (boot ROM enables CGB mode)
-;   - palette via BCPS/BCPD ($FF68/$FF69), not BGP - full 15-bit BGR555
-;   - palette 0 entry 0 = backdrop (blue here), entry 1 = yellow
-;
-; Build with:
-;   build({ output: "rom", platform:"gbc", source: <this>})
-;
-; rgbfix is invoked automatically to fix the header checksums.
-
 SECTION "Entry", ROM0[$0100]
   nop
   jp Start
@@ -30,94 +20,131 @@ SECTION "Entry", ROM0[$0100]
 SECTION "Main", ROM0[$0150]
 
 Start:
-  ; ── Wait for vblank then turn LCD off ──────────────────────────
-.wait_vblank
-  ld a, [$FF44]
+  di
+  ld sp, $DFF0
+  ldh a, [$FF40]
+  bit 7, a
+  jr z, .off
+.vblank
+  ldh a, [$FF44]
   cp 144
-  jr c, .wait_vblank
+  jr c, .vblank
+.off
   xor a
   ldh [$FF40], a
-
-  ld sp, $DFF0
-
-  ; ── Write GBC BG palette 0 ─────────────────────────────────────
-  ; BCPS = $FF68: bit 7 = auto-increment, bits 0-5 = byte index (0-63).
-  ; Each entry is 2 bytes BGR555: bbbbbggg gg_rrrrr.
-  ;
-  ; Palette layout: 8 palettes × 4 colors × 2 bytes = 64 bytes.
-  ; We write palette 0 entry 0 (backdrop=blue) and entry 1 (yellow).
-  ld a, $80                ; index 0, auto-increment ON
-  ldh [$FF68], a           ; BCPS
-  ld hl, BgPalette
-  ld b, 8                  ; first 4 entries = palette 0 (8 bytes)
-.pal_loop
+  ldh [$FF42], a
+  ldh [$FF43], a
+  ld a, $1B
+  ldh [$FF47], a
+  ; Auto-increment BG palette 0, low byte first.
+  ld a, $80
+  ldh [$FF68], a
+  ld hl, Palette
+  ld b, 8
+.color
   ld a, [hl+]
-  ldh [$FF69], a           ; BCPD - auto-increments BCPS index
+  ldh [$FF69], a
   dec b
-  jr nz, .pal_loop
+  jr nz, .color
 
-  ; ── Upload one 'H' tile to VRAM bank 0, tile 1 ($8010) ─────────
-  ; The cartridge boots with VBK ($FF4F) = 0, so we're in bank 0.
-  ld hl, $8010
-  ld de, TileH
-  ld bc, 16
-.tile_loop
+  ld hl, $8000
+  ld de, Tiles
+  ld b, TilesEnd - Tiles
+.tile
   ld a, [de]
   inc de
   ld [hl+], a
-  dec bc
-  ld a, b
-  or c
-  jr nz, .tile_loop
+  dec b
+  jr nz, .tile
 
-  ; ── Clear BG map (bank 0 = tile indices, bank 1 = attributes) ──
+  ; Paint 18 rows of 32 columns. The whole map width scrolls into view.
   ld hl, $9800
-  ld bc, $400
-.clear_map
-  xor a
-  ld [hl+], a
-  dec bc
+  ld b, 18
+.row
+  ld c, 32
+.cell
   ld a, b
-  or c
-  jr nz, .clear_map
-
-  ; Tile attribute byte = 0 → palette 0, bank 0, no flip, no priority.
-  ; (We left bank 1 untouched, so all attributes are 0 - perfect.)
-
-  ; ── Write tile 1 to the center cell ────────────────────────────
-  ld hl, $9800 + (8 * 32) + 9
-  ld a, $01
-  ld [hl], a
-
-  ; ── Enable LCD ─────────────────────────────────────────────────
-  ld a, %10010001
+  cp 4
+  jr c, .sea
+  jr z, .rail
+  add a, a
+  add a, b
+  add a, c
+  and 7
+  jr z, .star
+  xor a
+  jr .store
+.star
+  ld a, 1
+  jr .store
+.rail
+  ld a, 2
+  jr .store
+.sea
+  ld a, 3
+.store
+  ld [hl+], a
+  dec c
+  jr nz, .cell
+  dec b
+  jr nz, .row
+  ld a, 4
+  ld [$9909], a             ; tile H, row 8 column 9
+  ld a, $91
   ldh [$FF40], a
+  ld a, $80
+  ldh [$FF26], a
+  ld a, $77
+  ldh [$FF24], a
+  ld a, $22                 ; pulse 2 to both speakers
+  ldh [$FF25], a
+  ld c, 0
+.loop
+  ; Wait for visible lines first, so we count each vblank exactly once.
+.visible
+  ldh a, [$FF44]
+  cp 144
+  jr nc, .visible
+.wait
+  ldh a, [$FF44]
+  cp 144
+  jr c, .wait
+  ld a, $10                 ; button group, active low
+  ldh [$FF00], a
+  ldh a, [$FF00]
+  ldh a, [$FF00]
+  and 1
+  jr nz, .loop
+  inc c
+  ld a, c
+  ldh [$FF43], a
+  and 15
+  jr nz, .loop
+  ld a, $80
+  ldh [$FF16], a
+  ld a, $83
+  ldh [$FF17], a
+  ld a, c
+  swap a
+  and 3
+  ld e, a
+  ld d, 0
+  ld hl, Notes
+  add hl, de
+  ld a, [hl]
+  ldh [$FF18], a
+  ld a, $87
+  ldh [$FF19], a
+  jr .loop
 
-  ; ── Idle ───────────────────────────────────────────────────────
-.idle
-  halt
-  nop
-  jr .idle
-
-; ── BG palette: 4 entries × 2 bytes (BGR555 little-endian) ──────
-; Color 0 = pure blue   ($7C00 = b=31, g=0, r=0)
-; Color 1 = pure yellow ($03FF = b=0, g=31, r=31)
-; Color 2 = unused      (black)
-; Color 3 = unused      (black)
-BgPalette:
-  dw $7C00     ; color 0: blue (backdrop)
-  dw $03FF     ; color 1: yellow
-  dw $0000     ; color 2
-  dw $0000     ; color 3
-
-; Tile data - same 'H' as the DMG example, color index 1 (yellow).
-; Plane 0 only → all H pixels = color 1.
-TileH:
-  db $66, $00   ; row 0
-  db $66, $00   ; row 1
-  db $66, $00   ; row 2
-  db $7E, $00   ; row 3
-  db $7E, $00   ; row 4
-  db $66, $00   ; row 5
-  db $66, $00   ; row 6
-  db $00, $00   ; row 7
+Notes:
+  db $06,$39,$59,$39        ; C5 E5 G5 E5
+Palette:
+  dw $1C01,$4489,$6F28,$7FFF
+Tiles:
+  ds 16, 0                  ; empty sky
+  db 0,0,0,0,$10,0,$28,$38,$10,0,0,0,0,0,0,0
+  db 0,0,$FF,0,0,$FF,$FF,$FF,$AA,$FF,0,$FF,$FF,0,0,0
+  db $FF,0,$FF,0,$F0,$0F,$FF,0,$FF,0,$E7,0,$FF,0,$FF,0
+  db $66,$66,$66,$66,$66,$66,$7E,$7E,0,$7E,0,$66,0,$66,0,0
+TilesEnd:

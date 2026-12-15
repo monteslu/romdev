@@ -1,8 +1,8 @@
 /* ── music_demo.c - SNES SPC700 continuous-music demo ──────────────
  *
  * Standalone demo of the music engine in the bundled SPC driver.
- * After sfx_init(), calling sfx_music_play() kicks off a looping
- * 16-step C-major arpeggio on voice 1. Press B to layer the "shoot"
+ * After sfx_init_song(song, sizeof(song)), calling sfx_music_play() kicks off a looping
+ * 16-note syncopated melody on voice 1. Press B to layer the "shoot"
  * sfx (voice 0) on top; press A to stop the music; press START to
  * resume it.
  *
@@ -24,6 +24,16 @@
 
 #include <snes.h>
 #include "snes_sfx.c"
+
+/* SPC voice 1. Triplets are duration in ticks and little-endian pitch.
+ * The final zero rewinds the sequence. */
+static const u8 song[] = {
+    16, 76, 4, 8, 106, 5, 8, 112, 6, 16, 58, 7,
+    16, 168, 7, 8, 152, 8, 8, 58, 7, 16, 112, 6,
+    16, 112, 6, 8, 188, 5, 8, 28, 5, 16, 141, 4,
+    16, 76, 4, 8, 112, 6, 8, 188, 5, 16, 28, 5,
+    0
+};
 
 extern char tilfont, palfont;
 extern char tilbg, palbg;       /* wallpaper tile + palette (data.asm) */
@@ -60,8 +70,8 @@ int main(void) {
      * wallpaper palette doesn't disturb the console font palette in block 0
      * (HUD text stays legible). */
     bgInitTileSet(1, (u8 *)&tilbg, (u8 *)&palbg, 1,
-                  32, 32, BG_16COLORS, 0x2000);
-    for (i = 0; i < 32 * 32; i++) bg_map[i] = 0x0400;
+                  128, 32, BG_16COLORS, 0x2000);
+    for (i = 0; i < 32 * 32; i++) bg_map[i] = 0x0400 + ((i*13 + (i>>5)) % 19 < 3 ? 1 + i%3 : 0);
     bgInitMapSet(1, (u8 *)bg_map, sizeof(bg_map), SC_32x32, 0x4000);
     bgSetEnable(1);
     bgSetDisable(2);
@@ -72,11 +82,13 @@ int main(void) {
     consoleDrawText( 3, 15, "STRT = PLAY MUSIC");
 
     setScreenOn();
+    WaitForVBlank();
+    consoleVblank();
 
-    /* Upload SPC driver + sample bank + song table to ARAM. sfx_init() must
+    /* Upload SPC driver + sample bank + song table to ARAM. sfx_init_song(song, sizeof(song)) must
      * run AFTER setScreenOn() (snes_sfx.h:63) - if the SPC stalls before the
      * screen is on you get a black/forced-blank screen forever. */
-    sfx_init();
+    sfx_init_song(song, sizeof(song));
 
     /* One frame between init and the FIRST command: sfx_init returns the
      * instant the SPC echoes the jump command, but the driver then spends
@@ -108,6 +120,10 @@ int main(void) {
             consoleDrawText( 8, 20, "MUSIC: PLAYING");
         }
         prev = pad;
+        if (music_running && !(frame & 7)) {
+            consoleDrawText(8, 23, "                ");
+            consoleDrawText(8+((frame>>3)&15), 23, "*");
+        }
         frame++;
 
         WaitForVBlank();

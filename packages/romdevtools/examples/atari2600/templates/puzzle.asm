@@ -114,9 +114,9 @@ BANDGAP   = 4           ; black separator lines at the bottom of each band
 MISS_HOLD = 45          ; frames a mismatched pair stays visible before hiding
 
 COL_BG    = $00         ; black gap behind the board
-COL_DOWN  = $06         ; neutral gray - a face-DOWN tile
+COL_DOWN  = $86         ; deep blue - a face-DOWN tile
 COL_GONE  = $02         ; near-black - a matched/cleared tile
-COL_CUR   = $0E         ; cursor highlight - bright white separator bar
+COL_CUR   = $1E         ; cursor highlight - gold separator bar
 COL_HUD   = $0E         ; white move-counter digits
 
 ; the four VALUE colors (revealed tiles). Distinct hues, all bright.
@@ -167,7 +167,11 @@ MAIN:
   LDA #43
   STA TIM64T
 
-  JSR frame_logic       ; all game thinking happens in the blanked region
+  JSR frame_logic
+  LDA STATE
+  BEQ .noPosition
+  JSR position_cursor
+.noPosition:
 
 .vbwait:
   LDA INTIM
@@ -300,17 +304,18 @@ logic_play:
   LDA TMP
   AND #%00010000        ; UP = bit4
   BEQ .noUp
-  LDA CURSOR
-  BEQ .noUp             ; already at top
   DEC CURSOR
+  LDA CURSOR
+  AND #7
+  STA CURSOR
 .noUp:
   LDA TMP
   AND #%00100000        ; DOWN = bit5
   BEQ .noDown
-  LDA CURSOR
-  CMP #(NTILES-1)
-  BCS .noDown           ; already at bottom
   INC CURSOR
+  LDA CURSOR
+  AND #7
+  STA CURSOR
 .noDown:
 
   ; FIRE = flip the tile under the cursor (if it's legal to flip).
@@ -670,6 +675,35 @@ audio_tick:
   LDA #0
   STA AUDV0             ; SFX finished → silence voice 0
 .nosfx:
+  ; Keep voice 0 free for impacts. Voice 1 picks a note every
+  ; sixteen frames and releases it early to separate repeated notes.
+  LDA STATE
+  CMP #1
+  BNE .jingle
+  LDA FRAME
+  AND #15
+  BNE .staccato
+  LDA FRAME
+  LSR
+  LSR
+  LSR
+  LSR
+  TAX
+  LDA PLAY_TUNE,X
+  STA AUDF1
+  LDA #4
+  STA AUDC1
+  LDA #3
+  STA AUDV1
+  RTS
+.staccato:
+  CMP #9
+  BNE .holdNote
+  LDA #0
+  STA AUDV1
+.holdNote:
+  RTS
+.jingle:
   LDA TUNE_LEFT
   BEQ .notune
   DEC TUNE_LEFT
@@ -687,7 +721,35 @@ audio_tick:
 ; fine HMOVE offset. We park P0 at the left margin so its bracket frames the
 ; board's left edge on the cursor's band.
 ; ──────────────────────────────────────────────────────────────────────
+BAND_COLOR = $B4
 position_cursor:
+  ; Cache all eight colors during blanking to keep tile_bit off the beam.
+  LDX #0
+.cache:
+  ; pick this tile's playfield color into A.
+  JSR tile_bit          ; A = mask for tile X
+  STA TMP2
+  AND MATCHED
+  BNE .gone
+  LDA TMP2
+  AND REVEAL
+  BNE .revealed
+  ; face-down
+  LDA #COL_DOWN
+  JMP .haveCol
+.gone:
+  LDA #COL_GONE
+  JMP .haveCol
+.revealed:
+  ; color = VAL_COLn for BOARD[X]
+  LDA BOARD,X
+  TAY
+  LDA VALCOLS,Y
+.haveCol:
+  STA BAND_COLOR,X
+  INX
+  CPX #NTILES
+  BNE .cache
   STA WSYNC
   STA HMCLR
   LDA #16               ; cursor bracket X (left margin)
@@ -715,13 +777,10 @@ position_cursor:
 ; MOVE BAR (SCORE mode): CTRLPF=$02 colors the left half with COLUP0; we
 ; stream the packed counter digits into PF1, one font row / 4 lines.
 ;
-; BOARD: 8 tile bands of BANDH lines. Per band we pick the tile's COLOR from
-; its state - matched (dark), revealed (its value color), or face-down (gray)
-; - and brighten COLUBK on the cursor's band. The whole band is one lit PF
-; block (PF0/PF1/PF2 = solid), so each tile reads as a fat horizontal bar.
+; BOARD: eight bands of paired motifs, with a gold underline at the cursor.
+; Cache the colors before drawing so a late reveal cannot stretch a band.
 ; ──────────────────────────────────────────────────────────────────────
 play_kernel:
-  JSR position_cursor
 
   LDA #COL_BG
   STA COLUBK
@@ -754,44 +813,25 @@ play_kernel:
   CPX #24
   BNE .sbar
 
-  ; transition: clear the bar; switch to a solid full-width playfield for the
-  ; tile bands (no reflect needed - each band is a solid bar).
+  ; Repeat the cutout pattern across both halves.
   STA WSYNC
   LDA #0
+  STA CTRLPF
+  LDA #$C0
+  STA PF0
+  LDA #$BD
   STA PF1
-  STA CTRLPF            ; normal repeat, solid PF
   LDA #$FF
-  STA PF0              ; PF0 uses bits 4-7 → solid left 4 px
-  STA PF1
-  STA PF2              ; all three solid = full 40-px-wide band
+  STA PF2
 
   ; ---- board: NTILES bands, tile 0 at top ----
   LDX #0                ; X = tile index
 .bandLoop:
-  ; pick this tile's playfield color into A.
-  JSR tile_bit          ; A = mask for tile X
-  STA TMP2
-  AND MATCHED
-  BNE .gone
-  LDA TMP2
-  AND REVEAL
-  BNE .revealed
-  ; face-down
-  LDA #COL_DOWN
-  JMP .haveCol
-.gone:
-  LDA #COL_GONE
-  JMP .haveCol
-.revealed:
-  ; color = VAL_COLn for BOARD[X]
-  LDA BOARD,X
-  TAY
-  LDA VALCOLS,Y
-.haveCol:
-  STA TMP               ; TMP = this tile's lit color
+  LDA BAND_COLOR,X
+  STA TMP
 
   ; cursor highlight: the SELECTED band draws its separator gap as a bright
-  ; white bar (an unmistakable underline); other bands' gaps are black.
+  ; gold underline; other bands' gaps are black.
   LDA #COL_BG
   CPX CURSOR
   BNE .noCur
@@ -802,17 +842,13 @@ play_kernel:
   ; ---- lit tile: BANDH-BANDGAP lines in the tile color ----
   LDA TMP
   STA COLUPF
-  LDA #$FF
-  STA PF0
-  STA PF1
-  STA PF2              ; ensure solid (the gap below clears it)
   LDY #(BANDH-BANDGAP)
 .tileLine:
   STA WSYNC
   DEY
   BNE .tileLine
 
-  ; ---- separator gap: BANDGAP lines. PF colored by TMP2 (white on the
+  ; ---- separator gap: BANDGAP lines. PF colored by TMP2 (gold on the
   ;      cursor band, black otherwise) so the selection reads as a bar. ----
   LDA TMP2
   STA COLUPF
@@ -996,6 +1032,8 @@ DIGITS:
   .byte %01100000,%10010000,%10010000,%01110000,%00010000,%01100000 ; 9
 
 ; jingles - AUDF1 pitches, $FF terminates. (12 = pure tone waveform.)
+PLAY_TUNE:
+  .byte 31,23,18,15,11,15,18,23,27,20,15,13,10,13,15,20
 TITLE_TUNE:
   .byte 20, 16, 12, 16, 20, 24, 20, $FF
 OVER_TUNE:

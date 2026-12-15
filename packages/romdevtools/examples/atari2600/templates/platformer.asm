@@ -45,7 +45,8 @@
 ; CONTROLS (documented for players and for the fork README):
 ;   Title:  fire on JOYSTICK 0 (or console RESET) starts the game
 ;   Play:   joystick 0 LEFT/RIGHT walks the hero; fire (or UP) JUMPS when
-;           standing on a ledge; console RESET returns to the title
+;           standing on a ledge. Release early for a short hop.
+;           Console RESET returns to the title
 ;   Grab the bouncing coin to score; touch the patrolling spike and it's
 ;   game over. Your best SCORE this session is shown on the title screen.
 ;
@@ -105,7 +106,7 @@ AUDV1    = $1A
 ; ── TIA READ registers (separate read map - the same addresses as some
 ; write strobes; e.g. CXP0FB reads $02 while STA $02 strobes WSYNC) ─────
 CXP0FB   = $02          ; bit6 = player0 / ball collision (latched)
-CXM0P    = $00          ; bit7 = missile0 / player0 collision (latched)
+CXM0P    = $00          ; bit6 = missile0 / player0 collision (latched)
 INPT4    = $0C          ; joystick 0 fire (bit7, ACTIVE LOW)
 ; ── RIOT ──────────────────────────────────────────────────────────────
 SWCHA    = $280         ; joysticks: P0 = high nibble, P1 = LOW nibble
@@ -140,10 +141,6 @@ EDGEB     = $95         ; this frame's RESET press-edge (bit0)
 FIRE_EDG  = $96         ; this frame's fire press-edge (bit7)
 TMP       = $97
 TMP2      = $98
-P_ROW     = $99         ; hero's current level ROW (Y/16) - picked in logic,
-                        ;   reused by the kernel to draw the hero band
-COIN_ROW  = $9A         ; coin's level row (for the kernel)
-SPK_ROW   = $9B         ; spike's level row (for the kernel)
 GFXIDX    = $9C         ; hero sprite frame base (0 = idle, 6 = walk)
 SCORE_HSV = $A0         ; SESSION hi-score (BCD low byte). RAM only - real
 SCORE_HSH = $A1         ;   2600 carts have no battery; by design.
@@ -166,9 +163,9 @@ HEROH     = 6           ; hero sprite height in scanlines
 COIN_FLR  = 8           ; coin's bounce floor (level Y)
 COIN_CEIL = 124         ; coin's bounce ceiling
 
-COL_SKY   = $00         ; black space behind the arena
-COL_HERO  = $3A         ; warm yellow hero
-COL_LEDGE = $C6         ; green ledges/floor
+COL_SKY   = $80         ; twilight
+COL_HERO  = $2E         ; warm gold hero
+COL_LEDGE = $B8         ; teal ledges/floor
 COL_COIN  = $1E         ; bright yellow coin
 COL_SPIKE = $44         ; red spike
 COL_HUD   = $0E         ; white score digits
@@ -188,9 +185,10 @@ START:
   ; object colors are constant all session).
   LDA #COL_HERO
   STA COLUP0
-  ; single-width hero. NUSIZ left at 0 = single objects everywhere.
-  LDA #%00000000
+  ; Single hero with a four-pixel-wide hazard.
+  LDA #%00100000
   STA NUSIZ0
+  LDA #0
   STA NUSIZ1
 
   JSR enter_title
@@ -220,7 +218,11 @@ MAIN:
   LDA #43
   STA TIM64T
 
-  JSR frame_logic       ; all game thinking happens in the blanked region
+  JSR frame_logic
+  LDA STATE
+  BEQ .noPosition
+  JSR position_objects
+.noPosition:
 
   ; burn whatever VBLANK time the logic didn't use
 .vbwait:
@@ -327,6 +329,8 @@ logic_play:
   BEQ .noquit
   JMP enter_title
 .noquit:
+  LDA #0
+  STA GFXIDX
 
   ; ── HARDWARE IDIOM (load-bearing - reshape gameplay around this; see TROUBLESHOOTING) ──
   ; SWCHA is ACTIVE LOW (0 = pressed) and must be RE-LOADED for every
@@ -383,6 +387,19 @@ logic_play:
   LDY #6
   JSR sfx_play
 .noJump:
+  ; Release both jump controls early for a short hop.
+  BIT INPT4
+  BPL .held
+  LDA SWCHA
+  AND #$10
+  BEQ .held
+  LDA P_VY
+  BMI .held
+  CMP #5
+  BCC .held
+  LDA #4
+  STA P_VY
+.held:
 
   ; apply gravity to velocity, then velocity to position (signed integrate)
   LDA P_VY
@@ -443,12 +460,14 @@ logic_play:
   STA TMP              ; TMP = row index
   JSR ground_under_hero ; C=1 if solid PF bit under P_X in row TMP
   BCC .landDone
-  ; snap feet to the TOP of this row (row*16)
+  ; snap feet to the TOP of this row ((row+1)*16)
   LDA TMP
   ASL
   ASL
   ASL
   ASL                  ; row*16
+  CLC
+  ADC #ROWH            ; stand above the ledge
   STA P_Y
   LDA #0
   STA P_VY
@@ -498,7 +517,7 @@ logic_play:
   CLC
   ADC SPK_DIR
   STA SPK_X
-  CMP #WALK_HI
+  CMP #31              ; patrol the left ledge
   BCC .nspkR
   LDA #$FF
   STA SPK_DIR
@@ -510,36 +529,12 @@ logic_play:
   STA SPK_DIR
 .nspkL:
 
-  BIT CXM0P            ; bit7 (N flag) = missile0/P0 (spike/hero) overlapped
-  BPL .noDeath
+  BIT CXM0P            ; bit6 (V flag) = missile0/P0 (spike/hero) overlapped
+  BVC .noDeath
   JMP do_game_over
 .noDeath:
   STA CXCLR            ; arm BOTH latches fresh for the frame we draw next
 
-  ; pick the rows for the kernel (Y/16) so the kernel doesn't divide per line
-  LDA P_Y
-  LSR
-  LSR
-  LSR
-  LSR
-  STA P_ROW
-  LDA COIN_Y
-  LSR
-  LSR
-  LSR
-  LSR
-  STA COIN_ROW
-  LDA SPK_Y
-  LSR
-  LSR
-  LSR
-  LSR
-  STA SPK_ROW
-
-  ; decay the walk-animation frame back to idle when not pressing
-  LDA GFXIDX
-  BEQ .pk
-  DEC GFXIDX
 .pk:
   JMP pack_score       ; render SCORE into S0BUF (tail-RTS ends frame_logic)
 
@@ -700,7 +695,7 @@ start_game:
   STA ON_GND
   LDA #76
   STA P_X
-  LDA #(2*ROWH)        ; start standing on row 2's ledge
+  LDA #(3*ROWH)        ; start standing on row 2's ledge
   STA P_Y
   ; coin
   LDA #110
@@ -710,9 +705,9 @@ start_game:
   LDA #$FF
   STA COIN_VY
   ; spike patrols row 1
-  LDA #40
+  LDA #18
   STA SPK_X
-  LDA #(1*ROWH)
+  LDA #(2*ROWH)
   STA SPK_Y
   LDA #1
   STA SPK_DIR
@@ -843,6 +838,35 @@ audio_tick:             ; called once per frame, every state
   LDA #0
   STA AUDV0             ; sfx finished → silence voice 0
 .at1:
+  ; Keep voice 0 free for impacts. Voice 1 picks a note every
+  ; sixteen frames and releases it early to separate repeated notes.
+  LDA STATE
+  CMP #1
+  BNE .jingle
+  LDA FRAME
+  AND #15
+  BNE .staccato
+  LDA FRAME
+  LSR
+  LSR
+  LSR
+  LSR
+  TAX
+  LDA PLAY_TUNE,X
+  STA AUDF1
+  LDA #4
+  STA AUDC1
+  LDA #3
+  STA AUDV1
+  RTS
+.staccato:
+  CMP #9
+  BNE .holdNote
+  LDA #0
+  STA AUDV1
+.holdNote:
+  RTS
+.jingle:
   LDA TUNE_LEFT
   BEQ .at2
   DEC TUNE_LEFT
@@ -931,8 +955,6 @@ position_objects:
 ; lit pixel in a HIGH row index draws nearer the top, matching level space.
 ; ──────────────────────────────────────────────────────────────────────
 play_kernel:
-  ; positioning runs first, inside the still-blanked region
-  JSR position_objects
 
   LDA #COL_SKY
   STA COLUBK
@@ -968,96 +990,86 @@ play_kernel:
   STA WSYNC
   LDA #0
   STA PF1
-  LDA #$11             ; REFLECT (bit0) + 2px ball (bits 4-5 = 01)
+  LDA #$21             ; reflect, 4px ball
   STA CTRLPF
   LDA #COL_LEDGE
   STA COLUPF
 
-  ; ---- arena: NROWS rows × 16 lines, top row (NROWS-1) drawn first ----
-  LDX #(NROWS-1)        ; X = current level row
-.rowLoop:
-  ; reload PF for this row (once per 16 lines). Row table offset = X*3.
-  TXA
-  STA TMP              ; save row index for the per-line object tests
-  ASL
-  CLC
-  ADC TMP              ; X*3
-  TAY
-  LDA LEVEL,Y
-  STA PF0
-  LDA LEVEL+1,Y
-  STA PF1
-  LDA LEVEL+2,Y
-  STA PF2
-
-  LDY #ROWH            ; 16 scanlines for this row (Y = 16..1)
-.lineLoop:
+  ; Two-line passes keep the moving sprites independent of ledge bands.
+  ; Line A loads a level row on each 16-line boundary, then draws the coin.
+  LDY #(ROWH*NROWS)
+  LDX #(3*NROWS)
+.arena:
   STA WSYNC
-  ; sub-line within the row, 0 (top) .. 15 (bottom) = ROWH - Y
-  ; hero: drawn if this row == P_ROW and sub < HEROH
-  LDA P_ROW
-  CMP TMP
-  BNE .noHero
   TYA
-  EOR #$FF
-  CLC
-  ADC #(ROWH+1)        ; sub = ROWH - Y
-  CMP #HEROH
+  AND #15
+  BNE .shade
+  DEX
+  DEX
+  DEX
+  LDA LEVEL,X
+  STA PF0
+  LDA LEVEL+1,X
+  STA PF1
+  LDA LEVEL+2,X
+  STA PF2
+  STX TMP
+  LDA #$BE             ; bright lip
+  STA COLUPF
+  JMP .inside
+.shade:
+  CMP #10
+  BCS .inside
+  LDA #$B6             ; shaded face
+  STA COLUPF
+  TYA
+  AND #15
+  CMP #6
+  BNE .inside
+  LDA #0
+  STA PF0
+  STA PF1
+  STA PF2
+.inside:
+  TYA
+  SEC
+  SBC COIN_Y
+  CMP #6
+  LDA #0
+  BCS .coinOff
+  LDA #2
+.coinOff:
+  STA ENABL
+  ; Line B indexes the idle/walk frame directly with the height above feet.
+  STA WSYNC
+  TYA
+  SEC
+  SBC P_Y
+  CMP #(2*HEROH)
   BCS .noHero
+  LSR
   CLC
-  ADC GFXIDX           ; pick idle (0) or walk (6) frame base
+  ADC GFXIDX
   TAX
   LDA HERO,X
-  STA GRP0
-  LDX TMP              ; restore row index
-  JMP .heroDone
+  JMP .draw
 .noHero:
   LDA #0
+.draw:
   STA GRP0
-.heroDone:
-
-  ; coin (BL): enabled if this row == COIN_ROW and sub-line < 4
-  LDA COIN_ROW
-  CMP TMP
-  BNE .noCoinK
   TYA
-  EOR #$FF
-  CLC
-  ADC #(ROWH+1)
-  CMP #4
-  BCS .noCoinK
-  LDA #2
-  STA ENABL
-  JMP .coinDone
-.noCoinK:
+  SEC
+  SBC SPK_Y
+  CMP #8
   LDA #0
-  STA ENABL
-.coinDone:
-
-  ; spike (M0): enabled if this row == SPK_ROW and sub-line < 6
-  LDA SPK_ROW
-  CMP TMP
-  BNE .noSpikeK
-  TYA
-  EOR #$FF
-  CLC
-  ADC #(ROWH+1)
-  CMP #6
-  BCS .noSpikeK
+  BCS .noSpike
   LDA #2
+.noSpike:
   STA ENAM0
-  JMP .spikeDone
-.noSpikeK:
-  LDA #0
-  STA ENAM0
-.spikeDone:
-
+  LDX TMP
   DEY
-  BNE .lineLoop
-
-  LDX TMP              ; restore row counter (clobbered by the hero pick)
-  DEX
-  BPL .rowLoop
+  DEY
+  BNE .arena
 
   ; pad to reach exactly 192 visible (24 bar + 144 arena = 168 → +24 pad)
   LDA #0
@@ -1241,25 +1253,26 @@ DIGITS:
 ; ── THE HERO SPRITE ───────────────────────────────────────────────────
 ; 6 rows tall, P0. Two frames stacked: idle (base 0) and a walk pose
 ; (base 6) selected by GFXIDX in the kernel - a cheap 1977-style 2-frame
-; animation. Drawn TOP-row first (the kernel scans the band downward).
+; animation. Drawn feet first in memory (the kernel scans the band downward).
 HERO:
-  ; idle (GFXIDX = 0)
-  .byte %00111100
-  .byte %01111110
-  .byte %00011000
-  .byte %00111100
+  ; Feet first, two scanlines per byte. Idle then walking.
   .byte %01100110
-  .byte %01000010
-  ; walk  (GFXIDX = 6)
+  .byte %00100100
+  .byte %01111110
+  .byte %10111101
+  .byte %00101000
+  .byte %00111100
+  .byte %11000011
+  .byte %01100110
   .byte %00111100
   .byte %01111110
-  .byte %00011000
+  .byte %00101000
   .byte %00111100
-  .byte %00100100
-  .byte %01000010
 
 ; Title jingle (voice 1, AUDC $04 square; AUDF divider - LOWER = higher
 ; pitch; 10 frames per note; $FF terminates). The table IS the song.
+PLAY_TUNE:
+  .byte 23,18,15,11,12,15,18,15,21,17,14,10,11,14,17,21
 TITLE_TUNE:
   .byte $1B,$17,$13,$0F,$13,$17,$13,$0F,$FF
 ; Game-over tune: a falling figure.
@@ -1297,8 +1310,8 @@ LEVEL:
   .byte %00000000, %00111100, %00000000
   ; row 7 - open
   .byte %00000000, %00000000, %00000000
-  ; row 8 - top cap ledge (a landing under the HUD)
-  .byte %11110000, %00000011, %00000000
+  ; row 8 - open headroom under the HUD
+  .byte %00000000, %00000000, %00000000
 
 ; ── THE TITLE BANNER ──────────────────────────────────────────────────
 ; 40-pixel-wide artwork, 7 rows per word, drawn by the asymmetric-playfield

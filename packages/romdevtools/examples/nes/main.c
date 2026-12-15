@@ -1,37 +1,9 @@
-/* Hello, NES - a real hello-world scaffold, not just while(1) {}.
+/* Rooftop Courier - one-file NES starter. Fly to the gold stars with
+ * the D-pad. Hold A to boost. Each pickup adds a light to the top rail.
  *
- * What this does:
- *   1. Disables PPU during init (avoids race with first frame).
- *   2. Uploads a 4-color palette.
- *   3. Writes a single 8x8 tile (a yellow 'H') into CHR-RAM.
- *   4. Drops a single sprite into shadow OAM ($0200..) - the NMI
- *      handler DMAs it to the PPU every vblank.
- *   5. Enables the PPU and loops forever (NMI does all the real work).
- *
- * BUILD: this file expects linkerConfig: "chr-ram" so the CHR-RAM
- * region is writable at runtime. Pass it to build:
- *
- *   build({ output: "rom", 
- *     platform: "nes",
- *     language: "c",
- *     linkerConfig: "chr-ram",
- *     sources: {
- *       "main.c": <this file>,
- *     },
- *   });
- *
- * The chr-ram preset auto-includes a custom crt0 that emits an iNES
- * header with CHR-RAM=0, points the NMI vector at a `nmi: rti` stub.
- * To install a real NMI handler, add nmi_handler.c + nmi_trampoline.s
- * from getStarterSnippet and modify the crt0 to drop its `nmi:` line
- * (see those snippets' comments for the exact edits).
- *
- * cc65 IS C89: declare loop variables at the top of blocks, no //
- * comments inside some contexts, no s16/uint64_t (cc65 stdint.h covers
- * uint8/16/32 and int8/16/32 only). Use C89 idioms or you'll get
- * 200+ errors on first build.
- */
-
+ * Build with platform "nes", language "c", linkerConfig "chr-ram".
+ * The preset supplies the iNES header, an OAM page at $0200 and a stub
+ * NMI. Poll vblank directly so no other source files are needed. */
 #include <stdint.h>
 
 /* PPU registers. */
@@ -43,40 +15,32 @@
 #define OAMADDR    (*(volatile uint8_t*)0x2003)
 #define OAMDMA     (*(volatile uint8_t*)0x4014)
 
-/* Shadow OAM - DMA'd to PPU sprite RAM every vblank by the NMI. */
+/* Shadow OAM - DMA'd to PPU sprite RAM every vblank by the main loop. */
 #pragma bss-name(push, "OAM")
 uint8_t oam[256];
 #pragma bss-name(pop)
 
-/* Tile 1 - an 8x8 'H' glyph. NES tiles are 2bpp (16 bytes per tile:
- * 8 bytes plane 0, 8 bytes plane 1). For a 1-color glyph we use plane
- * 0 only; plane 1 is all zeros. */
-static const uint8_t tile_H[16] = {
-    /* plane 0: shape */
-    0b10000010,
-    0b10000010,
-    0b10000010,
-    0b11111110,
-    0b10000010,
-    0b10000010,
-    0b10000010,
-    0b00000000,
-    /* plane 1: empty (color stays in palette 0) */
-    0,0,0,0,0,0,0,0,
-};
 
-/* Palette: 4 colors per palette × 4 sprite palettes + 4 BG palettes. */
-static const uint8_t palette[32] = {
-    /* BG palette 0..3 (4 colors each) */
-    0x0F, 0x30, 0x10, 0x00,   /* gray-on-white */
-    0x0F, 0x21, 0x11, 0x01,   /* blue */
-    0x0F, 0x27, 0x17, 0x07,   /* orange */
-    0x0F, 0x2A, 0x1A, 0x0A,   /* green */
-    /* Sprite palette 0..3 (color 0 is transparent) */
-    0x0F, 0x28, 0x18, 0x08,   /* yellow - used by our sprite */
-    0x0F, 0x21, 0x11, 0x01,
-    0x0F, 0x27, 0x17, 0x07,
-    0x0F, 0x2A, 0x1A, 0x0A,
+#define REG(a) (*(volatile uint8_t*)(a))
+
+/* Each 2bpp tile has eight bytes for each of two bitplanes.
+ * Empty sky, glint, tower windows, roof, courier, star and lamp. */
+static const uint8_t tiles[] = {
+    0,0,0,0,0,0,0,0, 0,0,0,0,0,0,0,0,
+    0,0,0,8,0,0,0,0, 0,0,0,0,0,0,0,0,
+    255,153,153,255,255,159,159,255, 0,102,102,0,0,96,96,0,
+    255,0,0,255,255,255,255,255, 255,255,0,0,0,0,0,0,
+    0,14,25,129,254,255,126,16, 0,14,23,15,0,60,0,16,
+    24,24,255,126,60,126,102,66, 0,24,60,24,24,0,0,0,
+    0,0,60,60,60,60,0,0, 0,0,0,24,24,0,0,0
+};
+static const uint8_t palette[] = {
+    0x0f,0x02,0x12,0x21, 0x0f,0x0f,0x0f,0x0f,
+    0x0f,0x0f,0x0f,0x0f, 0x0f,0x0f,0x0f,0x0f,
+    0x0f,0x2c,0x12,0x30, 0x0f,0x28,0x16,0x30
+};
+static const uint8_t roofs[16] = {
+    24,24,22,22,23,25,25,26,24,24,25,23,23,21,21,24
 };
 
 static void wait_vblank(void) {
@@ -90,54 +54,93 @@ static void ppu_addr(uint16_t a) {
     PPUADDR = (uint8_t)(a & 0xFF);
 }
 
+static uint8_t read_pad(void) {
+    uint8_t i, pad = 0;
+    REG(0x4016) = 1;
+    REG(0x4016) = 0;
+    for (i = 0; i < 8; ++i)
+        pad = (pad << 1) | (REG(0x4016) & 1);
+    return pad;
+}
+
 void main(void) {
-    uint16_t i;
+    static const uint16_t melody[16] = {
+        427,285,213,253,339,285,213,190,507,339,253,285,380,285,226,253
+    };
+    uint16_t i, period;
+    uint8_t x = 96, y = 99, tx = 172, ty = 99;
+    uint8_t tick = 0, chime = 0, lamps = 0;
+    uint8_t pad, speed, col, row, star = 17;
 
-    /* 1. Initial PPU off - disable rendering, NMI, IRQ. */
-    PPUCTRL = 0;
-    PPUMASK = 0;
-
-    /* 2. Wait two vblanks (NES init protocol - PPU warm-up). */
+    PPUCTRL = PPUMASK = 0;
     wait_vblank();
     wait_vblank();
+    ppu_addr(0);
+    for (i = 0; i < sizeof(tiles); ++i) PPUDATA = tiles[i];
+    ppu_addr(0x3f00);
+    for (i = 0; i < sizeof(palette); ++i) PPUDATA = palette[i];
 
-    /* 3. Upload our tile to CHR-RAM at $0010 (tile index 1, sprite table). */
-    ppu_addr(0x0010);
-    for (i = 0; i < 16; i++) PPUDATA = tile_H[i];
-
-    /* 4. Upload palette to $3F00. */
-    ppu_addr(0x3F00);
-    for (i = 0; i < 32; i++) PPUDATA = palette[i];
-
-    /* 5. Init shadow OAM: hide all sprites (Y = $FF moves off screen). */
-    for (i = 0; i < 256; i += 4) {
-        oam[i + 0] = 0xFF;  /* Y */
-        oam[i + 1] = 0;     /* tile */
-        oam[i + 2] = 0;     /* attr */
-        oam[i + 3] = 0;     /* X */
-    }
-    /* Drop sprite 0 in the middle of the screen, using tile 1, sprite palette 0. */
-    oam[0] = 110;     /* Y */
-    oam[1] = 0x01;    /* tile index */
-    oam[2] = 0x00;    /* attrs: palette 0, no flip, in front */
-    oam[3] = 124;     /* X */
-
-    /* 6. Reset scroll. */
+    /* A nametable is 960 tile numbers followed by 64 attribute bytes. */
     ppu_addr(0x2000);
-    PPUSTATUS;
-    /* Scroll regs would go here (write to $2005) if we wanted to scroll. */
+    for (row = 0; row < 30; ++row) {
+        for (col = 0; col < 32; ++col) {
+            star = star * 33 + 17;
+            if (row == roofs[col & 15]) PPUDATA = 3;
+            else if (row > roofs[col & 15]) PPUDATA = 2;
+            else PPUDATA = star < 30;
+        }
+    }
+    for (i = 0; i < 64; ++i) PPUDATA = 0;
+    for (i = 0; i < 256; i += 4) oam[i] = 255;
+    oam[1] = 4;
+    oam[2] = 0;
+    oam[5] = 5;
+    oam[6] = 1;
+    REG(0x4015) = 1;  /* pulse 1 */
+    REG(0x4001) = 8;
 
-    /* 7. One-shot OAM DMA now (NMI will keep doing this every frame
-     *    if you install an NMI handler - see nmi_handler.c). */
-    OAMADDR = 0;
-    OAMDMA = 0x02;  /* DMA from $0200 */
+    for (;;) {
+        pad = read_pad();
+        speed = pad & 128 ? 3 : 1;
+        if ((pad & 1) && x < 235) { x += speed; oam[2] = 0; }
+        if ((pad & 2) && x > 12) { x -= speed; oam[2] = 64; }
+        if ((pad & 4) && y < 156) y += speed;
+        if ((pad & 8) && y > 32) y -= speed;
+        if (x + 7 >= tx && x <= tx + 7 && y + 7 >= ty && y <= ty + 7) {
+            tx = 20 + (tx + 87) % 200;
+            ty = 40 + (ty + 31) % 110;
+            chime = 12;
+            lamps = (lamps + 1) & 7;
+        }
+        oam[0] = y;
+        oam[3] = x;
+        oam[4] = ty + ((tick >> 3) & 1);
+        oam[7] = tx;
+        for (i = 0; i < 7; ++i) {
+            oam[8 + i*4] = i < lamps ? 17 : 255;
+            oam[9 + i*4] = 6;
+            oam[10 + i*4] = 1;
+            oam[11 + i*4] = 80 + i * 14;
+        }
 
-    /* 8. Enable rendering: show sprites, leftmost 8px shown. */
-    PPUMASK = 0x1E;
-    /* PPUCTRL = $80 to enable NMI; leaving disabled for this minimal
-     * scaffold so vblank doesn't fire (we don't have an NMI handler
-     * installed). The screen will just sit showing the sprite.
-     * Add NMI later via nmi_handler.c. */
+        /* Pulse arpeggio and a higher two-note pickup cue. */
+        if (chime == 12 || chime == 6 || (!chime && !(tick & 15))) {
+            period = chime ? (chime > 6 ? 142 : 106) : melody[tick >> 4];
+            REG(0x4000) = chime ? 0xb6 : 0x73;
+            REG(0x4002) = period;
+            REG(0x4003) = 8 | (period >> 8);
+        }
+        if (chime) {
+            if (!--chime) REG(0x4000) = 0x30;
+        } else if ((tick & 15) == 10) REG(0x4000) = 0x30;
+        ++tick;
 
-    while (1) { /* park here forever */ }
+        /* Rendering is enabled only after a complete first DMA. */
+        wait_vblank();
+        OAMADDR = 0;
+        OAMDMA = 2;
+        REG(0x2005) = 0;
+        REG(0x2005) = 0;
+        PPUMASK = 0x1e;
+    }
 }

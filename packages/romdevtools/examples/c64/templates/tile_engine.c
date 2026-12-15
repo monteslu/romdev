@@ -71,28 +71,26 @@
 
 // Small filled-square sprite (24×21, single-color).
 static const uint8_t sprite_data[64] = {
-  0x00,0x00,0x00,
-  0x00,0x7E,0x00,
-  0x00,0xFF,0x00,
-  0x01,0xFF,0x80,
-  0x01,0xFF,0x80,
-  0x01,0xFF,0x80,
-  0x01,0xFF,0x80,
-  0x01,0xFF,0x80,
-  0x01,0xFF,0x80,
-  0x01,0xFF,0x80,
-  0x01,0xFF,0x80,
-  0x01,0xFF,0x80,
-  0x01,0xFF,0x80,
-  0x01,0xFF,0x80,
-  0x01,0xFF,0x80,
-  0x01,0xFF,0x80,
-  0x01,0xFF,0x80,
-  0x01,0xFF,0x80,
-  0x01,0xFF,0x80,
-  0x00,0xFF,0x00,
-  0x00,0x7E,0x00,
-  0,
+  0x0F,0xFC,0x00,
+  0x0F,0xFC,0x00,
+  0x3E,0xAB,0x00,
+  0x3E,0xAB,0x00,
+  0xFA,0xAA,0xC0,
+  0xFA,0xAA,0xC0,
+  0xE9,0x59,0x70,
+  0xE9,0x59,0x70,
+  0xE9,0xD9,0xF0,
+  0xE9,0xD9,0xF0,
+  0x3A,0x55,0x70,
+  0x3A,0x55,0x70,
+  0x0E,0xAA,0xC0,
+  0x0E,0xAA,0xC0,
+  0x3E,0xAA,0xF0,
+  0x3E,0xAA,0xF0,
+  0x1E,0xFB,0x50,
+  0x1E,0xFB,0x50,
+  0x0F,0x0F,0x00,
+  0x0F,0x0F,0x00,
 };
 
 // The world is described by a function, NOT a 1000-byte RAM array. cc65
@@ -116,26 +114,17 @@ static void fill_cells(uint16_t base, uint16_t n, uint8_t ch, uint8_t col) {
   memset((void*)(0xD800 + base), col, n);
 }
 
-// Paint the whole 40×25 character matrix as solid blocks in horizontal
-// colour bands.
-//
-// IMPORTANT - why memset and not a per-cell for-loop: the cc65 build for
-// this scaffold miscompiles a hand-written `for (off..) SCREEN[off]=..`
-// loop (it hangs after ~2 rows and the rest of the screen stays the boot
-// backdrop → almost-blank). memset() fills reliably, so we lay the world
-// down as a handful of solid-colour bands. Several distinct bands keep any
-// single colour well under the 92% "nearlyBlank" threshold while still
-// reading as a tiled floor with a wall border.
+// The map is static. Draw it once, then move only the MOB.
 static void world_draw(void) {
   uint8_t r;
 
-  // Whole screen → solid blocks, mid-band colour to start.
-  fill_cells(0, ROWS * COLS, CHAR_BLOCK, COL_GREEN);
-
-  // Three horizontal colour bands so the interior isn't one flat colour.
-  fill_cells(ROW_OF(1),  8 * COLS, CHAR_BLOCK, COL_GREEN);   // upper field
-  fill_cells(ROW_OF(9),  7 * COLS, CHAR_BLOCK, COL_PURPLE);  // middle field
-  fill_cells(ROW_OF(16), 8 * COLS, CHAR_BLOCK, COL_BLUE);    // lower field
+  /* Quiet floor, sparse studs and solid walls. */
+  fill_cells(0, ROWS * COLS, CHAR_BLANK, COL_BLUE);
+  for (r = 2; r < ROWS - 1; r += 3) {
+    uint8_t x;
+    for (x = 2; x < COLS - 1; x += 4)
+      SCREEN[ROW_OF(r) + x] = 0x2E;
+  }
 
   // Cyan perimeter: top + bottom rows full width.
   fill_cells(ROW_OF(0),         COLS, CHAR_BLOCK, COL_CYAN);
@@ -179,12 +168,21 @@ void main(void) {
   uint16_t sx = 100, sy = 100;
   uint8_t pad;
 
+  volatile uint8_t *sid = (volatile uint8_t*)0xD400;
+  uint8_t ping = 8, last_direction = 0;
+  sid[24] = 10; sid[1] = 35; sid[5] = 0x08; sid[6] = 0x36; sid[4] = 0x11;
+  /* One multicolour MOB using white, cyan, and violet. */
+  *(volatile uint8_t*)0xD025 = 1;
+  *(volatile uint8_t*)0xD026 = 4;
+  *(volatile uint8_t*)0xD01C = 1;
+  *(volatile uint8_t*)0xD018 = 0x14;
   copy_sprite();
   SPRITE_POINTERS[0] = 0x80;  /* $2000 / 64 */
 
   WR(VIC_BORDER, 0x00);
   WR(VIC_BG0,    0x00);
-  WR(VIC_SPR_COL(0), COL_RED);
+  WR(VIC_SPR_COL(0), COL_YELLOW);
+  world_draw();
 
   WR(VIC_SPRITE_X(0), (uint8_t)(sx & 0xFF));
   WR(VIC_SPRITE_Y(0), (uint8_t)sy);
@@ -193,26 +191,37 @@ void main(void) {
   for (;;) {
     uint16_t nx = sx, ny = sy;
     wait_vblank();
+    if (ping && !--ping) sid[4] = 0x10;
 
-    /* Repaint the whole character map every frame. The KERNAL keeps
-     * clearing screen RAM for the first frames after boot, so a single
-     * draw before the loop gets wiped (almost-blank screen). Redrawing
-     * each frame is cheap (1000 cells) and guarantees the world is always
-     * on-screen regardless of boot timing - the same "redraw every frame"
-     * discipline the other scaffolds use. */
-    world_draw();
-
+    /* Touch the star to relocate it to the opposite corner. */
+    {
+      static uint8_t side;
+      uint16_t goal = side ? ROW_OF(4) + 5 : ROW_OF(19) + 35;
+      SCREEN[goal] = 0x2A;
+      COLORS[goal] = COL_YELLOW;
+      if (((sx + 9 - 24) >> 3) == (side ? 5 : 35) &&
+          ((sy + 9 - 50) >> 3) == (side ? 4 : 19)) {
+        SCREEN[goal] = CHAR_BLANK;
+        side ^= 1;
+        sid[1] = 44; sid[4] = 0x11; ping = 8;
+      }
+    }
     pad = ~RD(CIA1_PRA) & 0x0F;
+    /* One soft step per direction change. Leave the pickup chime intact. */
+    if (pad && pad != last_direction && !ping) {
+      sid[1] = 8 + pad; sid[4] = 0x11; ping = 3;
+    }
+    last_direction = pad;
     if (pad & JOY_UP    && sy > 52)  ny--;
     if (pad & JOY_DOWN  && sy < 240) ny++;
     if (pad & JOY_LEFT  && sx > 26)  nx--;
     if (pad & JOY_RIGHT && sx < 320) nx++;
 
     // Per-axis movement with collision against the character map.
-    if (!solid_at(nx, sy) && !solid_at(nx + 16, sy) && !solid_at(nx + 16, sy + 16)) {
+    if (!solid_at(nx, sy) && !solid_at(nx + 16, sy) && !solid_at(nx + 16, sy + 18) && !solid_at(nx, sy + 18)) {
       sx = nx;
     }
-    if (!solid_at(sx, ny) && !solid_at(sx + 16, ny) && !solid_at(sx + 16, ny + 16)) {
+    if (!solid_at(sx, ny) && !solid_at(sx + 16, ny) && !solid_at(sx + 16, ny + 18) && !solid_at(sx, ny + 18)) {
       sy = ny;
     }
 

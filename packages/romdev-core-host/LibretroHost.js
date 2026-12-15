@@ -202,6 +202,7 @@ export const PLATFORM_VIRTUAL_EXT = {
   msx:        ".rom",
   gametank:   ".gtr",
   pico8:      ".p8",
+  dreamcast:  ".elf",  // Flycast selects the homebrew loader by extension.
   // sync32: the NODERAWFS core derives the cart's data directory from the
   // path with its extension stripped, so an in-memory load's temp file must
   // be `*.s32` for `<name>/` resources to resolve.

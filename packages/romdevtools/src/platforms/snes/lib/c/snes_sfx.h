@@ -73,6 +73,10 @@
  *   3 = byte-transfer echo timed out (mid-upload)
  *   4 = jump-command echo timed out */
 u8 sfx_init(void);
+/* Alternate initializer. Pass [duration, pitch_lo, pitch_hi] rows followed
+ * by a single zero and the total byte count including that terminator.
+ * Invalid length or missing terminator returns 5 before uploading. */
+u8 sfx_init_song(const u8 *song, u16 bytes);
 
 /* Trigger a sound effect. cmd = 1 (shoot) or 2 (explosion); other
  * values are no-ops. The driver auto-resets on cmd=0; this wrapper

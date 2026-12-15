@@ -1,0 +1,64 @@
+// Exercise the public registry and actual file copy paths. No emulation
+// required, so this also catches missing companion files on headless CI.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { z } from "zod";
+import { portInputToMask } from "romdev-core-host/types.js";
+import { getInputLayoutCore } from "../src/mcp/tools/input-layout.js";
+import { registerProjectTools } from "../src/mcp/tools/project.js";
+
+const platforms = [
+  "atari2600", "atari7800", "c64", "dreamcast", "gametank", "gb", "gba",
+  "gbc", "genesis", "gg", "lynx", "msx", "n64", "nes", "pce", "pico8",
+  "ps1", "sms", "snes", "sync32",
+];
+const genres = ["shmup", "sports", "platformer", "puzzle", "racing"];
+
+test("five games per machine and every listed example forks with its guides", {timeout:120000}, async t => {
+  let examples;
+  registerProjectTools({
+    tool(name, description, schema, handler) {
+      if (name === "examples") examples = handler;
+    },
+  }, z);
+  const response = await examples({op:"list"});
+  const catalog = JSON.parse(response.content[0].text).examples;
+  const games = new Set(catalog.filter(row => row.kind === "game").map(row => row.example));
+  for (const p of platforms) {
+    for (const g of genres) assert.ok(games.has(p + "/" + g), p + "/" + g);
+  }
+  const root = await mkdtemp(path.join(tmpdir(), "romdev-catalog-"));
+  t.after(() => rm(root, {recursive:true, force:true}));
+  for (const {example} of catalog) {
+    const dir = path.join(root, example);
+    const result = await examples({op:"fork", example, path:dir, name:"Aurora"});
+    assert.ok(!result.isError, example + " " + result.content[0].text.slice(0,250));
+    const files = await readdir(dir);
+    assert.ok(files.some(f => /^main\.(c|asm|s|p8)$/.test(f)), example);
+    for (const file of ["README.md", "MENTAL_MODEL.md", "TROUBLESHOOTING.md"]) {
+      assert.ok(files.includes(file), example + " missing " + file);
+    }
+    const [platform] = example.split("/");
+    if (games.has(example) && ["n64", "ps1", "dreamcast"].includes(platform)) {
+      const readme = await readFile(path.join(dir, "README.md"), "utf8");
+      assert.ok(readme.includes('button:"start"'), example + " start command");
+      assert.ok(readme.includes('Use b for '), example + " primary action");
+    }
+    await rm(dir, {recursive:true});
+  }
+});
+
+test("3D example input layouts agree with RetroPad and the active-high pad helpers", () => {
+  for (const [platform, primary, bit] of [
+    ["n64", "a", 0x8000], ["ps1", "cross", 0x4000], ["dreamcast", "a", 4],
+  ]) {
+    const layout = getInputLayoutCore({platform});
+    assert.equal(layout.hardwareBits[primary], bit);
+    assert.equal(layout.faceButtons.south, "b");
+    assert.equal(portInputToMask({south:true}, platform), 1 << layout.libretroJoypadIds.b);
+    assert.equal(portInputToMask({west:true}, platform), 1 << layout.libretroJoypadIds.y);
+  }
+});

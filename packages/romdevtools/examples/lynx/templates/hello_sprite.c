@@ -13,7 +13,7 @@
 
 void main(void) {
   unsigned char x = 80, y = 50;
-  unsigned char joy;
+  unsigned char joy, tx = 128, ty = 50, i;
 
   tgi_install(&lynx_160_102_16_tgi);
   tgi_init();
@@ -29,25 +29,32 @@ void main(void) {
      *      page stale on this core, so we clear with a full-screen bar). */
     while (tgi_busy()) { }
 
-    /* Blue field so the screen is obviously not blank... */
-    tgi_setcolor(COLOR_BLUE);
-    tgi_bar(0, 0, tgi_getmaxx(), tgi_getmaxy());
-    /* ...with a green band so no single colour fills the whole screen. */
-    tgi_setcolor(COLOR_GREEN);
-    tgi_bar(0, 60, tgi_getmaxx(), 102);
-
-    /* The joystick-driven player square on top. */
+    tgi_setcolor(COLOR_BLACK);
+    tgi_bar(0, 0, 159, 101);
+    tgi_setcolor(COLOR_PURPLE);
+    for (i = 0; i < 8; ++i) tgi_line(i * 20, 16, 80, 101);
     tgi_setcolor(COLOR_YELLOW);
-    tgi_bar(x, y, x + 8, y + 8);
+    tgi_bar(tx, ty + 2, tx + 6, ty + 4);
+    tgi_bar(tx + 2, ty, tx + 4, ty + 6);
+    tgi_setcolor(COLOR_LIGHTGREEN);
+    tgi_bar(x, y + 2, x + 8, y + 6);
+    tgi_bar(x + 2, y, x + 6, y + 8);
     tgi_setcolor(COLOR_WHITE);
-    tgi_outtextxy(2, 2, "HELLO LYNX");
+    tgi_setpixel(x + 3, y + 3);
+    tgi_setpixel(x + 6, y + 3);
+    tgi_outtextxy(16, 2, "CATCH THE STARS");
+    if (x + 8 >= tx && x <= tx + 6 && y + 8 >= ty && y <= ty + 6) {
+      tx = 8 + ((tx + 67) % 134);
+      ty = 21 + ((ty + 29) % 65);
+      sfx_tone(0, 60, 7);
+    }
     tgi_updatedisplay();
     sfx_update();
 
     joy = joy_read(JOY_1);
     if (JOY_LEFT(joy)  && x > 0)   x--;
-    if (JOY_RIGHT(joy) && x < 152) x++;
+    if (JOY_RIGHT(joy) && x < 151) x++;
     if (JOY_UP(joy)    && y > 12)  y--;
-    if (JOY_DOWN(joy)  && y < 94)  y++;
+    if (JOY_DOWN(joy)  && y < 93)  y++;
   }
 }

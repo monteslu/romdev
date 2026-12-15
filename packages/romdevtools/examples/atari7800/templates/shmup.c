@@ -163,22 +163,22 @@
 /* Player ship, 12px wide (3 bytes) x 8 rows. Colours: 1 hull, 2 canopy,
  * 3 highlight. Drawn with palette 1 (P1 ship) or 2 (P2 ship). */
 static const uint8_t GFX_SHIP[8 * 3] = {
-  0x00, 0x0C, 0x00,    /*      33       */
-  0x00, 0x2D, 0x80,    /*     2331      */
-  0x00, 0x69, 0x60,    /*    12 21 1    */
-  0x01, 0x69, 0x64,    /*   112 21 11   */
-  0x05, 0x69, 0x65,    /*  1112 21 111  */
-  0x16, 0xAA, 0x95,    /* 11222222 2111 */
-  0x55, 0x55, 0x55,    /* 111111111111  */
-  0x10, 0x41, 0x04,    /* 1   1    1    */
+  0x00,0x3C,0x00,
+  0x00,0xBE,0x00,
+  0x00,0x96,0x00,
+  0x02,0x96,0x80,
+  0x1A,0x96,0xA4,
+  0x6B,0xD7,0xE9,
+  0x6D,0x55,0x79,
+  0x50,0xA0,0xA5,
 };
 
 /* Meteor, 8px wide (2 bytes) x 4 rows. Colour 1 core / 2 rim / 3 flash. */
 static const uint8_t GFX_METEOR[4 * 2] = {
-  0x29, 0x60,          /*  2 31 2   */
-  0xA5, 0x58,          /* 2211 112  */
-  0x96, 0x5A,          /* 2112 1122 */
-  0x29, 0xA0,          /*  2 1 22   */
+  0x0A,0x90,
+  0x2F,0xA4,
+  0x69,0x95,
+  0x15,0x50,
 };
 
 /* Shot, 4px wide (1 byte) x 3 rows - a thin colour-1 streak. */
@@ -256,6 +256,19 @@ static const uint8_t NIB2[16] = {
  * moving objects instead live in 1-line zones where the quirk vanishes.) */
 #define S16 0x55,0x55,0x55,0x55,0x55,0x55,0x55,0x55,0x55,0x55,0x55,0x55,0x55,0x55,0x55,0x55
 #define S256 S16,S16,S16,S16,S16,S16,S16,S16,S16,S16,S16,S16,S16,S16,S16,S16
+/* MARIA starts an eight-line zone at +7 pages and counts down.
+ * Pad each pattern row to a page, storing the bottom row first. */
+#define MOTIF(a,b,c,d) a,b,c,d,a,b,c,d,a,b,c,d,a,b,c,d,a,b,c,d,a,b,c,d,a,b,c,d,a,b,c,d
+static const uint8_t trim[8][256] = {
+  { MOTIF(0x00,0x00,0x00,0x00) },
+  { MOTIF(0x01,0x00,0x00,0x00) },
+  { MOTIF(0x06,0x40,0x00,0x00) },
+  { MOTIF(0x1B,0x90,0x00,0x00) },
+  { MOTIF(0x6F,0xE4,0x00,0x00) },
+  { MOTIF(0x1B,0x90,0x00,0x00) },
+  { MOTIF(0x06,0x40,0x00,0x00) },
+  { MOTIF(0x01,0x00,0x00,0x00) },
+};
 static const uint8_t SOLID8[2048] = { S256,S256,S256,S256,S256,S256,S256,S256 };
 
 /* Full-width band DL: a DL drawable is at most 32 bytes (128px), so a
@@ -435,20 +448,26 @@ static void canvas_dls(uint8_t* dls, const uint8_t* canvas, uint8_t pal) {
  * voices): when the game fires an effect, sfx_hold mutes the bass for the
  * effect's length, then the bass re-enters on its next note. That
  * steal-and-return is the standard 2-voice arbitration trick. */
-static const uint8_t MEL_F[16] = { 13,15,17,15, 13,13,10,255, 15,17,19,17, 20,17,15,255 };
+static const uint8_t MEL_F[32] = {
+  13,15,17,15, 13,13,10,255, 15,17,19,17, 20,17,15,255,
+  10,13,15,255, 13,10,8,10, 13,255,17,15, 13,15,17,255
+};
 static const uint8_t MEL_L[16] = {  8, 8, 8, 8,  8, 8,16, 8,  8, 8, 8, 8,  8, 8,16, 8 };
 static const uint8_t BAS_F[8]  = { 29,25,27,29, 29,25,23,27 };
 static uint8_t mel_i, mel_t, bas_i, bas_t, sfx_hold;
 
 static void music_tick(void) {
   if (mel_t) --mel_t;
+  /* Gate each note early for articulation. Leave rests silent. */
+  if (MEL_F[mel_i] != 255 && mel_t == 5) AUDV0 = 2;
+  if (mel_t == 2) AUDV0 = 0;
   if (mel_t == 0) {
-    mel_i = (uint8_t)((mel_i + 1) & 15);
-    mel_t = MEL_L[mel_i];
+    mel_i = (uint8_t)((mel_i + 1) & 31);
+    mel_t = MEL_L[mel_i & 15];
     if (MEL_F[mel_i] == 255) {
       AUDV0 = 0;                          /* 255 = rest                   */
     } else {
-      AUDC0 = 4; AUDF0 = MEL_F[mel_i]; AUDV0 = 6;
+      AUDC0 = 4; AUDF0 = MEL_F[mel_i]; AUDV0 = 4;
     }
   }
   if (sfx_hold) {                         /* an effect owns voice 1       */
@@ -457,10 +476,12 @@ static void music_tick(void) {
     return;
   }
   if (bas_t) --bas_t;
+  if (bas_t == 9) AUDV1 = 1;
+  if (bas_t == 5) AUDV1 = 0;
   if (bas_t == 0) {
     bas_i = (uint8_t)((bas_i + 1) & 7);
     bas_t = 16;
-    AUDC1 = 6; AUDF1 = BAS_F[bas_i]; AUDV1 = 5;
+    AUDC1 = 6; AUDF1 = BAS_F[bas_i]; AUDV1 = 3;
   }
 }
 
@@ -566,6 +587,8 @@ static void paint_title(void) {
     point_field_zone((uint8_t)(56 + i), (uint16_t)(uintptr_t)(td + 56 + i * 7));
     point_field_zone((uint8_t)(76 + i), (uint16_t)(uintptr_t)(td + 112 + i * 7));
   }
+  for (i = 0; i < 8; ++i)
+    point_field_zone(100 + i, (uint16_t)(uintptr_t)dl_band_b);
   draw_hud_title();
   state = ST_TITLE;
   CTRL = 0x40;                            /* DMA back on                  */
@@ -688,8 +711,10 @@ void main(void) {
   a = (uint16_t)(uintptr_t)SOLID8;
   dl_band_a[0] = dl_band_a[5] = (uint8_t)(a & 0xFF);
   dl_band_a[2] = dl_band_a[7] = (uint8_t)(a >> 8);
+  a = (uint16_t)(uintptr_t)trim;
   dl_band_b[0] = dl_band_b[5] = (uint8_t)(a & 0xFF);
   dl_band_b[2] = dl_band_b[7] = (uint8_t)(a >> 8);
+  a = (uint16_t)(uintptr_t)SOLID8;
 
   canvas_dls(hud_dls, hud_canvas, 5);
 
@@ -729,6 +754,8 @@ void main(void) {
   P4C1 = 0x1E; P4C3 = 0x0F;               /* shot streak                  */
   P5C1 = 0xC9;                            /* HUD green                    */
   P6C1 = 0x84;                            /* decor band deep blue         */
+  *(volatile uint8_t*)0x3E = 0x9A;   /* trim midtone */
+  *(volatile uint8_t*)0x3F = 0x0E;   /* trim highlight */
   P7C1 = 0x88;                            /* decor band brighter blue     */
   CHARBASE = 0;
   OFFSET = 0;                             /* must stay 0 (7800 standard)  */
@@ -800,7 +827,7 @@ void main(void) {
           if (sy[s] + 2 >= my[m] && sy[s] <= my[m] + 3 &&
               sx[s] + 3 >= mx[m] && sx[s] <= mx[m] + 7) {
             sact[s] = 0;
-            score += (uint16_t)(4 + mspd[m]);   /* fast rocks pay more    */
+            score += (uint16_t)(4 + mspd[m] + (my[m] < 40 ? 4 : 0));   /* fast rocks pay more    */
             if (score > 99999u) score = 99999u; /* 5-digit HUD            */
             spawn_meteor(m, 0);
             fx_boom();

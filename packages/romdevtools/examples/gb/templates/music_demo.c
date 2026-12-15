@@ -1,88 +1,94 @@
-/* ── music_demo.c - hUGEDriver music player demo (GB) ────────────────
- *
- * Plays the bundled sample_song (see song_data.c) on the GB APU.
- *
- * The driver shipped here is a compact SDCC-native music player whose
- * function surface (hUGE_init / hUGE_dosound) matches the upstream
- * hUGEDriver project (https://github.com/SuperDisk/hUGEDriver, public
- * domain). The upstream RGBDS asm source is bundled in source-visible
- * form as `hUGEDriver.upstream.asm` so an agent can later port to it.
- *
- * Wiring:
- *   - sound_init()         power-on the APU (NR52 master enable)
- *   - hUGE_init(&song)     load the song descriptor
- *   - hUGE_dosound()       advance one tick; call once per vblank
- *
- * What you should hear: a short looping 4-pattern, two-channel tune in
- * C-major. Melody on CH1 (square 1), bass on CH2 (square 2). Drops
- * back to the start of the song after ~8 seconds.
- *
- * Visual: BGP cycles through 4 shades so you can also SEE the driver
- * is alive even if you have audio muted in your emulator.
- */
-
+/* Step lights. The bundled song drives a sixteen-step display.
+ * A toggles melody, B toggles bass. Left/right cue another pattern.
+ * Channel 4 adds hi-hats and backbeats to the two pulse channels. */
 #include "gb_hardware.h"
 #include "gb_runtime.h"
 #include "hUGEDriver.h"
-
-/* The song descriptor is defined in song_data.c (linked in by the
- * project template). */
 extern const huge_song_t sample_song;
 
-/* Two 8×8 2bpp tiles so the BG isn't a single flat colour (a uniform
- * screen reads >=92% one colour and fails the blank-screen check):
- *   tile 1 - solid colour 3
- *   tile 2 - solid colour 1
- * We checkerboard them across the BG map below. */
-static const uint8_t tile_solid3[16] = {
-  0xFF,0xFF, 0xFF,0xFF, 0xFF,0xFF, 0xFF,0xFF,
-  0xFF,0xFF, 0xFF,0xFF, 0xFF,0xFF, 0xFF,0xFF,
+/* Each row uses two interleaved bitplanes. Tile 0 is clear. */
+static const uint8_t tiles[][16] = {
+  { 0 },
+  { /* meter */
+    0x00, 0x00, 0x7E, 0x7E, 0x00, 0x7E, 0x7E, 0x00,
+    0x00, 0x00, 0x7E, 0x7E, 0x00, 0x7E, 0x7E, 0x00,
+  },
+  { /* cursor */
+    0x00, 0x3C, 0x3C, 0x7E, 0x46, 0xFF, 0x5A, 0xE7,
+    0x5A, 0xE7, 0x42, 0xFF, 0x5A, 0x3C, 0x3C, 0x00,
+  },
+  { /* beat */
+    0x00, 0x00, 0x08, 0x00, 0x08, 0x00, 0x36, 0x08,
+    0x08, 0x00, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00,
+  },
+  { /* rail */
+    0xFF, 0x00, 0x00, 0xFF, 0x7E, 0xFF, 0x7E, 0xFF,
+    0x7E, 0x81, 0x00, 0xFF, 0xFF, 0x00, 0x00, 0x00,
+  },
 };
-static const uint8_t tile_solid1[16] = {
-  0xFF,0x00, 0xFF,0x00, 0xFF,0x00, 0xFF,0x00,
-  0xFF,0x00, 0xFF,0x00, 0xFF,0x00, 0xFF,0x00,
-};
+
 
 void main(void) {
-  uint8_t  shade = 0;
-  uint16_t frame = 0;
-  uint8_t *bg_map;
-  uint16_t j;
-
-  lcd_init_default();
-  LCDC = 0;               /* LCD off so we can write VRAM freely */
-
-  /* Upload two tiles to VRAM slots 1 ($8010) and 2 ($8020). Use
-   * memcpy_vram (pointer-walk) - an indexed dst[i]=src[i] loop into VRAM
-   * is miscompiled by SDCC sm83. */
-  memcpy_vram((uint8_t *)0x8010, tile_solid3, 16);
-  memcpy_vram((uint8_t *)0x8020, tile_solid1, 16);
-
-  /* Checkerboard the 32×32 BG map at $9800 with tiles 1 and 2 so the
-   * screen shows two distinct shades. Pointer-walk (NOT bg_map[k]=...,
-   * which SDCC sm83 miscompiles into VRAM). */
-  bg_map = (uint8_t *)0x9800;
-  for (j = 0; j < 32u * 32u; j++) {
-    *bg_map++ = (uint8_t)((((j ^ (j >> 5)) & 1u) ? 1u : 2u));
-  }
-
-  /* LCD on with BG enabled, $8000 tile-data addressing so index 1 == our
-   * tile at $8010. */
-  LCDC = LCDC_LCD_ON | LCDC_BG_ON | LCDC_TILE_DATA_LO;
-
+  volatile uint8_t *map = BG_MAP_0;
+  uint8_t r, c, pad, prev = 0, muted = 0, tick = 0, row = 0, order = 0;
+  const huge_row_t *pattern;
+  lcd_init_default();  /* installs the OAM DMA routine in HRAM */
+  enable_vblank_irq();
   sound_init();
-
+  wait_vblank();
+  LCDC = 0;
+  memcpy_vram((void *)0x8000, tiles, sizeof(tiles));
+  BGP = 0x1B;
+  OBP0 = 0x1B;
+  for (r = 0; r < 18; r++) {
+    for (c = 0; c < 20; c++)
+      *map++ = (r == 1 || r == 16) ? 4 : (r == 14 && (c & 3) == 2) ? 3 : 0;
+    map += 12;
+  }
   hUGE_init(&sample_song);
+  oam_clear();
+  oam_dma_flush();
+  LCDC = LCDC_LCD_ON | LCDC_BG_ON | LCDC_TILE_DATA_LO | LCDC_OBJ_ON;
 
   for (;;) {
     wait_vblank();
-    hUGE_dosound();         /* one driver tick per frame */
-    frame++;
-    if ((frame & 0x1F) == 0) {
-      shade = (uint8_t)((shade + 1) & 0x03);
-      /* DMG palette cycle - every 32 frames shift the BG shade.
-       * On GBC this writes through to the legacy DMG-compat palette. */
-      BGP = (uint8_t)(0xE4u ^ (uint8_t)(shade * 0x55u));
+    oam_dma_flush();
+    pad = joypad_read();
+    if ((pad & PAD_A) && !(prev & PAD_A)) {
+      muted ^= 1;
+      hUGE_mute_channel(HT_CH1, muted & 1 ? HT_CH_MUTE : HT_CH_PLAY);
     }
+    if ((pad & PAD_B) && !(prev & PAD_B)) {
+      muted ^= 2;
+      hUGE_mute_channel(HT_CH2, muted & 2 ? HT_CH_MUTE : HT_CH_PLAY);
+    }
+    if ((pad & ~prev) & (PAD_LEFT | PAD_RIGHT)) {
+      order = (order + ((pad & PAD_RIGHT) ? 1 : 3)) & 3;
+      row = tick = 0;
+      hUGE_set_position(order);
+    }
+    prev = pad;
+    hUGE_dosound();
+    if (!tick) {
+      /* Draw one column in safe VRAM windows. One write per row, so the
+       * cost does not depend on the number of notes already played. */
+      uint8_t height;
+      pattern = sample_song.ch1.orders[order];
+      height = (pattern[row].note == HUGE_NOTE_REST || (muted & 1))
+               ? 0 : 1 + (pattern[row].note & 7);
+      oam_set(0, 128, 24 + 8*row, 2, 0);
+      NR41 = (row & 3) == 2 ? 46 : 60;
+      NR42 = (row & 3) == 2 ? 0x61 : 0x31;
+      NR43 = (row & 3) == 2 ? 0x43 : 0x14;
+      NR44 = 0xC0;
+      map = BG_MAP_0 + 12*32 + 2 + row;
+      for (r = 0; r < 8; r++) {
+        while (STAT & 2) {}  /* wait for an accessible VRAM mode */
+        *map = r < height ? 1 : 0;
+        map -= 32;
+      }
+      if (++row == HUGE_ROWS_PER_PATTERN) { row = 0; order = (order + 1) & 3; }
+    }
+    if (++tick == sample_song.ticks_per_row) tick = 0;
   }
 }

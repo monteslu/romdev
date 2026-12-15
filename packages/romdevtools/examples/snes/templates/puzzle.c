@@ -60,6 +60,16 @@
 #include <snes.h>
 #include "snes_sfx.c"
 
+/* SPC voice 1. Triplets are duration in ticks and little-endian pitch.
+ * The final zero rewinds the sequence. */
+static const u8 song[] = {
+    20, 76, 4, 10, 188, 5, 10, 112, 6, 20, 28, 5,
+    20, 58, 7, 10, 152, 8, 10, 168, 7, 20, 210, 6,
+    20, 112, 6, 10, 188, 5, 10, 28, 5, 20, 141, 4,
+    20, 106, 5, 10, 112, 6, 10, 188, 5, 20, 28, 5,
+    0
+};
+
 /* The title screen renders this - examples({op:'fork'}) stamps your game's
  * name here automatically. Keep it ≤16 chars of A-Z 0-9 space dash. */
 #define GAME_TITLE "JEWEL JOUST"
@@ -480,6 +490,11 @@ static void update_player(u8 p) {
     piece_col[p][2] = t;
     if (sound_ok) sfx_play(1);
   }
+  if (newp & KEY_X) {
+    while (can_place(p, piece_x[p], (s16)piece_y[p] + 1)) ++piece_y[p];
+    lock_piece(p);
+    return;
+  }
   if (pad & KEY_DOWN) fall_t[p] += 4;          /* soft drop */
   ++fall_t[p];
   fd = two_player ? VS_FALL_DELAY
@@ -524,6 +539,7 @@ static void title_enter(void) {
   consoleDrawText(11, 5, "HI"); draw_hi(14, 5);
   consoleDrawText(8, 14, "A - 1P MARATHON");
   consoleDrawText(8, 16, "B - 2P VERSUS");
+  consoleDrawText(10, 22, "X HARD DROP");
   consoleDrawText(2, 26, "LR MOVE  A B SPIN  DOWN DROP");
   paint_title_map();
   paint_title_stripe(0);
@@ -622,11 +638,16 @@ int main(void) {
                 OBJ_SIZE8_L16);
   for (i = 0; i < 6; i++) oamSet((u8)(i << 2), 0, 240, 3, 0, 0, 0, 0);
 
+  hiscore = hi_load();              /* battery SRAM - 0 on first boot */
+  title_enter();
   setScreenOn();
+  /* Put the menu on screen while the SPC is receiving its samples. */
+  WaitForVBlank();
+  consoleVblank();
 
   /* ── HARDWARE IDIOM (load-bearing) - sfx_init AFTER setScreenOn, and CHECK
    * the return: a wedged SPC700 must not take the video down with it. ── */
-  sound_ok = (sfx_init() == 0);
+  sound_ok = (sfx_init_song(song, sizeof(song)) == 0);
   /* ── HARDWARE IDIOM (load-bearing) - one frame between init and the first
    * command. sfx_init returns the instant the SPC echoes the jump command,
    * but the driver then spends ~50 port writes initialising the DSP BEFORE
@@ -635,9 +656,6 @@ int main(void) {
    * WaitForVBlank is thousands of SPC cycles - deterministic cure. ── */
   WaitForVBlank();
   if (sound_ok) sfx_music_play();
-
-  hiscore = hi_load();              /* battery SRAM - 0 on first boot */
-  title_enter();
 
   while (1) {
     pad = padsCurrent(0);

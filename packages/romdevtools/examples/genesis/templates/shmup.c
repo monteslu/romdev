@@ -16,11 +16,9 @@
  *   GAME LOGIC (clay) - enemy patterns, scoring, tuning, art: reshape freely.
  *
  * What depends on what:
- *   genesis_sfx.{h,c} - PSG sound wrapper (tones + noise + a background
- *     melody loop). For full FM music, see the xgm2_demo template
- *     (XGM2_loadDriver + XGM2_play + a .xgc blob incbin'd via a data.s
- *     sibling) - we use the PSG path here so the shooter stays a
- *     single-file game; the swap is three lines plus the data.s sibling.
+ *   arcade.h - title lettering, a PSG sequencer and effects that use
+ *     genesis_sfx.{h,c}. Edit the hook passed to music_start, then
+ *     call music_frame once per vblank. See xgm2_demo for FM playback.
  *   rom_header.c (SGDK) - the Sega header at $100. Its 'RA' block at $1B0
  *     DECLARES the cartridge SRAM that hiscore_load/save below depend on
  *     (see the SRAM idiom). The build assembles it automatically.
@@ -42,7 +40,7 @@
  */
 
 #include <genesis.h>
-#include "genesis_sfx.h"
+#include "arcade.h"
 
 /* The title screen renders this - examples({op:'fork'}) stamps your game's
  * name here automatically. Keep it ≤16 chars of A-Z 0-9 space dash. */
@@ -64,51 +62,7 @@
 #define BTN_FIRE (BUTTON_A | BUTTON_C)
 
 /* ── GAME LOGIC (clay - reshape freely) ──────────────────────────────────────
- * Tile art. Genesis tiles are 4bpp: each u32 row = 8 pixels, one hex nibble
- * per pixel = a colour index into the tile's palette line (0 = transparent).
- * Palette lines: PAL0 = P1 ship + font, PAL1 = backdrop + bullets,
- * PAL2 = enemies, PAL3 = P2 ship. The two ships share ONE tile - P2 is a
- * palette swap (same pattern, different palette line in the sprite attr),
- * the classic Genesis way to get a second player for free. */
-#define T_SHIP   (TILE_USER_INDEX + 0)   /* sprite: both ships (pal swap)  */
-#define T_BULLET (TILE_USER_INDEX + 1)   /* sprite: player shot            */
-#define T_ENEMY  (TILE_USER_INDEX + 2)   /* sprite: descending raider      */
-#define T_NEB1   (TILE_USER_INDEX + 3)   /* plane B: nebula weave A        */
-#define T_NEB2   (TILE_USER_INDEX + 4)   /* plane B: nebula weave B        */
-#define T_STAR   (TILE_USER_INDEX + 5)   /* plane B: bright star on weave  */
-
-static const u32 tile_ship[8] = {        /* dart hull, cockpit, twin flame */
-    0x00011000, 0x00122100, 0x00122100, 0x01111110,
-    0x11111111, 0x11111111, 0x01300310, 0x00300300,
-};
-static const u32 tile_bullet[8] = {
-    0x00022000, 0x00022000, 0x00222200, 0x00222200,
-    0x00222200, 0x00222200, 0x00022000, 0x00022000,
-};
-static const u32 tile_enemy[8] = {
-    0x33000033, 0x03333330, 0x33333333, 0x33033033,
-    0x33333333, 0x03333330, 0x30000003, 0x03000030,
-};
-/* Two distinct DARK nebula blocks are checkerboarded across plane B so no
- * single colour dominates the screen (a flat backdrop reads as "blank" to
- * both humans and render-health checks) - and each tile's rows DIFFER, so
- * vertical motion is visible (a flat colour shifted N px looks identical
- * to itself). Kept dark on purpose: the window HUD floats over plane B
- * (see the WINDOW idiom) and white text must stay readable on it. */
-static const u32 tile_neb1[8] = {
-    0x44444444, 0x44455444, 0x44444444, 0x54444445,
-    0x44444444, 0x44455444, 0x44444444, 0x54444445,
-};
-static const u32 tile_neb2[8] = {
-    0x55555555, 0x55544555, 0x55555555, 0x45555554,
-    0x55555555, 0x55544555, 0x55555555, 0x45555554,
-};
-static const u32 tile_star[8] = {        /* nebula base + a bright cross   */
-    0x44444444, 0x44464444, 0x44666444, 0x44464444,
-    0x44444444, 0x44444464, 0x44444444, 0x46444444,
-};
-
-/* ── GAME LOGIC (clay - reshape freely) ──────────────────────────────────────
+ * See arcade.h for the spacecraft and star tiles.
  * Object pools - fixed slots, no allocation. Pool sizes mirror the SAT slot
  * map in the header comment: change one, change the other. */
 #define MAX_BULLETS 6
@@ -129,6 +83,8 @@ static u8   lives;           /* SHARED pool in co-op (arcade style)        */
 static u16  score;           /* shared in co-op too - one team, one number */
 static u16  hiscore;
 static u16  spawn_timer;
+static u8   streak, shield;
+static s8   drift[MAX_ENEMIES];
 static u16  cam;             /* starfield fall counter. NEVER reset and    *
                               * never wrapped by hand: plane B is 256 px   *
                               * tall, the VDP masks vscroll to the plane,  *
@@ -286,6 +242,8 @@ static void draw_hud(void) {
     draw_u16(WINDOW, score, 11, 0);
     VDP_drawTextBG(WINDOW, "HI", 18, 0);
     draw_u16(WINDOW, hiscore, 21, 0);
+    b[0] = 'X'; b[1] = '1' + streak/3; b[2] = 0;
+    VDP_drawTextBG(WINDOW, b, 31, 0);
 }
 
 static void draw_hud_title(void) {
@@ -294,28 +252,14 @@ static void draw_hud_title(void) {
     draw_u16(WINDOW, hiscore, 21, 0);
 }
 
-/* ── GAME LOGIC (clay) - paint plane B once at boot, never again ──────────
- * The frame loop only ever touches VSRAM (the column scroll table) - ZERO
- * tilemap writes per frame. Rewriting tilemaps in the loop is the #1
- * "choppy movement" bug; hardware scroll is free. */
-static void paint_backdrop(void) {
-    u16 cx, cy;
-    for (cy = 0; cy < 32; cy++) {
-        for (cx = 0; cx < 64; cx++) {
-            u16 t = ((cx ^ cy) & 1) ? T_NEB2 : T_NEB1;
-            if (((cx * 7 + cy * 13) & 31) == 0) t = T_STAR;
-            VDP_setTileMapXY(BG_B, TILE_ATTR_FULL(PAL1, 0, 0, 0, t), cx, cy);
-        }
-    }
-}
-
 /* ── GAME LOGIC (clay) - the title screen (text on plane A, vscroll 0) ── */
 static void paint_title(void) {
     VDP_clearPlane(BG_A, TRUE);
-    VDP_drawTextBG(BG_A, GAME_TITLE, (40 - (sizeof(GAME_TITLE) - 1)) / 2, 8);
+    marquee(BG_A, GAME_TITLE, 8, 0xEE8, 0xE82, 0xA24);
     VDP_drawTextBG(BG_A, "1P START - A", 14, 14);
     VDP_drawTextBG(BG_A, "2P CO-OP - B", 14, 16);
     VDP_drawTextBG(BG_A, "D-PAD MOVES - A FIRES", 9, 21);
+    VDP_drawTextBG(BG_A, "KEEP A STREAK FOR 4X", 10, 23);
     draw_hud_title();
 }
 
@@ -338,7 +282,7 @@ static void fire_bullet(u8 p) {
             bullets[i].x = ships[p].x;
             bullets[i].y = ships[p].y - 8;
             bullets[i].alive = TRUE;
-            sfx_tone(0, 1568, 4);                       /* pew (G6)        */
+            chime(1568, 4);                       /* pew (G6)        */
             return;
         }
     }
@@ -353,7 +297,8 @@ static void spawn_enemy(void) {
             /* Pop in just BELOW the HUD line - sprites render OVER the
              * window plane, so an enemy gliding in from y=-8 would crawl
              * across the HUD text (see the WINDOW idiom). */
-            enemies[i].y = FIELD_TOP + 2;
+            enemies[i].y = FIELD_TOP + 4;
+            drift[i] = (spawn_seed & 2) ? -1 : 1;
             enemies[i].alive = TRUE;
             return;
         }
@@ -376,11 +321,11 @@ static void start_game(u8 players) {
     for (i = 0; i < MAX_ENEMIES; i++) enemies[i].alive = FALSE;
     lives = START_LIVES;
     score = 0;
-    spawn_timer = 0;
+    spawn_timer = streak = shield = 0;
     prev_pad = 0xFFFF;          /* swallow the held title button           */
     VDP_clearPlane(BG_A, TRUE); /* the playfield is open space             */
     draw_hud();
-    sfx_tone(0, 523, 10);       /* start jingle (C5)                       */
+    chime(523, 10);       /* start jingle (C5)                       */
     state = ST_PLAY;
 }
 
@@ -424,10 +369,10 @@ static void stage_sprites(void) {
     u16 i;
     u8 play = (state == ST_PLAY);
     for (i = 0; i < 2; i++) {
-        u8 vis = play && ships[i].alive;
+        u8 vis = play && ships[i].alive && !(shield & 4);
         /* P2 = same tile, different palette line: the classic pal swap. */
-        VDP_setSprite(i, ships[i].x, vis ? ships[i].y : (s16)HIDE_Y,
-                      SPRITE_SIZE(1, 1),
+        VDP_setSprite(i, ships[i].x-4, vis ? ships[i].y-4 : (s16)HIDE_Y,
+                      SPRITE_SIZE(2, 2),
                       TILE_ATTR_FULL(i ? PAL3 : PAL0, 1, 0, 0, T_SHIP));
     }
     for (i = 0; i < MAX_BULLETS; i++) {
@@ -438,8 +383,8 @@ static void stage_sprites(void) {
     }
     for (i = 0; i < MAX_ENEMIES; i++) {
         u8 vis = play && enemies[i].alive;
-        VDP_setSprite(8 + i, enemies[i].x, vis ? enemies[i].y : (s16)HIDE_Y,
-                      SPRITE_SIZE(1, 1),
+        VDP_setSprite(8 + i, enemies[i].x-4, vis ? enemies[i].y-4 : (s16)HIDE_Y,
+                      SPRITE_SIZE(2, 2),
                       TILE_ATTR_FULL(PAL2, 1, 0, 0, T_ENEMY));
     }
     /* ── HARDWARE IDIOM (load-bearing) - CHAIN the sprite list before
@@ -474,31 +419,8 @@ int main(bool hard) {
     VDP_setVerticalScrollTile(BG_A, 0, vsA, VS_COLS, DMA_QUEUE);
     hud_init();
 
-    /* Palettes: PAL0 P1 ship + HUD text, PAL1 backdrop + bullets,
-     * PAL2 enemies, PAL3 P2 ship (the pal-swap line).
-     * Colours are BGR, 3 bits per channel: 0x0BGR with E = full. */
-    PAL_setColor( 1, 0x0EEE);      /* P1 hull white                        */
-    PAL_setColor( 2, 0x0EA0);      /* P1 cockpit teal                      */
-    PAL_setColor( 3, 0x004E);      /* engine flame orange                  */
-    PAL_setColor(15, 0x0EEE);      /* font white (index 15 = SGDK font)    */
-    PAL_setColor(16 + 2, 0x00EE);  /* bullet yellow                        */
-    PAL_setColor(16 + 4, 0x0411);  /* nebula deep blue                     */
-    PAL_setColor(16 + 5, 0x0204);  /* nebula dark plum                     */
-    PAL_setColor(16 + 6, 0x0CEE);  /* star bright                          */
-    PAL_setColor(32 + 3, 0x022E);  /* enemy red                            */
-    PAL_setColor(48 + 1, 0x04E4);  /* P2 hull green                        */
-    PAL_setColor(48 + 2, 0x0AEA);  /* P2 cockpit pale green                */
-    PAL_setColor(48 + 3, 0x004E);  /* engine flame orange                  */
-
-    VDP_loadTileData(tile_ship,   T_SHIP,   1, DMA);
-    VDP_loadTileData(tile_bullet, T_BULLET, 1, DMA);
-    VDP_loadTileData(tile_enemy,  T_ENEMY,  1, DMA);
-    VDP_loadTileData(tile_neb1,   T_NEB1,   1, DMA);
-    VDP_loadTileData(tile_neb2,   T_NEB2,   1, DMA);
-    VDP_loadTileData(tile_star,   T_STAR,   1, DMA);
-
-    paint_backdrop();          /* plane B: painted once, scrolled forever  */
-    sfx_init();                /* PSG: sfx channels + background melody    */
+    space_init();
+    music_start(6, "10305306305030201030503760504302");                /* PSG: sfx channels + background melody    */
 
     state = ST_TITLE;
     cam = 0;
@@ -519,7 +441,7 @@ int main(bool hard) {
             if (fresh & (BUTTON_A | BUTTON_C | BUTTON_START)) start_game(0);
             else if (fresh & BUTTON_B) start_game(1);
             prev_pad = pad;
-            sfx_update();
+            music_frame();
             SYS_doVBlankProcess();
             continue;
         }
@@ -539,7 +461,7 @@ int main(bool hard) {
             } else {
                 prev_pad = pad;
             }
-            sfx_update();
+            music_frame();
             SYS_doVBlankProcess();
             continue;
         }
@@ -562,12 +484,18 @@ int main(bool hard) {
         }
         for (i = 0; i < MAX_ENEMIES; i++) {
             if (!enemies[i].alive) continue;
-            enemies[i].y += 1;
-            if (enemies[i].y > 224) enemies[i].alive = FALSE;  /* slipped  *
-                                                * past - no penalty, the   *
-                                                * pressure IS the penalty  */
+            Obj *e = &enemies[i];
+            e->y += score >= 250 || (i & 1) ? 2 : 1;
+            if (e->x < 10) drift[i] = 1;
+            if (e->x > 302) drift[i] = -1;
+            if ((cam & 2) && (i % 3)) e->x += drift[i];
+            if (e->y > 224) {
+                e->alive = FALSE;
+                if (streak) { streak = 0; draw_hud(); }
+            }
         }
-        if (++spawn_timer >= 28) {
+        if (shield) --shield;
+        if (++spawn_timer >= (score < 200 ? 26 : 18)) {
             spawn_timer = 0;
             spawn_enemy();
         }
@@ -581,8 +509,9 @@ int main(bool hard) {
                 if (aabb_hit(&bullets[i], &enemies[j])) {
                     bullets[i].alive = FALSE;
                     enemies[j].alive = FALSE;
-                    if (score < 65500u) score += 10;
-                    sfx_noise(8);                        /* explosion      */
+                    if (score < 65500u) score += 10 * (1 + streak/3);
+                    if (streak < 9) ++streak;
+                    impact(8);                        /* explosion      */
                     draw_hud();
                     break;
                 }
@@ -594,10 +523,11 @@ int main(bool hard) {
             u16 p;
             if (!enemies[i].alive) continue;
             for (p = 0; p < 2; p++) {
-                if (!ships[p].alive) continue;
+                if (!ships[p].alive || shield) continue;
                 if (aabb_hit(&enemies[i], &ships[p])) {
                     enemies[i].alive = FALSE;
-                    sfx_noise(14);
+                    shield = 60; streak = 0;
+                    impact(14);
                     if (lives > 0) --lives;
                     draw_hud();
                     if (lives == 0) {
@@ -613,7 +543,7 @@ int main(bool hard) {
             if (state != ST_PLAY) break;
         }
 
-        sfx_update();
+        music_frame();
         SYS_doVBlankProcess();
     }
     return 0;

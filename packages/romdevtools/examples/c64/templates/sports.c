@@ -84,11 +84,26 @@ int __fastcall__ cbm_write(unsigned char lfn, const void *buffer, unsigned int s
 /* A vertical bar ~6 px wide, 21 px tall - a paddle. (24×21 sprite; we light
  * the middle columns so a thin paddle reads cleanly at any Y.) */
 static const uint8_t paddle_sprite[64] = {
-  0x07,0xE0,0x00, 0x07,0xE0,0x00, 0x07,0xE0,0x00, 0x07,0xE0,0x00,
-  0x07,0xE0,0x00, 0x07,0xE0,0x00, 0x07,0xE0,0x00, 0x07,0xE0,0x00,
-  0x07,0xE0,0x00, 0x07,0xE0,0x00, 0x07,0xE0,0x00, 0x07,0xE0,0x00,
-  0x07,0xE0,0x00, 0x07,0xE0,0x00, 0x07,0xE0,0x00, 0x07,0xE0,0x00,
-  0x07,0xE0,0x00, 0x07,0xE0,0x00, 0x07,0xE0,0x00, 0x07,0xE0,0x00, 0x07,0xE0,0x00, 0,
+  0x6B,0x00,0x00,
+  0x6B,0x00,0x00,
+  0x6B,0x00,0x00,
+  0x6B,0x00,0x00,
+  0x6B,0x00,0x00,
+  0x6B,0x00,0x00,
+  0x6F,0x00,0x00,
+  0x6F,0x00,0x00,
+  0x6B,0x00,0x00,
+  0x6B,0x00,0x00,
+  0x6B,0x00,0x00,
+  0x6B,0x00,0x00,
+  0x6F,0x00,0x00,
+  0x6F,0x00,0x00,
+  0x6B,0x00,0x00,
+  0x6B,0x00,0x00,
+  0x6B,0x00,0x00,
+  0x6B,0x00,0x00,
+  0x6B,0x00,0x00,
+  0x6B,0x00,0x00,
 };
 static const uint8_t ball_sprite[64] = {   /* a small round-ish blob */
   0,0,0, 0,0,0, 0,0,0, 0x03,0xC0,0x00, 0x0F,0xF0,0x00,
@@ -318,6 +333,7 @@ static void hiscore_save(uint16_t v) {
 #define N_C5 0x4666u
 #define N_D5 0x4FBAu
 #define N_E5 0x5998u
+#define N_G5 0x6B99u
 #define N_REST 0u
 #define STEP 9            /* frames per melodic eighth-note (~140 BPM PAL) */
 
@@ -326,6 +342,11 @@ typedef struct { uint16_t freq; uint8_t len; } Note;
 /* The table IS the song - edit these to rescore your fork. A driving, bright
  * sporting march to keep a rally tense. */
 static const Note melody[] = {
+  /* Opening hook. Each line spans eight steps. */
+  { N_C5, STEP }, { N_G4, STEP }, { N_E4, STEP }, { N_G4, STEP }, { N_C5, STEP }, { N_D5, STEP }, { N_E5, STEP }, { N_G5, STEP },
+  { N_D5, STEP }, { N_B4, STEP }, { N_G4, STEP }, { N_D4, STEP }, { N_G4, STEP }, { N_A4, STEP }, { N_B4, STEP }, { N_D5, STEP },
+  { N_E4, STEP }, { N_G4, STEP }, { N_C5, STEP }, { N_E5, STEP }, { N_C5, STEP }, { N_G4, STEP }, { N_E4, STEP }, { N_G4, STEP },
+  { N_F4, STEP }, { N_A4, STEP }, { N_C5, STEP }, { N_D5, STEP }, { N_C5, STEP }, { N_A4, STEP }, { N_F4, STEP }, { N_C4, STEP },
   { N_E4, STEP }, { N_G4, STEP }, { N_C5, STEP*2 }, { N_G4, STEP }, { N_E4, STEP*2 }, { N_G4, STEP },
   { N_A4, STEP }, { N_C5, STEP }, { N_E5, STEP*2 }, { N_C5, STEP }, { N_A4, STEP*2 }, { N_REST, STEP },
   { N_D4, STEP }, { N_F4, STEP }, { N_A4, STEP*2 }, { N_F4, STEP }, { N_D4, STEP*2 }, { N_A4, STEP },
@@ -556,9 +577,9 @@ static void paint_court(void) {
     volatile uint8_t *crow = COLORS + (uint16_t)r * 40;
     for (c = 0; c < 40; c++) {
       uint8_t ch = CH_BLANK, col = COLOR_BLACK;
-      if (r == FIELD_TOP || r == 24) { ch = CH_RAIL; col = COLOR_LIGHT_GRAY; }
+      if (r == FIELD_TOP || r == 24) { ch = CH_RAIL; col = c < NET_COL ? COLOR_CYAN : COLOR_LIGHT_RED; }
       else if (c == NET_COL)         { ch = CH_NET;  col = COLOR_DARK_GRAY; }
-      else if (((uint8_t)(c + (r << 2)) & 7) == 0) { ch = CH_DOT; col = COLOR_GREEN; }
+      else if (((uint8_t)(c + (r << 2)) & 7) == 0) { ch = CH_DOT; col = c < NET_COL ? COLOR_LIGHT_BLUE : COLOR_PURPLE; }
       srow[c] = ch;
       crow[c] = col;
     }
@@ -580,11 +601,22 @@ static void paint_title(void) {
   draw_text_band(8, (40 - (sizeof(GAME_TITLE) - 1)) / 2, GAME_TITLE);
   draw_text_band(12, 11, "PORT 2 FIRE - 1P VS CPU");
   draw_text_band(14, 11, "PORT 1 FIRE - 2P VERSUS");
-  draw_text_band(16, 12, "UP DOWN - MOVE PADDLE");
+  draw_text_band(16, 12, "HOLD FIRE FOR SMASH");
   draw_text_band(18, 13, "FIRST TO 5 WINS");
   draw_text_band(21, 11, "BEST STREAK");
   draw_u16(21, 23, best_streak);
   POKE(VIC_SPR_ENA, 0);            /* no sprites on the title */
+  /* Colour the title and add two rainbow rails. Only the title bands
+   * change, leaving the static scrolling layer intact. */
+  {
+    uint8_t x;
+    static const uint8_t stripe[8] = { 6, 14, 3, 1, 7, 8, 10, 4 };
+    for (x = 3; x < 37; ++x) {
+      uint16_t pos = 8 * 40 + x;
+      COLORS[pos] = stripe[(x >> 1) & 7];
+      if (x < 10 || x >= 30) SCREEN[pos] = 0xA0;
+    }
+  }
   state = ST_TITLE;
 }
 
@@ -713,6 +745,11 @@ void main(void) {
   POKE(VIC_SPR_COL(SLOT_P2),   COLOR_LIGHT_RED);
   POKE(VIC_SPR_COL(SLOT_BALL), COLOR_YELLOW);
 
+  POKE(0xD018, 0x14);   /* uppercase and graphics ROM */
+  /* Multicolour pairs: 00 clear, 01 white, 10 actor tint, 11 violet. */
+  POKE(0xD025, COLOR_WHITE);
+  POKE(0xD026, COLOR_PURPLE);
+  POKE(0xD01C, 3);
   sfx_init();
   music_init();
   best_streak = hiscore_load();            /* 0 until the core save round lands */
@@ -776,14 +813,14 @@ void main(void) {
     if (bdx < 0
         && bx <= PADDLE_X1 + 8 && bx + BALL_SZ >= PADDLE_X1
         && by + BALL_SZ > p1y && by < p1y + PADDLE_H) {
-      bdx = -bdx;
+      bdx = (pad0 & JOY_FIRE) ? 4 : 2;
       bx = PADDLE_X1 + 8;
       deflect(p1y);
     }
     if (bdx > 0
         && bx + BALL_SZ >= PADDLE_X2 && bx <= PADDLE_X2 + 8
         && by + BALL_SZ > p2y && by < p2y + PADDLE_H) {
-      bdx = -bdx;
+      bdx = (two_player && (pad1 & JOY_FIRE)) ? -4 : -2;
       bx = PADDLE_X2 - BALL_SZ;
       deflect(p2y);
     }

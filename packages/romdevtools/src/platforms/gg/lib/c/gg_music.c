@@ -1,8 +1,8 @@
 /* gg_music.c - Game Gear SN76489 PSG music driver.
  *
  * Plays a hand-authored note table on a dedicated PSG channel, one note
- * per frame-tick. Companion to gg_sfx (which keeps ch 0/1 free for
- * fire-and-forget sound effects and ch 3 for noise - we own ch 2).
+ * per frame-tick. Companion to gg_sfx (which keeps ch 0 free for
+ * fire-and-forget sound effects and ch 3 for noise - we own ch 1/2).
  *
  * Protocol recap (port $7F, write-only):
  *   Tone latch: bit7=1, bits6-5=channel, bit4=0, bits3-0=freq_low
@@ -17,14 +17,14 @@
  *
  * The note table IS the song - no compression, no compiler - you can
  * read the melody right in this file. Add or edit songs by appending
- * a music_note_t[] array and bumping music_song_count.
+ * a music_note_t[] array and bass line and bumping music_song_count.
  */
 
 #include "gg_music.h"
 #include "gg_hw.h"
 
-#define MUSIC_CHANNEL 2  /* PSG ch 2 - ch 0/1 reserved for gg_sfx */
-#define MUSIC_VOLUME  3  /* attenuation; lower = louder, 3 ≈ -6 dB */
+#define MUSIC_CHANNEL 2  /* PSG ch 2 - ch 0 reserved for gg_sfx */
+#define MUSIC_VOLUME  5  /* attenuation; lower = louder, 3 ≈ -6 dB */
 
 static void psg_write(uint8_t b) {
   PORT_H_COUNTER = b;            /* port $7F = PSG write port */
@@ -40,48 +40,52 @@ static void psg_set_attn(uint8_t ch, uint8_t attn) {
   psg_write((uint8_t)(0x90 | (ch << 5) | (attn & 0x0F)));
 }
 
-/* ── Song 0: arpeggiated C-major motif ─────────────────────────────
- * Source-visible: this IS the song. Each row = one note (or rest)
- * and how many 60Hz frames to hold it. 30 frames = 0.5 s.
- * Pattern: C major chord arpeggio up + down, then a melodic flourish.
- */
+/* shmup */
 static const music_note_t song0[] = {
-  { NOTE_C4, 18 }, { NOTE_E4, 18 }, { NOTE_G4, 18 }, { NOTE_C5, 36 },
-  { NOTE_G4, 18 }, { NOTE_E4, 18 }, { NOTE_C4, 36 },
-  { NOTE_REST, 12 },
-  { NOTE_D4, 18 }, { NOTE_F4, 18 }, { NOTE_A4, 18 }, { NOTE_D5, 36 },
-  { NOTE_A4, 18 }, { NOTE_F4, 18 }, { NOTE_D4, 36 },
-  { NOTE_REST, 18 },
-  /* Melodic flourish - "shave and a haircut" feel */
-  { NOTE_G4, 18 }, { NOTE_C5, 18 }, { NOTE_C5, 18 },
-  { NOTE_D5, 18 }, { NOTE_C5, 36 }, { NOTE_REST, 12 },
-  { NOTE_E5, 18 }, { NOTE_C5, 36 },
-  { 0, 0 }, /* end-of-song sentinel */
+  {127,11}, {  0,11}, {170,11}, {  0,11}, {143,11}, {  0,11}, {127,11}, {  0,11},
+  {214,11}, {170,11}, {143,11}, {  0,11}, {170,11}, {  0,11}, {214,11}, {  0,11},
+  {160,11}, {  0,11}, {214,11}, {127,11}, {  0,11}, {214,11}, {  0,11}, {160,11},
+  {143,11}, {  0,11}, {191,11}, {  0,11}, {143,11}, {113,11}, {  0,11}, {191,11},
+  {127,11}, {  0,11}, {214,11}, {170,11}, {  0,11}, {143,11}, {127,11}, {  0,11},
+  {143,11}, {  0,11}, {170,11}, {214,11}, {127,11}, {  0,11}, {214,11}, {170,11},
+  {160,11}, {  0,11}, {127,11}, {214,11}, {127,11}, {  0,11}, {143,11}, {214,11},
+  {113,11}, {  0,11}, {143,11}, {170,11}, {  0,11}, {  0,11}, {113,11}, {127,11},
+  { 0, 0 }
 };
+static const uint16_t bass0[] = { 509, 855, 640, 570, 509, 855, 640, 679 };
 
-/* ── Song 1: minor / spooky arpeggio (A minor) ────────────────────── */
+/* racing */
 static const music_note_t song1[] = {
-  { NOTE_A3, 24 }, { NOTE_C4, 24 }, { NOTE_E4, 24 }, { NOTE_A4, 48 },
-  { NOTE_E4, 24 }, { NOTE_C4, 24 }, { NOTE_A3, 48 },
-  { NOTE_REST, 12 },
-  { NOTE_G3, 24 }, { NOTE_B3, 24 }, { NOTE_D4, 24 }, { NOTE_G4, 48 },
-  { NOTE_F4, 24 }, { NOTE_D4, 24 }, { NOTE_B3, 24 }, { NOTE_G3, 48 },
-  { 0, 0 },
+  {170,10}, {113,10}, {  0,10}, {170,10}, {113,10}, {127,10}, {  0,10}, {143,10},
+  {191,10}, {  0,10}, {113,10}, {  0,10}, {143,10}, {  0,10}, {143,10}, {113,10},
+  {170,10}, {113,10}, {  0,10}, {170,10}, {191,10}, {170,10}, {  0,10}, {113,10},
+  {127,10}, {  0,10}, {160,10}, {  0,10}, {191,10}, {  0,10}, {191,10}, {127,10},
+  {170,10}, {  0,10}, {143,10}, {170,10}, {113,10}, {127,10}, {  0,10}, {143,10},
+  {113,10}, {  0,10}, {191,10}, {143,10}, {  0,10}, {143,10}, {127,10}, {113,10},
+  {127,10}, {  0,10}, {214,10}, {170,10}, {  0,10}, {127,10}, {  0,10}, {143,10},
+  {170,10}, {  0,10}, {214,10}, {  0,10}, {143,10}, {  0,10}, {191,10}, {170,10},
+  { 0, 0 }
 };
+static const uint16_t bass1[] = { 679, 570, 679, 762, 679, 570, 509, 855 };
 
-/* ── Song 2: short jingle / fanfare ────────────────────────────────── */
+/* platformer */
 static const music_note_t song2[] = {
-  { NOTE_C5, 12 }, { NOTE_C5, 12 }, { NOTE_C5, 12 }, { NOTE_E5, 36 },
-  { NOTE_G4, 12 }, { NOTE_E4, 24 }, { NOTE_G4, 36 },
-  { NOTE_REST, 6 },
-  { NOTE_C5, 12 }, { NOTE_G4, 12 }, { NOTE_E4, 12 }, { NOTE_C4, 48 },
-  { 0, 0 },
+  {170,13}, {143,13}, {  0,13}, {127,13}, {  0,13}, {143,13}, {170,13}, {191,13},
+  {214,13}, {127,13}, {  0,13}, {214,13}, {  0,13}, {170,13}, {  0,13}, {143,13},
+  {113,13}, {191,13}, {  0,13}, {143,13}, {  0,13}, {113,13}, {127,13}, {143,13},
+  {127,13}, {214,13}, {  0,13}, {160,13}, {  0,13}, {127,13}, {  0,13}, {  0,13},
+  {170,13}, {143,13}, {  0,13}, {127,13}, {  0,13}, {143,13}, {170,13}, {191,13},
+  {160,13}, {127,13}, {  0,13}, {214,13}, {  0,13}, {127,13}, {  0,13}, {160,13},
+  {143,13}, {191,13}, {  0,13}, {113,13}, {143,13}, {191,13}, {  0,13}, {113,13},
+  {127,13}, {  0,13}, {170,13}, {  0,13}, {214,13}, {  0,13}, {191,13}, {170,13},
+  { 0, 0 }
 };
+static const uint16_t bass2[] = { 855, 509, 570, 640, 855, 640, 570, 509 };
 
+static const uint16_t * const bass_lines[] = { bass0, bass1, bass2 };
+static const uint16_t *bass;
 static const music_song_t songs[] = {
-  { song0, 1 },  /* arpeggio - loops */
-  { song1, 1 },  /* minor - loops */
-  { song2, 0 },  /* fanfare - one-shot */
+  { song0, 1 }, { song1, 1 }, { song2, 1 }
 };
 const uint8_t music_song_count = 3;
 
@@ -98,6 +102,7 @@ void music_init(void) {
   cur_pos = 0;
   cur_remaining = 0;
   playing = 0;
+  psg_set_attn(1, 0x0F);
   /* Silence the music channel up front. */
   psg_set_attn(MUSIC_CHANNEL, 0x0F);
 }
@@ -127,11 +132,20 @@ static void start_row(void) {
     psg_set_tone(MUSIC_CHANNEL, note);
     psg_set_attn(MUSIC_CHANNEL, MUSIC_VOLUME);
   }
+  /* Accompany eight bars of eight notes. Guard against a longer
+   * replacement melody reading past the eight stored bass roots. */
+  if (!(cur_pos & 1) || (cur_pos & 7) == 3) {
+    uint16_t n = bass[(cur_pos >> 3) & 7];
+    if ((cur_pos & 7) == 3) n >>= 1;
+    psg_set_tone(1, n);
+    psg_set_attn(1, 7);
+  }
   cur_remaining = dur;
 }
 
 void music_play(uint8_t song_idx) {
   if (song_idx >= music_song_count) return;
+  bass = bass_lines[song_idx];
   cur_song = songs[song_idx].notes;
   cur_song_loop = songs[song_idx].loop;
   cur_pos = 0;
@@ -141,6 +155,7 @@ void music_play(uint8_t song_idx) {
 
 void music_stop(void) {
   playing = 0;
+  psg_set_attn(1, 0x0F);
   psg_set_attn(MUSIC_CHANNEL, 0x0F);
 }
 
@@ -148,6 +163,8 @@ void music_update(void) {
   if (!playing) return;
   if (cur_remaining == 0) return;  /* defensive */
   cur_remaining--;
+  if (cur_remaining == 4 && cur_song[cur_pos].note != NOTE_REST) psg_set_attn(2, 11);
+  if (cur_remaining == 1) psg_set_attn(2, 15);
   if (cur_remaining == 0) {
     cur_pos++;
     start_row();

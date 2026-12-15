@@ -45,17 +45,34 @@ enabled`), and KallistiOS produces a ready-to-boot **ELF** - Flycast loads the r
 ELF directly, so you skip the disc-image dance. (Build a disc image only if a specific
 title demands it.) `build({platform:'dreamcast'})` produces the loadable image.
 
+## Playable examples
+
+```js
+examples({op:"fork",example:"dreamcast/racing",path:"/tmp/sunset",name:"Sunset"})
+build({output:"run",platform:"dreamcast",path:"/tmp/sunset",frames:60})
+```
+
+Press Start to play. All five genre forks include `arcade.h`. Its software renderer projects 3D points onto a 320×240 grid and doubles each pixel horizontally and vertically for 640×480 output. To add a model, use `project(x,y,z)` on each vertex with positive depth and submit the faces from far to near with `face()`. There is no depth buffer. Use `dreamcast/racing` for an example of keeping a car on a curve by sampling the same road centre for the car and its lane.
+
+The renderer draws to a second VRAM page and updates both field addresses at the scanline wrap. Updating only the first field can leave every other field reading a page being redrawn.
+
 ## Input
 
 Homebrew reads controllers over the **Maple bus** (`0xA05F_6C00`+) - the DC's
 peripheral protocol. KOS abstracts this (`maple_enum_*`, controller state). The host's
 `input({op:'set'})` / `build({output:'run', holdInputs})` drive the emulated controller; the game polls Maple.
 
+With romdev input, `b` presses Dreamcast A, `a` presses B, `y` presses X and `x` presses Y. In the games, call `controls()` once per tick. Use `held` for steering and `pressed` for actions like switching lanes.
+
+The bundled dc_pad() submits two words (command and function) and waits for the Maple DMA reply. Test it with the input lights in dreamcast/hello. When handling single presses, compare the new button mask against the previous one.
+
 ## Sound
 
 The **AICA** = an ARM7 CPU + DSP with its own RAM. The SH-4 uploads a sound program +
 samples to AICA RAM and triggers channels. KOS ships an AICA sound driver
 (`snd_stream`). `audioChips` lists `aica`.
+
+The games generate two PCM16 samples at startup. Channels 0 and 1 play melody and bass, 2 plays event cues, 3 plays harmony and 4 plays short noise accents. Edit the sixteen frequencies in `main.c` to change the tune. A zero is a rest. The final argument to `present()` sets the number of game ticks per note.
 
 ## MCP debug & inspection tooling - current state
 
@@ -76,9 +93,7 @@ samples to AICA RAM and triggers channels. KOS ships an AICA sound driver
 ## Build pipeline
 
 `build({platform:'dreamcast'})` cross-compiles with an **sh-elf-gcc → WASM** toolchain
-(adapted from KOS's `dc-chain`; SH-4 is single-endian little, so no be/el split). Link
-against KallistiOS for libc + the TA/AICA/Maple drivers. `#include` the bundled
-`dc.h` helper for the framebuffer front end + input/audio helpers.
+(adapted from KOS's `dc-chain`; SH-4 is single-endian little, so no be/el split). The bundled bare startup code and dc.h provide framebuffer setup and input. Keep the .elf extension so Flycast selects its executable loader.
 
 ## What's NOT bundled / hardware limits
 

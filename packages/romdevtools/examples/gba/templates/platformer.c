@@ -24,8 +24,8 @@
  *     freely.
  *
  * What depends on what:
- *   gba_sfx.{h,c} - PSG sound: sfx_tone/sfx_noise one-shots + the music loop
- *     (sfx_music_tick once per frame - forget it and the game is silent).
+ *   arcade.h - OBJ display lettering and a two-bar PSG pattern. Call
+ *     groove each frame. gba_sfx.{h,c} supplies one-shot effects.
  *   libtonc (the build links it) - VBlankIntrWait/key_poll/OAM/TTE.
  *
  * HANDHELD, SO SINGLE-PLAYER ONLY (note): 2P on GBA means a link
@@ -38,7 +38,7 @@
  */
 
 #include <tonc.h>
-#include "gba_sfx.h"
+#include "arcade.h"
 
 /* The title screen renders this - examples({op:'fork'}) stamps your game's
  * name here automatically. Keep it ≤16 chars of A-Z 0-9 space dash. */
@@ -57,7 +57,7 @@
 #define NUM_COINS   3
 #define SLOT_GEAR   4
 
-#define TILE_PLAYER 1    /* sprite tile 1, 8x8 4bpp */
+#define TILE_PLAYER 4    /* 16x16 player, tiles 4..7 */
 #define TILE_COIN   2
 #define TILE_GEAR   16   /* 32x32 4bpp = 16 tiles, ids 16..31 */
 
@@ -71,13 +71,19 @@
 
 /* 4bpp sprite tiles (8 rows × 32 bits each = 32 bytes). Each nibble is a
  * palette index within the sprite's palbank. Index 0 = transparent. */
-static const u32 tile_player[8] = {
-    0x00033000, 0x00333300, 0x03311330, 0x03333330,
-    0x03333330, 0x03333330, 0x03300330, 0x03000030,
+static const u32 tile_player[32] = {
+    0x20000000, 0x22000000, 0x24402000, 0x44422000,
+    0x77444200, 0x22244200, 0x88224420, 0x78882250,
+    0x00000002, 0x00000022, 0x00020442, 0x00022444,
+    0x00244477, 0x00244222, 0x02442288, 0x05228887,
+    0x78882250, 0x88822500, 0x22222500, 0x44445500,
+    0x22225000, 0x55558000, 0x52288000, 0x88888000,
+    0x05228887, 0x00522888, 0x00522222, 0x00554444,
+    0x00052222, 0x00085555, 0x00088225, 0x00088888,
 };
 static const u32 tile_coin[8] = {
-    0x00022000, 0x00222200, 0x02244220, 0x02422420,
-    0x02422420, 0x02244220, 0x00222200, 0x00022000,
+    0x00444400, 0x05544740, 0x55455474, 0x54545474,
+    0x54545474, 0x05554540, 0x05444400, 0x00555000,
 };
 
 typedef struct { s32 x; s16 y; u8 alive; } Coin;
@@ -117,7 +123,7 @@ static s32 px;                 /* player WORLD x, whole px (left edge) -     *
                                * s32: the endless camera grows without bound*/
 static s32 py_q4;              /* player WORLD y, Q.4 (top edge)            */
 static s16 vy_q4;              /* vertical velocity, Q.4                    */
-static u8  on_ground;
+static u8  on_ground, grace, buffered;
 static s32 cam_x;              /* camera world-x (BG0 scroll, ever-growing) */
 static u16 dist_sub;           /* sub-counter: 64 px walked = +1 point      */
 
@@ -327,16 +333,16 @@ static const u8 plat_row[MAP_COLS] = {
  * palbank we use (bank 0 - regular BGs carry a 4-bit palbank per map entry,
  * unlike affine BGs). Index 0 transparent. */
 static const u32 bg_tile_grass[8] = {
-    0x11111111, 0x11111111, 0x21212121, 0x22222222,
-    0x22222222, 0x22222222, 0x22222222, 0x22222222,
+    0x44444444, 0x11111111, 0x15115111, 0x55515551,
+    0x52555525, 0x22225222, 0x22222222, 0x22222522,
 };
 static const u32 bg_tile_dirt[8] = {
-    0x22222222, 0x22322222, 0x22222222, 0x22222232,
-    0x22222222, 0x23222222, 0x22222222, 0x22222223,
+    0x22225222, 0x52222522, 0x55222252, 0x55555555,
+    0x22225222, 0x22222522, 0x25222252, 0x55555555,
 };
 static const u32 bg_tile_brick[8] = {
-    0x33333333, 0x30303030, 0x33333333, 0x03030303,
-    0x33333333, 0x30303030, 0x33333333, 0x03030303,
+    0x00003000, 0x00033300, 0x00333330, 0x03333333,
+    0x33333333, 0x33333333, 0x33333333, 0x33333333,
 };
 
 /* ── HARDWARE IDIOM (load-bearing - reshape gameplay around this; see TROUBLESHOOTING) ──
@@ -368,11 +374,18 @@ static void build_level(void) {
     int tx, ty;
     u8 g, pr;
 
-    pal_bg_mem[0]  = RGB15(2, 3, 8);      /* cave backdrop (BG backdrop)  */
+    pal_bg_mem[0]  = RGB15(17, 11, 26);      /* cave backdrop (BG backdrop)  */
     pal_bg_mem[1]  = RGB15(10, 24, 8);    /* grass green                  */
     pal_bg_mem[2]  = RGB15(14, 9, 4);     /* dirt brown                   */
     pal_bg_mem[3]  = RGB15(6, 7, 13);     /* brick slate                  */
 
+    pal_bg_mem[4] = RGB15(21,30,12);
+    pal_bg_mem[5] = RGB15(9,5,7);
+    for (int i = 0; i < 8; ++i) {
+        pal_bg_mem[6+i] = RGB15(3+i*2, 4+i, 12+i*2);
+        toncset32(&tile_mem[0][4+i], (6u+i)*0x11111111u, 8);
+    }
+    toncset(&tile_mem[0][12], 0x33, 32);
     tonccpy(&tile_mem[0][BG_GRASS], bg_tile_grass, sizeof(bg_tile_grass));
     tonccpy(&tile_mem[0][BG_DIRT],  bg_tile_dirt,  sizeof(bg_tile_dirt));
     tonccpy(&tile_mem[0][BG_BRICK], bg_tile_brick, sizeof(bg_tile_brick));
@@ -385,8 +398,11 @@ static void build_level(void) {
             if (pr && ty == pr) se = SE_BUILD(BG_GRASS, 0, 0, 0);   /* slab      */
             else if (g != NO_GROUND && ty == g) se = SE_BUILD(BG_GRASS, 0, 0, 0);
             else if (g != NO_GROUND && ty > g)  se = SE_BUILD(BG_DIRT, 0, 0, 0);
-            else if (ty < 8 && ((tx * 5 + ty * 7) & 7) == 0)
-                se = SE_BUILD(BG_BRICK, 0, 0, 0);                   /* backdrop  */
+            else {
+                int peak = 9 + ((tx*5 + (tx>>1)) & 3);
+                int sky = 4 + (ty < 7 ? ty : 7);
+                se = SE_BUILD(ty < peak ? sky : ty == peak ? BG_BRICK : 12, 0, 0, 0);
+            }
             MAP_SET(tx, ty, se);
         }
     REG_BG0CNT = BG_CBB(0) | BG_SBB(28) | BG_REG_64x32 | BG_4BPP | BG_PRIO(2);
@@ -447,7 +463,6 @@ static void draw_hud_numbers(void) {
 static void enter_title(void) {
     state = ST_TITLE;
     tte_erase_screen();
-    tte_write("#{P:60,40}" GAME_TITLE);
     tte_write("#{P:76,80}PRESS START");
     tte_write("#{P:88,100}HI");
     draw_num(112, 100, hiscore, 5);
@@ -457,6 +472,7 @@ static void enter_title(void) {
 static void enter_play(void) {
     int i;
     state = ST_PLAY;
+    buffered = grace = 0;
     px = 24; py_q4 = (s32)(112 << 4); vy_q4 = 0; on_ground = 1;
     cam_x = 0; dist_sub = 0;
     score = 0; lives = START_LIVES; frame = 0;
@@ -514,7 +530,12 @@ static void update_play(void) {
     }
 
     /* Jump. */
-    if (key_hit(KEY_A) && on_ground) {
+    if (on_ground) grace = 6;
+    else if (grace) --grace;
+    if (key_hit(KEY_A)) buffered = 6;
+    else if (buffered) --buffered;
+    if (grace && buffered) {
+        grace = buffered = 0;
         vy_q4 = JUMP_VEL;
         on_ground = 0;
         sfx_tone(1, 1500, 6);                  /* boing */
@@ -590,9 +611,9 @@ static void stage_sprites(void) {
     int playing = (state == ST_PLAY);
     s16 sx = (s16)(px - cam_x), sy = (s16)(py_q4 >> 4);
 
-    obj_set_attr(&obj_buffer[SLOT_PLAYER], ATTR0_SQUARE, ATTR1_SIZE_8,
+    obj_set_attr(&obj_buffer[SLOT_PLAYER], ATTR0_SQUARE, ATTR1_SIZE_16,
                  ATTR2_PALBANK(0) | TILE_PLAYER);
-    obj_set_pos(&obj_buffer[SLOT_PLAYER], playing ? sx : 250, playing ? sy : 200);
+    obj_set_pos(&obj_buffer[SLOT_PLAYER], playing ? sx-4 : 250, playing ? sy-8 : 200);
 
     for (i = 0; i < NUM_COINS; i++) {
         obj_set_attr(&obj_buffer[SLOT_COIN + i], ATTR0_SQUARE, ATTR1_SIZE_8,
@@ -619,18 +640,31 @@ int main(void) {
      * requires: nothing prior; this IS the boot. */
     tonccpy(&tile_mem[4][TILE_PLAYER], tile_player, sizeof(tile_player));
     tonccpy(&tile_mem[4][TILE_COIN],   tile_coin,   sizeof(tile_coin));
+    pal_obj_bank[0][1] = 0x7fff;
+    pal_obj_bank[0][2] = 0x159f;
+    pal_obj_bank[0][3] = 0x031f;
+    pal_obj_bank[0][4] = 0x0bff;
+    pal_obj_bank[0][5] = 0x0877;
+    pal_obj_bank[0][6] = 0x4a72;
+    pal_obj_bank[0][7] = 0x7fff;
+    pal_obj_bank[0][8] = 0x1885;
+    pal_obj_bank[1][1] = 0x7fff;
+    pal_obj_bank[1][2] = 0x159f;
+    pal_obj_bank[1][3] = 0x031f;
+    pal_obj_bank[1][4] = 0x0bff;
+    pal_obj_bank[1][5] = 0x0877;
+    pal_obj_bank[1][6] = 0x4a72;
+    pal_obj_bank[1][7] = 0x7fff;
+    pal_obj_bank[1][8] = 0x1885;
     gear_build_tiles();
-    pal_obj_bank[0][1] = RGB15(31, 31, 31);   /* player eyes white   */
-    pal_obj_bank[0][3] = RGB15(28, 8, 8);     /* player red          */
-    pal_obj_bank[1][2] = RGB15(28, 24, 6);    /* coin gold           */
-    pal_obj_bank[1][4] = RGB15(31, 31, 18);   /* coin shine          */
+    build_level();
 
-    build_level();                     /* regular BG0: tiles + 64x32 map      */
     oam_init(obj_buffer, 128);         /* hides all 128, matrices = identity  */
 
     irq_init(NULL);
     irq_add(II_VBLANK, NULL);
 
+    logo_load(GAME_TITLE, 0x4fff, 0x1bdf, 0x1277);
     sfx_init();                        /* APU on; music loop ticks below      */
 
     /* TTE text on BG1 (4bpp char block 2, screenblock 30), priority 0 so
@@ -648,7 +682,7 @@ int main(void) {
          * update is far quicker than the 4.9ms vblank window). */
         VBlankIntrWait();
         key_poll();
-        sfx_music_tick();              /* forget this → silent game */
+        groove("10302050300020506050503020102030", 8);              /* forget this → silent game */
         frame++;
 
         if (state == ST_TITLE) {
@@ -666,6 +700,7 @@ int main(void) {
         else                  REG_BG0HOFS = 0;
 
         stage_sprites();
+        logo_show(obj_buffer, sizeof(GAME_TITLE)-1, state == ST_TITLE);
         oam_copy(oam_mem, obj_buffer, 128);  /* sprites AND affine slot 0 */
     }
     return 0;

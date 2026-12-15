@@ -1,7 +1,7 @@
 /* ── default.c - minimal Atari Lynx starter ──────────────────────
  *
  * Boots TGI (cc65's graphics layer over Suzy's blitter), draws a
- * color-cycling square + greeting. Smallest possible "ROM that does
+ * color-cycling diamond + greeting. Smallest possible "ROM that does
  * something visible" - use this as the starting point when you're
  * not yet sure what you want to build.
  *
@@ -13,20 +13,22 @@
 
 #include <tgi.h>
 #include <lynx.h>
+#include "lynx_sfx.h"
 
 void main(void) {
-  /* Cycle the centre square through warm/bright shades only - NOT the
+  /* Cycle the centre diamond through warm/bright shades only - NOT the
    * blues, which would blend into the blue background and make the
    * screen read as "almost one colour". */
   static const unsigned char palette[6] = {
     COLOR_RED,   COLOR_YELLOW,     COLOR_GREEN,
     COLOR_WHITE, COLOR_LIGHTGREEN, COLOR_PURPLE,
   };
-  unsigned char shade = 0;
+  unsigned char shade = 0, i;
   unsigned int  frame = 0;
 
   tgi_install(&lynx_160_102_16_tgi);
   tgi_init();
+  sfx_init();
 
   for (;;) {
     /* CANONICAL LYNX FRAME LOOP - full redraw every frame, in this order:
@@ -41,20 +43,15 @@ void main(void) {
      *   4. tgi_updatedisplay() to push the frame. */
     while (tgi_busy()) { }
 
-    /* Blue field so the screen is obviously not blank. */
-    tgi_setcolor(COLOR_BLUE);
-    tgi_bar(0, 0, tgi_getmaxx(), tgi_getmaxy());
-
-    /* A fixed green frame around the centre - always a distinct colour,
-     * so the screen never collapses to a single shade even while the
-     * inner square is cycling. */
-    tgi_setcolor(COLOR_GREEN);
-    tgi_bar(50, 30, 110, 72);
-
-    /* Colour-cycling square in the centre. */
-    tgi_setcolor(palette[shade]);
-    tgi_bar(60, 36, 100, 66);
-
+    /* Orbiting colours on a stepped diamond. */
+    tgi_setcolor(COLOR_BLACK);
+    tgi_bar(0, 0, 159, 101);
+    for (i = 0; i < 10; ++i) {
+      tgi_setcolor(palette[(shade + i) % 6]);
+      tgi_bar(50 + i * 3, 48 - i * 2, 109 - i * 3, 53 + i * 2);
+    }
+    tgi_setcolor(COLOR_WHITE);
+    tgi_bar(72, 46, 87, 55);
     /* Greeting on top. The tgi font is 8 px wide; "BUILT WITH ROMDEV"
      * is 17 chars = 136 px, so start near the left edge to stay inside
      * the 160-px-wide screen. */
@@ -62,9 +59,10 @@ void main(void) {
     tgi_outtextxy(40, 14, "HELLO LYNX");
     tgi_outtextxy(12, 86, "BUILT WITH ROMDEV");
     tgi_updatedisplay();
+    sfx_update();
 
     frame++;
-    if ((frame % 24) == 0) {          /* advance the inner square */
+    if ((frame % 24) == 0) {          /* advance the inner diamond */
       shade++;
       if (shade >= 6) shade = 0;
     }

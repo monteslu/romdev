@@ -123,8 +123,8 @@ static const uint8_t font[NUM_TILES][8] = {
     /* 36 9 */ {0x7C,0xC6,0xC6,0x7E,0x06,0x0C,0x78,0x00},
     /* 37 - */ {0x00,0x00,0x00,0x7E,0x00,0x00,0x00,0x00},
     /* 38 FLOOR (sparse speckle so the arena reads as a court, not a void) */
-               {0x00,0x00,0x10,0x00,0x00,0x00,0x01,0x00},
-    /* 39 RAIL  (solid border)  */ {0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF},
+               {0x00,0x00,0x00,0x00,0x00,0x10,0x00,0x00},
+    /* 39 RAIL  (solid border)  */ {0xFF,0x81,0x7E,0x7E,0x7E,0x7E,0x81,0xFF},
     /* 40 NET   (dashed bar - solid pixels so the COLOR pulse below shows) */
                {0x18,0x18,0x18,0x18,0x18,0x18,0x18,0x18},
 };
@@ -292,27 +292,36 @@ static uint8_t next_rand(void) {
  *
  * The tune: one period entry per half-beat, 0 = rest. AY period =
  * 1789773 / (16 * freq) - e.g. A4 (440Hz) -> 254. Ticked once per frame; a
- * note advances every 8 frames. The lib's built-in demo loop (msx_music_tick)
+ * note advances on the tempo below. The lib's built-in demo loop (msx_music_tick)
  * also uses channel C, so we switch it OFF in main() and run THIS table
  * instead - edit this table to rescore. */
-static const uint16_t tune[32] = {
-    285, 0, 339, 285, 254, 0, 285, 339,   /* G4 E4 G4 A4 G4 E4  (bright march)    */
-    427, 0, 339, 254, 339, 0,   0,   0,   /* C4 E4 A4 E4 rest                     */
-    320, 0, 285, 254, 214, 0, 254, 285,   /* F4 G4 A4 C5 A4 G4                     */
-    339, 0, 285, 339, 427, 0,   0,   0,   /* E4 G4 E4 C4 rest                     */
+/* Eight bars. The melody uses AY channel C. Channel A plays bass
+ * between effects. A zero in the treble part leaves a gap. */
+static const uint16_t roots[8] = { 762, 855, 570, 509, 762, 855, 570, 509 };
+static const uint16_t tune[64] = {
+    191,   0, 160,   0, 127, 191,   0, 214,
+    170,   0, 143,   0, 170, 214,   0, 143,
+    113,   0, 191,   0, 143,   0, 113, 191,
+    127,   0, 170,   0, 127, 214,   0, 170,
+    191,   0, 160,   0, 127,   0, 214, 191,
+    170,   0, 214, 143,   0, 214,   0, 113,
+    143,   0, 191, 113,   0, 143, 113, 191,
+    127,   0, 214,   0, 170,   0, 214, 127,
 };
 static uint8_t music_step, music_timer;
 static uint8_t sfx_a_t, sfx_b_t;          /* frames left on the A/B SFX channels */
 
 static void music_tick(void) {
     if (music_timer == 0) {
-        uint16_t p = tune[music_step & 31];
-        if (p) msx_psg_tone(2, p, 9);
-        else   msx_psg_off(2);
-        music_step++;
+        uint16_t p = tune[music_step];
+        if (p) msx_psg_tone(2, p, (music_step & 1) ? 9 : 11);
+        else msx_psg_off(2);
+        if (!sfx_a_t && !(music_step & 1))
+            msx_psg_tone(0, roots[music_step >> 3], 8);
+        music_step = (music_step + 1) & 63;
     }
-    music_timer++;
-    if (music_timer >= 8) music_timer = 0;
+    if (music_timer == 9) msx_psg_off(2);
+    if (++music_timer >= 12) music_timer = 0;
 }
 
 static void sfx_tick(void) {
@@ -371,8 +380,8 @@ static void paint_court(void) {
  * 8x8 one-color hardware sprites. Plane layout: 0-2 = P1 paddle (3 stacked
  * cells), 3-5 = P2 paddle, 6 = ball. Locked court art is tiles, not sprites,
  * so the list never needs more than 7 planes. */
-static const uint8_t spr_block[8] = {0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF};
-static const uint8_t spr_ball[8]  = {0x3C,0x7E,0xFF,0xFF,0xFF,0xFF,0x7E,0x3C};
+static const uint8_t spr_block[8] = {0x7E,0xC3,0xBD,0xBD,0xBD,0xBD,0xC3,0x7E};
+static const uint8_t spr_ball[8]  = {0x3C,0x7E,0xDF,0xBF,0xFF,0xFF,0x7E,0x3C};
 #define PAT_PADDLE 0
 #define PAT_BALL   1
 #define COL_P1   15   /* white       */
@@ -423,16 +432,40 @@ static void serve_ball(uint8_t to_left) {
 /* ── GAME LOGIC (clay - reshape freely) - the screens ──────────────────────
  * Title rows land across the play thirds - recolored for free by the thirds
  * idiom. A clean name table behind the text. */
+/* The title occupies rows 5 and 6 in the first screen-2 bank.
+ * Double each scanline of a font glyph and shade it with sixteen color
+ * bytes. Tiles 64..95 hold up to sixteen letters from GAME_TITLE. */
+static void logo(uint8_t col) {
+    static const uint8_t ink[16] = {
+        0xF1,0xF1,0xF1,0xF1,0x71,0x71,0x71,0x51,
+        0xB1,0xB1,0xB1,0xA1,0x91,0x91,0x61,0x11
+    };
+    uint8_t tile = 64, letter, r, rows[16];
+    const char *name = GAME_TITLE;
+    while (*name) {
+        char c = *name++;
+        if (c >= 'A' && c <= 'Z') letter = T_A + c - 'A';
+        else if (c >= '0' && c <= '9') letter = T_0 + c - '0';
+        else letter = c == '-' ? T_DASH : T_SPACE;
+        for (r = 0; r < 16; ++r) rows[r] = font[letter][r >> 1];
+        msx_vram_write(VRAM_PATTERN + tile*8, rows, 16);
+        msx_vram_write(VRAM_COLOR + tile*8, ink, 16);
+        put_tile(col, 5, tile++);
+        put_tile(col++, 6, tile++);
+    }
+}
+
 static void paint_title(void) {
     uint8_t len = 0, col;
     const char *p = GAME_TITLE;
     while (*p++) len++;
     col = (uint8_t)((32 - len) / 2);
     clear_field();
-    draw_text(col, 6, GAME_TITLE);
+    logo(col);
     draw_text(7, 11, "1P VS CPU - FIRE A");
     draw_text(7, 13, "2P VERSUS - FIRE B");
-    draw_text(11, 16, "FIRST TO 5");
+    draw_text(7, 15, "HOLD FIRE FOR POWER");
+    draw_text(11, 17, "FIRST TO 5");
     draw_text(11, 19, "BEST 0000");        /* the space blanks the cell between */
     draw_num4(16, 19, best_streak);
 }
@@ -631,6 +664,7 @@ void main(void) {
             bdx = (int8_t)(-bdx);
             bx = PADDLE_X1 + 8;
             deflect(p1y);
+            if (gttrig(1) || gttrig(0)) bdx = 4;
         }
         if (bdx > 0
             && bx + BALL_W >= PADDLE_X2 && bx <= PADDLE_X2 + 8
@@ -638,6 +672,7 @@ void main(void) {
             bdx = (int8_t)(-bdx);
             bx = (int16_t)(PADDLE_X2 - BALL_W);
             deflect(p2y);
+            bdx = (two_player && gttrig(2)) ? -4 : -2;
         }
 
         /* Off either side → point. */

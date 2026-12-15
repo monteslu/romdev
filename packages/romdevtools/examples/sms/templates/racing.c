@@ -95,15 +95,12 @@ extern void    sms_sat_upload(void);
  * Palettes. SMS CRAM is 2-2-2 BGR (--BBGGRR): R bits 0-1, G bits 2-3,
  * B bits 4-5. White = 0x3F. BG colour 0 doubles as the backdrop/border. */
 static const uint8_t palette[32] = {
-  /* BG: 0 = asphalt grey (backdrop = the road itself), 1 = grass green,
-   * 2 = white (markings + clouds + text), 3 = dark speck, 4 = HUD navy */
-  0x15, 0x08, 0x3F, 0x0A, 0x20, 0x00, 0x00, 0x00,
-  0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-  /* Sprites: 1 = white (P1 car + HUD digits), 2 = red (P2 car + traffic),
-   * 3 = gold (checkpoint flash, unused-by-default). One shared sprite palette
-   * on SMS - per-"car" colour means per-TILE colour indices. */
-  0x00, 0x3F, 0x03, 0x0F, 0x00, 0x00, 0x00, 0x00,
-  0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+  /* Background. Entries 13..15 shade the title. */
+  0x10, 0x04, 0x3F, 0x10, 0x20, 0x18, 0x14, 0x17,
+  0x25, 0x3E, 0x2F, 0x1B, 0x14, 0x11, 0x3D, 0x3F,
+  /* Objects. Index 0 is transparent. */
+  0x00, 0x3F, 0x0F, 0x13, 0x3D, 0x1E, 0x25, 0x14,
+  0x00, 0x34, 0x0B, 0x39, 0x12, 0x1F, 0x3D, 0x3F,
 };
 
 /* ── GAME LOGIC (clay) - BG tile inventory (BG bank $0000) ───────────────────
@@ -169,26 +166,24 @@ static void load_font(void) {
 
 /* Road/roadside/HUD-bar tiles (4bpp, 32 bytes each - rows of plane0..3). */
 static const uint8_t deco_tiles[192] = {
-  /* BG_GRASS: solid colour 1 (plane 0) */
-  0xFF,0x00,0x00,0x00, 0xFF,0x00,0x00,0x00, 0xFF,0x00,0x00,0x00, 0xFF,0x00,0x00,0x00,
-  0xFF,0x00,0x00,0x00, 0xFF,0x00,0x00,0x00, 0xFF,0x00,0x00,0x00, 0xFF,0x00,0x00,0x00,
-  /* BG_TUFT: grass (colour 1) with a couple speck dots (colour 3 = planes 0+1) */
-  0xFF,0x00,0x00,0x00, 0xFF,0x18,0x00,0x00, 0xFF,0x00,0x00,0x00, 0xFF,0x42,0x00,0x00,
-  0xFF,0x00,0x00,0x00, 0xFF,0x18,0x00,0x00, 0xFF,0x00,0x00,0x00, 0xFF,0x00,0x00,0x00,
-  /* BG_HUDBAR: solid colour 4 (binary 100 → plane 2 only) - the split seam
-   * lands inside this row */
-  0x00,0x00,0xFF,0x00, 0x00,0x00,0xFF,0x00, 0x00,0x00,0xFF,0x00, 0x00,0x00,0xFF,0x00,
-  0x00,0x00,0xFF,0x00, 0x00,0x00,0xFF,0x00, 0x00,0x00,0xFF,0x00, 0x00,0x00,0xFF,0x00,
-  /* BG_SPECK: asphalt (colour 0) with a few colour-3 specks so the scroll is
-   * readable on the otherwise-flat road (plane 0+1 dots) */
-  0x00,0x00,0x00,0x00, 0x10,0x10,0x00,0x00, 0x00,0x00,0x00,0x00, 0x02,0x02,0x00,0x00,
-  0x00,0x00,0x00,0x00, 0x08,0x08,0x00,0x00, 0x00,0x00,0x00,0x00, 0x00,0x00,0x00,0x00,
-  /* BG_EDGE: solid white vertical stripe (colour 2 = plane 1), 2 px wide */
-  0x00,0x18,0x00,0x00, 0x00,0x18,0x00,0x00, 0x00,0x18,0x00,0x00, 0x00,0x18,0x00,0x00,
-  0x00,0x18,0x00,0x00, 0x00,0x18,0x00,0x00, 0x00,0x18,0x00,0x00, 0x00,0x18,0x00,0x00,
-  /* BG_DASH: dashed lane line - 4 px white (colour 2) on, 4 off, stacked */
-  0x00,0x18,0x00,0x00, 0x00,0x18,0x00,0x00, 0x00,0x18,0x00,0x00, 0x00,0x18,0x00,0x00,
-  0x00,0x00,0x00,0x00, 0x00,0x00,0x00,0x00, 0x00,0x00,0x00,0x00, 0x00,0x00,0x00,0x00,
+  /* grass */
+  0xFF,0x00,0x00,0x00,0xFF,0x00,0x40,0x00,0xFF,0x00,0x20,0x00,0xFF,0x00,0x00,0x00,
+  0xFF,0x00,0x00,0x00,0xFF,0x00,0x00,0x00,0xFF,0x00,0x04,0x00,0xFF,0x00,0x00,0x00,
+  /* tree */
+  0xC3,0x3C,0x3C,0x00,0x85,0x7A,0x46,0x00,0x16,0xE9,0x97,0x00,0x1E,0xE1,0x9F,0x00,
+  0x7C,0x83,0xFF,0x00,0xB1,0x4E,0x7E,0x00,0xC3,0x3C,0x3C,0x00,0xE7,0x18,0x18,0x00,
+  /* HUD trim */
+  0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0xFF,0xFF,0x00,0xFF,0xFF,0xFF,
+  0x00,0x00,0xFF,0xFF,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
+  /* asphalt */
+  0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
+  0x10,0x10,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
+  /* edge */
+  0x24,0x3C,0x00,0x00,0x24,0x3C,0x00,0x00,0x24,0x3C,0x00,0x00,0x24,0x3C,0x00,0x00,
+  0x3C,0x3C,0x18,0x00,0x3C,0x3C,0x18,0x00,0x3C,0x3C,0x18,0x00,0x3C,0x3C,0x18,0x00,
+  /* dash */
+  0x00,0x18,0x00,0x00,0x00,0x18,0x00,0x00,0x00,0x18,0x00,0x00,0x00,0x18,0x00,0x00,
+  0x00,0x18,0x00,0x00,0x00,0x18,0x00,0x00,0x00,0x18,0x00,0x00,0x00,0x18,0x00,0x00,
 };
 
 /* Sprite tiles (sprite bank $2000 - vdp_init's R6=0xFF baseline reads sprite
@@ -197,12 +192,12 @@ static const uint8_t deco_tiles[192] = {
  *   T_TRAFFIC - slow traffic, tail up, colour 2 (red)
  *   T_DIGIT0  - 3x5 HUD digits 0-9 (sprites, colour 1) on the fixed top line */
 static const uint8_t sprite_tiles[(2 + 10) * 32] = {
-  /* T_CAR (white, plane 0) */
-  0x18,0x00,0x00,0x00, 0x7E,0x00,0x00,0x00, 0x5A,0x00,0x00,0x00, 0x7E,0x00,0x00,0x00,
-  0x3C,0x00,0x00,0x00, 0x7E,0x00,0x00,0x00, 0x5A,0x00,0x00,0x00, 0x66,0x00,0x00,0x00,
-  /* T_TRAFFIC (red, plane 1) */
-  0x00,0x66,0x00,0x00, 0x00,0x5A,0x00,0x00, 0x00,0x7E,0x00,0x00, 0x00,0x3C,0x00,0x00,
-  0x00,0x7E,0x00,0x00, 0x00,0x5A,0x00,0x00, 0x00,0x7E,0x00,0x00, 0x00,0x18,0x00,0x00,
+  /* car */
+  0x3C,0x3C,0x3C,0x3C,0x66,0x66,0x66,0x7E,0x3C,0x18,0x18,0x7E,0x7E,0x00,0x00,0xFF,
+  0x24,0x00,0x00,0x7E,0x24,0x24,0x24,0x7E,0x7E,0x7E,0x7E,0xFF,0x00,0x00,0x00,0xC3,
+  /* traffic */
+  0x00,0x00,0x7E,0x7E,0x3C,0x3C,0x42,0x42,0x24,0x3C,0xC3,0xC3,0x3C,0x3C,0x42,0x42,
+  0x00,0x3C,0x42,0x42,0x18,0x18,0xE7,0xE7,0x00,0x42,0x3C,0x3C,0x00,0x00,0x66,0x66,
   /* T_DIGIT0..9 - compact 3x5 white digits (plane 0) on a fixed HUD scanline */
   /* 0 */ 0xE0,0,0,0, 0xA0,0,0,0, 0xA0,0,0,0, 0xA0,0,0,0, 0xE0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,0,
   /* 1 */ 0x40,0,0,0, 0xC0,0,0,0, 0x40,0,0,0, 0x40,0,0,0, 0xE0,0,0,0, 0,0,0,0, 0,0,0,0, 0,0,0,0,
@@ -536,10 +531,33 @@ static void paint_road(void) {
   }
 }
 
+/* Display off. The title uses spare tiles 64..95. Stretch each glyph
+ * to two rows and shade the lower edge. Spaces get a blank tile. */
+static void draw_logo(uint8_t row) {
+  uint8_t x = (32 - (sizeof(GAME_TITLE)-1)) / 2;
+  uint8_t i, y, glyph, bits, shadow, last, tile = 64;
+  for (i = 0; GAME_TITLE[i]; ++i) {
+    glyph = font_tile(GAME_TITLE[i]);
+    sms_vdp_set_addr((uint16_t)tile * 32, VDP_VRAM_WRITE);
+    last = 0;
+    for (y = 0; y < 16; y++) {
+      bits = glyph ? font8[glyph - FONT_BASE][y >> 1] : 0;
+      shadow = (last >> 1) & ~bits;
+      PORT_VDP_DATA = (y < 8 ? bits : 0) | shadow;
+      PORT_VDP_DATA = bits;
+      PORT_VDP_DATA = bits | shadow;
+      PORT_VDP_DATA = bits | shadow; /* entries 13, 14 and 15 */
+      last = bits;
+    }
+    sms_set_tilemap_cell(row, x, tile++, 0);
+    sms_set_tilemap_cell(row+1, x++, tile++, 0);
+  }
+}
+
 static void paint_title(void) {
   sms_vdp_display_off();
   paint_road();                     /* the road itself is the backdrop */
-  text_draw(6, (uint8_t)((32 - (sizeof(GAME_TITLE) - 1)) / 2), GAME_TITLE);
+  draw_logo(5);
   text_draw(11, 10, "1P RACE - 1");
   text_draw(13, 10, "2P VERSUS - 2");
   text_draw(20, 12, "BEST");
@@ -553,18 +571,10 @@ static void paint_title(void) {
 }
 
 static void paint_field(void) {
-  uint8_t c;
   sms_vdp_display_off();
   paint_road();
-  /* HUD strip rows 0-2: clear the BG under the sprite HUD, lay the solid bar
-   * on row 2 where the split seam hides. (These rows scroll with the road via
-   * R9 - they're a curtain the streamed restamp hides behind, and the sprite
-   * digits ride above them.) */
-  for (c = 0; c < 32; c++) {
-    sms_set_tilemap_cell(0, c, 0, 0);
-    sms_set_tilemap_cell(1, c, 0, 0);
-    sms_set_tilemap_cell(2, c, BG_HUDBAR, 0);
-  }
+  /* The HUD digits use sprites. A BG stripe would scroll through the
+   * playfield every time R9 wraps, so keep all 28 rows driveable. */
   sms_sprite_init();
   road_scroll = 0;
   prev_top_row = 0;
@@ -578,7 +588,7 @@ static void paint_field(void) {
  * card reads as a render failure - the verify tool flags >92% one-colour
  * frames) and draws its text via deferred over_step pieces in the ST_OVER
  * loop, one per vblank, so each vblank→split budget stays accurate. The road
- * keeps scrolling under it. */
+ * stops behind the text. */
 
 /* ── GAME LOGIC (clay) - traffic pool (fixed slots, no allocation) ── */
 static void spawn_traffic(void) {
@@ -599,6 +609,7 @@ static uint8_t hits(uint8_t ax, uint8_t ay, uint8_t bx, uint8_t by) {
 }
 
 /* ── GAME LOGIC (clay) - start a run / end a run ── */
+static uint8_t car_x[2];
 static void start_game(uint8_t versus) {
   uint8_t i;
   two_player = versus;
@@ -627,6 +638,8 @@ static void start_game(uint8_t versus) {
   hud_dirty = 1;
   sfx_tone(0, 214, 8);              /* start jingle (C5) */
   state = ST_PLAY;
+  car_x[0] = lane_x[car_lane[0]];
+  car_x[1] = lane_x[car_lane[1]];
 }
 
 static void game_over(void) {
@@ -663,24 +676,27 @@ static void update_player(uint8_t p) {
   if (!car_active[p]) return;
   if ((pressed & JOY_LEFT) && car_lane[p] > lane_min[p]) {
     --car_lane[p];
-    sfx_tone(1, 330, 3);                              /* lane tick */
+    sfx_tone(0, 330, 3);                              /* lane tick */
   }
   if ((pressed & JOY_RIGHT) && car_lane[p] < lane_max[p]) {
     ++car_lane[p];
-    sfx_tone(1, 330, 3);
+    sfx_tone(0, 330, 3);
   }
   if (!two_player) {                /* speed is shared - only 1P gets it */
     if ((pressed & (JOY_B1 | JOY_UP)) && speed < MAX_SPEED) {
       ++speed;
-      sfx_tone(2, (uint16_t)(280 - speed * 30), 8);   /* engine rev */
+      sfx_tone(0, (uint16_t)(280 - speed * 30), 8);   /* engine rev */
       hud_dirty = 1;
     }
     if ((pressed & (JOY_B2 | JOY_DOWN)) && speed > 1) {
       --speed;
-      sfx_tone(2, 500, 5);                            /* brake blip */
+      sfx_tone(0, 500, 5);                            /* brake blip */
       hud_dirty = 1;
     }
   }
+  /* Lane changes sweep through the gap. Draw and collide at car_x. */
+  if (car_x[p] < lane_x[car_lane[p]]) car_x[p] += 4;
+  if (car_x[p] > lane_x[car_lane[p]]) car_x[p] -= 4;
   if (invuln[p] > 0) --invuln[p];
 }
 
@@ -692,7 +708,7 @@ static void stage_sprites(void) {
   uint8_t i;
   for (i = 0; i < 2; i++) {
     uint8_t vis = (state == ST_PLAY) && car_active[i] && !(invuln[i] & 2);
-    sms_sprite_set(i, lane_x[car_lane[i]], vis ? CAR_Y : 0xE0, T_CAR);
+    sms_sprite_set(i, car_x[i], vis ? CAR_Y : 0xE0, T_CAR);
   }
   for (i = 0; i < MAX_TRAFFIC; i++) {
     uint8_t vis = (state == ST_PLAY) && traffic_alive[i];
@@ -720,7 +736,7 @@ void main(void) {
   sms_sprite_init();
   sfx_init();
   music_init();
-  music_play(0);
+  music_play(2);
 
   /* R10 = SPLIT_LINE arms the line counter: IRQ at the last bar line. Set
    * once - it reloads itself every underflow. */
@@ -739,12 +755,9 @@ void main(void) {
 
     if (state == ST_TITLE) {
       /* ── GAME LOGIC (clay) - title: button 1 = 1P race, button 2 = 2P versus.
-       * The road idles under the title card so the screen sells the scroll
-       * before anyone presses a button. */
+       * Freeze both axes so the menu stays in view. */
       wait_vblank();
-      scroll_road_down(1);
-      top_row = (uint8_t)((road_scroll >> 3) % 28);
-      if (top_row != prev_top_row) { prev_top_row = top_row; stream_road_row(top_row); }
+      sway = 0;
       sfx_update();
       music_update();
       wait_split();
@@ -761,6 +774,10 @@ void main(void) {
       /* Freeze the road; deferred result text, one piece per vblank. Button 1
        * or 2 returns to the title. */
       wait_vblank();
+      /* Reset both axes before drawing screen-relative result lines. */
+      sway = 0;
+      road_scroll = 0;
+      sms_vdp_write_reg(9, 0);
       if (over_step) {
         if (over_step == 5) {
           if (two_player) text_draw(8, 12, winner ? "P2 WINS" : "P1 WINS");
@@ -850,10 +867,10 @@ void main(void) {
       traffic_y[i] = (uint8_t)(traffic_y[i] + speed);
       if (traffic_y[i] >= DESPAWN_Y) {
         traffic_alive[i] = 0;
-        sfx_tone(1, 660, 2);
+        sfx_tone(0, 660, 2);
       }
     }
-    if (++spawn_timer >= SPAWN_PERIOD) {
+    if (++spawn_timer >= SPAWN_PERIOD - 4*speed) {
       spawn_timer = 0;
       spawn_traffic();
     }
@@ -864,7 +881,7 @@ void main(void) {
       if (!traffic_alive[i]) continue;
       for (p = 0; p < 2; p++) {
         if (!car_active[p] || invuln[p]) continue;
-        if (hits(lane_x[traffic_lane[i]], traffic_y[i], lane_x[car_lane[p]], CAR_Y)) {
+        if (hits(lane_x[traffic_lane[i]], traffic_y[i], car_x[p], CAR_Y)) {
           traffic_alive[i] = 0;
           crash(p);
           break;

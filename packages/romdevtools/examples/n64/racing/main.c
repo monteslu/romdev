@@ -1,5 +1,5 @@
 /*
- * racing/main.c - POLE BENDER: a 3D Nintendo 64 checkpoint racer.
+ * racing/main.c - ALPINE RUSH: a 3D Nintendo 64 checkpoint racer.
  *
  * A road winds over rolling hills toward a mountain horizon. Hold the throttle,
  * steer through the bends, pass the slower traffic and reach each checkpoint
@@ -13,7 +13,7 @@
  *   - a chase camera, a HUD with text, a title / race / results flow
  *
  * Controls: LEFT/RIGHT steer, A (or UP) throttle, B (or DOWN) brake,
- * START begins and restarts.
+ * Hold Z to spend turbo. Clean passes refill it. START begins and restarts.
  *
  * How the world is built: the road centre x and the ground height are pure
  * functions of distance z (sums of sines), so the track is endless and costs no
@@ -32,11 +32,11 @@
 #define FPS        30
 
 enum { TITLE, RACE, RESULTS };
-enum { TEX_GRASS, TEX_ROAD, TEX_TREE };
+enum { TEX_GRASS, TEX_ROAD, TEX_PINE };
 
-static const color SKY_TOP = RGB(40, 96, 200), HAZE = RGB(176, 208, 236);
+static const color SKY_TOP = RGB(26,103,191), HAZE = RGB(193,233,243);
 
-static int state, timer, blink;
+static int state, timer, blink, fuel, boost;
 static fix car_x, car_z, speed, cam_yaw, cam_y;
 static int steer;                           /* -1, 0, 1: for the car's visual lean */
 static int next_check, dist_best, bonus_show;
@@ -61,7 +61,7 @@ static void make_textures(void)
     int x, y;
     for (y = 0; y < TEX_SIZE; y++) for (x = 0; x < TEX_SIZE; x++) {       /* grass */
         int n = (int)(n64_rand() & 31), patch = ((x * 3 + y * 5) ^ (x * y)) & 16;
-        tex[y * TEX_SIZE + x] = TEXEL(34 + n + (patch ? 14 : 0), 110 + n * 2 + (patch ? 18 : 0), 30 + (n >> 1));
+        tex[y * TEX_SIZE + x] = TEXEL(98+n+(patch?13:0), 148+n+(patch?16:0), 42+(n>>1));
     }
     n64_texture(TEX_GRASS, tex);
     for (y = 0; y < TEX_SIZE; y++) for (x = 0; x < TEX_SIZE; x++) {       /* tarmac with painted lines */
@@ -72,16 +72,15 @@ static void make_textures(void)
         tex[y * TEX_SIZE + x] = t;
     }
     n64_texture(TEX_ROAD, tex);
-    for (y = 0; y < TEX_SIZE; y++) for (x = 0; x < TEX_SIZE; x++) {       /* tree: round crown on a trunk */
-        int dx = x - 16, dy = y - 12, d = dx * dx + dy * dy;
-        texel t = TEXEL_CLEAR;
-        if (d < 136) {
-            int lightside = (dx + dy < -4) ? 34 : 0, n = (int)(n64_rand() & 15);
-            t = TEXEL(26 + lightside + n, 96 + lightside + n * 2, 36 + n);
-        } else if (dx >= -2 && dx <= 1 && y >= 12 && y < 31) t = TEXEL(104, 70, 40);
-        tex[y * TEX_SIZE + x] = t;
+    for (y=0; y<32; ++y) for (x=0; x<32; ++x) {
+        int dx=x-16, n=dx<0?23:0;
+        int width=y<17 ? y/2 : 6+(y-17)/2;
+        texel t=TEXEL_CLEAR;
+        if (y<27 && dx>=-width && dx<=width) t=TEXEL(28+n,140+n-y*2,75);
+        else if (y>=27 && dx>=-1 && dx<=1) t=TEXEL(89,58,46);
+        tex[32*y+x]=t;
     }
-    n64_texture(TEX_TREE, tex);
+    n64_texture(TEX_PINE,tex);
 }
 
 /* ── GAME LOGIC (clay): rules, physics and tuning - reshape freely ── */
@@ -97,6 +96,7 @@ static void reset_race(void)
 {
     int i;
     car_z = FIX(8); car_x = road_x(car_z); speed = 0; cam_yaw = 0; cam_y = ground_y(car_z) + FIX(3);
+    fuel = 90; boost = 0;
     timer = 40 * FPS; next_check = CHECK_GAP; bonus_show = 0;
     for (i = 0; i < RIVALS; i++) place_rival(i, FIX(40 + i * 34));
 }
@@ -113,12 +113,22 @@ static void update(unsigned int pad, int driving)
         if (pad & PAD_LEFT) steer = -1;
         if (pad & PAD_RIGHT) steer = 1;
     } else accel = (speed < FIXF(0.5f)) ? FIXF(0.014f) : 0;         /* title screen: cruise */
+    /* Z spends a short turbo reserve. Clean passes replenish it. */
+    boost = driving && fuel && (pad & PAD_Z) && accel>0;
+    if (boost) {
+        if (!(prev_pad & PAD_Z)) n64_cue(784);
+        --fuel;
+        accel += FIXF(0.023f);
+    }
     speed += accel - FMUL(speed, FIXF(0.008f));                     /* throttle minus drag */
     if (speed < 0) speed = 0;
-    if (speed > TOP_SPEED) speed = TOP_SPEED;
+    if (speed>TOP_SPEED && !boost) speed-=(speed-TOP_SPEED)>>2;
+    if (speed>FIXF(1.22f)) speed=FIXF(1.22f);
 
     /* steering moves the car sideways, more at speed */
     car_x += steer * (FIXF(0.05f) + FMUL(speed, FIXF(0.22f)));
+    /* Track part of the changing tangent so the stick adjusts the lane. */
+    if (driving) car_x += FMUL(road_x(car_z + speed) - road_x(car_z), FIXF(0.84f));
     car_z += speed;
     if (!driving) car_x = road_x(car_z);                            /* title screen: follow the road */
     off = car_x - road_x(car_z);
@@ -133,15 +143,17 @@ static void update(unsigned int pad, int driving)
         dx = road_x(rival_z[i]) + rival_lane[i] - car_x;
         if (dx < 0) dx = -dx;
         if (driving && dz > FIX(-3) && dz < FIX(3) && dx < FIXF(1.9f)) {       /* bump */
-            speed = FMUL(speed, FIXF(0.45f));
+            n64_cue(98); speed = FMUL(speed, FIXF(0.45f));
             rival_z[i] += FIX(4);
         }
+        /* Reward a clean pass without changing the checkpoint spacing. */
+        if (driving && dz < FIX(-12) && dx < ROAD_HALF) { timer += FPS; fuel += 30; if (fuel>90) fuel=90; n64_cue(660); }
         if (dz < FIX(-12)) place_rival(i, FIX(70 + (int)(n64_rand() % 40)));    /* passed: recycle ahead */
         if (dz > FIX(130)) place_rival(i, FIX(60));
     }
 
     if (driving) {
-        if (F2I(car_z) >= next_check) { next_check += CHECK_GAP; timer += 14 * FPS; bonus_show = 2 * FPS; }
+        if (F2I(car_z) >= next_check) { n64_cue(988); fuel=90; next_check += CHECK_GAP; timer += 14 * FPS; bonus_show = 2 * FPS; }
         if (bonus_show) bonus_show--;
         if (timer > 0) timer--;
     }
@@ -176,9 +188,45 @@ static void draw_car(fix x, fix z, fix yaw, color body, int detailed)
     int i;
     n64_model(x, y + FIXF(0.62f), z, yaw);
     n64_box(FIXF(0.85f), FIXF(0.32f), FIXF(1.7f), body);
-    /* cabin sits a little behind the middle: offset along the car's own forward axis */
-    n64_model(x - FMUL(s, FIXF(0.25f)), y + FIXF(1.18f), z - FMUL(c, FIXF(0.25f)), yaw);
-    n64_box(FIXF(0.66f), FIXF(0.26f), FIXF(0.8f), RGB(40, 52, 70));
+    /* Sloping blue glass, with the lower edge stretching over the rear deck. */
+    n64_model(x,y,z,yaw);
+    n64_cull(0);
+    for (i=-1; i<=1; i+=2) {
+        fix side=i*FIXF(0.66f), sill=i*FIXF(0.82f);
+        n64_gquad(V(side,FIXF(1.44f),FIXF(-0.85f)),V(side,FIXF(1.44f),FIXF(0.35f)),
+                  V(sill,FIXF(0.91f),FIXF(1.1f)),V(sill,FIXF(0.91f),FIXF(-1.43f)),
+                  RGB(60,141,185),RGB(92,182,211),RGB(20,37,60),RGB(18,42,67));
+        n64_gquad(V(FIXF(-0.66f),FIXF(1.44f),i*FIXF(0.60f)-FIXF(0.25f)),V(FIXF(0.66f),FIXF(1.44f),i*FIXF(0.60f)-FIXF(0.25f)),
+                  V(FIXF(0.82f),FIXF(0.91f),i*FIXF(1.25f)-FIXF(0.18f)),V(FIXF(-0.82f),FIXF(0.91f),i*FIXF(1.25f)-FIXF(0.18f)),
+                  RGB(147,207,230),RGB(61,136,170),RGB(13,33,58),RGB(19,52,76));
+    }
+    n64_cull(1);
+    n64_model(x-FMUL(s,FIXF(0.25f)),y+FIXF(1.46f),z-FMUL(c,FIXF(0.25f)),yaw);
+    n64_box(FIXF(0.65f),FIXF(0.04f),FIXF(0.60f),body);
+    if (detailed) {
+        /* Rear wing, registration plate, split tail lamps and roof panel.
+         * Rotate local offsets by the same yaw as the chassis. */
+        n64_model(x - FMUL(s,FIXF(1.48f)), y+FIXF(1.08f), z-FMUL(c,FIXF(1.48f)), yaw);
+        n64_box(FIXF(0.91f), FIXF(0.06f), FIXF(0.21f), RGB(24,34,50));
+        n64_model(x-FMUL(s,FIXF(1.73f)), y+FIXF(0.53f), z-FMUL(c,FIXF(1.73f)), yaw);
+        n64_box(FIXF(0.25f), FIXF(0.10f), FIXF(0.04f), RGB(245,214,108));
+        n64_model(x,y,z,yaw);
+        for (i=-1; i<=1; i+=2) {
+            fix a=i*FIXF(0.17f), b=a+FIXF(0.14f), roof=FIXF(1.51f);
+            n64_quad3d_nc(V(a,roof,FIXF(0.32f)),V(b,roof,FIXF(0.32f)),V(b,roof,FIXF(-0.83f)),V(a,roof,FIXF(-0.83f)),RGB(255,244,211));
+            if (boost) {
+                fix jet=i*FIXF(0.55f), length=FIXF(2.45f)+(n64_sin(FIX(blink*33))>>2);
+                n64_tri3d_nc(V(jet-FIXF(0.16f),FIXF(0.39f),FIXF(-1.75f)),V(jet+FIXF(0.16f),FIXF(0.39f),FIXF(-1.75f)),V(jet,FIXF(0.21f),-length),RGB(75,248,255));
+            }
+        }
+        n64_model(x-FMUL(s,FIXF(1.73f)),y+FIXF(0.33f),z-FMUL(c,FIXF(1.73f)),yaw);
+        n64_box(FIXF(0.84f),FIXF(0.09f),FIXF(0.05f),RGB(24,32,45));
+        for (i=-1; i<=1; i+=2) {
+            fix dx=i*FIXF(0.58f), dz=FIXF(1.74f);
+            n64_model(x+FMUL(dx,c)-FMUL(dz,s),y+FIXF(0.76f),z-FMUL(dx,s)-FMUL(dz,c),yaw);
+            n64_box(FIXF(0.21f), FIXF(0.08f), FIXF(0.05f), RGB(255,210,113));
+        }
+    }
     if (detailed)
         for (i = 0; i < 4; i++) {            /* wheels */
             fix wx = (i & 1) ? FIXF(0.9f) : FIXF(-0.9f), wz = (i & 2) ? FIXF(1.1f) : FIXF(-1.1f);
@@ -191,8 +239,8 @@ static void draw_world(void)
 {
     static fix rz[ROWS + 1], rx[ROWS + 1], ry[ROWS + 1];
     static int shade[ROWS + 1];
-    /* column edges, measured from the road centre: 4 grass tiles, the road, 4 more */
-    static const signed char EDGE[10] = { -34, -26, -18, -10, -4, 4, 10, 18, 26, 34 };
+    /* column edges, measured from the road centre: two verges and the road */
+    static const signed char EDGE[6] = { -34, -11, -4, 4, 11, 34 };
     fix cam_z = car_z - FIX(7), cam_x = car_x, base;
     int i, k, base_row, hor;
 
@@ -208,10 +256,14 @@ static void draw_world(void)
     n64_fog(0, 0, 0); n64_layer(LAYER_GROUND); n64_cull(0);
     for (i = 0; i < 9; i++) {
         fix mx = cam_x + FIX(i * 28 - 112), mz = cam_z + FIX(100 + (i % 3) * 3), w = FIX(22 + (i * 7) % 12);
-        fix top = FIX(13 + (i * 11) % 14);
-        color rock = RGB(96, 118, 160), snow = RGB(236, 242, 250);
-        n64_gtri(V(mx - w, FIX(-4), mz), V(mx, top, mz), V(mx + w, FIX(-4), mz),
-                 n64_mix(rock, HAZE, 120), (i & 1) ? snow : n64_mix(rock, snow, 110), n64_mix(rock, HAZE, 170));
+        fix top = FIX(22 + (i * 11) % 16);
+        Vec3 peak=V(mx,top,mz), ridge=V(mx+w/5,FIX(-4),mz-FIX(9));
+        Vec3 left=V(mx-w,FIX(-4),mz), right=V(mx+w,FIX(-4),mz);
+        Vec3 ice=V(mx+w/14,top*2/3,mz-FIX(3));
+        n64_gtri(left,peak,ridge,HAZE,RGB(81,116,150),RGB(62,101,128));
+        n64_gtri(ridge,peak,right,RGB(55,92,124),RGB(39,70,124),HAZE);
+        n64_gtri(peak,V(mx-w/3,top*2/3,mz-FIX(1)),ice,RGB(255,255,255),RGB(243,242,224),RGB(229,236,254));
+        n64_tri3d(peak,ice,V(mx+w/4,top*3/4,mz-FIX(1)),RGB(183,204,237));
     }
     n64_cull(1);
     n64_fog(HAZE, FIX(30), FIX(74));
@@ -237,9 +289,9 @@ static void draw_world(void)
     n64_layer(LAYER_GROUND);
     for (i = 0; i < ROWS; i++) {
         color c0 = grey(shade[i]), c1 = grey(shade[i + 1]);
-        for (k = 0; k < 9; k++) {
+        for (k = 0; k < 5; k++) {
             fix l = FIX(EDGE[k]), r = FIX(EDGE[k + 1]);
-            n64_tquad(k == 4 ? TEX_ROAD : TEX_GRASS,
+            n64_tquad(k == 2 ? TEX_ROAD : TEX_GRASS,
                       V(rx[i + 1] + l, ry[i + 1], rz[i + 1]), V(rx[i + 1] + r, ry[i + 1], rz[i + 1]),
                       V(rx[i] + r, ry[i], rz[i]), V(rx[i] + l, ry[i], rz[i]), c1, c1, c0, c0);
         }
@@ -262,11 +314,21 @@ static void draw_world(void)
         int row = base_row + i;
         unsigned int h = (unsigned)row * 2654435761u;
         fix z = FIX(row * 3), x = road_x(z), y = ground_y(z);
-        if ((h >> 28) < 6) {
-            fix side = (h & 0x100) ? FIX(1) : FIX(-1);
-            fix d = FIX(8 + (int)((h >> 12) % 16));
-            int big = (int)((h >> 20) & 3);
-            n64_billboard(TEX_TREE, x + FMUL(side, d), y - FIXF(0.2f), z, FIX(5 + big), FIX(7 + big * 2), RGB(128, 128, 128));
+        /* Offset successive rows to break up the roadside silhouette. */
+        for (k=-1; k<=1; k+=2) {
+            int lane=(h >> (k<0 ? 5 : 13)) & 7;
+            fix tx=x+k*FIX(8+lane), height=FIX(3+(lane&3));
+            if (lane==1 || lane==6) continue;
+            if (i>6) {
+                n64_billboard(TEX_PINE,tx,y-FIXF(0.15f),z,FIX(6),height+FIX(3),RGB(128,128,128));
+                continue;
+            }
+            n64_model(tx,y-FIX(1),z,0);
+            n64_taper(FIXF(0.23f),FIXF(0.23f),FIX(3),FIX(1),RGB(50,33,31),RGB(142,99,54));
+            n64_model(tx,y+FIX(1),z,0);
+            n64_taper(FIX(2),FIX(2),height,0,RGB(15,77,77),RGB(127,204,92));
+            n64_model(tx,y+FIX(1)+height/3,z,0);
+            n64_taper(FIXF(1.45f),FIXF(1.45f),height,0,RGB(21,111,85),RGB(177,219,92));
         }
         if (row % 4 == 0 && i < 14) {
             for (k = -1; k <= 1; k += 2) {
@@ -298,13 +360,18 @@ static void draw_world(void)
     {
         fix yaw = FMUL(road_x(car_z + FIX(2)) - road_x(car_z), FIX(20)) + steer * FIX(5);
         draw_shadow(car_x, ground_y(car_z), car_z, FIXF(1.0f), FIXF(1.9f), yaw);
-        draw_car(car_x, car_z, yaw, RGB(226, 44, 40), 1);
+        draw_car(car_x, car_z, yaw, RGB(255,70,21), 1);
     }
 }
 
 static void draw_hud(void)
 {
     int kmh = (speed * 250) >> 16, bar = (speed * 90) / TOP_SPEED, secs = (timer + FPS - 1) / FPS;
+    if (bar>90) bar=90;
+    n64_panel(111,6,98,30,RGB(8,16,48));
+    n64_text(142,10,"TURBO",RGB(132,255,246));
+    n64_rect(115,24,90,6,RGB(30,40,70));
+    if (fuel) n64_grect(115,24,fuel,6,RGB(203,252,255),RGB(19,192,225));
     n64_panel(6, 6, 96, 30, RGB(8, 16, 48));
     n64_text(12, 10, "TIME", RGB(180, 200, 255));
     n64_number(48, 10, (unsigned)secs, secs <= 8 ? RGB(255, 110, 90) : RGB(255, 255, 255));
@@ -335,11 +402,11 @@ int main(void)
         if (state == TITLE) {
             update(0, 0);
             draw_world();
-            n64_text_big(46, 40, 3, "POLE BENDER", RGB(255, 226, 80));
-            n64_text(88, 72, "A CHECKPOINT ROAD RACE", RGB(255, 255, 255));
-            /* a slow pulse, not a blink */
-            n64_text(110, 196, "PRESS START", n64_mix(RGB(255, 255, 255), RGB(110, 140, 200), (n64_sin(FIX(blink * 4)) >> 9) + 128));
-            if (start) { reset_race(); state = RACE; }
+            n64_logo(21,4,"ALPINE RUSH",RGB(255,255,233),RGB(255,92,34));
+            n64_panel(54,192,212,34,RGB(10,28,54));
+            n64_text(79,199,"A GAS    B BRAKE    Z TURBO",RGB(255,255,255));
+            n64_text(127,213,"PRESS START",n64_mix(RGB(255,255,255),RGB(255,92,34),128+(n64_sin(FIX(n64_frame*4))>>9)));
+            if (start) { n64_cue(880); reset_race(); state = RACE; }
         } else if (state == RACE) {
             update(pad, 1);
             draw_world();
@@ -353,7 +420,12 @@ int main(void)
             n64_text(84, 106, "DISTANCE", RGB(180, 200, 255));  n64_number(160, 106, (unsigned)F2I(car_z), RGB(255, 255, 255));
             n64_text(84, 122, "BEST", RGB(180, 200, 255));      n64_number(160, 122, (unsigned)dist_best, RGB(255, 230, 90));
             n64_text(92, 148, "START TO RACE AGAIN", RGB(255, 255, 255));
-            if (start) { reset_race(); state = RACE; }
+            if (start) { n64_cue(880); reset_race(); state = RACE; }
+        }
+        /* Lead in Hz. The bass follows the first note of each bar. */
+        {
+            static const unsigned short song[16] = { 294, 0, 440, 587, 523, 440, 349, 392, 294, 349, 440, 0, 523, 494, 440, 330 };
+            n64_music(song, 3);
         }
         prev_pad = pad;
         n64_flip();

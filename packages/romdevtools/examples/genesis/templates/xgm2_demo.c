@@ -29,8 +29,8 @@ extern const u8 music_xgm[];
  * black void (text alone on black reads as "blank" to a human). Colour
  * index 4 field with a colour-5 frame - both set below. */
 static const u32 tile_bg[8] = {
-    0x44444444, 0x45555554, 0x45000054, 0x45000054,
-    0x45000054, 0x45000054, 0x45555554, 0x44444444,
+    0x44444444, 0x44444444, 0x44444444, 0x44444444,
+    0x44444444, 0x44444444, 0x44444444, 0x55555555,
 };
 
 #define T_BG (TILE_USER_INDEX + 0)
@@ -41,8 +41,8 @@ int main(bool hard) {
     /* Plane-B backdrop colours (palette 1) + a tiled backdrop so the
      * music-demo title screen has a visible background behind the text.
      * Plane A (the font) draws above plane B, so the text reads on top. */
-    PAL_setColor(16 + 4, 0x0840); /* dark green field */
-    PAL_setColor(16 + 5, 0x0C60); /* lighter frame    */
+    PAL_setColor(16 + 4, 0x0420); /* dark green field */
+    PAL_setColor(16 + 5, 0x0642); /* lighter frame    */
     VDP_loadTileData(tile_bg, T_BG, 1, DMA);
     for (u16 cy = 0; cy < 28; cy++)
         for (u16 cx = 0; cx < 40; cx++)
@@ -52,7 +52,8 @@ int main(bool hard) {
     VDP_drawText("XGM2 MUSIC DEMO",        12, 10);
     VDP_drawText("ROMDEV / SGDK",          10, 12);
     VDP_drawText("PSG ARPEGGIO (CC0)",     10, 14);
-    VDP_drawText("PLAYING...",             14, 17);
+    VDP_drawText("START PAUSE   A RESTART", 8, 19);
+    VDP_drawText("PLAYING", 16, 17);
 
     /* Boot the XGM2 driver. TRUE = wait for the Z80 to signal ready
      * before returning - safest default; takes a few frames. */
@@ -66,7 +67,31 @@ int main(bool hard) {
      * queue flush, joypad scan, sprite engine commit, and crucially
      * the XGM2 driver sync tick. Music keeps playing without further
      * 68000 intervention. */
+    u16 previous = 0, clock = 0;
+    bool paused = FALSE;
     while (TRUE) {
+        u16 pad = JOY_readJoypad(JOY_1);
+        u16 pressed = pad & ~previous;
+        previous = pad;
+        if (pressed & BUTTON_START) {
+            paused = !paused;
+            if (paused) XGM2_pause();
+            else XGM2_resume();
+        }
+        if (pressed & (BUTTON_A | BUTTON_C)) {
+            paused = FALSE;
+            clock = 0;
+            XGM2_play(music_xgm);
+        }
+        if (pressed) VDP_drawText(paused ? "PAUSED " : "PLAYING", 16, 17);
+        /* Animate a marquee from the playback clock. */
+        if (!paused && !(clock++ & 3)) {
+            for (u16 i = 0; i < 24; ++i) {
+                u16 h = ((i*7 + (clock >> 2)) & 7);
+                VDP_drawText(" ", 8+i, 3 + ((h+7)&7)/2);
+                VDP_drawText("*", 8+i, 3 + h/2);
+            }
+        }
         SYS_doVBlankProcess();
     }
     return 0;

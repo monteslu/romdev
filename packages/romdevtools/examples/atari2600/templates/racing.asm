@@ -42,7 +42,8 @@
 ; CONTROLS (documented for players and for the fork README):
 ;   Title:  fire on JOYSTICK 0 (or console RESET) starts the game
 ;   Play:   joystick 0 LEFT/RIGHT steers your car across the road; survive
-;           the descending traffic. The longer you last the FASTER it gets
+;           the descending traffic. Hold fire for turbo.
+;           The longer you last the FASTER it gets
 ;           (the centre dashes crawl faster, the traffic descends faster);
 ;           console RESET returns to the title
 ;   A crash flashes the screen and ends the run. Your DISTANCE this run is
@@ -147,8 +148,8 @@ HSBUF     = $A6         ; 6 rows: hi-score, packed
 
 COL_CAR   = $1E         ; yellow player car
 COL_RIVAL = $46         ; red rival car (also colours the M0 hazard)
-COL_ROAD  = $0E         ; white road markings (edges + centre dash)
-COL_TARMAC = $00        ; black tarmac background
+COL_ROAD  = $9C         ; ice-blue road markings (edges + centre dash)
+COL_TARMAC = $80        ; midnight asphalt
 DIST_PERIOD = 8         ; frames per +1 distance at SPEED 1 (faster = more)
 
 START:
@@ -202,7 +203,11 @@ MAIN:
   LDA #43
   STA TIM64T
 
-  JSR frame_logic       ; all game thinking happens in the blanked region
+  JSR frame_logic
+  LDA STATE
+  BEQ .noPosition
+  JSR position_objects
+.noPosition:
 
   ; burn whatever VBLANK time the logic didn't use
 .vbwait:
@@ -337,13 +342,21 @@ logic_play:
 
   ; ── GAME LOGIC (clay) - road MOTION. No scroll hardware exists, so the
   ; centre-line dash phase crawls every frame: subtract SPEED from SCROLL
-  ; and wrap mod 8. The kernel reads (Y + SCROLL) & 8 to decide whether a
+  ; and wrap mod 16. The kernel reads (Y + SCROLL) & 8 to decide whether a
   ; dash is lit on each line - so as SCROLL counts down, the lit bands
   ; appear to march DOWN the screen toward you = forward speed.
+  ; Hold Fire for a turbo pass. The extra speed earns distance faster.
+  LDX SPEED
+  BIT INPT4
+  BMI .coast
+  INX
+  INC TICK
+.coast:
+  STX TMP
   LDA SCROLL
   SEC
-  SBC SPEED
-  AND #$07
+  SBC TMP
+  AND #$0F
   STA SCROLL
 
   ; crash-flash countdown (cosmetic; the crash itself ends the run below)
@@ -358,7 +371,7 @@ logic_play:
   ; lane and bump distance - you survived a car.
   LDA E1_Y
   SEC
-  SBC SPEED
+  SBC TMP
   STA E1_Y
   CMP #20              ; passed the bottom of the road?
   BCS .e1ok
@@ -374,7 +387,7 @@ logic_play:
   ; hazard M0 descends a touch faster (SPEED + 1) and recycles likewise.
   LDA E2_Y
   SEC
-  SBC SPEED
+  SBC TMP
   SEC
   SBC #1
   STA E2_Y
@@ -655,6 +668,35 @@ audio_tick:             ; called once per frame, every state
   LDA #0
   STA AUDV0             ; sfx finished → silence voice 0
 .at1:
+  ; Keep voice 0 free for impacts. Voice 1 picks a note every
+  ; sixteen frames and releases it early to separate repeated notes.
+  LDA STATE
+  CMP #1
+  BNE .jingle
+  LDA FRAME
+  AND #15
+  BNE .staccato
+  LDA FRAME
+  LSR
+  LSR
+  LSR
+  LSR
+  TAX
+  LDA PLAY_TUNE,X
+  STA AUDF1
+  LDA #4
+  STA AUDC1
+  LDA #3
+  STA AUDV1
+  RTS
+.staccato:
+  CMP #9
+  BNE .holdNote
+  LDA #0
+  STA AUDV1
+.holdNote:
+  RTS
+.jingle:
   LDA TUNE_LEFT
   BEQ .at2
   DEC TUNE_LEFT
@@ -744,8 +786,6 @@ position_objects:
 ; VBLANK - the kernel only READS it; never animate inside a kernel.
 ; ──────────────────────────────────────────────────────────────────────
 play_kernel:
-  ; positioning runs first, inside the still-blanked region
-  JSR position_objects
 
   LDA #COL_TARMAC
   STA COLUBK
@@ -781,8 +821,10 @@ play_kernel:
   ; transition: clear the bar, switch the TIA to the road. CTRLPF bit0
   ; (reflect) MIRRORS the 20-pixel playfield so the left rail draws a
   ; matching right rail for free - the road is symmetric. COLUPF = the
-  ; white road markings; COLUBK = black tarmac.
+  ; blue road markings; COLUBK = dark tarmac.
   STA WSYNC
+  LDA #0
+  STA PF1
   LDA #$01
   STA CTRLPF           ; reflect mode: symmetric rails
   LDA #COL_ROAD
@@ -797,7 +839,7 @@ play_kernel:
   STA WSYNC
   ; Road EDGES: PF0 high nibble bit4 is the leftmost visible PF pixel; one
   ; rail bar there, mirrored by reflect to the right edge. Constant rails.
-  LDA #%00010000
+  LDA #%01010000
   STA PF0
   ; Centre DASH via PF2 - lit on some line groups, phased by SCROLL so the
   ; lit bands crawl DOWN the screen (forward motion). (Y + SCROLL) & 8.
@@ -813,12 +855,13 @@ play_kernel:
   LDA #0
   STA PF2
 .dashdone:
-  ; Player car: 8 rows in the bottom band (Y in [22,30)).
+  ; Player car: 8 rows in the bottom band (Y in [22,38)).
   TYA
   SEC
   SBC #22
-  CMP #8
+  CMP #16
   BCS .noPlayer
+  LSR
   TAX
   LDA CAR,X
   STA GRP0
@@ -833,8 +876,9 @@ play_kernel:
   TYA
   SEC
   SBC E1_Y
-  CMP #8
+  CMP #16
   BCS .noRival
+  LSR
   TAX
   LDA CAR,X
   STA GRP1
@@ -843,11 +887,11 @@ play_kernel:
   LDA #0
   STA GRP1
 .rivalDone:
-  ; Hazard M0: enabled for 4 rows at E2_Y (0..3 from its top).
+  ; Hazard M0: eight lines at E2_Y.
   TYA
   SEC
   SBC E2_Y
-  CMP #4
+  CMP #8
   BCS .noHaz
   LDA #2
   STA ENAM0
@@ -1034,6 +1078,8 @@ DIGITS:
 
 ; Title jingle (voice 1, AUDC $04 square; AUDF divider - LOWER = higher
 ; pitch; 10 frames per note; $FF terminates). The table IS the song.
+PLAY_TUNE:
+  .byte 15,15,11,7,15,11,15,9,17,17,12,8,17,12,17,11
 TITLE_TUNE:
   .byte $0F,$0C,$09,$0C,$0F,$13,$0F,$0C,$FF
 ; Game-over tune: a falling figure.
@@ -1044,14 +1090,14 @@ OVER_TUNE:
 ; 8 rows: a forward-view car silhouette (cabin + body + wheels), drawn for
 ; the player via P0 and for the rival via P1 (same bitmap, different color).
 CAR:
+  .byte %11111111
+  .byte %10111101
+  .byte %11111111
+  .byte %00100100
   .byte %00111100
-  .byte %01111110
-  .byte %01011010
-  .byte %01111110
-  .byte %11111111
-  .byte %11111111
-  .byte %01011010
-  .byte %01111110
+  .byte %11100111
+  .byte %10111101
+  .byte %00111100
 
 ; ── THE TITLE BANNER ──────────────────────────────────────────────────
 ; 40-pixel-wide artwork, 7 rows per word, drawn by the asymmetric-playfield

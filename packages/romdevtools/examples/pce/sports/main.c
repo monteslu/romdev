@@ -188,11 +188,20 @@ static void make_net_tile(u16 *t) {
     }
 }
 
-/* one-colour 16x16 sprite cell from a 16-row mask (colour = plane0 → index 1) */
+/* shaded 16x16 sprite cell from a 16-row mask (colour = plane0 → index 1) */
 static void make_sprite16(u16 vram, const u16 *mask) {
     u8 r;
     for (r = 0; r < 64; ++r) spr_buf[r] = 0;
     for (r = 0; r < 16; ++r) spr_buf[r] = mask[r];   /* plane 0 → colour 1 */
+    /* A one-pixel top-left bevel and a bottom-right shade. The mask
+     * remains the silhouette. Plane 1 marks the edge, so pixels use
+     * index 2 for highlights or 3 for the shaded rim. */
+    for (r = 0; r < 16; ++r) {
+        u16 light = mask[r] & ~((mask[r] >> 1) & (r ? mask[r - 1] : 0));
+        u16 dark = mask[r] & ~((mask[r] << 1) & (r < 15 ? mask[r + 1] : 0));
+        spr_buf[r] &= ~light;
+        spr_buf[r + 16] = light | dark;
+    }
     load_tiles(vram, spr_buf, 64);
 }
 
@@ -281,6 +290,7 @@ static void paint_court(void) {
             else if (r == 2 || r == 27)   e = rail;   /* top/bottom rails      */
             else if (c == 1 || c == 30)   e = rail;   /* sidelines             */
             else if (c == 16 && r > 2 && r < 27) e = net;  /* centre net       */
+            else if ((c / 4) & 1)         e = BAT_ENTRY(2, FLOOR_VRAM);
             else                          e = floor;  /* court surface         */
             VDC_DATA_LO = (u8)(e & 0xFF);
             VDC_DATA_HI = (u8)(e >> 8);
@@ -343,7 +353,10 @@ static const u16 NOTE_DIV[17] = {
 /* 16 melody steps + 8 bass steps (one bass note per 2 melody steps) */
 static const u8 MEL_TITLE[16] = { G4,B4,D5,G4, E4,G4,B4,E4, A4,C5,E5,A4, D5,B4,G4,D4 };
 static const u8 BAS_TITLE[8]  = { G3,G3, C3,C3, A2N,A2N, D4,D4 };
-static const u8 MEL_PLAY[16]  = { E4,G4,E4,A4, G4,E4,D4,E4, C4,E4,G4,C5, B4,G4,E4,R  };
+static const u8 MEL_PLAY[32] = {
+    E4,G4,E4,A4, G4,E4,D4,E4, C4,E4,G4,C5, B4,G4,E4,R ,
+    E4,R,G4,C5, E5,C5,G4,R, D4,F4,A4,C5, B4,G4,D4,R
+};
 static const u8 BAS_PLAY[8]   = { A2N,A2N, C3,C3, G3,G3, A2N,A2N };
 static const u8 MEL_OVER[16]  = { C5,R,G4,R, E4,R,C4,R, D4,R,E4,R, G4,R,R,R };
 
@@ -366,8 +379,8 @@ static void music_tick(void) {
     if (music_timer == 0) {
         mel = (music_song == ST_PLAY) ? MEL_PLAY
             : (music_song == ST_OVER) ? MEL_OVER : MEL_TITLE;
-        n = mel[music_step & 15];
-        if (n != R) psg_tone(5, NOTE_DIV[n], 26);
+        n = mel[music_step & (music_song == ST_PLAY ? 31 : 15)];
+        if (n != R) psg_tone(5, NOTE_DIV[n], (music_step & 3) ? 22 : 26);
         else psg_off(5);
         if (music_song != ST_OVER) {       /* the result jingle has no bass    */
             n = ((music_step & 1) == 0)
@@ -383,6 +396,9 @@ static void music_tick(void) {
             psg_off(5);
         }
     }
+    /* Short gaps between the lead notes leave room for the bass. */
+    if (music_timer == 5) psg_off(5);
+    if (!(music_step & 1) && music_timer == 4) psg_off(4);
     ++music_timer;
     if (music_timer >= 9) music_timer = 0;
 }
@@ -559,10 +575,15 @@ void main(void) {
      * disp_enable() also sets the VBlank IRQ bit - without it waitvsync()
      * never returns and the game freezes on its first frame. */
     /* BG sub-pal 0: court (floor/rail/net/band). BG sub-pal 1: HUD/text white. */
+    /* Highlights and deep rim colours for three sprite palettes. */
+    vce_set_color(258, PCE_RGB(7,7,7)); vce_set_color(259, PCE_RGB(1,2,5));
+    vce_set_color(274, PCE_RGB(7,7,7)); vce_set_color(275, PCE_RGB(5,2,1));
+    vce_set_color(290, PCE_RGB(7,7,7)); vce_set_color(291, PCE_RGB(4,0,2));
     vce_set_color(0,   PCE_RGB(0, 1, 0));   /* backdrop: dark green          */
-    vce_set_color(1,   PCE_RGB(0, 4, 1));   /* court floor green             */
+    vce_set_color(1,   PCE_RGB(0, 4, 3));   /* court floor green             */
     vce_set_color(2,   PCE_RGB(7, 7, 7));   /* rails / net: white            */
     vce_set_color(3,   PCE_RGB(1, 2, 1));   /* HUD band: dark green-grey     */
+    vce_set_color(33, PCE_RGB(0,3,2));
     vce_set_color(17,  PCE_RGB(7, 7, 7));   /* pal1 text: white              */
     /* sprite sub-palettes (256 + pal*16 + index) - P1 cyan, P2 red, pulse
      * yellow, each on its own sub-palette so the paddles read as two sides. */
@@ -653,14 +674,14 @@ void main(void) {
         if (bdx < 0
             && bx <= PADDLE_X1 + 12 && bx + PULSE_SIZE >= PADDLE_X1
             && by + PULSE_SIZE > p1y && by < p1y + PADDLE_H) {
-            bdx = (s8)(-bdx);
+            bdx = (pad1 & PCE_JOY_I) ? 4 : 2;  /* press I to smash */
             bx = PADDLE_X1 + 12;
             deflect(p1y);
         }
         if (bdx > 0
             && bx + PULSE_SIZE >= PADDLE_X2 && bx <= PADDLE_X2 + 12
             && by + PULSE_SIZE > p2y && by < p2y + PADDLE_H) {
-            bdx = (s8)(-bdx);
+            bdx = (pad2 & PCE_JOY_I) ? -4 : -2;
             bx = (s16)(PADDLE_X2 - PULSE_SIZE);
             deflect(p2y);
         }

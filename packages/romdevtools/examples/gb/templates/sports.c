@@ -108,25 +108,25 @@
  * Each 8x8 tile = 16 bytes, 2 bytes per row (low plane then high plane); a
  * pixel's 2-bit value = (hi<<1)|lo indexes the DMG palette BGP (BG) or
  * OBP0/OBP1 (OBJ). With BGP=$E4 below: 0=white, 1=light, 2=dark, 3=black. */
-static const uint8_t tile_paddle[16] = {     /* solid block; OBP picks shade */
-    0xFF,0xFF, 0xFF,0xFF, 0xFF,0xFF, 0xFF,0xFF,
-    0xFF,0xFF, 0xFF,0xFF, 0xFF,0xFF, 0xFF,0xFF,
+static const uint8_t tile_paddle[16] = {
+    0xC3, 0xFF, 0xC1, 0xBF, 0xC1, 0xBF, 0xFD, 0xBF,
+    0xC1, 0xBF, 0xC1, 0xBF, 0xC1, 0xBF, 0xFF, 0xFF,
 };
-static const uint8_t tile_ball[16] = {       /* round pip, bright core      */
-    0x3C,0x3C, 0x7E,0x42, 0xFF,0x81, 0xFF,0x81,
-    0xFF,0x81, 0xFF,0x81, 0x7E,0x42, 0x3C,0x3C,
+static const uint8_t tile_ball[16] = {
+    0x3C, 0x3C, 0x7E, 0x42, 0xFF, 0x81, 0xFF, 0x81,
+    0xFD, 0x83, 0xF9, 0x87, 0x42, 0x7E, 0x3C, 0x3C,
 };
-static const uint8_t tile_floor[16] = {      /* faint dither (never flat)   */
-    0x00,0x00, 0x22,0x00, 0x00,0x00, 0x88,0x00,
-    0x00,0x00, 0x22,0x00, 0x00,0x00, 0x88,0x00,
+static const uint8_t tile_floor[16] = {
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
 };
-static const uint8_t tile_rail[16] = {       /* solid rail (top/bottom)     */
-    0xFF,0xFF, 0xFF,0xFF, 0xFF,0xFF, 0xFF,0xFF,
-    0xFF,0xFF, 0xFF,0xFF, 0xFF,0xFF, 0xFF,0xFF,
+static const uint8_t tile_rail[16] = {
+    0xFF, 0x00, 0x00, 0xFF, 0x7E, 0xFF, 0x7E, 0xFF,
+    0x7E, 0x81, 0x00, 0xFF, 0xFF, 0xFF, 0x00, 0x00,
 };
-static const uint8_t tile_net[16] = {        /* dashed vertical net segment */
-    0x18,0x18, 0x18,0x18, 0x00,0x00, 0x00,0x00,
-    0x18,0x18, 0x18,0x18, 0x00,0x00, 0x00,0x00,
+static const uint8_t tile_net[16] = {
+    0x00, 0x18, 0x00, 0x18, 0x00, 0x18, 0x00, 0x18,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
 };
 
 /* ── GAME LOGIC (clay - reshape freely) ── 1bpp font (same glyph set as the
@@ -303,56 +303,69 @@ static void sfx_lose(void) {        /* falling - CPU took the match */
     sfx_go(2);
 }
 
-/* ── GAME LOGIC (clay - reshape freely) ── background music.
- * A looping square-wave lead on channel 1 (SFX live on channel 2, so they
- * mix and the effects cut through the music). music_tick() plays one melody
- * step every 12 frames, re-triggering ch1 at a steady volume. Toggle on/off
- * with SELECT - defaults ON.
- *
- * The melody is the GB 11-bit period split into low/high BYTE arrays (NR13 +
- * NR14 low 3 bits) - period p ⇒ freq 131072/(2048-p). hi == 0xFF marks a
- * rest. Arpeggios over a C - Am - F - G chord loop, 8 steps each. */
-static const uint8_t mel_lo[32] = {
-    0x06,0x39,0x59,0x83, 0x59,0x39,0x06,0x00,   /* C E G C6 G E C  - */
-    0xD6,0x06,0x39,0x6B, 0x39,0x06,0xD6,0x00,   /* A C E A5 E C A  - */
-    0x88,0xD6,0x06,0x44, 0x06,0xD6,0x88,0x00,   /* F A C F5 C A F  - */
-    0xB2,0xF7,0x21,0x59, 0x21,0xF7,0xB2,0x00,   /* G B D G5 D B G  - */
+/* GAME LOGIC - Eight bars of eighth notes. Pulse 1 plays the melody,
+ * leaving pulse 2 to effects. Channel 3 plays a rounded bass, half the
+ * clock rate of pulse. Period = 2048 - clock / Hz. Zero lets a note decay. */
+static const uint16_t tune[64] = {
+  1825,    0, 1860,    0, 1899, 1825,    0, 1798,
+  1849,    0, 1881,    0, 1849, 1798,    0, 1881,
+  1915,    0, 1825,    0, 1881,    0, 1915, 1825,
+  1899,    0, 1849,    0, 1899, 1798,    0, 1849,
+  1825,    0, 1860,    0, 1899,    0, 1798, 1825,
+  1849,    0, 1798, 1881,    0, 1798,    0, 1915,
+  1881,    0, 1825, 1915,    0, 1881, 1915, 1825,
+  1899,    0, 1798,    0, 1849,    0, 1798, 1899,
 };
-static const uint8_t mel_hi[32] = {             /* high 3 bits; 0xFF = rest */
-    0x07,0x07,0x07,0x07, 0x07,0x07,0x07,0xFF,
-    0x06,0x07,0x07,0x07, 0x07,0x07,0x06,0xFF,
-    0x06,0x06,0x07,0x07, 0x07,0x06,0x06,0xFF,
-    0x06,0x06,0x07,0x07, 0x07,0x06,0x06,0xFF,
-};
-static uint8_t music_on;
-static uint8_t music_idx;
-static uint8_t music_timer;
+static const uint16_t bass[8] = { 1155, 1046, 1379, 1452, 1155, 1046, 1379, 1452 };
+static uint8_t music_on = 1, music_pos, music_timer;
 
-static void music_note(uint8_t idx) {
-    uint8_t hi = mel_hi[idx];
-    if (hi == 0xFF) { NR12 = 0x00; NR14 = 0x80; return; }   /* rest: silence ch1 */
-    NR10 = 0x00;                        /* no sweep */
-    NR11 = 0x80;                        /* 50% duty, no length counter */
-    NR12 = 0x90;                        /* volume 9, no envelope (steady lead) */
-    NR13 = mel_lo[idx];
-    NR14 = (uint8_t)(0x80 | hi);        /* trigger + freq high bits */
+static void music_init(void) {
+  static const uint8_t wave[16] = {
+    0x89,0xBC,0xDE,0xEF,0xFF,0xED,0xCB,0xA9,
+    0x87,0x54,0x32,0x11,0x00,0x12,0x34,0x67
+  };
+  volatile uint8_t *dst = (volatile uint8_t *)0xFF30;
+  uint8_t i;
+  NR30 = 0;  /* wave RAM is only safe to edit with its DAC off */
+  for (i = 0; i < 16; i++) *dst++ = wave[i];
 }
 
 static void music_tick(void) {
-    if (!music_on) return;
-    if (music_timer == 0) {
-        music_note(music_idx);
-        music_timer = 12;
-        if (++music_idx >= 32) music_idx = 0;
-    }
-    music_timer--;
+  uint16_t n;
+  uint8_t beat = music_pos & 7;
+  if (!music_on) return;
+  if (music_timer) { --music_timer; return; }
+  music_timer = 11;
+  n = tune[music_pos];
+  if (n) {
+    NR11 = (beat & 1) ? 0x40 : 0x80;
+    NR12 = (beat & 1) ? 0x62 : 0x83;
+    NR13 = (uint8_t)n;
+    NR14 = (uint8_t)(0x80 | (n >> 8));
+  }
+  if (beat == 0 || beat == 3 || beat == 4 || beat == 6) {
+    n = bass[music_pos >> 3];
+    if (beat == 3) n = 1024 + (n >> 1); /* octave pickup */
+    NR30 = 0x80;
+    NR31 = (beat & 1) ? 220 : 180;
+    NR32 = 0x40;
+    NR33 = (uint8_t)n;
+    NR34 = (uint8_t)(0xC0 | (n >> 8));
+  }
+  /* Snare on beats two and four. Let a crash finish before using noise. */
+  if (!(NR52 & 8) && (beat & 3)) {
+    NR41 = (beat & 1) ? 59 : 48;
+    NR42 = (beat & 1) ? 0x21 : 0x51;
+    NR43 = (beat & 1) ? 0x14 : 0x44;
+    NR44 = 0xC0;
+  }
+  music_pos = (music_pos + 1) & 63;
 }
 
 static void music_toggle(void) {
-    music_on = (uint8_t)(!music_on);
-    music_idx = 0;
-    music_timer = 0;
-    if (!music_on) { NR12 = 0x00; NR14 = 0x80; }   /* kill the lead immediately */
+  music_on = !music_on;
+  music_timer = music_pos = 0;
+  if (!music_on) { NR12 = 0; NR30 = 0; }
 }
 
 /* ── rendering ─────────────────────────────────────────────────────── */
@@ -589,11 +602,19 @@ static void blit_on(void)  {
 /* ── GAME LOGIC (clay - reshape freely) ── paint the static court (LCD off):
  * floor everywhere, top/bottom rails, a dashed centre net. Rows 0-16 are the
  * 136-px play area; the window HUD owns the bottom 8 px. */
+static const uint8_t tile_crowd[16] = {
+    0x30, 0x00, 0x78, 0x32, 0x48, 0x30, 0x30, 0x00,
+    0x04, 0x78, 0x86, 0x48, 0x00, 0xCE, 0x00, 0x00,
+};
 static void draw_court(void) {
     uint8_t x, y;
     for (y = 0; y < 18; y++)
         for (x = 0; x < 20; x++) set_cell(x, y, T_FLOOR);
+    upload_tile(6, tile_crowd);
     for (x = 0; x < 20; x++) {
+        set_cell(x, 0, 6);
+        set_cell(x, 1, 6);
+        set_cell(x, 16, 6);
         set_cell(x, 2, T_RAIL);      /* top rail    (y = 16) */
         set_cell(x, 15, T_RAIL);     /* bottom rail (y = 120) */
     }
@@ -602,18 +623,43 @@ static void draw_court(void) {
 }
 
 /* ── GAME LOGIC (clay - reshape freely) ── title screen: court backdrop +
- * name + prompt + the no-2P note. */
+ * name, start prompt and smash control. */
+/* LCD off. Stretch the fork's title glyphs into spare tiles 64..95.
+ * A one-pixel cast shadow uses shade 1 and the lower face uses shade 2. */
+static void marquee(uint8_t row) {
+  const char *name = GAME_TITLE;
+  uint8_t x = (20 - (sizeof(GAME_TITLE) - 1)) / 2;
+  uint8_t id = 64, y, bits, last, shade;
+  volatile uint8_t *dst = (volatile uint8_t *)0x8400;
+  while (*name) {
+    volatile uint8_t *src = (volatile uint8_t *)(0x8000 + 16u * font_slot(*name++));
+    last = 0;
+    for (y = 0; y < 16; y++) {
+      bits = y < 14 ? src[y & 14] : 0;
+      shade = (last >> 1) & ~bits;
+      *dst++ = shade | ((y >= 8 && y < 13) ? 0 : bits);
+      *dst++ = bits;
+      last = bits;
+    }
+    BG_MAP_0[(uint16_t)row * 32 + x] = id++;
+    BG_MAP_0[(uint16_t)(row + 1) * 32 + x] = id++;
+    ++x;
+  }
+}
+
 static void draw_title(void) {
     draw_court();
-    draw_text((uint8_t)((20 - (sizeof(GAME_TITLE) - 1)) / 2), 4, GAME_TITLE);
+    marquee(3);
     draw_text(4, 6, "PRESS START");
     draw_text(5, 8, "1P VS CPU");
-    draw_text(3, 10, "NO LINK 2P");
+    draw_text(3, 11, "TAP A TO SMASH");
 }
 
 /* ── GAME LOGIC (clay - reshape freely) ── serve: ball to centre, toward
  * the chosen side; alternate the vertical angle each serve. */
+static uint8_t smash, recovery;
 static void serve_ball(uint8_t to_left) {
+    smash = recovery = 0;
     bx = SCREEN_W / 2 - BALL_SIZE / 2;
     by = (COURT_TOP + COURT_BOT) / 2 - BALL_SIZE / 2;
     bdx = to_left ? -2 : 2;
@@ -704,7 +750,7 @@ static void score_point(uint8_t for_p1) {
  * frozen during the post-point serve pause; the CPU moves at half the
  * player's top speed with a dead zone so it's beatable; collisions are
  * direction-gated so the ball can't double-hit a paddle. */
-static void update_play(uint8_t pad) {
+static void update_play(uint8_t pad, uint8_t prev) {
     int16_t target;
 
     random8();                       /* tick the noise source every frame */
@@ -720,6 +766,14 @@ static void update_play(uint8_t pad) {
 
     /* Ball update (frozen during the serve pause). */
     if (serve_timer > 0) { --serve_timer; return; }
+    /* Tap A just before contact. A miss leaves the paddle cooling down. */
+    if (recovery) --recovery;
+    if (smash) --smash;
+    if ((pad & PAD_A) && !(prev & PAD_A) && !recovery) {
+        smash = 10;
+        recovery = 48;
+        sfx_rail();
+    }
     bx += bdx;
     by += bdy;
 
@@ -734,11 +788,18 @@ static void update_play(uint8_t pad) {
         bdx = -bdx;
         bx = PADDLE_X1 + 8;
         deflect(p1y);
+        if (smash) {
+            bdx = 4;
+            if (pad & PAD_UP) bdy = -2;
+            if (pad & PAD_DOWN) bdy = 2;
+            smash = 0;
+            sfx_point();
+        }
     }
     if (bdx > 0
         && bx + BALL_SIZE >= PADDLE_X2 && bx <= PADDLE_X2 + 8
         && by + BALL_SIZE > cpuy && by < cpuy + PADDLE_H) {
-        bdx = -bdx;
+        bdx = -2;
         bx = PADDLE_X2 - BALL_SIZE;
         deflect(cpuy);
     }
@@ -762,9 +823,10 @@ void main(void) {
     lcd_init_default();
     enable_vblank_irq();
     sound_init();
+    music_init();
     oam_dma_init_hram();
     oam_clear();
-    music_on = 1;          /* background music on by default (SELECT toggles) */
+    wait_vblank();
     LCDC = 0;
     WY = WINY;             /* window HUD strip: bottom 8 pixel rows */
     WX = 7;                /* WX is offset by 7 - this is the left edge */
@@ -810,7 +872,7 @@ void main(void) {
             if (((pad & PAD_START) && !(prev & PAD_START))
                 || ((pad & PAD_A) && !(prev & PAD_A))) enter_play();
         } else if (state == ST_PLAY) {
-            update_play(pad);
+            update_play(pad, prev);
         } else { /* ST_OVER - START/A returns to the title (shows the record) */
             if (((pad & PAD_START) && !(prev & PAD_START))
                 || ((pad & PAD_A) && !(prev & PAD_A))) enter_title();

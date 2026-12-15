@@ -15,8 +15,8 @@
  *   GAME LOGIC (clay) - enemy patterns, scoring, tuning, art: reshape freely.
  *
  * What depends on what:
- *   gba_sfx.{h,c} - PSG sound: sfx_tone/sfx_noise one-shots + the music loop
- *     (sfx_music_tick once per frame - forget it and the game is silent).
+ *   arcade.h - OBJ display lettering and a two-bar PSG pattern. Call
+ *     groove each frame. gba_sfx.{h,c} supplies one-shot effects.
  *   libtonc (the build links it) - VBlankIntrWait/key_poll/OAM/TTE.
  *
  * HANDHELD, SO SINGLE-PLAYER ONLY (note): 2P on GBA means a link
@@ -29,7 +29,7 @@
  */
 
 #include <tonc.h>
-#include "gba_sfx.h"
+#include "arcade.h"
 
 /* The title screen renders this - examples({op:'fork'}) stamps your game's
  * name here automatically. Keep it ≤16 chars of A-Z 0-9 space dash. */
@@ -51,9 +51,9 @@
 #define SLOT_ENEMY  7
 #define SLOT_BOSS   13
 
-#define TILE_SHIP   1
+#define TILE_SHIP   4
 #define TILE_BULLET 2
-#define TILE_ENEMY  3
+#define TILE_ENEMY  8
 #define TILE_BOSS   16   /* 32x32 4bpp = 16 tiles, ids 16..31 */
 
 #define START_LIVES 3
@@ -61,17 +61,29 @@
 
 /* 4bpp sprite tiles (8 rows × 32 bits each = 32 bytes). Each nibble is a
  * palette index within the sprite's palbank. Index 0 = transparent. */
-static const u32 tile_ship[8] = {
-    0x00011000, 0x00011000, 0x00111100, 0x00111100,
-    0x01111110, 0x01111110, 0x11111111, 0x11000011,
+static const u32 tile_ship[32] = {
+    0x10000000, 0x41000000, 0x41000000, 0x24100000,
+    0x24100100, 0x52410100, 0x52241200, 0x54141410,
+    0x00000001, 0x00000014, 0x00000014, 0x00000142,
+    0x00100142, 0x00101425, 0x00214225, 0x01414145,
+    0x44411410, 0x14412241, 0x41441221, 0x55255142,
+    0x15516055, 0x20026000, 0x00006000, 0x00000000,
+    0x01411444, 0x14221441, 0x12214414, 0x24155255,
+    0x55061551, 0x00062002, 0x00060000, 0x00000000,
 };
 static const u32 tile_bullet[8] = {
-    0x00022000, 0x00022000, 0x00222200, 0x00222200,
-    0x00222200, 0x00222200, 0x00022000, 0x00022000,
+    0x00022000, 0x00211200, 0x00211200, 0x00211200,
+    0x00011000, 0x00022000, 0x00022000, 0x00022000,
 };
-static const u32 tile_enemy[8] = {
-    0x33000033, 0x03333330, 0x33333333, 0x33033033,
-    0x33333333, 0x03333330, 0x30000003, 0x03000030,
+static const u32 tile_enemy[32] = {
+    0x00000000, 0x00000090, 0x99900970, 0x78899A70,
+    0x777877A0, 0x8BBAAA00, 0x88BB7900, 0xBBA78790,
+    0x00000000, 0x09000000, 0x07900999, 0x07A99887,
+    0x0A778777, 0x00AAABB8, 0x0097BB88, 0x09787ABB,
+    0xAA788790, 0x777897A9, 0x789900AA, 0xAA90000A,
+    0x90000000, 0x00000000, 0x00000000, 0x00000000,
+    0x097887AA, 0x9A798777, 0xAA009987, 0xA00009AA,
+    0x00000009, 0x00000000, 0x00000000, 0x00000000,
 };
 
 typedef struct { s16 x, y; u16 alive; } Obj;
@@ -244,9 +256,9 @@ static void vortex_build(void) {
 
     pal_bg_mem[VC + 0] = RGB15(2, 2, 8);     /* deep blue   */
     pal_bg_mem[VC + 1] = RGB15(4, 3, 12);    /* indigo      */
-    pal_bg_mem[VC + 2] = RGB15(8, 18, 26);   /* cyan glow   */
-    pal_bg_mem[VC + 3] = RGB15(13, 5, 22);   /* violet      */
-    pal_bg_mem[VC + 4] = RGB15(26, 28, 31);  /* star white  */
+    pal_bg_mem[VC + 2] = RGB15(5, 9, 15);   /* cyan glow   */
+    pal_bg_mem[VC + 3] = RGB15(7, 4, 14);   /* violet      */
+    pal_bg_mem[VC + 4] = RGB15(12, 15, 22);  /* star white  */
 
     for (y = 0; y < 8; y++)
         for (x = 0; x < 8; x++) {
@@ -409,7 +421,6 @@ static void draw_hud_numbers(void) {
 static void enter_title(void) {
     state = ST_TITLE;
     tte_erase_screen();
-    tte_write("#{P:60,40}" GAME_TITLE);
     tte_write("#{P:76,80}PRESS START");
     tte_write("#{P:88,100}HI");
     draw_num(112, 100, hiscore, 5);
@@ -473,7 +484,7 @@ static void update_play(void) {
     if (key_held(KEY_RIGHT) && player.x < 240 - 16) player.x += 2;
     if (key_held(KEY_UP)    && player.y > 20)       player.y -= 2;
     if (key_held(KEY_DOWN)  && player.y < 160 - 16) player.y += 2;
-    if (key_hit(KEY_A)) fire_bullet();
+    if (key_hit(KEY_A) || (key_held(KEY_A) && !(frame & 7))) fire_bullet();
 
     for (i = 0; i < MAX_BULLETS; i++) {
         if (!bullets[i].alive) continue;
@@ -483,6 +494,10 @@ static void update_play(void) {
     for (i = 0; i < MAX_ENEMIES; i++) {
         if (!enemies[i].alive) continue;
         enemies[i].y += 1 + (wave >> 2);
+        if ((i & 1) && !(frame & 1)) {
+            if ((frame & 32) && enemies[i].x < 224) ++enemies[i].x;
+            if (!(frame & 32) && enemies[i].x > 8) --enemies[i].x;
+        }
         if (enemies[i].y > 160) enemies[i].alive = 0;
     }
 
@@ -516,7 +531,7 @@ static void update_play(void) {
                 if (--boss_hp == 0) { boss_defeat(); break; }
             }
         }
-        /* Boss vs player (same box vs the 8x8 ship). */
+        /* Boss vs player (same box vs the 8x8 cockpit). */
         if (boss_active &&
             player.x + 8 > boss_x - 14 && player.x < boss_x + 14 &&
             player.y + 8 > boss_y - 14 && player.y < boss_y + 14) {
@@ -556,9 +571,9 @@ static void update_play(void) {
 static void stage_sprites(void) {
     int i;
     int px = (state == ST_PLAY) ? player.x : 250, py = (state == ST_PLAY) ? player.y : 200;
-    obj_set_attr(&obj_buffer[SLOT_PLAYER], ATTR0_SQUARE, ATTR1_SIZE_8,
+    obj_set_attr(&obj_buffer[SLOT_PLAYER], ATTR0_SQUARE, ATTR1_SIZE_16,
                  ATTR2_PALBANK(0) | TILE_SHIP);
-    obj_set_pos(&obj_buffer[SLOT_PLAYER], px, py);
+    obj_set_pos(&obj_buffer[SLOT_PLAYER], px-4, py-4);
     for (i = 0; i < MAX_BULLETS; i++) {
         obj_set_attr(&obj_buffer[SLOT_BULLET + i], ATTR0_SQUARE, ATTR1_SIZE_8,
                      ATTR2_PALBANK(1) | TILE_BULLET);
@@ -566,10 +581,10 @@ static void stage_sprites(void) {
                     (state == ST_PLAY && bullets[i].alive) ? bullets[i].y : 200);
     }
     for (i = 0; i < MAX_ENEMIES; i++) {
-        obj_set_attr(&obj_buffer[SLOT_ENEMY + i], ATTR0_SQUARE, ATTR1_SIZE_8,
+        obj_set_attr(&obj_buffer[SLOT_ENEMY + i], ATTR0_SQUARE, ATTR1_SIZE_16,
                      ATTR2_PALBANK(2) | TILE_ENEMY);
-        obj_set_pos(&obj_buffer[SLOT_ENEMY + i], enemies[i].x,
-                    (state == ST_PLAY && enemies[i].alive) ? enemies[i].y : 200);
+        obj_set_pos(&obj_buffer[SLOT_ENEMY + i], enemies[i].x-4,
+                    (state == ST_PLAY && enemies[i].alive) ? enemies[i].y-4 : 200);
     }
     boss_stage();
 }
@@ -586,9 +601,25 @@ int main(void) {
     tonccpy(&tile_mem[4][TILE_BULLET], tile_bullet, sizeof(tile_bullet));
     tonccpy(&tile_mem[4][TILE_ENEMY],  tile_enemy,  sizeof(tile_enemy));
     boss_build_tiles();
-    pal_obj_bank[0][1] = CLR_WHITE;    /* ship    */
-    pal_obj_bank[1][2] = CLR_YELLOW;   /* bullets */
-    pal_obj_bank[2][3] = CLR_RED;      /* enemies */
+    pal_obj_bank[0][1] = 0x7fff;
+    pal_obj_bank[0][2] = 0x7642;
+    pal_obj_bank[0][3] = 0x11df;
+    pal_obj_bank[0][4] = 0x7f92;
+    pal_obj_bank[0][5] = 0x38e6;
+    pal_obj_bank[0][6] = 0x0bff;
+    pal_obj_bank[1][1] = 0x7fff;
+    pal_obj_bank[1][2] = 0x0bff;
+    pal_obj_bank[2][1] = 0x0;
+    pal_obj_bank[2][2] = 0x0;
+    pal_obj_bank[2][3] = 0x0;
+    pal_obj_bank[2][4] = 0x0;
+    pal_obj_bank[2][5] = 0x0;
+    pal_obj_bank[2][6] = 0x0;
+    pal_obj_bank[2][7] = 0x10df;
+    pal_obj_bank[2][8] = 0x4fff;
+    pal_obj_bank[2][9] = 0x1c5f;
+    pal_obj_bank[2][10] = 0x344b;
+    pal_obj_bank[2][11] = 0x1825;
     pal_bg_mem[0] = CLR_BLACK;
 
     vortex_build();                    /* affine BG2: tiles+map+BG2CNT */
@@ -597,6 +628,7 @@ int main(void) {
     irq_init(NULL);
     irq_add(II_VBLANK, NULL);
 
+    logo_load(GAME_TITLE, 0x7fe6, 0x6ec4, 0x4987);
     sfx_init();                        /* APU on; music loop ticks below */
 
     /* TTE text on BG1 (4bpp char block 2, screenblock 30), priority 0 so
@@ -614,7 +646,7 @@ int main(void) {
          * whole update is far quicker than the 4.9ms vblank window). */
         VBlankIntrWait();
         key_poll();
-        sfx_music_tick();              /* forget this → silent game */
+        groove("10305306305030201030503760504302", 6);              /* forget this → silent game */
         frame++;
 
         if (state == ST_TITLE) {
@@ -644,6 +676,7 @@ int main(void) {
         }
 
         stage_sprites();
+        logo_show(obj_buffer, sizeof(GAME_TITLE)-1, state == ST_TITLE);
         oam_copy(oam_mem, obj_buffer, 128);  /* sprites AND affine slot 0 */
     }
     return 0;

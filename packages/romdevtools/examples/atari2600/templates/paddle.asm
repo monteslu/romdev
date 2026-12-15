@@ -11,13 +11,16 @@
 ;   - "Race the beam": the CPU has ~76 cycles between WSYNCs.
 ;
 ; This scaffold uses:
-;   P0  → left paddle  (8-pixel-tall vertical bar)
-;   P1  → right paddle (8-pixel-tall vertical bar)
+;   P0  → left paddle  (18-pixel-tall vertical bar)
+;   P1  → right paddle (18-pixel-tall vertical bar)
 ;   BL  → 2-pixel-wide ball
 ;   PF0 → top + bottom playfield walls (drawn for the top + bottom rows)
 
   processor 6502
   org $F000
+
+INTIM    = $284
+TIM64T   = $296
 
 VSYNC    = $00
 VBLANK   = $01
@@ -90,12 +93,13 @@ START:
 
   LDA #$80           ; blue background
   STA COLUBK
-  LDA #$0F           ; white paddles
+  LDA #$9E
   STA COLUP0
+  LDA #$4E
   STA COLUP1
-  LDA #$48           ; cyan playfield
+  LDA #$1E           ; gold
   STA COLUPF
-  LDA #$05           ; PF symmetric reflect + ball priority
+  LDA #$15           ; 2px ball, reflect and priority
   STA CTRLPF
 
 MAIN:
@@ -109,59 +113,48 @@ MAIN:
   STA WSYNC
   LDA #0
   STA VSYNC
+  ; Run input, audio and positioning inside the 37-line blank.
+  LDA #43
+  STA TIM64T
 
   ; ── VBLANK (37 lines) - game logic ────────────────────────────────
-  ; 34 here + the 3 STA WSYNC in the P0/P1 positioning block below = 37 VBLANK
-  ; lines total. (Bug fix: this loop used to be 37 AND the positioning added 3
-  ; more → 265 scanlines/frame → the TV/emulator can't lock vsync → rolling /
-  ; black picture. Exactly 262 lines = 3 VSYNC + 37 VBLANK + 192 visible + 30
-  ; overscan; the positioning WSYNCs MUST be counted against the 37.)
   LDA #2
   STA VBLANK
-  LDX #34
-.vb:
-  STA WSYNC
-  DEX
-  BNE .vb
-
   ; Move left paddle from joystick (every 2 frames to throttle).
-  LDA FRAME
-  AND #$01
-  BNE .skip_pad
+  ; Beam Y increases upwards. Centre the CPU paddle on the ball,
+  ; skipping every fourth frame to make steep returns beatable.
   LDA SWCHA
-  ASL                 ; right (unused)
-  ASL                 ; left (unused)
-  ASL                 ; down
-  BCS .nd
-  INC P0_Y
-.nd:
-  ASL                 ; up
-  BCS .nu
-  DEC P0_Y
-.nu:
-  ; Clamp paddle within bounds
+  AND #$10
+  BNE .notUp
   LDA P0_Y
-  CMP #16
-  BCS .nopaddmin
-  LDA #16
-  STA P0_Y
-.nopaddmin:
-  CMP #168
-  BCC .nopaddmax
-  LDA #168
-  STA P0_Y
-.nopaddmax:
-.skip_pad:
-
-  ; Right-paddle AI - chase the ball's Y
+  CMP #162
+  BCS .notUp
+  INC P0_Y
+  INC P0_Y
+.notUp:
+  LDA SWCHA
+  AND #$20
+  BNE .notDown
+  LDA P0_Y
+  CMP #10
+  BCC .notDown
+  DEC P0_Y
+  DEC P0_Y
+.notDown:
+  LDA FRAME
+  AND #3
+  BEQ .cpuDone
   LDA BALL_Y
+  SEC
+  SBC #8
   CMP P1_Y
-  BCC .ai_up
+  BEQ .cpuDone
+  BCC .cpuDown
   INC P1_Y
-  JMP .ai_done
-.ai_up:
+  JMP .cpuDone
+.cpuDown:
   DEC P1_Y
-.ai_done:
+.cpuDone:
 
   ; Move ball
   LDA BALL_DX
@@ -188,6 +181,35 @@ MAIN:
   STA BALL_DY
   JSR sfx_wall
 .nb_bot:
+  ; Hit windows match the 18-line paddles. Direction gate prevents
+  ; rebounding twice while the ball still overlaps the paddle.
+  LDA BALL_DX
+  BPL .rightHit
+  LDA BALL_X
+  CMP #21
+  BNE .miss
+  LDA BALL_Y
+  SEC
+  SBC P0_Y
+  CMP #18
+  BCS .miss
+  LDA #1
+  STA BALL_DX
+  JSR sfx_wall
+  JMP .miss
+.rightHit:
+  LDA BALL_X
+  CMP #136
+  BNE .miss
+  LDA BALL_Y
+  SEC
+  SBC P1_Y
+  CMP #18
+  BCS .miss
+  LDA #$FF
+  STA BALL_DX
+  JSR sfx_wall
+.miss:
   ; Bounce off left/right (and respawn near centre on miss) - pew on miss.
   LDA BALL_X
   CMP #4
@@ -217,34 +239,75 @@ MAIN:
   STA AUDV0
 .sfx_done:
 
-  ; ── Position P0 / P1 / HMOVE - exactly 3 WSYNC-bounded lines ───────
-  ; CRITICAL: every RESPx write AND the STA HMOVE must complete inside
-  ; the 76-cycle scanline that began with its STA WSYNC. A DEX/BNE delay
-  ; loop costs 5 cycles/iteration, so the loop count must be small enough
-  ; that RESPx still lands before the line ends. The old code used
-  ; LDX #38 (~189 cycles = 2.5 scanlines!) with no WSYNC before RESP1/
-  ; HMOVE, so it emitted ~2-3 UNCOUNTED scanlines past the 262 budget →
-  ; ~265 lines/frame → vsync never locks (rolling magenta band). HMOVE
-  ; was also issued mid-line; it must follow a fresh WSYNC.
-
-  ; Line 1 of 3: coarse-position P0 (left, ~column 16)
+  ; Each subtraction takes five CPU cycles (15 colour clocks).
+  ; The signed remainder supplies the fine-motion nibble.
+  LDA #14
   STA WSYNC
-  LDX #5
-.p0d:
-  DEX
-  BNE .p0d           ; ~24 cycles in → P0 lands near the left edge
+  SEC
+.posP0:
+  SBC #15
+  BCS .posP0
+  EOR #7
+  ASL
+  ASL
+  ASL
+  ASL
   STA RESP0
-  ; Line 2 of 3: coarse-position P1 (right, ~column 132)
+  STA HMP0
+  LDA #138
   STA WSYNC
-  LDX #13
-.p1d:
-  DEX
-  BNE .p1d           ; ~64 cycles in (< 76) → P1 lands near the right
+  SEC
+.posP1:
+  SBC #15
+  BCS .posP1
+  EOR #7
+  ASL
+  ASL
+  ASL
+  ASL
   STA RESP1
-  ; Line 3 of 3: apply HMOVE on a FRESH line, right after WSYNC
+  STA HMP1
+  LDA BALL_X
+  STA WSYNC
+  SEC
+.posBL:
+  SBC #15
+  BCS .posBL
+  EOR #7
+  ASL
+  ASL
+  ASL
+  ASL
+  STA RESBL
+  STA HMBL
   STA WSYNC
   STA HMOVE
 
+  LDA FRAME
+  AND #15
+  BNE .decay
+  LDA FRAME
+  LSR
+  LSR
+  LSR
+  LSR
+  TAX
+  LDA Scale,X
+  STA $18               ; AUDF1
+  LDA #4
+  STA $16               ; AUDC1
+  STA $1A               ; AUDV1
+.decay:
+  CMP #7
+  BNE .noMute
+  LDA #0
+  STA $1A
+.noMute:
+  ; Synchronize even if the logic took different branches.
+.waitBlank:
+  LDA INTIM
+  BNE .waitBlank
+  STA WSYNC
   LDA #0
   STA VBLANK
 
@@ -278,11 +341,11 @@ MAIN:
   STA PF0
   STA PF1
   STA PF2
-  ; Left paddle: 8 lines starting at P0_Y
+  ; Left paddle: 18 lines starting at P0_Y
   TYA
   SEC
   SBC P0_Y
-  CMP #8
+  CMP #18
   LDA #0
   BCS .p0off
   LDA #$FF
@@ -290,11 +353,11 @@ MAIN:
   STA GRP0
   ; ---- second line of the pair: right paddle + ball ----
   STA WSYNC
-  ; Right paddle: 8 lines starting at P1_Y
+  ; Right paddle: 18 lines starting at P1_Y
   TYA
   SEC
   SBC P1_Y
-  CMP #8
+  CMP #18
   LDA #0
   BCS .p1off
   LDA #$FF
@@ -304,7 +367,7 @@ MAIN:
   TYA
   SEC
   SBC BALL_Y
-  CMP #2
+  CMP #4
   LDA #0
   BCS .bloff
   LDA #2
@@ -351,6 +414,9 @@ sfx_score:
   RTS
 
   ; ── Vector table ──────────────────────────────────────────────────
+ ; Voice 1 plays a short muted pulse between effects.
+Scale:
+  .byte 19,15,11,15,19,23,15,23,20,17,13,17,20,26,17,26
   org $FFFA
   .word START
   .word START

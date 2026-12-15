@@ -44,11 +44,6 @@
 #define IDX_TRANSPARENT 0
 #define RGB(r, g, b) ((uint16_t)((((r) >> 3) << 11) | (((g) >> 2) << 5) | ((b) >> 3)))
 
-#define COL_SPACE   RGB(0x08, 0x0A, 0x14)
-#define COL_STAR    RGB(0x9A, 0xA6, 0xC8)
-#define COL_STAR_HI RGB(0xFF, 0xFF, 0xFF)
-#define COL_HUD     RGB(0xE8, 0xEE, 0xF8)
-#define COL_WARN    RGB(0xFF, 0x6A, 0x3B)
 
 static const uint8_t GLYPH_DIGIT[10][5] = {
     {7,5,5,5,7},{2,6,2,2,7},{7,1,7,4,7},{7,1,7,1,7},{5,5,7,1,1},
@@ -86,6 +81,9 @@ static void draw_text(const sync32_api_t *api, const char *t, int x, int y, int 
 }
 
 
+
+
+
 /* ── HARDWARE IDIOM: persistence ─────────────────────────────────────────────
  * `save_read`/`save_write` take a SLOT index, not a filename. A short read
  * means "nothing saved yet" - not an error. */
@@ -109,6 +107,58 @@ static void hiscore_save(const sync32_api_t *api, uint32_t score, uint32_t *hi) 
 #define COL_LINE  RGB(0x7A, 0xB8, 0x8C)
 #define COL_HUD   RGB(0xF2, 0xF8, 0xF2)
 #define COL_WARN  RGB(0xFF, 0xC8, 0x3B)
+
+/* HARDWARE IDIOM: mix stereo in short batches. Advance the sequencer only
+ * for samples the console has room to accept. One tick is 800 samples. */
+static unsigned fx_hz, fx_left;
+static void chime(unsigned hz) { fx_hz = hz; fx_left = 4800; }
+
+static void soundtrack(const sync32_api_t *api) {
+    static const unsigned lead[] = {440,0,554,659,740,659,554,0,494,554,440,0,330,440,370,415};
+    static unsigned sample, step, melody, bass, effect;
+    static int16_t pcm[1600];
+    const unsigned period = 800 * 7;
+    int n = api->audio_space();
+    if (n > 800) n = 800;
+    for (int i = 0; i < n; i++) {
+        unsigned note = lead[step & 15];
+        melody += note * 89478u; /* 2^32 / 48000 */
+        bass += lead[step & 12] * 22370u;
+        int v = (int)(melody >> 24) - 128;
+        if (v < 0) v = -v;
+        int top = note ? (v - 64) * (int)(period - sample) / 120 : 0;
+        int low = (bass >> 31 ? 1 : -1) * (int)(period - sample) / 4;
+        if (fx_left) {
+            effect += fx_hz * 89478u;
+            low += (effect >> 31 ? 1 : -1) * (int)fx_left--;
+        }
+        pcm[2*i] = low + top;
+        pcm[2*i+1] = low + top * 3 / 4;
+        if (++sample == period) { sample = 0; step = (step + 1) & 15; }
+    }
+    api->audio_push(pcm, n);
+}
+
+#define INK RGB(9,14,36)
+#define SLATE RGB(38,47,86)
+#define MINT RGB(74,226,218)
+#define GOLD RGB(255,206,89)
+
+static void marquee(const sync32_api_t *api, const char *hint) {
+    int len = sizeof(GAME_TITLE)-1, scale = len > 11 ? 3 : 5;
+    int x = (SCR_W - (len*4-1)*scale)/2;
+    api->rect(14, 67, 292, 96, INK);
+    for (int i=0; i<6; i++) {
+        api->rect(18+i*10, 71, 7, 3, GOLD);
+        api->rect(245+i*10, 156, 7, 3, MINT);
+    }
+    draw_text(api, GAME_TITLE, x+2, 85, scale, SLATE);
+    draw_text(api, GAME_TITLE, x, 82, scale, MINT);
+    draw_text(api, "PRESS START", 117, 119, 2, GOLD);
+    int n=0;
+    while (hint[n]) n++;
+    draw_text(api, hint, 161-n*4, 139, 2, COL_HUD);
+}
 
 /* ── GAME LOGIC (clay) ─────────────────────────────────────────────────────
  * Two-paddle versus. sync32 exposes `api->pad(player, ...)` for a real second
@@ -156,6 +206,10 @@ static void build_palette(const sync32_api_t *api) {
     pal[9] = COL_LINE;
     pal[10] = COL_HUD;
     pal[11] = COL_WARN;
+    pal[241] = RGB(9,14,36);
+    pal[242] = RGB(38,47,86);
+    pal[243] = RGB(74,226,218);
+    pal[244] = RGB(255,206,89);
     api->palette_set(pal);
 }
 
@@ -176,8 +230,9 @@ static void bounce_paddle(float py, int dir) {
     /* Where the ball hit the paddle sets the outgoing angle - the one bit of
      * feel that makes a paddle game playable rather than mechanical. */
     float rel = (g.by + BALL / 2.0f) - (py + PAD_H / 2.0f);
-    g.bvy = rel * 0.13f;
-    g.bvx = dir * (2.9f + (g.bvx < 0 ? -g.bvx : g.bvx) * 0.06f);
+    chime(dir>0 ? 554 : 440);
+    g.bvy = rel * 0.19f;
+    g.bvx = dir * (0.23f + (g.bvx < 0 ? -g.bvx : g.bvx));
     if (g.bvx > 6.5f) g.bvx = 6.5f;
     if (g.bvx < -6.5f) g.bvx = -6.5f;
 }
@@ -201,7 +256,7 @@ void game_main(const sync32_api_t *api) {
         uint16_t pressed = (uint16_t)(p1.buttons & ~prev);
 
         if (g.state != ST_PLAY) {
-            if (pressed & (S32_PAD_START | S32_PAD_A)) { reset_match(api); g.state = ST_PLAY; }
+            if (pressed & (S32_PAD_START | S32_PAD_A)) { reset_match(api); chime(784); g.state = ST_PLAY; }
         } else {
             if (p1.buttons & S32_PAD_UP)   g.p1y -= PAD_SPEED;
             if (p1.buttons & S32_PAD_DOWN) g.p1y += PAD_SPEED;
@@ -231,8 +286,8 @@ void game_main(const sync32_api_t *api) {
                 g.by + BALL >= g.p2y && g.by <= g.p2y + PAD_H && g.bvx > 0)
                 bounce_paddle(g.p2y, -1);
 
-            if (g.bx < -BALL)      { g.s2++; serve(api, 0); }
-            if (g.bx > SCR_W)      { g.s1++; serve(api, 1); }
+            if (g.bx < -BALL)      { chime(196); g.s2++; serve(api, 0); }
+            if (g.bx > SCR_W)      { chime(880); g.s1++; serve(api, 1); }
             if (g.s1 >= WIN_SCORE || g.s2 >= WIN_SCORE) {
                 hiscore_save(api, (uint32_t)(g.s1 * 10), &g.hiscore);
                 g.state = ST_OVER;
@@ -242,7 +297,11 @@ void game_main(const sync32_api_t *api) {
         prev = p1.buttons;
 
         /* ---- draw ---- */
-        api->clear(COL_COURT);
+        api->clear(INK);
+        for (int i=0;i<320;i+=20) api->rect(i,0,1,240,SLATE);
+        for (int i=0;i<240;i+=20) api->rect(0,i,320,1,SLATE);
+        for (int i=4;i>0;i--)
+            api->rect((int)(g.bx-i*g.bvx)+2,(int)(g.by-i*g.bvy)+2,3,3,i==1?GOLD:COL_LINE);
         for (int y = 0; y < SCR_H; y += 16) api->rect(SCR_W / 2 - 1, y, 2, 9, COL_LINE);
         api->rect(0, 0, SCR_W, 2, COL_LINE);
         api->rect(0, SCR_H - 2, SCR_W, 2, COL_LINE);
@@ -255,15 +314,15 @@ void game_main(const sync32_api_t *api) {
         draw_num(api, (uint32_t)g.s2, SCR_W / 2 + 32, 10, 3, COL_HUD);
 
         if (g.state == ST_TITLE) {
-            api->rect(40, 88, 240, 64, COL_COURT);
-            draw_text(api, GAME_TITLE, 80, 96, 3, COL_HUD);
-            draw_text(api, g.ai ? "1P VS CPU" : "2P VERSUS", 100, 128, 2, COL_LINE);
+            draw_text(api,g.ai?"1P VS CPU":"2P VERSUS",124,173,2,MINT);
+            marquee(api, "UP DOWN   AIM AT THE EDGES");
         } else if (g.state == ST_OVER) {
             api->rect(48, 92, 224, 56, COL_COURT);
             draw_text(api, g.s1 > g.s2 ? "P1 WINS" : "P2 WINS", 100, 104, 3, COL_HUD);
             draw_text(api, "PRESS START", 96, 130, 2, COL_WARN);
         }
 
+        soundtrack(api);
         api->present();
         if ((p1.buttons & S32_PAD_START) && (p1.buttons & S32_PAD_SELECT)) api->exit();
     }

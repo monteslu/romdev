@@ -97,11 +97,26 @@ int __fastcall__ cbm_write(unsigned char lfn, const void *buffer, unsigned int s
 
 /* ── GAME LOGIC (clay) - sprite art (24×21, 3 bytes/row, 64-byte blocks) ── */
 static const uint8_t ship_sprite[64] = {
-  0x60,0x00,0x00, 0x78,0x00,0x00, 0x7E,0x00,0x00, 0x1F,0x80,0x00,
-  0x1F,0xE0,0x00, 0x3F,0xF8,0x00, 0x7F,0xFE,0x00, 0xFF,0xFF,0x80,
-  0xFF,0xFF,0xE0, 0xFF,0xFF,0x80, 0x7F,0xFE,0x00, 0x3F,0xF8,0x00,
-  0x1F,0xE0,0x00, 0x1F,0x80,0x00, 0x7E,0x00,0x00, 0x78,0x00,0x00,
-  0x60,0x00,0x00, 0,0,0, 0,0,0, 0,0,0, 0,0,0, 0,
+  0x0F,0x00,0x00,
+  0x0F,0x00,0x00,
+  0x09,0xC0,0x00,
+  0x09,0xC0,0x00,
+  0x0A,0x7C,0x00,
+  0x0A,0x7C,0x00,
+  0x02,0xAA,0xC0,
+  0x02,0xAA,0xC0,
+  0x1E,0xA9,0x5C,
+  0x1E,0xA9,0x5C,
+  0x7A,0x55,0x55,
+  0x7A,0x55,0x55,
+  0x1E,0xA9,0x70,
+  0x1E,0xA9,0x70,
+  0x02,0xAA,0xC0,
+  0x02,0xAA,0xC0,
+  0x0A,0x7C,0x00,
+  0x0A,0x7C,0x00,
+  0x0F,0x00,0x00,
+  0x0F,0x00,0x00,
 };
 static const uint8_t bullet_sprite[64] = {
   0,0,0, 0,0,0, 0,0,0, 0,0,0, 0,0,0, 0,0,0, 0,0,0, 0,0,0,
@@ -109,10 +124,26 @@ static const uint8_t bullet_sprite[64] = {
   0,0,0, 0,0,0, 0,0,0, 0,0,0, 0,0,0, 0,0,0, 0,0,0, 0,0,0, 0,0,0, 0,0,0, 0,
 };
 static const uint8_t enemy_sprite[64] = {
-  0x03,0xC0,0x00, 0x0F,0xF0,0x00, 0x3C,0x3C,0x00, 0x73,0xCE,0x00,
-  0xE7,0xE7,0x00, 0xFF,0xFF,0x00, 0xE7,0xE7,0x00, 0x73,0xCE,0x00,
-  0x3C,0x3C,0x00, 0x0F,0xF0,0x00, 0x03,0xC0,0x00,
-  0,0,0, 0,0,0, 0,0,0, 0,0,0, 0,0,0, 0,0,0, 0,0,0, 0,0,0, 0,0,0, 0,
+  0x0C,0x00,0xC0,
+  0x0C,0x00,0xC0,
+  0x03,0x03,0x00,
+  0x03,0x03,0x00,
+  0x0E,0xAA,0xC0,
+  0x0E,0xAA,0xC0,
+  0x3A,0xAA,0xB0,
+  0x3A,0xAA,0xB0,
+  0xE7,0xDF,0x6C,
+  0xE7,0xDF,0x6C,
+  0xEA,0xAA,0xAC,
+  0xEA,0xAA,0xAC,
+  0x3A,0x56,0xB0,
+  0x3A,0x56,0xB0,
+  0x0F,0xFF,0xC0,
+  0x0F,0xFF,0xC0,
+  0x3C,0x00,0xF0,
+  0x3C,0x00,0xF0,
+  0xF0,0x00,0x3C,
+  0xF0,0x00,0x3C,
 };
 
 /* ── HARDWARE IDIOM (load-bearing - reshape gameplay around this; see TROUBLESHOOTING) ──
@@ -335,6 +366,11 @@ typedef struct { uint16_t freq; uint8_t len; } Note;
 
 /* The table IS the song - edit these to rescore your fork. Am F C G loop. */
 static const Note melody[] = {
+  /* Opening hook. Each line spans eight steps. */
+  { N_A4, STEP }, { N_C5, STEP }, { N_E5, STEP }, { N_D5, STEP }, { N_C5, STEP }, { N_A4, STEP }, { N_G4, STEP }, { N_E4, STEP },
+  { N_F4, STEP }, { N_A4, STEP }, { N_C5, STEP }, { N_A4, STEP }, { N_F4, STEP }, { N_E4, STEP }, { N_C4, STEP }, { N_E4, STEP },
+  { N_D4, STEP }, { N_F4, STEP }, { N_A4, STEP }, { N_C5, STEP }, { N_E5, STEP }, { N_D5, STEP }, { N_C5, STEP }, { N_A4, STEP },
+  { N_G4, STEP }, { N_D4, STEP }, { N_B4, STEP }, { N_G4, STEP }, { N_D5, STEP }, { N_B4, STEP }, { N_A4, STEP }, { N_G4, STEP },
   { N_A4, STEP*2 }, { N_C5, STEP }, { N_E5, STEP }, { N_C5, STEP*2 }, { N_E5, STEP*2 },
   { N_F4, STEP*2 }, { N_A4, STEP }, { N_C5, STEP }, { N_A4, STEP*2 }, { N_REST, STEP*2 },
   { N_C5, STEP*2 }, { N_E5, STEP }, { N_G5, STEP }, { N_E5, STEP*2 }, { N_C5, STEP*2 },
@@ -462,8 +498,8 @@ static uint8_t rand8(void) {
  * pass: free twinkle, deliberately cheap. */
 static uint8_t field_cell(void) {
   uint8_t v = (uint8_t)(rand8() & 0x0F);
-  if (v < 5) return 0xA0;       /* reverse-space nebula block */
-  if (v < 7) return 0x2E;       /* '.' star */
+  if (v == 0 && (rand8() & 3) == 0) return 0x2A;  /* bright star */
+  if (v < 3) return 0x2E;       /* '.' star */
   return 0x20;                  /* empty space */
 }
 
@@ -588,6 +624,17 @@ static void paint_title(void) {
   draw_u16(17, 19, hiscore);
   field_d016 = D016_BAR;        /* title field holds still (text lives in it) */
   POKE(VIC_SPR_ENA, 0);
+  /* Colour the title and add two rainbow rails. Only the title bands
+   * change, leaving the static scrolling layer intact. */
+  {
+    uint8_t x;
+    static const uint8_t stripe[8] = { 6, 14, 3, 1, 7, 8, 10, 4 };
+    for (x = 3; x < 37; ++x) {
+      uint16_t pos = 7 * 40 + x;
+      COLORS[pos] = stripe[(x >> 1) & 7];
+      if (x < 10 || x >= 30) SCREEN[pos] = 0xA0;
+    }
+  }
   state = ST_TITLE;
 }
 
@@ -715,6 +762,11 @@ void main(void) {
   POKE(CIA1_DDRA, 0xFF);                  /* port A drives keyboard columns */
   POKE(CIA1_DDRB, 0x00);                  /* port B reads rows / stick 1 */
 
+  POKE(0xD018, 0x14);   /* uppercase and graphics ROM */
+  /* Multicolour pairs: 00 clear, 01 white, 10 actor tint, 11 violet. */
+  POKE(0xD025, COLOR_WHITE);
+  POKE(0xD026, COLOR_PURPLE);
+  POKE(0xD01C, 0xF3);
   sfx_init();
   music_init();
   hiscore = hiscore_load();               /* 0 until the core save round lands */
@@ -783,7 +835,7 @@ void main(void) {
     }
 
     ++spawn_timer;
-    if (spawn_timer >= 40) { spawn_timer = 0; spawn_enemy(); }
+    if (spawn_timer >= (score >= 150 ? 25 : 40)) { spawn_timer = 0; spawn_enemy(); }
 
     /* Bullets ↔ enemies. */
     for (i = 0; i < MAX_BULLETS; i++) {
@@ -794,7 +846,7 @@ void main(void) {
         if (hits(bullet_x[i], bullet_y[i], enemy_x[e], enemy_y[e])) {
           bullet_on[i] = 0;
           enemy_on[e] = 0;
-          score += 10;
+          score += (ship_x[0] > 175) ? 20 : 10;  /* Forward play bonus. */
           sfx_noise(6);                   /* boom */
           draw_bar_stats();
           break;

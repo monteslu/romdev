@@ -15,13 +15,16 @@
   processor 6502
   org $F000
 
+INTIM    = $284
+TIM64T   = $296
+
 VSYNC    = $00
 VBLANK   = $01
 WSYNC    = $02
 COLUP0   = $06
 COLUBK   = $09
 RESP0    = $10
-RESM0    = $11
+RESM0    = $12
 GRP0     = $1B
 ENAM0    = $1D
 HMP0     = $20
@@ -56,17 +59,17 @@ START:
 
   LDA #80
   STA P_X
-  LDA #160               ; near bottom
+  LDA #18                ; near bottom
   STA P_Y
   LDA #40
   STA ROCK_X
-  LDA #20
+  LDA #176
   STA ROCK_Y
   LDA #$80               ; blue bg
   STA COLUBK
   LDA #$0F               ; white
   STA COLUP0
-  LDA #5                 ; missile = 2-pixel-wide
+  LDA #$20               ; 4-pixel-wide missile
   STA NUSIZ0
 
   ; Boot chime - confirms TIA audio is wired.
@@ -90,57 +93,67 @@ MAIN:
   STA WSYNC
   LDA #0
   STA VSYNC
+  ; Run input, audio and positioning inside the 37-line blank.
+  LDA #43
+  STA TIM64T
 
   ; VBLANK 37
   LDA #2
   STA VBLANK
-  LDX #37
-.vb:
-  STA WSYNC
-  DEX
-  BNE .vb
 
-  ; Input - every 2nd frame
-  LDA FRAME
-  AND #$01
-  BNE .skipmove
   LDA SWCHA
-  ASL                    ; right
+  AND #$80
+  BNE .nr
+  LDA P_X
+  CMP #146
   BCS .nr
   INC P_X
   INC P_X
 .nr:
-  ASL                    ; left
-  BCS .nl
+  LDA SWCHA
+  AND #$40
+  BNE .nl
+  LDA P_X
+  CMP #8
+  BCC .nl
   DEC P_X
   DEC P_X
 .nl:
-.skipmove:
-
-  ; Move rock down 1 px/frame
-  INC ROCK_Y
+  ; CXM0P bit 6 latches a hit on our own player. A hit resets the streak.
+  BIT $30
+  BVC .fall
+  LDA #0
+  STA SCORE
+  LDA #8
+  STA AUDC0
+  LDA #22
+  STA AUDF0
+  LDA #10
+  STA AUDV0
+  STA SFX_LEFT
+  JMP .resetRock
+.fall:
+  DEC ROCK_Y
   LDA ROCK_Y
-  CMP #185
-  BCC .norock_reset
-  ; Reset rock to top with a varying-but-deterministic X - chime per dodge.
-  LDA #20
+  CMP #6
+  BCS .norock_reset
+  INC SCORE
+  JSR chime
+.resetRock:
+  LDA #176
   STA ROCK_Y
   LDA FRAME
   AND #$7F
   CLC
   ADC #$10
   STA ROCK_X
-  INC SCORE              ; survive!
-  ; sfx_chime - short tone confirms you dodged a rock.
-  LDA #$04
-  STA AUDC0
-  LDA #$06
-  STA AUDF0
-  LDA #$0F
-  STA AUDV0
-  LDA #8
-  STA SFX_LEFT
 .norock_reset:
+  STA $2C               ; CXCLR
+  LDA SCORE
+  AND #7
+  ASL
+  ORA #$3A
+  STA COLUP0
 
   ; sfx_update: tick countdown, silence on zero.
   LDA SFX_LEFT
@@ -151,33 +164,62 @@ MAIN:
   STA AUDV0
 .sfx_done:
 
-  ; Position P0 at column P_X (race-the-beam - simplified: divide by 15)
+  ; Each subtraction takes five CPU cycles (15 colour clocks).
+  ; The signed remainder supplies the fine-motion nibble.
+  LDA P_X
   STA WSYNC
-  LDX P_X
-  LDA #0
-.p0d:
-  CPX #15
-  BCC .p0done
+  SEC
+.posP0:
   SBC #15
-  TAX
-  JMP .p0d
-.p0done:
+  BCS .posP0
+  EOR #7
+  ASL
+  ASL
+  ASL
+  ASL
   STA RESP0
+  STA HMP0
+  LDA ROCK_X
+  STA WSYNC
+  SEC
+.posM0:
+  SBC #15
+  BCS .posM0
+  EOR #7
+  ASL
+  ASL
+  ASL
+  ASL
+  STA RESM0
+  STA HMM0
+  STA WSYNC
   STA HMOVE
 
-  ; Position M0 at column ROCK_X (race-the-beam)
-  STA WSYNC
-  LDX ROCK_X
-  LDA #0
-.m0d:
-  CPX #15
-  BCC .m0done
-  SBC #15
+  LDA FRAME
+  AND #15
+  BNE .decay
+  LDA FRAME
+  LSR
+  LSR
+  LSR
+  LSR
   TAX
-  JMP .m0d
-.m0done:
-  STA RESM0
-
+  LDA Scale,X
+  STA $18               ; AUDF1
+  LDA #4
+  STA $16               ; AUDC1
+  STA $1A               ; AUDV1
+.decay:
+  CMP #7
+  BNE .noMute
+  LDA #0
+  STA $1A
+.noMute:
+  ; Synchronize even if the logic took different branches.
+.waitBlank:
+  LDA INTIM
+  BNE .waitBlank
+  STA WSYNC
   LDA #0
   STA VBLANK
 
@@ -203,7 +245,7 @@ MAIN:
   TYA
   SEC
   SBC ROCK_Y
-  CMP #2
+  CMP #6
   BCS .m_blank
   LDA #2
   STA ENAM0
@@ -226,16 +268,28 @@ MAIN:
 
   JMP MAIN
 
+chime:
+  LDA #4
+  STA AUDC0
+  LDA #9
+  STA AUDF0
+  LDA #6
+  STA AUDV0
+  STA SFX_LEFT
+  RTS
 SPRITE:
-  .byte %00111100
+  .byte %11000011
+  .byte %11111111
+  .byte %11111111
   .byte %01111110
-  .byte %11011011
-  .byte %11111111
-  .byte %11111111
-  .byte %11011011
   .byte %01100110
-  .byte %01000010
+  .byte %00111100
+  .byte %00011000
+  .byte %00011000
 
+ ; Voice 1 plays a short muted pulse between effects.
+Scale:
+  .byte 20,15,12,15,10,15,12,15,23,19,15,19,12,19,15,19
   org $FFFA
   .word START
   .word START

@@ -21,8 +21,8 @@
  *   GAME LOGIC (clay) - match rules, tuning, art, scoring: reshape freely.
  *
  * What depends on what:
- *   gba_sfx.{h,c} - PSG sound: sfx_tone/sfx_noise one-shots + the music loop
- *     (sfx_music_tick once per frame - forget it and the game is silent).
+ *   arcade.h - OBJ display lettering and a two-bar PSG pattern. Call
+ *     groove each frame. gba_sfx.{h,c} supplies one-shot effects.
  *   libtonc (the build links it) - VBlankIntrWait/key_poll/TTE/tonccpy.
  *
  * HANDHELD, SO SINGLE-PLAYER ONLY (note): 2P versus on the GBA means a
@@ -42,7 +42,7 @@
  */
 
 #include <tonc.h>
-#include "gba_sfx.h"
+#include "arcade.h"
 
 /* The title screen renders this - examples({op:'fork'}) stamps your game's
  * name here automatically. Keep it ≤16 chars of A-Z 0-9 space dash. */
@@ -67,7 +67,7 @@
  * changes colour by changing its TILE id - no palette rewrite, no attribute
  * juggling. The faceted look (a 1-3-1 nibble gradient) is what makes the
  * jewels pop on the GBA's wide palette. */
-#define BG_BACK   1   /* cabinet backdrop dither                              */
+#define BG_BACK   1   /* cabinet backdrop                              */
 #define BG_BAND   2   /* flat band behind the HUD text                        */
 #define BG_FRAME  3   /* well frame / border                                  */
 #define BG_INNER  4   /* empty well cell (recessed, faint speck)              */
@@ -80,21 +80,21 @@ static u16 bg_tile_for(u8 col) {
     return col ? (u16)(BG_GEM1 - 1 + col) : BG_INNER;
 }
 
-static const u32 bg_tile_back[8] = {       /* steel dither cabinet           */
-    0x12121212, 0x21212121, 0x12121212, 0x21212121,
-    0x12121212, 0x21212121, 0x12121212, 0x21212121,
+static const u32 bg_tile_back[8] = {
+    0xAAAAAAAA, 0xAAAAAAAA, 0xAAAAAAAA, 0xAAAAAAAA,
+    0xAAAAAAAA, 0xAAAAAAAA, 0xAAAAAAAA, 0xBAAAAAAA,
 };
-static const u32 bg_tile_band[8] = {       /* solid band behind the HUD      */
-    0x33333333, 0x33333333, 0x33333333, 0x33333333,
-    0x33333333, 0x33333333, 0x33333333, 0x33333333,
+static const u32 bg_tile_band[8] = {
+    0xCCCCCCCC, 0xCCCCCCCC, 0xCCCCCCCC, 0xCCCCCCCC,
+    0xCCCCCCCC, 0xCCCCCCCC, 0xCCCCCCCC, 0xCCCCCCCC,
 };
-static const u32 bg_tile_frame[8] = {      /* bevelled steel border          */
-    0x44444444, 0x43333334, 0x43333334, 0x43333334,
-    0x43333334, 0x43333334, 0x43333334, 0x44444444,
+static const u32 bg_tile_frame[8] = {
+    0xDEEEEEEE, 0xDDDDDDDE, 0xDDDDDDDE, 0xDDDCCDDE,
+    0xDDDCCDDE, 0xDDDDDDDE, 0xDDDDDDDE, 0xCCCCCCCD,
 };
-static const u32 bg_tile_inner[8] = {      /* recessed empty cell + speck    */
-    0x00000000, 0x00000000, 0x00000000, 0x00011000,
-    0x00011000, 0x00000000, 0x00000000, 0x00000000,
+static const u32 bg_tile_inner[8] = {
+    0x00000000, 0x00000000, 0x00000000, 0x00000000,
+    0x00000000, 0x00000000, 0x00000000, 0xB0000000,
 };
 /* One faceted-jewel SHAPE per colour. The nibbles are a tiny gradient:
  *   2 = glint (bright), 1 = body (mid), 3 = rim (dark). build_gem_tiles()
@@ -281,7 +281,6 @@ static void enter_title(void) {
     for (int r = 0; r < GRID_H; r++)
         for (int c = 0; c < GRID_W; c++) { grid[r][c] = EMPTY; set_cell(WELL_TX + c, WELL_TY + r, BG_INNER); }
     tte_erase_screen();
-    tte_write("#{P:64,40}" GAME_TITLE);
     tte_write("#{P:76,72}PRESS START");
     tte_write("#{P:88,92}HI");
     draw_num(112, 92, hiscore, 5);
@@ -289,6 +288,7 @@ static void enter_title(void) {
     tte_write("#{P:48,128}START DROP - 1P MARATHON");
 }
 
+static u8 next_trio[3];
 static void spawn_piece(void);
 static void enter_play(void) {
     int r, c;
@@ -301,7 +301,9 @@ static void enter_play(void) {
     if (rng == 0) rng = 0xACE1;
     paint_cabinet();
     paint_well();
+    for (int i = 0; i < 3; ++i) next_trio[i] = 1 + random8()%3;
     draw_hud_labels();
+    tte_write("#{P:184,44}NEXT");
     draw_hud_numbers();
     /* No need to swallow the START that began the run: key_hit only fires on a
      * fresh press (curr & ~prev), so the held START doesn't also hard-drop. */
@@ -418,9 +420,11 @@ static u8 can_place(s16 x, s16 y) {
 static void spawn_piece(void) {
     piece_x = GRID_W / 2;
     piece_y = -2;
-    piece_col[0] = (u8)(1 + random8() % 3);
-    piece_col[1] = (u8)(1 + random8() % 3);
-    piece_col[2] = (u8)(1 + random8() % 3);
+    for (int i = 0; i < 3; ++i) {
+        piece_col[i] = next_trio[i];
+        next_trio[i] = 1 + random8()%3;
+    }
+    fall_t = 0;
     if (!can_place(piece_x, piece_y)) enter_over();   /* well full → game over */
 }
 
@@ -487,6 +491,9 @@ static void stage_sprites(void) {
     int i;
     int playing = (state == ST_PLAY);
     for (i = 0; i < 3; i++) {
+        obj_set_attr(&obj_buffer[i+3], ATTR0_SQUARE, ATTR1_SIZE_8,
+                     ATTR2_PALBANK(playing ? next_trio[i]-1 : 0) | TILE_TRIO);
+        obj_set_pos(&obj_buffer[i+3], 192, playing ? 58+8*i : 200);
         s16 r = piece_y + (s16)i;
         u8 col = piece_col[i] ? piece_col[i] : 1;
         if (playing && r >= 0) {
@@ -516,13 +523,12 @@ int main(void) {
      * slice - body / glint / rim. The GBA's 15-bit RGB gives saturated stones
      * the GB/NES can only hint at. */
     pal_bg_mem[0]  = RGB15(2, 2, 5);      /* backdrop / transparent base       */
-    pal_bg_mem[1]  = RGB15(7, 7, 10);     /* cabinet dither A                  */
-    pal_bg_mem[2]  = RGB15(4, 4, 7);      /* cabinet dither B                  */
-    pal_bg_mem[3]  = RGB15(2, 2, 3);      /* HUD band near-black               */
-    pal_bg_mem[BG_FRAME]   = RGB15(10, 11, 14);  /* frame steel               */
-    pal_bg_mem[BG_FRAME+1] = RGB15(18, 19, 23);  /* frame lip                 */
-    /* jewel palette slices: index (3*k + n), n in 1..3 → body/glint/rim.
-     * colour 1 = ruby, 2 = emerald, 3 = sapphire. */
+    /* 1..9 belong to the gems. Keep the cabinet in 10..14. */
+    pal_bg_mem[10] = RGB15(4, 2, 9);
+    pal_bg_mem[11] = RGB15(7, 5, 13);
+    pal_bg_mem[12] = RGB15(2, 2, 5);
+    pal_bg_mem[13] = RGB15(8, 12, 18);
+    pal_bg_mem[14] = RGB15(16, 23, 28);
     pal_bg_mem[3*0+1] = RGB15(26, 4, 8);  pal_bg_mem[3*0+2] = RGB15(31, 18, 20); pal_bg_mem[3*0+3] = RGB15(13, 1, 3);
     pal_bg_mem[3*1+1] = RGB15(4, 24, 8);  pal_bg_mem[3*1+2] = RGB15(20, 31, 18); pal_bg_mem[3*1+3] = RGB15(1, 11, 4);
     pal_bg_mem[3*2+1] = RGB15(6, 12, 30); pal_bg_mem[3*2+2] = RGB15(20, 24, 31); pal_bg_mem[3*2+3] = RGB15(2, 4, 14);
@@ -557,6 +563,7 @@ int main(void) {
     irq_init(NULL);
     irq_add(II_VBLANK, NULL);
 
+    logo_load(GAME_TITLE, 0x7fbf, 0x7a9d, 0x50ae);
     sfx_init();                        /* APU on; music loop ticks below       */
 
     /* TTE text on BG1 (4bpp char block 2, screenblock 30), priority 0 so text
@@ -574,7 +581,7 @@ int main(void) {
          * the 4.9ms vblank window). */
         VBlankIntrWait();
         key_poll();
-        sfx_music_tick();              /* forget this → silent game            */
+        groove("30506050502010503050605070302010", 9);              /* forget this → silent game            */
 
         if (state == ST_TITLE) {
             if (key_hit(KEY_START | KEY_A)) enter_play();
@@ -585,6 +592,7 @@ int main(void) {
         }
 
         stage_sprites();
+        logo_show(obj_buffer, sizeof(GAME_TITLE)-1, state == ST_TITLE);
         oam_copy(oam_mem, obj_buffer, 128);
     }
     return 0;

@@ -131,15 +131,16 @@ extern void    gg_sat_upload(void);
  * low = (g << 4) | r, high = b, each channel 0..15. The mints/ambers below
  * have no 2-2-2 SMS equivalent - the 4096-colour panel earning its keep. */
 static const uint8_t palette[64] = {
-  /* BG 0-15: 0 = sky blue (backdrop/border), 1 = dirt brown, 2 = grass
-   * green, 3 = white (text + clouds), 4 = HUD-bar navy */
-  0x8C,0x0E, 0x42,0x02, 0x2A,0x01, 0xFF,0x0F, 0x33,0x03,
-  0,0, 0,0, 0,0, 0,0, 0,0, 0,0, 0,0, 0,0, 0,0, 0,0, 0,0,
-  /* SPRITE 16-31: 16 = transparent, 17 = red (player), 18 = gold (coin),
-   * 19 = orange (spike). One shared sprite palette on GG/SMS - per-"sprite"
-   * colour means per-TILE colour indices, not per-sprite palettes. */
-  0,0, 0x03,0x00, 0xCF,0x0F, 0x4F,0x0F,
-  0,0, 0,0, 0,0, 0,0, 0,0, 0,0, 0,0, 0,0, 0,0, 0,0, 0,0, 0,0,
+  /* Background. Entries 13..15 shade the title. */
+  0x93, 0x0C, 0x49, 0x03, 0xB4, 0x04, 0xFF, 0x0F,
+  0x21, 0x06, 0x58, 0x02, 0x7B, 0x02, 0xB6, 0x0D,
+  0x76, 0x0A, 0xCA, 0x0E, 0xEF, 0x08, 0x8F, 0x05,
+  0x42, 0x06, 0x14, 0x07, 0xD4, 0x0E, 0xFF, 0x0F,
+  /* Objects. Index 0 is transparent. */
+  0x00, 0x00, 0xFF, 0x0F, 0xCF, 0x03, 0x3F, 0x04,
+  0xF4, 0x0D, 0xF8, 0x05, 0x44, 0x0A, 0x41, 0x04,
+  0x10, 0x02, 0x53, 0x0F, 0x8F, 0x02, 0xA7, 0x0D,
+  0x28, 0x04, 0xFF, 0x07, 0xF4, 0x0F, 0xFF, 0x0F,
 };
 
 /* ── GAME LOGIC (clay) - BG tile inventory (BG bank $0000) ───────────────────
@@ -201,37 +202,36 @@ static void load_font(void) {
 
 /* Grass/dirt/HUD-bar/cloud tiles (4bpp, 32 bytes each - rows of plane0..3). */
 static const uint8_t deco_tiles[128] = {
-  /* BG_GRASS: 2 rows of grass (colour 2 = plane 1) over dirt (colour 1) */
-  0x00,0xFF,0x00,0x00, 0x00,0xFF,0x00,0x00, 0xFF,0x00,0x00,0x00, 0xFF,0x00,0x00,0x00,
-  0xFF,0x00,0x00,0x00, 0xFF,0x00,0x00,0x00, 0xFF,0x00,0x00,0x00, 0xFF,0x00,0x00,0x00,
-  /* BG_DIRT: solid colour 1 */
-  0xFF,0x00,0x00,0x00, 0xFF,0x00,0x00,0x00, 0xFF,0x00,0x00,0x00, 0xFF,0x00,0x00,0x00,
-  0xFF,0x00,0x00,0x00, 0xFF,0x00,0x00,0x00, 0xFF,0x00,0x00,0x00, 0xFF,0x00,0x00,0x00,
-  /* BG_HUDBAR: solid colour 4 (binary 100 → plane 2 only) - the split
-   * seam lands inside this row */
-  0x00,0x00,0xFF,0x00, 0x00,0x00,0xFF,0x00, 0x00,0x00,0xFF,0x00, 0x00,0x00,0xFF,0x00,
-  0x00,0x00,0xFF,0x00, 0x00,0x00,0xFF,0x00, 0x00,0x00,0xFF,0x00, 0x00,0x00,0xFF,0x00,
-  /* BG_CLOUD: white puff (colour 3 = planes 0+1) */
-  0x00,0x00,0x00,0x00, 0x3C,0x3C,0x00,0x00, 0x7E,0x7E,0x00,0x00, 0xFF,0xFF,0x00,0x00,
-  0x7E,0x7E,0x00,0x00, 0x00,0x00,0x00,0x00, 0x00,0x00,0x00,0x00, 0x00,0x00,0x00,0x00,
+  /* grass */
+  0x00,0xFF,0x00,0x00,0x08,0xF7,0x00,0x00,0xBD,0x42,0x00,0x00,0xEF,0x10,0x00,0x10,
+  0x42,0xBD,0x00,0xBD,0x00,0xFF,0x00,0xFF,0x00,0xFF,0x00,0xEF,0x00,0xFF,0x00,0xFF,
+  /* dirt */
+  0xFF,0x00,0xEF,0x00,0xFD,0x02,0xBF,0x00,0xFB,0x04,0xFF,0x00,0xFF,0x00,0xFF,0x00,
+  0x7F,0x80,0xFD,0x00,0xBF,0x40,0xFB,0x00,0xFF,0x00,0xFF,0x00,0xFF,0x00,0xFF,0x00,
+  /* HUD trim */
+  0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0xFF,0xFF,0x00,0xFF,0xFF,0xFF,
+  0x00,0x00,0xFF,0xFF,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
+  /* cloud */
+  0x00,0x00,0x00,0x00,0x18,0x18,0x00,0x00,0x3C,0x3C,0x00,0x00,0x7E,0x7E,0x00,0x00,
+  0xFF,0xFF,0x00,0x00,0xFF,0xFF,0x00,0x00,0x7E,0x7E,0x7E,0x00,0x00,0x00,0x00,0x00,
 };
 
 /* Sprite tiles (sprite bank $2000 - vdp_init's R6=0xFF baseline reads
  * sprite patterns from $2000, so upload there, not $0000). The colour
  * indices below (1/2/3) come from ONE shared sprite palette. */
 static const uint8_t sprite_tiles[32 * 4] = {
-  /* T_PLAYER_IDLE - round body + legs, colour 1 (red) */
-  0x3C,0x00,0x00,0x00, 0x7E,0x00,0x00,0x00, 0xFF,0x00,0x00,0x00, 0xFF,0x00,0x00,0x00,
-  0xFF,0x00,0x00,0x00, 0x7E,0x00,0x00,0x00, 0x66,0x00,0x00,0x00, 0x66,0x00,0x00,0x00,
-  /* T_PLAYER_JUMP - arms up, colour 1 */
-  0x18,0x00,0x00,0x00, 0x7E,0x00,0x00,0x00, 0xFF,0x00,0x00,0x00, 0xFF,0x00,0x00,0x00,
-  0xE7,0x00,0x00,0x00, 0xC3,0x00,0x00,0x00, 0x81,0x00,0x00,0x00, 0x00,0x00,0x00,0x00,
-  /* T_COIN - disc, colour 2 (gold, plane 1) */
-  0x00,0x3C,0x00,0x00, 0x00,0x7E,0x00,0x00, 0x00,0xFF,0x00,0x00, 0x00,0xFF,0x00,0x00,
-  0x00,0xFF,0x00,0x00, 0x00,0xFF,0x00,0x00, 0x00,0x7E,0x00,0x00, 0x00,0x3C,0x00,0x00,
-  /* T_SPIKE - ground spike, colour 3 (orange, planes 0+1) */
-  0x00,0x00,0x00,0x00, 0x18,0x18,0x00,0x00, 0x18,0x18,0x00,0x00, 0x3C,0x3C,0x00,0x00,
-  0x3C,0x3C,0x00,0x00, 0x7E,0x7E,0x00,0x00, 0xFF,0xFF,0x00,0x00, 0xFF,0xFF,0x00,0x00,
+  /* player */
+  0x00,0x00,0x00,0x3C,0x18,0x18,0x00,0x66,0x3E,0x3E,0x1E,0x5F,0x34,0x34,0x14,0xDF,
+  0x3E,0x3E,0x1E,0x5F,0x18,0x18,0x00,0x26,0x24,0x24,0x00,0x5A,0x00,0x00,0x00,0x66,
+  /* player_jump */
+  0x00,0x00,0x00,0x3C,0x18,0x18,0x00,0x66,0x3E,0x3E,0x1E,0x5F,0x34,0x34,0x14,0xDF,
+  0x3E,0x3E,0x1E,0xDF,0x18,0x18,0x00,0x26,0x00,0x00,0x00,0x7E,0x00,0x00,0x00,0xC3,
+  /* coin */
+  0x00,0x3C,0x00,0x3C,0x38,0x46,0x38,0x7A,0x28,0x56,0x28,0x6A,0x28,0x56,0x28,0x6A,
+  0x28,0x56,0x28,0x6A,0x10,0x6E,0x10,0x52,0x00,0x3C,0x00,0x3C,0x00,0x00,0x00,0x00,
+  /* spike */
+  0x00,0x00,0x00,0x18,0x08,0x08,0x00,0x10,0x0C,0x1C,0x00,0x30,0x0C,0x1C,0x00,0x30,
+  0x0E,0x3E,0x00,0x70,0x1E,0x3E,0x00,0x60,0x1F,0x7F,0x00,0xE0,0x00,0x00,0x00,0xFF,
 };
 #define T_PLAYER_IDLE 0
 #define T_PLAYER_JUMP 1
@@ -296,7 +296,7 @@ static uint16_t py_q44;             /* player y, Q4.4 fixed point - gravity
                                      * adds <1 px/frame near the jump apex,
                                      * so we need sub-pixel precision      */
 static int8_t   vy_q44;
-static uint8_t  on_ground;
+static uint8_t  on_ground, ledge_grace, jump_buffer;
 static uint8_t  scroll_x;           /* level scroll - uint8 wraps at 256 = *
                                      * exactly one level loop (seamless)   */
 static uint8_t  dist_sub;           /* sub-counter: 64 px scrolled = +1 pt */
@@ -487,32 +487,20 @@ static void draw_u16(uint8_t vrow, uint8_t vcol, uint16_t v) {
                         (uint8_t)(FONT_BASE + d[4 - i]), 0);
 }
 
-/* ── GAME LOGIC (clay) - HUD: P# lives SC sssss HI hhhhh on window row 0 ──
- * Layout in window columns (0..19): P@0 p#@1 lives@3 SC@5 score@8-12 HI@14
- * hi@16... only the last two hi-digits would spill past col 19, so the
- * hi-score shows its low 3 digits - plenty for a distance/coin score, and the
- * whole strip stays inside the visible 20 columns. */
+/* P1 L3 00000 HI 00000 fits exactly in the 20-column viewport.
+ * Show both scores in full, even when they grow past 999. */
 static void draw_hud_labels(void) {
   text_draw(0, 0, "P");
-  text_draw(0, 5, "SC");
-  text_draw(0, 14, "HI");
+  text_draw(0, 3, "L");
+  text_draw(0, 12, "HI");
 }
 
 static void draw_hud(void) {
-  gg_set_tilemap_cell(VROW(0), VCOL(1), (uint8_t)(FONT_BASE + 1 + cur_player), 0);  /* '1'/'2' */
-  gg_set_tilemap_cell(VROW(0), VCOL(3),
+  gg_set_tilemap_cell(VROW(0), VCOL(1), (uint8_t)(FONT_BASE + 1 + cur_player), 0);
+  gg_set_tilemap_cell(VROW(0), VCOL(4),
                       (uint8_t)(FONT_BASE + (p_lives[cur_player] > 9 ? 9 : p_lives[cur_player])), 0);
-  draw_u16(0, 8, p_score[cur_player]);
-  /* hi-score: low 3 digits at window cols 16..18 (inside the window) */
-  {
-    uint16_t h = hiscore;
-    uint8_t d0 = (uint8_t)(h % 10); h /= 10;
-    uint8_t d1 = (uint8_t)(h % 10); h /= 10;
-    uint8_t d2 = (uint8_t)(h % 10);
-    gg_set_tilemap_cell(VROW(0), VCOL(16), (uint8_t)(FONT_BASE + d2), 0);
-    gg_set_tilemap_cell(VROW(0), VCOL(17), (uint8_t)(FONT_BASE + d1), 0);
-    gg_set_tilemap_cell(VROW(0), VCOL(18), (uint8_t)(FONT_BASE + d0), 0);
-  }
+  draw_u16(0, 6, p_score[cur_player]);
+  draw_u16(0, 15, hiscore);
 }
 
 /* ── GAME LOGIC (clay) - screen painters ─────────────────────────────────────
@@ -537,12 +525,28 @@ static void draw_hud(void) {
  * data port autoincrements through the row's 64 bytes) and stream. We paint
  * all 32 columns (not just the visible 20): the off-window cells scroll INTO
  * view as R8 drifts the field. */
+static const uint8_t hills[96] = {
+  /* slope */
+  0x01,0x00,0x00,0x01,0x03,0x01,0x01,0x02,0x07,0x03,0x03,0x04,0x0F,0x07,0x07,0x08,
+  0x1F,0x0F,0x0F,0x10,0x3F,0x1F,0x1F,0x20,0x7F,0x3F,0x3F,0x40,0xFF,0x7F,0x7F,0x80,
+  /* slope */
+  0x80,0x00,0x00,0x80,0xC0,0x80,0x80,0x40,0xE0,0xC0,0xC0,0x20,0xF0,0xE0,0xE0,0x10,
+  0xF8,0xF0,0xF0,0x08,0xFC,0xF8,0xF8,0x04,0xFE,0xFC,0xFC,0x02,0xFF,0xFE,0xFE,0x01,
+  /* hills */
+  0xFF,0xFF,0xFF,0x00,0xFF,0xFF,0xFF,0x00,0xFF,0xFF,0xFF,0x00,0xFF,0xFF,0xFF,0x00,
+  0xFF,0xFF,0xFF,0x00,0xFF,0xFF,0xFF,0x00,0xFF,0xFF,0xFF,0x00,0xFF,0xFF,0xFF,0x00,
+};
 static uint8_t field_tile(uint8_t r, uint8_t c) {
+  static const uint8_t ridge[16] = { 17,16,15,14,13,13,14,15,16,17,17,16,15,15,16,17 };
   uint8_t g = ground_row[c];
-  if (r == plat_row[c]) return BG_GRASS;        /* one-way floating slab  */
+  if (r && r == plat_row[c]) return BG_GRASS;        /* one-way floating slab  */
   if (g != NO_GROUND) {
     if (r == g) return BG_GRASS;                /* ground surface         */
     if (r > g) return BG_DIRT;                  /* ground body            */
+  }
+  if (r >= ridge[c & 15] && r < 19) {
+    if (r > ridge[c & 15]) return 52;
+    return ridge[(c + 1) & 15] <= r ? 50 : 51;
   }
   /* sparse clouds in the visible sky band - add/compare counters, no division */
   if (r >= 7 && r <= 11 && ((uint8_t)(r * 7 + c * 5) & 15) == 0) return BG_CLOUD;
@@ -560,11 +564,34 @@ static void paint_rows(uint8_t from_row) {
   }
 }
 
+/* Display off. The title uses spare tiles 64..95. Stretch each glyph
+ * to two rows and shade the lower edge. Spaces get a blank tile. */
+static void draw_logo(uint8_t row) {
+  uint8_t x = (32 - (sizeof(GAME_TITLE)-1)) / 2;
+  uint8_t i, y, glyph, bits, shadow, last, tile = 64;
+  for (i = 0; GAME_TITLE[i]; ++i) {
+    glyph = font_tile(GAME_TITLE[i]);
+    gg_vdp_set_addr((uint16_t)tile * 32, VDP_VRAM_WRITE);
+    last = 0;
+    for (y = 0; y < 16; y++) {
+      bits = glyph ? font8[glyph - FONT_BASE][y >> 1] : 0;
+      shadow = (last >> 1) & ~bits;
+      PORT_VDP_DATA = (y < 8 ? bits : 0) | shadow;
+      PORT_VDP_DATA = bits;
+      PORT_VDP_DATA = bits | shadow;
+      PORT_VDP_DATA = bits | shadow; /* entries 13, 14 and 15 */
+      last = bits;
+    }
+    gg_set_tilemap_cell(row, x, tile++, 0);
+    gg_set_tilemap_cell(row+1, x++, tile++, 0);
+  }
+}
+
 static void paint_title(void) {
   __asm__("di");                    /* see IRQ-RACE FOOTGUN above */
   gg_vdp_display_off();
   paint_rows(0);                    /* the level itself is the backdrop */
-  text_draw(4, (uint8_t)((VIS_COLS - (sizeof(GAME_TITLE) - 1)) / 2), GAME_TITLE);
+  draw_logo(6);
   text_draw(8, 4, "1P START - 1");
   text_draw(10, 4, "2P TURNS - 2");
   text_draw(14, 7, "HI");
@@ -624,6 +651,7 @@ static void begin_turn(void) {
   px = VIS_X0 + 16;
   py_q44 = (uint16_t)(GROUND_TOP - 8) << 4;
   vy_q44 = 0;
+  ledge_grace = jump_buffer = 0;
   on_ground = 1;
   scroll_x = 0;
   dist_sub = 0;
@@ -646,7 +674,7 @@ static void start_game(uint8_t players) {
   p_lives[1] = players ? START_LIVES : 0;
   paint_field();                           /* display-off repaint - safe  */
   begin_turn();
-  sfx_tone(2, 254, 8);                     /* start jingle (A4)           */
+  sfx_tone(0, 254, 8);                     /* start jingle (A4)           */
   state = ST_PLAY;
 }
 
@@ -735,12 +763,13 @@ void main(void) {
   gg_vdp_init();                     /* R0=0x36 already has IE1 (line IRQ) set */
   gg_load_palette(palette);
   load_font();
+  gg_load_tiles(50*32, hills, sizeof(hills));
   gg_load_tiles((uint16_t)(BG_GRASS * 32), deco_tiles, 128);
   gg_load_tiles(0x2000, sprite_tiles, 32 * 4);
   gg_sprite_init();
   sfx_init();
   music_init();
-  music_play(0);
+  music_play(2);
 
   /* R10 = SPLIT_LINE arms the line counter: IRQ at the last bar line -
    * scanline 47 in FULL-FRAME terms (window top 24 + HUD 24 - 1). Set
@@ -828,13 +857,19 @@ void main(void) {
       else { scroll_x = (uint8_t)(scroll_x + MOVE_SPEED); delta = MOVE_SPEED; }
     }
     if ((pad & JOY_LEFT) && px > VIS_X0 + 8) px = (uint8_t)(px - MOVE_SPEED);
-    if ((pad & JOY_B1) && !(prev_pad & JOY_B1) && on_ground) {
+    /* Count presses just before landing and just after leaving a ledge. */
+    if (on_ground) ledge_grace = 5;
+    else if (ledge_grace) --ledge_grace;
+    if ((pad & JOY_B1) && !(prev_pad & JOY_B1)) jump_buffer = 6;
+    else if (jump_buffer) --jump_buffer;
+    if (jump_buffer && ledge_grace) {
+      jump_buffer = ledge_grace = 0;
       vy_q44 = JUMP_VEL_Q44;
       on_ground = 0;
       /* Voice 2 doubles as the SFX channel: the whoop steals the bass for a
        * few frames, then sfx_update() silences it and the tracker re-tones it
        * on its next step - classic "sfx wins" arbitration. */
-      sfx_tone(2, 220, 6);
+      sfx_tone(0, 220, 6);
     }
     prev_pad = pad;
 
@@ -860,6 +895,7 @@ void main(void) {
       if (!spike_active[i]) try_spawn_spike(i);
 
     /* Physics: gravity + sub-pixel Y. */
+    if (!(pad & JOY_B1) && vy_q44 < -29) vy_q44 = -29; /* short hop */
     if (vy_q44 < MAX_VY_Q44) vy_q44 += GRAVITY_Q44;
     py_q44 = (uint16_t)(py_q44 + (int16_t)vy_q44);
     y8 = (uint8_t)(py_q44 >> 4);
@@ -884,7 +920,7 @@ void main(void) {
       if (top) {
         py_q44 = (uint16_t)(top - 8) << 4;
         vy_q44 = 0;
-        if (!on_ground) sfx_tone(2, 400, 2);             /* landing thud  */
+        if (!on_ground) sfx_tone(0, 400, 2);             /* landing thud  */
         on_ground = 1;
       } else {
         on_ground = 0;                                   /* walked off    */
@@ -895,7 +931,7 @@ void main(void) {
     for (i = 0; i < NUM_COINS; i++) {
       if (dist8(coin_x[i], px) < 8 && dist8(coin_y[i], y8) < 8) {
         p_score[cur_player] += 10;
-        sfx_tone(2, 140, 4);                             /* coin ping     */
+        sfx_tone(0, 140, 4);                             /* coin ping     */
         hud_dirty = 1;
         respawn_coin(i);
       }

@@ -34,6 +34,8 @@
 #include "gt_draw.h"
 #include "gt_sprites.h"
 #include "gt_hud.h"
+#define GT_MELODY { 60,64,67,72,69,67,64,0,65,69,72,74,67,71,74,0 }
+#define GT_TEMPO 6
 #include "gt_sound.h"
 
 /* ── palette (verified gt_palette.h) ── */
@@ -173,7 +175,16 @@ static unsigned char overlap(unsigned int ax, unsigned char ay, unsigned char aw
  * background to gt_clear + a SINGLE ground box, and hide that one seam under the
  * grass-topped platforms / hero feet. (No multi-band haze - it just adds seams.) */
 static void draw_world_bg(void) {
-  gt_clear(C_SKY1);                                       /* sky: deep blue */
+  gt_clear(C_SKY1);
+  gt_rect(88,24,16,16,GT_GOLD);
+  gt_rect(85,27,22,10,GT_GOLD);
+  gt_rect(5,48,22,4,GT_BLUE);
+  gt_rect(11,44,10,4,GT_BLUE);
+  gt_rect(83,64,34,4,GT_BLUE);
+  gt_rect(92,60,14,4,GT_BLUE);
+  gt_rect(9,88,18,22,GT_NAVY);
+  gt_rect(24,79,14,31,GT_NAVY);
+  gt_rect(94,86,24,24,GT_NAVY);                                       /* sky: deep blue */
   /* width MUST be <= 127 - the GameTank blitter drops a box whose width is 128
    * (a full-screen-wide box wraps/rejects). Always 127, never 128. */
   queue_draw_box(0, GROUND_Y, 127, 128 - GROUND_Y, C_GROUND);  /* ground slab */
@@ -184,7 +195,9 @@ static unsigned char title(void) {
   gt_start_reset();
   while (1) {
     draw_world_bg();
-    queue_draw_box(28, 30, 72, 12, C_PLAT);   /* banner */
+    gt_rect(18,23,92,39,GT_DKBLUE);
+    hud_text("SUMMIT",29,29,3,GT_GOLD);
+    hud_text("PRESS A",37,50,2,GT_SKY);
     gt_blit(58, 70, SPR_HERO0);
     queue_draw_box(41, 81, 5, 5, C_COIN); queue_draw_box(81, 81, 5, 5, C_COIN);  /* coins */
     queue_clear_border(C_SKY1);
@@ -208,10 +221,10 @@ void main(void) {
       update_inputs();
 
       /* run: hero advances through the world; camera follows, hero stays mid-screen */
-      if (player1_buttons & INPUT_MASK_RIGHT) { hx_world += 2; }
+      if (player1_buttons & INPUT_MASK_RIGHT) { if (hx_world<310) hx_world += 2; }
       if ((player1_buttons & INPUT_MASK_LEFT) && hx_world > 2) { hx_world -= 2; }
       /* jump */
-      if ((player1_new_buttons & (INPUT_MASK_A | INPUT_MASK_UP)) && on_ground) { vy = -JUMP_V; on_ground = 0; }
+      if ((player1_new_buttons & (INPUT_MASK_A | INPUT_MASK_UP)) && on_ground) { gt_sfx(GT_SFX_JUMP); vy = -JUMP_V; on_ground = 0; }
 
       /* gravity + vertical move. hy is UNSIGNED, so compute the new y in a SIGNED temp:
        * a strong jump can push y below 0, and `hy += vy` would WRAP to ~250 → the
@@ -230,7 +243,7 @@ void main(void) {
          * hero lands when, while falling (vy>=0), his feet were ABOVE a platform's top
          * last frame and are now AT/BELOW it, and he's horizontally over that platform. */
         on_ground = 0;
-        if (hy + 14 >= GROUND_Y) { hy = GROUND_Y - 14; vy = 0; on_ground = 1; }
+        if (hy + 14 >= GROUND_Y && !(hx_world>=134 && hx_world<=150)) { hy = GROUND_Y - 14; vy = 0; on_ground = 1; }
         if (vy >= 0) {
           signed int foot = (signed int)hy + 14;
           for (i = 0; i < N_PLAT; i++) {
@@ -251,6 +264,9 @@ void main(void) {
           overlap(hx_world, hy, 10, 14, COIN_X[i], COIN_Y[i], 8, 8)) {
         coin_got[i] = 1; score += 25; coin_pickup_sound();
       }
+      if (hx_world>=296 && hy==70) {
+        score+=100; gt_sfx(GT_SFX_COIN); reset_level();
+      }
       coin_chime_tick();   /* sequence the 2nd blip of the coin chime */
 
       /* camera: keep hero ~45px from the left */
@@ -264,6 +280,15 @@ void main(void) {
 
       /* ── redraw the frame; world rects minus the camera ── */
       draw_world_bg();
+      if (cam>13 && cam<157) {
+        unsigned char left=cam<140 ? (unsigned char)(140-cam) : 0;
+        unsigned char width=cam<140 ? 17 : (unsigned char)(157-cam);
+        gt_rect(left,GROUND_Y,width,17,GT_NIGHT);
+      }
+      if (cam>191) {
+        gt_rect(308-cam,62,2,22,GT_WHITE);
+        gt_rect(308-cam,62,9,6,GT_ROSE);
+      }
       for (i = 0; i < N_PLAT; i++) {
         unsigned int px = PLAT_X[i];
         unsigned char pw = PLAT_W[i];

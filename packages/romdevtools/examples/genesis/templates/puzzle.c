@@ -20,9 +20,9 @@
  *   GAME LOGIC (clay) - match rules, garbage, tuning, art: reshape freely.
  *
  * What depends on what:
- *   genesis_sfx.{h,c} - PSG sound wrapper (tones + noise + a background
- *     melody loop). For full FM music see the xgm2_demo template - PSG keeps
- *     this a single-file game.
+ *   arcade.h - title lettering, a PSG sequencer and effects that use
+ *     genesis_sfx.{h,c}. Edit the hook passed to music_start, then
+ *     call music_frame once per vblank. See xgm2_demo for FM playback.
  *   rom_header.c (SGDK) - the Sega header at $100. Its 'RA' block at $1B0
  *     DECLARES the cartridge SRAM that hiscore_load/save below depend on
  *     (see the SRAM idiom). The build assembles it automatically.
@@ -33,12 +33,12 @@
  * BUDGETED across 12 frames of dirty-row bitmask tricks. The Genesis has
  * no such famine: each dirty well is mirrored in a RAM buffer and queued
  * as ONE DMA rect (576 bytes); the H40 vblank DMA window moves ~7 KB, so
- * BOTH wells + 6 SAT entries + HUD land in a single vblank with most of
+ * BOTH wells + 9 SAT entries + HUD land in a single vblank with most of
  * the budget unspent. Same genre, two bandwidth worlds - fork accordingly.
  */
 
 #include <genesis.h>
-#include "genesis_sfx.h"
+#include "arcade.h"
 
 /* The title screen renders this - examples({op:'fork'}) stamps your game's
  * name here automatically. Keep it ≤16 chars of A-Z 0-9 space dash. */
@@ -79,7 +79,7 @@
  * transparent). Everything game-side (board, frames, gems, trio sprites)
  * lives on PAL1; the backdrop plane uses PAL2; PAL0 keeps the SGDK font.
  *
- * KEY TRICK: the three gem colours are the SAME 16x16 shape. The four
+ * KEY TRICK: the three gems are derived from one 16x16 shape. The four
  * quarter tiles are drawn ONCE with fill nibble 1 (rim 5 / glint 4 shared),
  * and the other two colours are GENERATED at boot by remapping nibble 1 ->
  * 2 / 3 into a RAM buffer before upload - one piece of art, three tiles. */
@@ -90,16 +90,16 @@
 #define T_GEM   (TILE_USER_INDEX + 4)   /* 12 tiles: 3 colours x 4 quarters */
 
 static const u32 tile_frame[8] = {
-    0x77777777, 0x76666667, 0x76666667, 0x76666667,
-    0x76666667, 0x76666667, 0x76666667, 0x77777777,
+    0x47777776, 0x76666668, 0x76666668, 0x76677668,
+    0x76668668, 0x76666668, 0x76666668, 0x68888888,
 };
 static const u32 tile_cell[8] = {       /* near-black well + faint speck */
     0x99999999, 0x99999999, 0x99999999, 0x99989999,
     0x99999999, 0x99999999, 0x99999999, 0x99999999,
 };
-static const u32 tile_back[8] = {       /* framed cabinet block          */
-    0x11111111, 0x12222221, 0x12222221, 0x12222221,
-    0x12222221, 0x12222221, 0x12222221, 0x11111111,
+static const u32 tile_back[8] = {
+    0x22222222, 0x22222222, 0x22222222, 0x22222222,
+    0x22212222, 0x22222222, 0x22222222, 0x22222222,
 };
 static const u32 tile_band[8] = {
     0x33333333, 0x33333333, 0x33333333, 0x33333333,
@@ -128,7 +128,18 @@ static void build_gem_tiles(void) {
                 u32 v = gem_quarter[t][r], out = 0;
                 for (i = 0; i < 8; i++) {
                     u32 nib = (v >> (i * 4)) & 0xF;
-                    if (nib == 1) nib = 1 + k;     /* fill -> this colour */
+                    /* Cut facets into the shared shape. Each stone has
+                     * its own silhouette and highlight / shadow pair. */
+                    s16 x = (t/2)*8 + 7 - i, y = (t%2)*8 + r;
+                    s16 dx = x < 8 ? 7-x : x-8;
+                    s16 dy = y < 8 ? 7-y : y-8;
+                    if (k == 1 && dx+dy > 8) nib = 0;
+                    if (k == 2 && (dx > 5 || dy > 5)) nib = 0;
+                    if (nib == 1) {
+                        nib = 1 + k;
+                        if (dx > 4 || dy > 4) nib = (x+y < 15 ? 13 : 10) + k;
+                        if (dx+dy <= 2) nib = 13+k;
+                    }
                     out |= nib << (i * 4);
                 }
                 gem_ram[k][t][r] = out;
@@ -351,6 +362,12 @@ static void paint_frame(u8 p) {
 static void paint_play(void) {
     VDP_clearPlane(BG_A, TRUE);
     paint_frame(0);
+    if (!two_player) {
+        VDP_drawText("NEXT", 30, 6);
+        VDP_drawText("MATCH 3", 3, 10);
+        VDP_drawText("A B SPIN", 3, 14);
+        VDP_drawText("C DROP", 3, 16);
+    }
     if (two_player) {
         paint_frame(1);
         VDP_drawTextBG(BG_A, "VS", 19, 14);
@@ -361,7 +378,7 @@ static void paint_play(void) {
 /* ── GAME LOGIC (clay) - the title screen (text on plane A) ── */
 static void paint_title(void) {
     VDP_clearPlane(BG_A, TRUE);
-    VDP_drawTextBG(BG_A, GAME_TITLE, (40 - (sizeof(GAME_TITLE) - 1)) / 2, 8);
+    marquee(BG_A, GAME_TITLE, 8, 0xECE, 0xE6C, 0x824);
     VDP_drawTextBG(BG_A, "1P START - A", 14, 14);
     VDP_drawTextBG(BG_A, "2P VERSUS - B", 13, 16);
     VDP_drawTextBG(BG_A, "A B ROTATE - C DROP", 10, 20);
@@ -395,7 +412,7 @@ static void game_end(u8 loser) {
         hiscore = best;
         hiscore_save(hiscore);   /* battery SRAM - see the SRAM idiom    */
     }
-    sfx_noise(20);                                /* game-over rumble    */
+    impact(20);                                /* game-over rumble    */
     state = ST_OVER;
     board_dirty[0] = board_dirty[1] = 0;   /* plane A is the results
                                             * screen now - a stale queued
@@ -477,7 +494,7 @@ static u8 resolve_board(u8 p) {
         if (score[p] < 65000) score[p] += amt;
         /* clear chime - pitch rises with chain depth (smaller divider =
          * higher note on the PSG) */
-        sfx_tone(0, (u16)(360 - ((u16)chain << 5)), 10);
+        chime((u16)(360 - ((u16)chain << 5)), 10);
         apply_gravity(p);
         board_dirty[p] = 1;
         if (!two_player) {
@@ -497,7 +514,7 @@ static u8 resolve_board(u8 p) {
 static void garbage_insert(u8 v, u8 nrows) {
     u8 k, c, gap;
     s16 r;
-    sfx_noise(8);                                /* incoming-garbage thud */
+    impact(8);                                /* incoming-garbage thud */
     for (k = 0; k < nrows; k++) {
         for (c = 0; c < GRID_W; c++) {
             if (grid[v][0][c] != EMPTY) { game_end(v); return; }
@@ -527,12 +544,15 @@ static u8 can_place(u8 p, s16 x, s16 y) {
     return 1;
 }
 
+static u8 next_trio[2][3];
 static void spawn_piece(u8 p) {
     piece_x[p] = GRID_W / 2;
     piece_y[p] = -2;
-    piece_col[p][0] = (u8)(1 + random8() % 3);
-    piece_col[p][1] = (u8)(1 + random8() % 3);
-    piece_col[p][2] = (u8)(1 + random8() % 3);
+    for (u8 i = 0; i < 3; ++i) {
+        piece_col[p][i] = next_trio[p][i];
+        next_trio[p][i] = 1 + random8()%3;
+    }
+    fall_t[p] = 0;
     if (!can_place(p, piece_x[p], piece_y[p])) game_end(p);
 }
 
@@ -545,7 +565,7 @@ static void lock_piece(u8 p) {
         if (y >= 0) grid[p][y][piece_x[p]] = piece_col[p][i];
     }
     board_dirty[p] = 1;
-    sfx_tone(1, 700, 4);                         /* lock thunk            */
+    chime(700, 4);                         /* lock thunk            */
     if (piece_y[p] < 0) { game_end(p); return; } /* locked above the rim  */
     chain = resolve_board(p);
     if (state != ST_PLAY) return;
@@ -574,14 +594,14 @@ static void update_player(u8 p) {
         piece_col[p][2] = piece_col[p][1];
         piece_col[p][1] = piece_col[p][0];
         piece_col[p][0] = t;
-        sfx_tone(1, 320, 3);
+        chime(320, 3);
     }
     if (fresh & BUTTON_B) {                      /* cycle colours upward   */
         t = piece_col[p][0];
         piece_col[p][0] = piece_col[p][1];
         piece_col[p][1] = piece_col[p][2];
         piece_col[p][2] = t;
-        sfx_tone(1, 280, 3);
+        chime(280, 3);
     }
     if (fresh & BUTTON_C) {                      /* hard drop              */
         while (can_place(p, piece_x[p], piece_y[p] + 1)) ++piece_y[p];
@@ -602,7 +622,7 @@ static void update_player(u8 p) {
 }
 
 /* ── GAME LOGIC (clay) - stage this frame's sprites ─────────────────────────
- * Only the falling trios are sprites (locked gems are plane-A tiles): 3
+ * Falling trios and the preview use sprites (locked gems are plane-A tiles): 3
  * SAT slots per player, 16x16 each. Cells above the rim aren't drawn -
  * they'd poke out from under the HUD band. */
 #define HIDE_Y (-32)
@@ -629,13 +649,18 @@ static void stage_sprites(void) {
                               TILE_ATTR_FULL(PAL1, 1, 0, 0, T_GEM));
         }
     }
+    for (i = 0; i < 3; ++i) {
+        u8 visible = state == ST_PLAY && !two_player;
+        VDP_setSprite(6+i, 248, visible ? 64 + i*16 : HIDE_Y, SPRITE_SIZE(2,2),
+            TILE_ATTR_FULL(PAL1, 1, 0, 0, T_GEM + (visible ? (next_trio[0][i]-1)*4 : 0)));
+    }
     /* ── HARDWARE IDIOM (load-bearing) - CHAIN the sprite list before
      * uploading. VDP_setSprite does NOT set the SAT link byte, and link 0
      * means "end of list": skip this and the VDP draws sprite 0 only.
-     * VDP_linkSprites(0, 6) links slots 0..5; the queued DMA flushes the
-     * 6 SAT entries during vblank. ── */
-    VDP_linkSprites(0, 6);
-    VDP_updateSprites(6, DMA_QUEUE);
+     * VDP_linkSprites(0, 9) links slots 0..8; the queued DMA flushes the
+     * 9 SAT entries during vblank. ── */
+    VDP_linkSprites(0, 9);
+    VDP_updateSprites(9, DMA_QUEUE);
 }
 
 /* ── GAME LOGIC (clay) - start a run ── */
@@ -652,6 +677,7 @@ static void start_game(u8 versus) {
             for (c = 0; c < GRID_W; c++) grid[p][r][c] = EMPTY;
         fall_t[p] = 0;
         score[p] = 0;
+        for (c = 0; c < 3; ++c) next_trio[p][c] = 1 + random8()%3;
         prev_pad[p] = 0xFFFF;          /* the button that started the game
                                         * shouldn't also rotate the first trio */
     }
@@ -663,7 +689,7 @@ static void start_game(u8 versus) {
     board_dirty[1] = versus;
     spawn_piece(0);
     if (versus) spawn_piece(1);
-    sfx_tone(0, 200, 10);                        /* start jingle          */
+    chime(200, 10);                        /* start jingle          */
 }
 
 int main(bool hard) {
@@ -693,23 +719,29 @@ int main(bool hard) {
     PAL_setColor(16 + 3, 0x0E62);  /* gem 3 sapphire                     */
     PAL_setColor(16 + 4, 0x0EEE);  /* gem glint                          */
     PAL_setColor(16 + 5, 0x0222);  /* gem rim                            */
-    PAL_setColor(16 + 6, 0x0666);  /* frame steel                        */
-    PAL_setColor(16 + 7, 0x0AAA);  /* frame lip                          */
+    PAL_setColor(16 + 6, 0x0864);  /* frame steel                        */
+    PAL_setColor(16 + 7, 0x0ECA);  /* frame lip                          */
     PAL_setColor(16 + 8, 0x0421);  /* empty-cell speck                   */
     PAL_setColor(16 + 9, 0x0200);  /* well interior near-black           */
-    PAL_setColor(32 + 1, 0x0202);  /* backdrop block border              */
-    PAL_setColor(32 + 2, 0x0413);  /* backdrop block fill                */
+    PAL_setColor(32 + 1, 0x0624);  /* backdrop block border              */
+    PAL_setColor(32 + 2, 0x0402);  /* backdrop block fill                */
     PAL_setColor(32 + 3, 0x0101);  /* HUD band near-black                */
 
     VDP_loadTileData(tile_frame, T_FRAME, 1, DMA);
     VDP_loadTileData(tile_cell,  T_CELL,  1, DMA);
     VDP_loadTileData(tile_back,  T_BACK,  1, DMA);
     VDP_loadTileData(tile_band,  T_BAND,  1, DMA);
+    PAL_setColor(16+10, 0x24A);
+    PAL_setColor(16+11, 0x682);
+    PAL_setColor(16+12, 0xA42);
+    PAL_setColor(16+13, 0x8AE);
+    PAL_setColor(16+14, 0x8EA);
+    PAL_setColor(16+15, 0xEC8);
     build_gem_tiles();
     VDP_loadTileData((u32 *)gem_ram, T_GEM, 12, DMA);   /* 3 colours x 4 */
 
     paint_backdrop();          /* plane B: painted once                  */
-    sfx_init();                /* PSG: sfx channels + background melody  */
+    music_start(9, "30506050502010503050605070302010");                /* PSG: sfx channels + background melody  */
 
     state = ST_TITLE;
     prev_pad[0] = 0xFFFF;
@@ -724,7 +756,7 @@ int main(bool hard) {
             if (fresh & (BUTTON_A | BUTTON_C | BUTTON_START)) start_game(0);
             else if (fresh & BUTTON_B) start_game(1);
             else prev_pad[0] = pad;
-            sfx_update();
+            music_frame();
             SYS_doVBlankProcess();
             continue;
         }
@@ -741,7 +773,7 @@ int main(bool hard) {
             } else {
                 prev_pad[0] = pad;
             }
-            sfx_update();
+            music_frame();
             SYS_doVBlankProcess();
             continue;
         }
@@ -761,7 +793,7 @@ int main(bool hard) {
         }
 
         stage_sprites();
-        sfx_update();
+        music_frame();
         SYS_doVBlankProcess();
     }
     return 0;

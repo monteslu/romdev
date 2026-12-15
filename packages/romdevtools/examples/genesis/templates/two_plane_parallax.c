@@ -46,27 +46,33 @@
 #define T_BLOCK   (TILE_USER_INDEX + 2)
 #define T_PLAYER  (TILE_USER_INDEX + 3)
 #define T_STAR    (TILE_USER_INDEX + 4)
+#define T_TOWER   (TILE_USER_INDEX + 5)
+
+static const u32 tile_tower[8] = {
+    0x88888889, 0x8AA88AA9, 0x8AA88AA9, 0x88888889,
+    0x88888889, 0x89988AA9, 0x89988AA9, 0x88888889,
+};
 
 static const u32 tile_blank[8]  = { 0,0,0,0,0,0,0,0 };
 /* Solid ground: lit top edge, darker body. */
 static const u32 tile_ground[8] = {
-    0x11111111, 0x12222221, 0x12222221, 0x12222221,
-    0x12222221, 0x12222221, 0x12222221, 0x12222221,
+    0x11111111, 0x77777777, 0x22222227, 0x22222227,
+    0x77777777, 0x22272222, 0x22272222, 0x22272222,
 };
 /* A floating platform block. */
-static const u32 tile_block[8]  = {
-    0x33333333, 0x34444443, 0x34444443, 0x34444443,
-    0x34444443, 0x34444443, 0x34444443, 0x33333333,
+static const u32 tile_block[8] = {
+    0x66666666, 0x11111111, 0x44444444, 0x47744774,
+    0x47744774, 0x44444444, 0x77777777, 0x00000000,
 };
 /* Player: a chunky diamond so it reads on screen. */
 static const u32 tile_player[8] = {
-    0x00055000, 0x00555500, 0x05555550, 0x55555555,
-    0x55555555, 0x05555550, 0x00555500, 0x00055000,
+    0x00055500, 0x00555550, 0x05566650, 0x05560650,
+    0x00555550, 0x05666650, 0x00500500, 0x05500550,
 };
 /* A single off-center star pixel on a dark field (background twinkle). */
-static const u32 tile_star[8]   = {
-    0x00000000, 0x00060000, 0x00000000, 0x00000600,
-    0x00000000, 0x06000000, 0x00000000, 0x00000060,
+static const u32 tile_star[8] = {
+    0x00000000, 0x00000000, 0x00040000, 0x00464000,
+    0x00040000, 0x00000000, 0x00000000, 0x00000000,
 };
 
 #define PLANE_W_CELLS 64          /* default plane is 64x32 cells       */
@@ -94,6 +100,9 @@ int main(bool hard) {
     (void)hard;
 
     /* Palettes (BGR, 3 bits/chan). PAL0 = sprite, PAL1 = planes. */
+    PAL_setColor(0, 0x402);
+    PAL_setColor(6, 0xEEE);
+    PAL_setColor(16+7, 0x422);
     PAL_setColor(0 +  5, 0x008E);  /* player orange */
     PAL_setColor(16 + 1, 0x0A86);  /* ground top   (light)  */
     PAL_setColor(16 + 2, 0x0530);  /* ground body  (dark)   */
@@ -101,17 +110,24 @@ int main(bool hard) {
     PAL_setColor(16 + 4, 0x0844);  /* block body   (steel)  */
     PAL_setColor(16 + 6, 0x0EEE);  /* star         (white)  */
 
+    PAL_setColor(16+8, 0x624);
+    PAL_setColor(16+9, 0x402);
+    PAL_setColor(16+10, 0xA68);
     /* Upload all tiles once. */
+    VDP_loadTileData(tile_tower, T_TOWER, 1, DMA);
     VDP_loadTileData(tile_blank,  T_BLANK,  1, DMA);
     VDP_loadTileData(tile_ground, T_GROUND, 1, DMA);
     VDP_loadTileData(tile_block,  T_BLOCK,  1, DMA);
     VDP_loadTileData(tile_player, T_PLAYER, 1, DMA);
     VDP_loadTileData(tile_star,   T_STAR,   1, DMA);
 
-    /* ── PAINT PLANE B (starfield) ONCE - fills the whole 64x32 plane so
-     *    it tiles forever as the scroll wraps. NEVER touched again. ── */
-    VDP_fillTileMapRect(BG_B, TILE_ATTR_FULL(PAL1, 0, 0, 0, T_STAR),
-                        0, 0, PLANE_W_CELLS, 32);
+    /* The skyline is painted only above the opaque ground strip. */
+    for (u16 y = 0; y < 24; ++y)
+        for (u16 x = 0; x < PLANE_W_CELLS; ++x) {
+            u16 h = (x*11 + y*31 + x*y) % 37;
+            u16 t = y > 13 + ((x/3)*5)%9 ? T_TOWER : h < 2 ? T_STAR : T_BLANK;
+            VDP_setTileMapXY(BG_B, TILE_ATTR_FULL(PAL1,0,0,0,t),x,y);
+        }
 
     /* ── PAINT PLANE A (foreground world) ONCE. ──
      * Ground strip across the whole world width, then the platform blocks
@@ -124,7 +140,17 @@ int main(bool hard) {
                             b->x >> 3, b->y >> 3, b->wcells, 1);
     }
 
-    VDP_drawText("PARALLAX  D-PAD = SCROLL", 7, 1);
+    VDP_setWindowOnTop(2);
+    VDP_drawTextBG(WINDOW, "LEFT RIGHT MOVE   A JUMP", 8, 1);
+    s16 feet = GROUND_Y, velocity = 0;
+    u8 grounded = 1, timer = 0;
+    u16 previous = 0, beat = 0;
+    static const u16 lead[] = {
+        392,494,587,784,740,587,494,392,
+        440,523,659,784,659,523,494,330
+    };
+    static const u16 bass[] = {196,147,220,165};
+    PSG_reset();
 
     const s16 PLAYER_SPEED = 2;
     s16 player_screen_x = SCREEN_W / 2 - 4;  /* player stays mid-screen */
@@ -137,6 +163,39 @@ int main(bool hard) {
         if (pad & BUTTON_RIGHT) g_player_x += PLAYER_SPEED;
         if (g_player_x < 0)            g_player_x = 0;
         if (g_player_x > WORLD_W - 8)  g_player_x = WORLD_W - 8;
+
+        if ((pad & ~previous) & (BUTTON_A | BUTTON_C) && grounded) {
+            velocity = -13;
+            timer = 10;
+            PSG_setFrequency(0, 523);
+            PSG_setEnvelope(0, 6);
+        }
+        previous = pad;
+        /* Two voices share a 16-frame clock. Channel 0 stays free to jump. */
+        if (!(beat & 15)) {
+            PSG_setFrequency(1, lead[(beat>>4)&15]);
+            PSG_setFrequency(2, bass[(beat>>6)&3]);
+            PSG_setEnvelope(1, 7);
+            PSG_setEnvelope(2, 9);
+        } else if ((beat & 15) == 6) {
+            PSG_setEnvelope(1, 10);
+            PSG_setEnvelope(2, 12);
+        } else if ((beat & 15) == 12) {
+            PSG_setEnvelope(1, 15);
+            PSG_setEnvelope(2, 15);
+        }
+        ++beat;
+        if (timer && !--timer) PSG_setEnvelope(0, 15);
+        /* One-way platforms. Test the old and new feet positions. */
+        s16 floor_y = GROUND_Y;
+        for (u16 i = 0; i < N_BLOCKS; ++i) {
+            const Block *b = &blocks[i];
+            if (feet <= b->y && g_player_x+7 >= b->x && g_player_x < b->x + 8*b->wcells)
+                floor_y = b->y;
+        }
+        feet += ++velocity;
+        grounded = feet >= floor_y;
+        if (grounded) { feet = floor_y; velocity = 0; }
 
         /* Camera centers on the player, clamped to the world edges. */
         s16 cam = g_player_x - (SCREEN_W / 2 - 4);
@@ -156,7 +215,7 @@ int main(bool hard) {
 
         /* Re-stage the one player sprite (screen space) + flush the SAT.
          * SPRITE_SIZE(1,1) = 8x8. */
-        VDP_setSprite(0, player_screen_x, GROUND_Y - 8, SPRITE_SIZE(1, 1),
+        VDP_setSprite(0, player_screen_x, feet - 8, SPRITE_SIZE(1, 1),
                       TILE_ATTR_FULL(PAL0, 1, 0, 0, T_PLAYER));
         VDP_updateSprites(1, DMA);
 

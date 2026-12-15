@@ -59,31 +59,59 @@
 /* ── GAME LOGIC (clay - reshape freely) ──────────────────────────────────────
  * Tile art. Each 8x8 tile = 16 bytes: 8 plane-0 rows then 8 plane-1 rows
  * (2bpp - plane0-only pixels use colour 1, plane1-only colour 2, both = 3).
- * KEY TRICK: the three gem tiles are the SAME shape on different planes, so
+ * KEY TRICK: the three gem tiles are distinct shapes on different planes, so
  * a cell changes colour by changing its TILE - no attribute-table rewrite
  * (attributes cover 16x16 px, way coarser than one 8x8 cell). */
+
+/* Two phrases of eighth notes. NTSC timer periods, 0 = rest.
+ * Pulse 2 plays a short plucked lead over a triangle bass. Pulse 1
+ * and noise are reserved for effects. The runtime sets length-halt,
+ * so count frames here and silence each channel explicitly. */
+static const uint8_t lead[32] = {
+  159,0,134,106,0,134,0,106,142,0,119,94,0,119,0,94,
+  134,0,106,89,0,106,89,80,94,0,119,142,0,119,0,0
+};
+static const uint16_t bass[8] = { 319, 426, 358, 478, 338, 426, 358, 478 };
+static uint8_t beat, phase, tone_left, noise_left;
+static void cue(uint16_t period, uint8_t volume, uint8_t frames) {
+  sound_play_tone(0, period, volume, frames);
+  tone_left = frames;
+}
+static void impact(uint8_t period, uint8_t volume, uint8_t frames) {
+  sound_play_noise(period, volume, frames);
+  noise_left = frames;
+}
+static void audio_tick(void) {
+  if (tone_left && !--tone_left) *(volatile uint8_t*)0x4000 = 0xB0;
+  if (noise_left && !--noise_left) *(volatile uint8_t*)0x400C = 0x30;
+  if (!phase) {
+    if (lead[beat]) sound_play_tone(1, lead[beat], 5, 4);
+    if (!(beat & 3)) sound_play_tone(2, bass[beat >> 2], 0, 12);
+    if ((beat & 1) && !noise_left) impact((beat & 2) ? 4 : 1, 2, 2);
+    beat = (beat + 1) & 31;
+  }
+  if (phase == 3) *(volatile uint8_t*)0x4004 = 0x72;
+  if (phase == 7) *(volatile uint8_t*)0x4004 = 0x70;
+  if (++phase == 14) phase = 0;
+}
+
 static const uint8_t tile_blank[16] = { 0 };
-static const uint8_t tile_gem1[16] = {          /* colour 1 (white) */
-  0x3C, 0x7E, 0xFF, 0xFF, 0xFF, 0xFF, 0x7E, 0x3C,
-  0,    0,    0,    0,    0,    0,    0,    0,
+static const uint8_t tile_gem1[] = {
+  0x3C,0x7E,0xE7,0xDB,0xDB,0xE7,0x7E,0x3C,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
 };
-static const uint8_t tile_gem2[16] = {          /* colour 2 (green) */
-  0,    0,    0,    0,    0,    0,    0,    0,
-  0x3C, 0x7E, 0xFF, 0xFF, 0xFF, 0xFF, 0x7E, 0x3C,
+static const uint8_t tile_gem2[] = {
+  0x00,0x10,0x20,0x40,0x00,0x00,0x00,0x00,0x18,0x2C,0x5E,0xBF,0xFF,0x7E,0x3C,0x18,
 };
-static const uint8_t tile_gem3[16] = {          /* colour 3 (red) */
-  0x3C, 0x7E, 0xFF, 0xFF, 0xFF, 0xFF, 0x7E, 0x3C,
-  0x3C, 0x7E, 0xFF, 0xFF, 0xFF, 0xFF, 0x7E, 0x3C,
+static const uint8_t tile_gem3[] = {
+  0x7E,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0x7E,0x7E,0x9F,0xBF,0xFF,0xFF,0xFF,0xFF,0x7E,
 };
 /* BG furniture (background pattern table $1000 - separate from the sprite
  * table at $0000; the runtime's PPUCTRL setup makes that split). */
-static const uint8_t tile_wall[16] = {          /* well frame, colour 3 */
-  0xFF, 0xFF, 0xE7, 0xC3, 0xC3, 0xE7, 0xFF, 0xFF,
-  0xFF, 0xFF, 0xE7, 0xC3, 0xC3, 0xE7, 0xFF, 0xFF,
+static const uint8_t tile_wall[] = {
+  0xFF,0xFE,0xC2,0xDA,0xDA,0xC2,0xFE,0x80,0x01,0x7F,0x7F,0x7F,0x7F,0x7F,0x7F,0xFF,
 };
-static const uint8_t tile_dither[16] = {        /* cabinet backdrop, colour 2 */
-  0,    0,    0,    0,    0,    0,    0,    0,
-  0x55, 0x00, 0xAA, 0x00, 0x55, 0x00, 0xAA, 0x00,
+static const uint8_t tile_dither[] = {
+  0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x80,0x00,0x00,0x00,0x08,0x00,0x00,0x00,
 };
 static const uint8_t tile_inner[16] = {         /* empty-cell speck, colour 1 */
   0x00, 0x00, 0x00, 0x10, 0x00, 0x00, 0x00, 0x00,
@@ -95,18 +123,14 @@ static const uint8_t tile_inner[16] = {         /* empty-cell speck, colour 1 */
 #define BG_GEM_BASE 4         /* BG tiles 4/5/6 = gem colours 1/2/3 */
 
 static const uint8_t palette[32] = {
-  /* BG pal 0 = WELL INTERIOR: gem colours (white/green/red on black).
-   * BG pal 1 = everything else: white text, dark-grey dither, blue frame.
-   * The attribute table below assigns pal 0 to the wells, pal 1 elsewhere. */
-  0x0F, 0x30, 0x2A, 0x16,
-  0x0F, 0x30, 0x00, 0x11,
-  0x0F, 0x30, 0x00, 0x11,
-  0x0F, 0x30, 0x00, 0x11,
-  /* Sprite pal 0 mirrors BG pal 0 so the falling trio matches locked gems. */
-  0x0F, 0x30, 0x2A, 0x16,
-  0x0F, 0x30, 0x2A, 0x16,
-  0x0F, 0x30, 0x2A, 0x16,
-  0x0F, 0x30, 0x2A, 0x16,
+  0x0F, 0x30, 0x2A, 0x25,
+  0x0F, 0x31, 0x01, 0x12,
+  0x0F, 0x31, 0x01, 0x12,
+  0x0F, 0x31, 0x01, 0x12,
+  0x0F, 0x30, 0x2A, 0x25,
+  0x0F, 0x30, 0x2A, 0x25,
+  0x0F, 0x30, 0x2A, 0x25,
+  0x0F, 0x30, 0x2A, 0x25,
 };
 
 /* ── HARDWARE IDIOM (load-bearing - reshape gameplay around this; see TROUBLESHOOTING) ──
@@ -285,7 +309,7 @@ static void game_end(uint8_t loser) {
      * layout (first boot reads garbage - the checksum rejects it). ── */
     hiscore_save(hiscore);
   }
-  sound_play_noise(8, 12, 16);                 /* game-over rumble */
+  impact(8, 12, 16);                 /* game-over rumble */
   if (two_player) text_draw(0, 12, 22, loser ? "P1 WINS" : "P2 WINS");
   else            text_draw(0, 11, 22, "GAME OVER");
   text_draw(0, 9, 24, "START - TITLE");
@@ -313,7 +337,7 @@ static uint8_t resolve_board(uint8_t p) {
     score[p] += amt;
     hud_dirty[p] = 1;
     /* clear chime - rises with chain depth */
-    sound_play_tone(0, (uint16_t)(0x120 - ((uint16_t)chain << 4)), 8, 8);
+    cue((uint16_t)(0x120 - ((uint16_t)chain << 4)), 8, 8);
     apply_gravity(p);
     mark_all_dirty(p);                         /* gravity moved everything */
     if (!two_player) {
@@ -336,7 +360,7 @@ static void garbage_insert(uint8_t v, uint8_t nrows) {
   uint8_t k, c, gap;
   int8_t r;
   uint8_t (*g)[GRID_W] = grid_of(v);
-  sound_play_noise(10, 8, 8);                  /* incoming-garbage thud */
+  impact(10, 8, 8);                  /* incoming-garbage thud */
   for (k = 0; k < nrows; k++) {
     for (c = 0; c < GRID_W; c++) {
       if (g[0][c] != EMPTY) { game_end(v); return; }
@@ -388,7 +412,7 @@ static void lock_piece(uint8_t p) {
       mark_row_dirty(p, y);
     }
   }
-  sound_play_tone(1, 0x1C0, 4, 3);             /* lock thunk */
+  cue(0x1C0, 4, 3);             /* lock thunk */
   if (piece_y[p] < 0) { game_end(p); return; } /* locked above the rim */
   chain = resolve_board(p);
   if (state != ST_PLAY) return;
@@ -416,14 +440,21 @@ static void update_player(uint8_t p) {
     piece_col[p][2] = piece_col[p][1];
     piece_col[p][1] = piece_col[p][0];
     piece_col[p][0] = t;
-    sound_play_tone(1, 0x0A0, 3, 2);
+    cue(0x0A0, 3, 2);
   }
   if (newp & PAD_B) {                          /* cycle colours upward */
     t = piece_col[p][0];
     piece_col[p][0] = piece_col[p][1];
     piece_col[p][1] = piece_col[p][2];
     piece_col[p][2] = t;
-    sound_play_tone(1, 0x0C0, 3, 2);
+    cue(0x0C0, 3, 2);
+  }
+  /* Hard drop is edge triggered. Holding Up cannot bury the next trio. */
+  if (newp & PAD_UP) {
+    while (can_place(p, (int8_t)piece_x[p], (int8_t)(piece_y[p] + 1)))
+      ++piece_y[p];
+    lock_piece(p);
+    return;
   }
   if (pad & PAD_DOWN) fall_t[p] += 4;          /* soft drop */
   ++fall_t[p];
@@ -494,20 +525,62 @@ static void paint_attributes(void) {
 /* ── GAME LOGIC (clay) - the title screen ──────────────────────────────────
  * Painted with the PPU OFF (text_draw_unsafe = raw VRAM writes; the queued
  * variant would deadlock with rendering disabled - see TROUBLESHOOTING). */
+
+/* The title reserves BG slots 16-31 for a 4x4 emblem, 32-33 for trim. */
+static const uint8_t emblem[] = {
+  0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
+  0x0F,0x0F,0x0F,0x0F,0xFF,0xFF,0xFF,0xFF,0x00,0x00,0x00,0x00,0x0F,0x0F,0x0F,0x0F,
+  0xF0,0xF0,0xF0,0xF0,0xFF,0xFF,0xFF,0xFF,0x00,0x00,0x00,0x00,0xF0,0xF0,0xF0,0xF0,
+  0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
+  0x0F,0x0F,0x0F,0x0F,0xFF,0xFF,0xFF,0xFF,0x00,0x00,0x00,0x00,0x0F,0x0F,0x0F,0x0F,
+  0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,
+  0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,
+  0xF0,0xF0,0xF0,0xF0,0xFF,0xFF,0xFF,0xFF,0x00,0x00,0x00,0x00,0xF0,0xF0,0xF0,0xF0,
+  0xFF,0xFF,0xFF,0xFF,0x0F,0x0F,0x0F,0x0F,0x0F,0x0F,0x0F,0x0F,0x00,0x00,0x00,0x00,
+  0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,
+  0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,
+  0xFF,0xFF,0xFF,0xFF,0xF0,0xF0,0xF0,0xF0,0xF0,0xF0,0xF0,0xF0,0x00,0x00,0x00,0x00,
+  0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
+  0xFF,0xFF,0xFF,0xFF,0x0F,0x0F,0x0F,0x0F,0x0F,0x0F,0x0F,0x0F,0x00,0x00,0x00,0x00,
+  0xFF,0xFF,0xFF,0xFF,0xF0,0xF0,0xF0,0xF0,0xF0,0xF0,0xF0,0xF0,0x00,0x00,0x00,0x00,
+  0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
+  0,0,255,0,0,0,0,0, 0,255,0,255,255,0,0,0,
+  0,0,0,0,0,0,0,0, 17,34,68,136,17,34,68,136
+};
+static const uint8_t menu_colors[32] = {
+  0x0F,0x30,0x01,0x2A, 0x0F,0x2A,0x01,0x30,
+  0x0F,0x30,0x01,0x2A, 0x0F,0x30,0x01,0x2A,
+  0x0F,0x30,0x01,0x2A, 0x0F,0x30,0x01,0x2A,
+  0x0F,0x30,0x01,0x2A, 0x0F,0x30,0x01,0x2A
+};
 static void paint_title(void) {
-  uint8_t r, c;
+  uint8_t x, y, t;
+  uint16_t addr = 0x2000;
+  uint16_t record = hiscore;
   ppu_off();
-  for (r = 0; r < 30; r++)
-    for (c = 0; c < 32; c++)
-      vram_unsafe_set((uint16_t)(0x2000 + (uint16_t)r * 32 + c),
-                      (r < 2) ? 0 : BG_DITHER);
-  for (c = 0; c < 64; c++)                     /* whole screen → palette 1 */
-    vram_unsafe_set((uint16_t)(0x23C0 + c), 0x55);
-  text_draw_unsafe(0x2000 + 8 * 32 + ((32 - sizeof(GAME_TITLE) + 1) / 2), GAME_TITLE);
-  text_draw_unsafe(0x2000 + 13 * 32 + 10, "1P START - A");
-  text_draw_unsafe(0x2000 + 15 * 32 + 9,  "2P VERSUS - B");
-  text_draw_unsafe(0x2000 + 20 * 32 + 10, "HI");
-  text_u16_unsafe((uint16_t)(0x2000 + 20 * 32 + 13), hiscore);
+  palette_load(menu_colors);
+  chr_ram_upload(0x1100, emblem, sizeof(emblem));
+  for (y = 0; y < 30; ++y) {
+    for (x = 0; x < 32; ++x) {
+      t = 0;
+      if (x < 3 || x > 28 || y < 3 || y > 26) t = 33;
+      else if (y == 11 || y == 19) t = 32;
+      else if (x >= 14 && x < 18 && y >= 4 && y < 8)
+        t = 16 + (y - 4) * 4 + x - 14;
+      vram_unsafe_set(addr++, t);
+    }
+  }
+  for (x = 0; x < 64; ++x)
+    vram_unsafe_set(addr++, (x / 8 == 2 || x / 8 == 5) ? 0x55 : 0);
+  text_draw_unsafe(0x2000 + 9 * 32 + ((33 - sizeof(GAME_TITLE)) / 2), GAME_TITLE);
+  text_draw_unsafe(0x2000 + 14 * 32 + 9, "A  1 PLAYER");
+  text_draw_unsafe(0x2000 + 16 * 32 + 9, "B  2P VERSUS");
+  text_draw_unsafe(0x2000 + 21 * 32 + 10, "BEST");
+  for (x = 0; x < 5; ++x) {
+    vram_unsafe_set(0x2000 + 21 * 32 + 20 - x, 0x40 + record % 10);
+    record /= 10;
+  }
+  text_draw_unsafe(0x2000 + 24 * 32 + 6, "A B ROTATE   UP DROP");
   ppu_scroll(0, 0);
   oam_clear();
   ppu_on_all();
@@ -535,14 +608,17 @@ static void paint_well(uint8_t p) {
 static void paint_play(void) {
   uint8_t r, c;
   ppu_off();
+  palette_load(palette);
   /* Cabinet dither everywhere; rows 0-2 blank (row 0 = overscan-cropped,
    * rows 1-2 = the HUD band - keep text on a clean background). */
   for (r = 0; r < 30; r++)
     for (c = 0; c < 32; c++)
       vram_unsafe_set((uint16_t)(0x2000 + (uint16_t)r * 32 + c),
-                      (r < 3) ? 0 : BG_DITHER);
+                      (r < 3) ? 0 : ((r == 4 || r == 27 || c == 0 || c == 31) ? BG_WALL : BG_DITHER));
   paint_well(0);
   if (two_player) paint_well(1);
+  text_draw_unsafe(0x2000 + 23 * 32 + 8, "MATCH 3 IN A ROW");
+  text_draw_unsafe(0x2000 + 25 * 32 + 8, "UP TO HARD DROP");
   paint_attributes();
   /* HUD: labels row 1, numbers row 2 (row 0 NEVER - overscan). */
   text_draw_unsafe(0x2000 + 32 + 4,  two_player ? "P1" : "SC");
@@ -607,7 +683,6 @@ void main(void) {
   chr_ram_upload(0x1050, tile_gem2,   16);
   chr_ram_upload(0x1060, tile_gem3,   16);
   font_upload();
-  palette_load(palette);
   sound_init();
 
   hiscore = hiscore_load();        /* battery SRAM - 0 on first boot */
@@ -620,7 +695,7 @@ void main(void) {
       /* ── GAME LOGIC (clay) - title: A/START = 1P, B = 2P versus ── */
       oam_clear();
       ppu_wait_nmi();
-      sound_music_tick();
+      audio_tick();
       pad = pad_poll(0);
       newp = (uint8_t)(pad & (uint8_t)~prev_pad[0]);
       prev_pad[0] = pad;
@@ -635,7 +710,7 @@ void main(void) {
        * repaints; START or A returns to the title. */
       oam_clear();
       ppu_wait_nmi();
-      sound_music_tick();
+      audio_tick();
       drain_vram_budget();
       pad = pad_poll(0);
       newp = (uint8_t)(pad & (uint8_t)~prev_pad[0]);
@@ -664,7 +739,7 @@ void main(void) {
     if (two_player) stage_piece(1);
 
     ppu_wait_nmi();
-    sound_music_tick();
+    audio_tick();
 
     /* ── GAME LOGIC (clay - reshape freely) ── */
     update_player(0);

@@ -146,4 +146,15 @@ fix n64_cos(fix a);
 unsigned int n64_rand(void);
 void n64_srand(unsigned int seed);
 
+/* Open-bottom octagonal solid. Radius at the top is ratio times the
+ * base radius. Use 0 for a cone, FIX(1) for a cylinder. */
+void n64_taper(fix rx, fix rz, fix height, fix ratio, color base, color tip);
+/* Slanted gradient lettering centered on the screen. */
+void n64_logo(int y, int scale, const char *text, color top, color bottom);
+
+/* Optional music. Supply 16 pitches in Hz (0 = rest), tempo 1..10 ticks.
+ * Call once per frame. A cue plays over the song. */
+void n64_music(const unsigned short notes[16], unsigned tempo);
+void n64_cue(unsigned hz);
+
 #endif

@@ -809,3 +809,132 @@ void n64_texture(int slot, const texel *px)
 static unsigned int rng = 0x12345678u;
 void n64_srand(unsigned int s) { rng = s ? s : 1; }
 unsigned int n64_rand(void) { unsigned int x = rng; x ^= x << 13; x ^= x >> 17; x ^= x << 5; return rng = x; }
+
+
+/* Lit octagonal frustum about the Y axis. One G_VTX for the whole mesh.
+ * Each pair of vertices is a vertical edge. Share the rim with the cap,
+ * and omit the underside, intended for objects sitting on the ground. */
+void n64_taper(fix rx, fix rz, fix height, fix ratio, color base, color tip)
+{
+    static const short ring[10] = { 0,181,256,181,0,-181,-256,-181,0,181 };
+    int r[16][3], i;
+    Vtx *v;
+    NEED_FRAME();
+    for (i=0; i<8; ++i) {
+        Vec3 p = { FMUL(rx, ring[i]*256), 0, FMUL(rz, ring[i+2]*256) };
+        if (!to_rel(&p,r[2*i])) return;
+        p.x=FMUL(p.x,ratio); p.y=height; p.z=FMUL(p.z,ratio);
+        if (!to_rel(&p,r[2*i+1])) return;
+    }
+    set_state(ST_3D,-1);
+    if (!(v=vtx_alloc(16))) return;
+    for (i=0; i<16; ++i) {
+        int k=i>>1;
+        color c=n64_lit((i&1)?tip:base,ring[k]*200,FIXF(0.55f),ring[k+2]*200);
+        vtx_set(v+i,r[i][0],r[i][1],r[i][2],0,0,vcol(c,-1));
+    }
+    dl_w((G_VTX<<24)|(16u<<12)|(16u<<1),PHYS(v));
+    for (i=0; i<8; ++i) {
+        unsigned a=i*4, b=(a+4)&31;
+        dl_w((G_TRI2<<24)|((b+2)<<16)|((a+2)<<8)|a, ((b+2)<<16)|(a<<8)|b);
+    }
+    if (ratio) for (i=1; i<7; i+=2) {
+        unsigned a=i*4+2;
+        dl_w((G_TRI2<<24)|(2<<16)|(a<<8)|(a+4), (2<<16)|((a+4)<<8)|(a+8));
+    }
+}
+
+/* A short display heading. Join adjacent bits of the font into strokes
+ * so a long horizontal bar only needs one quad. */
+void n64_logo(int y, int scale, const char *text, color top, color bottom)
+{
+    int pass, i, row, x0 = (SCREEN_W-n64_text_width(text)*scale)/2;
+    for (pass=0; pass<2; ++pass) for (row=0; row<7; ++row) {
+        color ink=n64_mix(top,bottom,row*42);
+        for (i=0; text[i]; ++i) {
+            int ch=text[i], col=0, bits;
+            if (ch>='a' && ch<='z') ch-=32;
+            if (ch<33 || ch>95) continue;
+            bits=FONT[ch-32][row];
+            while (col<5) {
+                int start=col, x, w;
+                if (!(bits & (16>>col))) { ++col; continue; }
+                while (col<5 && (bits & (16>>col))) ++col;
+                x=x0+(i*6+start)*scale+3-row;
+                w=(col-start)*scale+1;
+                if (!pass) n64_rect(x-1,y+row*scale-1,w+3,scale+5,RGB(17,28,58));
+                else n64_rect(x,y+row*scale,w,scale,ink);
+            }
+        }
+    }
+}
+
+/* Optional arcade synth. Write through KSEG1 so AI sees the
+ * current samples without a cache flush. Two DMA slots, two aligned buffers.
+ * Refill by sample count, independent of the game's rendering cadence. */
+#define MUSIC_AI ((volatile unsigned *)0xa4500000u)
+static unsigned song_fx, song_left;
+void n64_cue(unsigned hz) { song_fx = hz; song_left = 1600; }
+
+void n64_music(const unsigned short notes[16], unsigned tempo)
+{
+    static short buffers[2][544*2] __attribute__((aligned(16)));
+    static unsigned ready, slot, sample, step, melody, bass, fx;
+    static unsigned beat, kick, hat=0x84b7;
+    unsigned fill;
+    if (tempo<1) tempo=1;
+    if (tempo>10) tempo=10;
+    if (!ready) {
+        MUSIC_AI[4] = 3042;   /* NTSC, approximately 16 kHz */
+        MUSIC_AI[5] = 15;
+        MUSIC_AI[2] = 1;
+        ready = 1;
+    }
+    for (fill=0; fill<2 && !(MUSIC_AI[3] & 0x80000000u); fill++) {
+        volatile short *out = (volatile short *)(PHYS(buffers[slot]) | 0xa0000000u);
+        unsigned i;
+        for (i=0; i<544; i++) {
+            /* parallel_n64 emits a host frame on swap and on VI.
+             * At 30 game frames/sec there are 267 AI samples per
+             * rendered tick. Count samples to keep the beat stable. */
+            unsigned note = notes[step], period = tempo*267;
+            unsigned root = notes[step & 12];
+            int wave, lead, low, drums=0, cue=0;
+            /* Alternate the last phrase, leaving rests for the percussion. */
+            if ((beat&16) && step>=12 && note) note = note*3/2;
+            melody += note*268435u;
+            bass += root * ((step & 3)==3 ? 100663u : 67109u);
+            wave = (int)(melody >> 24)-128;
+            if (wave<0) wave=-wave;
+            lead = note ? (wave-64)*(int)(period-sample)/51 : 0;
+            wave = (int)(bass>>24)-128;
+            if (wave<0) wave=-wave;
+            low = root ? (wave-64)*(int)(period-sample)/72 : 0;
+            /* Kick glides down. Alternate snare and short off-beat hats. */
+            if (!(step & 3) && sample<1300) {
+                kick += (65+(1300-sample)/9)*268435u;
+                wave = (int)(kick>>24)-128;
+                if (wave<0) wave=-wave;
+                drums=(wave-64)*(1300-(int)sample)/26;
+            } else {
+                int tail = (step&3)==2 ? 940 : 210;
+                if ((int)sample<tail) {
+                    hat=hat*1664525u+1013904223u;
+                    drums=((int)(hat>>24)-128)*(tail-(int)sample)/42;
+                }
+            }
+            if (song_left) {
+                fx += (song_fx + song_left/15)*268435u;
+                wave=(int)(fx>>24)-128;
+                if (wave<0) wave=-wave;
+                cue=(wave-64)*(int)song_left--/16;
+            }
+            *out++ = low+lead+drums+cue*3/4;
+            *out++ = low+lead*3/4+drums*3/4+cue;
+            if (++sample>=period) { sample=0; step=(++beat)&15; }
+        }
+        MUSIC_AI[0] = PHYS(buffers[slot]);
+        MUSIC_AI[1] = sizeof buffers[slot];
+        slot ^= 1;
+    }
+}

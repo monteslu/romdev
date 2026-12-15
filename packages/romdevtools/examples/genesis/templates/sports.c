@@ -14,10 +14,9 @@
  *     reshape freely.
  *
  * What depends on what:
- *   genesis_sfx.{h,c} - PSG sound wrapper (tones + noise + a background
- *     melody loop). For full FM music, see the xgm2_demo template
- *     (XGM2_loadDriver + XGM2_play + a .xgc blob incbin'd via a data.s
- *     sibling) - the PSG path keeps this a single-file game.
+ *   arcade.h - title lettering, a PSG sequencer and effects that use
+ *     genesis_sfx.{h,c}. Edit the hook passed to music_start, then
+ *     call music_frame once per vblank. See xgm2_demo for FM playback.
  *   rom_header.c (SGDK) - the Sega header at $100. Its 'RA' block at $1B0
  *     DECLARES the cartridge SRAM that record_load/save below depend on
  *     (see the SRAM idiom). The build assembles it automatically.
@@ -28,12 +27,12 @@
  * hardware, zero per-frame cost. Nothing repaints inside the frame loop.
  *
  * Frame budget (NTSC, 60 fps): 2 paddles + 1 ball + 2 paddle AABB tests +
- * 7 SAT entries queued for vblank DMA + the occasional HUD digit - a tiny
+ * 10 SAT entries queued for vblank DMA + the occasional HUD digit - a tiny
  * fraction of the 68000's frame. Plenty of headroom for fancier physics.
  */
 
 #include <genesis.h>
-#include "genesis_sfx.h"
+#include "arcade.h"
 
 /* The title screen renders this - examples({op:'fork'}) stamps your game's
  * name here automatically. Keep it ≤16 chars of A-Z 0-9 space dash. */
@@ -67,18 +66,17 @@
 #define T_FLOOR  (TILE_USER_INDEX + 4)   /* plane B: speckled court floor   */
 #define T_BAND   (TILE_USER_INDEX + 5)   /* plane B: flat band behind HUD   */
 
-static const u32 tile_paddle[8] = {       /* colour 1: P1 cyan / P2 red via *
-                                           * the palette LINE in TILE_ATTR  */
-    0x11110000, 0x11110000, 0x11110000, 0x11110000,
-    0x11110000, 0x11110000, 0x11110000, 0x11110000,
+static const u32 tile_paddle[8] = {
+    0x21130000, 0x21130000, 0x21130000, 0x21130000,
+    0x21130000, 0x21130000, 0x21130000, 0x23330000,
 };
-static const u32 tile_ball[8] = {         /* volt-yellow ball + highlight   */
-    0x00444400, 0x04444440, 0x44455444, 0x44455444,
-    0x44444444, 0x44444444, 0x04444440, 0x00444400,
+static const u32 tile_ball[8] = {
+    0x00444400, 0x04554440, 0x45544446, 0x45444446,
+    0x44444446, 0x44444466, 0x04444660, 0x00666600,
 };
 static const u32 tile_rail[8] = {
-    0x11111111, 0x11111111, 0x11111111, 0x11111111,
-    0x11111111, 0x11111111, 0x11111111, 0x11111111,
+    0x33333333, 0x22222222, 0x11111111, 0x44441111,
+    0x44111144, 0x22222222, 0x33333333, 0x55555555,
 };
 /* Centre net: a 2px dashed bar. DIM on purpose - title/result text on plane
  * A overlaps the net column, and white-on-white glyphs would be unreadable
@@ -87,10 +85,9 @@ static const u32 tile_net[8] = {
     0x00022000, 0x00022000, 0x00022000, 0x00000000,
     0x00022000, 0x00022000, 0x00022000, 0x00000000,
 };
-static const u32 tile_floor[8] = {        /* sparse speckles so the arena   *
-                                           * reads as a court, not a void   */
-    0x00000000, 0x00300000, 0x00000000, 0x00000003,
-    0x00000000, 0x03000000, 0x00000000, 0x00000300,
+static const u32 tile_floor[8] = {
+    0x00000000, 0x00000000, 0x00000000, 0x00000000,
+    0x00000000, 0x00000000, 0x00000000, 0x00000003,
 };
 static const u32 tile_band[8] = {
     0x55555555, 0x55555555, 0x55555555, 0x55555555,
@@ -281,10 +278,10 @@ static void paint_court(void) {
 /* ── GAME LOGIC (clay) - the title screen (text on plane A over the court) ── */
 static void paint_title(void) {
     VDP_clearPlane(BG_A, TRUE);
-    VDP_drawTextBG(BG_A, GAME_TITLE, (40 - (sizeof(GAME_TITLE) - 1)) / 2, 8);
+    marquee(BG_A, GAME_TITLE, 8, 0xAEE, 0x4E8, 0x484);
     VDP_drawTextBG(BG_A, "1P VS CPU - A", 13, 14);
     VDP_drawTextBG(BG_A, "2P VERSUS - B", 13, 16);
-    VDP_drawTextBG(BG_A, "FIRST TO 5", 15, 19);
+    VDP_drawTextBG(BG_A, "FIRST TO 5 - HOLD A TO SMASH", 6, 19);
     VDP_drawTextBG(BG_A, "UP DOWN MOVES YOUR PADDLE", 7, 22);
     draw_hud_title();
 }
@@ -309,7 +306,9 @@ static void paint_over(void) {
 /* ── GAME LOGIC (clay) - serve: ball to centre, toward the chosen side.
  * The serve angle takes a PRNG bit (not a fixed alternation) - one more
  * place determinism is broken so idle matches can't settle into a cycle. */
+static u8 rally;
 static void serve_ball(u8 to_left) {
+    rally = 0;
     bx = SCREEN_W / 2 - BALL_W / 2;
     by = (COURT_TOP + COURT_BOT) / 2;
     bdx = to_left ? -2 : 2;
@@ -328,7 +327,7 @@ static void start_match(u8 players) {
     serve_ball(0);
     VDP_clearPlane(BG_A, TRUE);        /* drop the title text - court shows */
     draw_hud_play();
-    sfx_tone(0, 523, 10);              /* start jingle (C5) */
+    chime(523, 10);              /* start jingle (C5) */
     state = ST_PLAY;
 }
 
@@ -345,8 +344,8 @@ static void end_match(void) {
         streak = 0;                    /* the streak dies with the loss */
     }
     /* End-of-match whistle: two quick descending tones. */
-    sfx_tone(0, 380, 8);
-    sfx_tone(1, 570, 12);
+    chime(380, 8);
+    chime(570, 12);
     paint_over();
     prev_pad = 0xFFFF;                 /* swallow buttons held at match end */
     state = ST_OVER;
@@ -355,7 +354,7 @@ static void end_match(void) {
 /* ── GAME LOGIC (clay) - one point scored ── */
 static void score_point(u8 for_p1) {
     if (for_p1) ++score_p1; else ++score_p2;
-    sfx_noise(10);
+    impact(10);
     draw_scores();
     if (score_p1 >= WIN_SCORE || score_p2 >= WIN_SCORE) end_match();
     else serve_ball(for_p1);           /* winner of the point receives */
@@ -365,14 +364,22 @@ static void score_point(u8 for_p1) {
  * Centre = flat-ish, edges = steep. Max |bdy| is 2 - the CPU moves at 1,
  * so an edge hit is exactly how a human beats it. The ±1 random "spin" on
  * every return keeps rallies from repeating (see the PRNG note above). */
-static void deflect(s16 paddle_y) {
+static void deflect(s16 paddle_y, u16 pad) {
     s16 rel = (by + BALL_H / 2) - (paddle_y + PADDLE_H / 2);
     bdy = rel >> 3;
     bdy += (s16)(random8() & 2) - 1;   /* spin: -1 or +1 */
     if (bdy > 2) bdy = 2;
     if (bdy < -2) bdy = -2;
     if (bdy == 0) bdy = (rel < 0) ? -1 : 1;   /* never return a flat ball */
-    sfx_tone(0, 280, 4);
+    /* Fast returns cost angle. The rally speeds up every four hits. */
+    if (rally < 8) ++rally;
+    s16 speed = 2 + rally/4;
+    if (pad & (BUTTON_A | BUTTON_C)) {
+        speed += 2;
+        bdy = bdy < 0 ? -1 : 1;
+    }
+    bdx = bdx < 0 ? -speed : speed;
+    chime(220 + speed*55, 4);
 }
 
 /* ── GAME LOGIC (clay) - stage this frame's sprites ─────────────────────────
@@ -396,14 +403,19 @@ static void stage_sprites(void) {
     /* ── HARDWARE IDIOM (load-bearing) - CHAIN the sprite list before
      * uploading. VDP_setSprite does NOT set the SAT link byte, and link 0
      * means "end of list": skip this and the VDP draws sprite 0 only.
-     * VDP_linkSprites(0, 7) links slots 0..6; the queued DMA flushes the
-     * 7 SAT entries during vblank. ── */
-    VDP_linkSprites(0, 7);
-    VDP_updateSprites(7, DMA_QUEUE);
+     * VDP_linkSprites(0, 10) links slots 0..9; the queued DMA flushes the
+     * 10 SAT entries during vblank. ── */
+    /* Three dimmer echoes make it easy to read the smash angle. */
+    for (i = 1; i <= 3; ++i)
+        VDP_setSprite(6+i, bx - (s16)i*bdx*2,
+            ball_on && !serve_timer ? by - (s16)i*bdy*2 : HIDE_Y,
+            SPRITE_SIZE(1,1), TILE_ATTR_FULL(PAL1,1,0,0,T_BALL));
+    VDP_linkSprites(0, 10);
+    VDP_updateSprites(10, DMA_QUEUE);
 }
 
 int main(bool hard) {
-    u16 pad, pad2, fresh;
+    u16 pad, pad2 = 0, fresh;
     (void)hard;
 
     /* SRAM first - before any VDP work. The save file then exists within
@@ -434,6 +446,15 @@ int main(bool hard) {
     PAL_setColor(32 + 3, 0x0641);  /* floor speckle                    */
     PAL_setColor(32 + 5, 0x0201);  /* HUD band near-black              */
 
+    PAL_setColor(2, 0xEEE);
+    PAL_setColor(3, 0xA82);
+    PAL_setColor(6, 0x28C);
+    PAL_setColor(16+4, 0x886);
+    PAL_setColor(16+5, 0xAA8);
+    PAL_setColor(16+6, 0x664);
+    PAL_setColor(16+2, 0xACE);
+    PAL_setColor(16+3, 0x426);
+    PAL_setColor(32+4, 0xEEE);
     VDP_loadTileData(tile_paddle, T_PADDLE, 1, DMA);
     VDP_loadTileData(tile_ball,   T_BALL,   1, DMA);
     VDP_loadTileData(tile_rail,   T_RAIL,   1, DMA);
@@ -442,7 +463,7 @@ int main(bool hard) {
     VDP_loadTileData(tile_band,   T_BAND,   1, DMA);
 
     paint_court();             /* plane B: painted once, never again      */
-    sfx_init();                /* PSG: sfx channels + background melody   */
+    music_start(7, "50300030204030506050305070605030");                /* PSG: sfx channels + background melody   */
 
     state = ST_TITLE;
     prev_pad = 0xFFFF;         /* swallow buttons held across power-on    */
@@ -458,7 +479,7 @@ int main(bool hard) {
             prev_pad = pad;
             if (fresh & BTN_1P) start_match(0);
             else if (fresh & BTN_2P) start_match(1);
-            sfx_update();
+            music_frame();
             SYS_doVBlankProcess();
             continue;
         }
@@ -473,7 +494,7 @@ int main(bool hard) {
                 prev_pad = 0xFFFF;     /* swallow the held START */
                 paint_title();
             }
-            sfx_update();
+            music_frame();
             SYS_doVBlankProcess();
             continue;
         }
@@ -510,7 +531,7 @@ int main(bool hard) {
         /* Ball update (frozen during the post-point serve pause). */
         if (serve_timer > 0) {
             --serve_timer;
-            sfx_update();
+            music_frame();
             SYS_doVBlankProcess();
             continue;
         }
@@ -518,8 +539,8 @@ int main(bool hard) {
         by += bdy;
 
         /* Rail bounce. */
-        if (by < COURT_TOP)          { by = COURT_TOP;          bdy = -bdy; sfx_tone(1, 350, 3); }
-        if (by + BALL_H > COURT_BOT) { by = COURT_BOT - BALL_H; bdy = -bdy; sfx_tone(1, 350, 3); }
+        if (by < COURT_TOP)          { by = COURT_TOP;          bdy = -bdy; chime(350, 3); }
+        if (by + BALL_H > COURT_BOT) { by = COURT_BOT - BALL_H; bdy = -bdy; chime(350, 3); }
 
         /* Paddle collisions (direction-gated so the ball can't double-hit). */
         if (bdx < 0
@@ -527,21 +548,21 @@ int main(bool hard) {
             && by + BALL_H > p1y && by < p1y + PADDLE_H) {
             bdx = -bdx;
             bx = PADDLE_X1 + PADDLE_W;
-            deflect(p1y);
+            deflect(p1y, pad);
         }
         if (bdx > 0
             && bx + BALL_W >= PADDLE_X2 && bx <= PADDLE_X2 + PADDLE_W
             && by + BALL_H > p2y && by < p2y + PADDLE_H) {
             bdx = -bdx;
             bx = PADDLE_X2 - BALL_W;
-            deflect(p2y);
+            deflect(p2y, two_player ? pad2 : 0);
         }
 
         /* Off either side → point. */
         if (bx < 4)            score_point(0);   /* past P1 → right side scores */
         if (bx > SCREEN_W - 4) score_point(1);   /* past P2 → P1 scores         */
 
-        sfx_update();
+        music_frame();
         SYS_doVBlankProcess();
     }
     return 0;

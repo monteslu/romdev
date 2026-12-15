@@ -285,6 +285,15 @@ static void draw_road(void) {
     tgi_bar(0,   (unsigned)(y < 0 ? 0 : y), 6,   (unsigned)(y + 6 > 101 ? 101 : y + 6));
     tgi_bar(153, (unsigned)(y < 0 ? 0 : y), 159, (unsigned)(y + 6 > 101 ? 101 : y + 6));
   }
+  /* Two staggered lines of pines with a scrolling highlight. */
+  for (y = HORIZON_Y + road_phase; y < 91; y += 24) {
+    tgi_setcolor(COLOR_DARKGREY);
+    tgi_bar(14, y + 5, 20, y + 10);
+    tgi_bar(139, y + 5, 145, y + 10);
+    tgi_setcolor(COLOR_LIGHTGREEN);
+    tgi_bar(16, y, 18, y + 6);
+    tgi_bar(141, y, 143, y + 6);
+  }
   /* tarmac + a darker far band for depth */
   tgi_setcolor(COLOR_GREY);
   tgi_bar(ROAD_L, HORIZON_Y, ROAD_R, 101);
@@ -442,8 +451,8 @@ static void frame_play(uint8_t joy) {
     draw_sprite(spr_car, (int)lane_x[obs_lane[i]], (int)obs_y[i],
                 COLOR_RED, obs_scale(obs_y[i]));
   }
-  if (!(invuln & 2))            /* crash blink: skip the player on odd frames */
-    draw_sprite(spr_car, (int)lane_x[player_lane], PLAYER_Y, COLOR_YELLOW, 0x0100u);
+  draw_sprite(spr_car, (int)lane_x[player_lane], PLAYER_Y,
+              (invuln & 2) ? COLOR_WHITE : COLOR_YELLOW, 0x0140u);
   draw_hud();
 
   /* ── update ── */
@@ -472,7 +481,10 @@ static void frame_play(uint8_t joy) {
   if (dist_frac >= 4) {
     dist_frac -= 4;
     if (dist < 65535u) ++dist;
-    if (dist != 0 && (dist & 0xFF) == 0) sfx_tone(2, 110, 8);   /* checkpoint */
+    if (dist && !(dist & 0xFF)) {
+      if (lives < START_LIVES) ++lives;
+      sfx_tone(2, 110, 8);
+    }   /* checkpoint */
   }
 
   /* scroll the road (animate the dash + rumble phase) */
@@ -509,13 +521,29 @@ static void frame_play(uint8_t joy) {
   }
 }
 
+/* Two phrases on MIKEY voice 1. The lead leaves room for SFX
+ * on the three other voices. A zero period is a rest. */
+static void play_phrase(void) {
+  static const uint8_t notes[32] = {
+    80,0,80,63,53,0,63,0,89,0,89,71,60,0,71,0,
+    71,0,60,53,47,0,53,0,60,0,71,0,80,89,80,0
+  };
+  static uint8_t beat, tick;
+  if (!tick) {
+    if (notes[beat]) sfx_tone(1, notes[beat], (beat & 1) ? 4 : 7);
+    beat = (beat + 1) & 31;
+  }
+  if (++tick == 8) tick = 0;
+}
+
 void main(void) {
   uint8_t joy;
 
   tgi_install(&lynx_160_102_16_tgi);
   tgi_init();
   joy_install(&lynx_stdjoy_joy);
-  sfx_init();          /* MIKEY up; background melody starts on voice 1 */
+  sfx_init();
+  sfx_music(0);  /* use the local score */
 
   state = ST_TITLE;
   prev_joy = 0;
@@ -555,6 +583,7 @@ void main(void) {
     else if (state == ST_PLAY)  frame_play(joy);
     else                        frame_over(joy);
 
+    play_phrase();
     tgi_updatedisplay();
     sfx_update();
 

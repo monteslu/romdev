@@ -8,6 +8,9 @@
   processor 6502
   org $F000
 
+INTIM    = $284
+TIM64T   = $296
+
 ; ── TIA register equates ───────────────────────────────────────────
 VSYNC    = $00
 VBLANK   = $01
@@ -20,7 +23,7 @@ GRP0     = $1B
 HMOVE    = $2A
 HMP0     = $20
 SWCHA    = $280
-INPT4    = $3C
+INPT4    = $0C
 ; ── TIA audio ────────────────────────────────────────────────
 AUDC0    = $15      ; channel 0 waveform/distortion (0..15)
 AUDF0    = $17      ; channel 0 frequency divider (0..31)
@@ -75,43 +78,71 @@ MAIN:
   STA WSYNC
   LDA #0
   STA VSYNC
+  ; Run input, audio and positioning inside the 37-line blank.
+  LDA #43
+  STA TIM64T
 
   ; ── VBLANK (37 lines) - game logic here ───────────────────────
   LDA #2
   STA VBLANK
-  LDX #37
-.vb:
-  STA WSYNC
-  DEX
-  BNE .vb
 
-  ; Read joystick and adjust P_X / P_Y (every 4th frame to throttle).
-  LDA FRAME
-  AND #$03
-  BNE .skip_move
+  ; Y counts down as the beam travels down the screen.
   LDA SWCHA
-  ASL              ; right
+  AND #$80
+  BNE .nr
+  LDA P_X
+  CMP #148
   BCS .nr
   INC P_X
 .nr:
-  ASL              ; left
-  BCS .nl
+  LDA SWCHA
+  AND #$40
+  BNE .nl
+  LDA P_X
+  CMP #8
+  BCC .nl
   DEC P_X
 .nl:
-  ASL              ; down
-  BCS .nd
-  INC P_Y
-.nd:
-  ASL              ; up
-  BCS .nu
+  LDA SWCHA
+  AND #$20
+  BNE .nd
+  LDA P_Y
+  CMP #10
+  BCC .nd
   DEC P_Y
+.nd:
+  LDA SWCHA
+  AND #$10
+  BNE .nu
+  LDA P_Y
+  CMP #176
+  BCS .nu
+  INC P_Y
 .nu:
-.skip_move:
+  ; Each subtraction takes five CPU cycles (15 colour clocks).
+  ; The signed remainder supplies the fine-motion nibble.
+  LDA P_X
+  STA WSYNC
+  SEC
+.posP0:
+  SBC #15
+  BCS .posP0
+  EOR #7
+  ASL
+  ASL
+  ASL
+  ASL
+  STA RESP0
+  STA HMP0
+  STA WSYNC
+  STA HMOVE
 
   ; ── Fire button click (INPT4 bit 7 = joy 1 button, active LOW) ──
   LDA INPT4
   BMI .no_fire        ; bit 7 set = released
-  ; Trigger a short click whenever the button is held.
+  LDA FRAME
+  AND #15
+  BNE .no_fire
   LDA #$04
   STA AUDC0
   LDA #$06          ; higher pitch than boot
@@ -131,6 +162,31 @@ MAIN:
   STA AUDV0
 .sfx_done:
 
+  LDA FRAME
+  AND #15
+  BNE .decay
+  LDA FRAME
+  LSR
+  LSR
+  LSR
+  LSR
+  TAX
+  LDA Scale,X
+  STA $18               ; AUDF1
+  LDA #4
+  STA $16               ; AUDC1
+  STA $1A               ; AUDV1
+.decay:
+  CMP #7
+  BNE .noMute
+  LDA #0
+  STA $1A
+.noMute:
+  ; Synchronize even if the logic took different branches.
+.waitBlank:
+  LDA INTIM
+  BNE .waitBlank
+  STA WSYNC
   LDA #0
   STA VBLANK
 
@@ -138,6 +194,15 @@ MAIN:
   LDX #192
 .draw:
   STA WSYNC
+  ; Four softly shaded bands, with the horizon at mid-screen.
+  TXA
+  LSR
+  LSR
+  LSR
+  LSR
+  TAY
+  LDA Sky,Y
+  STA COLUBK
   TXA
   SEC
   SBC P_Y
@@ -166,17 +231,22 @@ MAIN:
   JMP MAIN
 
   ; ── Sprite shape (8 rows × 1 byte each) ─────────────────────────
+Sky:
+  .byte $80,$82,$84,$86,$88,$68,$66,$64,$62,$60,$70,$80,$80
 SPRITE:
-  .byte %00111100
-  .byte %01111110
-  .byte %11011011
-  .byte %11111111
-  .byte %11111111
-  .byte %11011011
   .byte %01100110
-  .byte %01000010
+  .byte %00100100
+  .byte %01111110
+  .byte %10111101
+  .byte %01111110
+  .byte %01011010
+  .byte %01111110
+  .byte %00111100
 
   ; ── Vector table ────────────────────────────────────────────────
+ ; Voice 1 plays a short muted pulse between effects.
+Scale:
+  .byte 23,19,15,12,15,19,23,19,20,17,13,10,13,17,20,17
   org $FFFA
   .word START
   .word START

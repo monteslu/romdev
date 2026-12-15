@@ -44,11 +44,6 @@
 #define IDX_TRANSPARENT 0
 #define RGB(r, g, b) ((uint16_t)((((r) >> 3) << 11) | (((g) >> 2) << 5) | ((b) >> 3)))
 
-#define COL_SPACE   RGB(0x08, 0x0A, 0x14)
-#define COL_STAR    RGB(0x9A, 0xA6, 0xC8)
-#define COL_STAR_HI RGB(0xFF, 0xFF, 0xFF)
-#define COL_HUD     RGB(0xE8, 0xEE, 0xF8)
-#define COL_WARN    RGB(0xFF, 0x6A, 0x3B)
 
 static const uint8_t GLYPH_DIGIT[10][5] = {
     {7,5,5,5,7},{2,6,2,2,7},{7,1,7,4,7},{7,1,7,1,7},{5,5,7,1,1},
@@ -86,6 +81,9 @@ static void draw_text(const sync32_api_t *api, const char *t, int x, int y, int 
 }
 
 
+
+
+
 /* ── HARDWARE IDIOM: persistence ─────────────────────────────────────────────
  * `save_read`/`save_write` take a SLOT index, not a filename. A short read
  * means "nothing saved yet" - not an error. */
@@ -112,6 +110,58 @@ static void hiscore_save(const sync32_api_t *api, uint32_t score, uint32_t *hi) 
 #define COL_HUD   RGB(0xF2, 0xF6, 0xFF)
 #define COL_WARN  RGB(0xFF, 0x9A, 0x3B)
 #define COL_GND   RGB(0x2A, 0x1E, 0x18)
+
+/* HARDWARE IDIOM: mix stereo in short batches. Advance the sequencer only
+ * for samples the console has room to accept. One tick is 800 samples. */
+static unsigned fx_hz, fx_left;
+static void chime(unsigned hz) { fx_hz = hz; fx_left = 4800; }
+
+static void soundtrack(const sync32_api_t *api) {
+    static const unsigned lead[] = {523,659,784,0,880,784,659,587,523,0,392,440,494,587,494,392};
+    static unsigned sample, step, melody, bass, effect;
+    static int16_t pcm[1600];
+    const unsigned period = 800 * 9;
+    int n = api->audio_space();
+    if (n > 800) n = 800;
+    for (int i = 0; i < n; i++) {
+        unsigned note = lead[step & 15];
+        melody += note * 89478u; /* 2^32 / 48000 */
+        bass += lead[step & 12] * 22370u;
+        int v = (int)(melody >> 24) - 128;
+        if (v < 0) v = -v;
+        int top = note ? (v - 64) * (int)(period - sample) / 120 : 0;
+        int low = (bass >> 31 ? 1 : -1) * (int)(period - sample) / 4;
+        if (fx_left) {
+            effect += fx_hz * 89478u;
+            low += (effect >> 31 ? 1 : -1) * (int)fx_left--;
+        }
+        pcm[2*i] = low + top;
+        pcm[2*i+1] = low + top * 3 / 4;
+        if (++sample == period) { sample = 0; step = (step + 1) & 15; }
+    }
+    api->audio_push(pcm, n);
+}
+
+#define INK RGB(9,14,36)
+#define SLATE RGB(38,47,86)
+#define MINT RGB(74,226,218)
+#define GOLD RGB(255,206,89)
+
+static void marquee(const sync32_api_t *api, const char *hint) {
+    int len = sizeof(GAME_TITLE)-1, scale = len > 11 ? 3 : 5;
+    int x = (SCR_W - (len*4-1)*scale)/2;
+    api->rect(14, 67, 292, 96, INK);
+    for (int i=0; i<6; i++) {
+        api->rect(18+i*10, 71, 7, 3, GOLD);
+        api->rect(245+i*10, 156, 7, 3, MINT);
+    }
+    draw_text(api, GAME_TITLE, x+2, 85, scale, SLATE);
+    draw_text(api, GAME_TITLE, x, 82, scale, MINT);
+    draw_text(api, "PRESS START", 117, 119, 2, GOLD);
+    int n=0;
+    while (hint[n]) n++;
+    draw_text(api, hint, 161-n*4, 139, 2, COL_HUD);
+}
 
 /* ── GAME LOGIC (clay) ─────────────────────────────────────────────────────
  * Side-scrolling platformer: gravity, a jump arc, tile collision, a camera
@@ -144,14 +194,21 @@ static uint8_t sheet[SHEET_W * SHEET_H];
 
 static void build_sheet(void) {
     for (int i = 0; i < SHEET_W * SHEET_H; i++) sheet[i] = IDX_TRANSPARENT;
-    /* cell 0: the runner */
-    for (int y = 2; y < 11; y++) for (int x = 5; x < 11; x++) sheet[y * SHEET_W + x] = IDX_BODY;
-    for (int y = 3; y < 6; y++)  for (int x = 6; x < 10; x++) sheet[y * SHEET_W + x] = IDX_TRIM;
-    for (int y = 11; y < 15; y++) { sheet[y * SHEET_W + 4] = IDX_SHOE; sheet[y * SHEET_W + 11] = IDX_SHOE; }
+    /* Visor, trailing scarf and boots. The whole silhouette flips at once. */
+    static const char *hero[] = {
+        "    ######    ","   #rrrrrr#   ","  #rrrrrrrr#  ","  #rrwwwwww#  ",
+        "  #rrww#ww##  ","  #rrww#ww##  ","   #rrrrrr#   ","yy##yyyyyy#   ",
+        " yy#rrrrrr#   ","  #wrrrrrrw#  ","  #wrrrrrrw#  ","   ########   ",
+        "    #r##r#    ","   #ww##ww#   ","   ########   "
+    };
+    for (int y=0;y<15;y++) for (int x=0;x<14;x++) {
+        char c=hero[y][x];
+        sheet[y*SHEET_W+x+1]=c=='#'?241:c=='r'?IDX_BODY:c=='w'?IDX_TRIM:c=='y'?244:0;
+    }
     /* cell 1 (x=16): brick */
     for (int y = 0; y < TILE; y++) for (int x = 16; x < 32; x++) {
         int edge = (y == 0 || y == TILE - 1 || x == 16 || x == 31);
-        sheet[y * SHEET_W + x] = edge ? IDX_EDGE : IDX_BRICK;
+        sheet[y * SHEET_W + x] = y<2 ? 243 : edge || (y==8 || (x==24 && y<8)) ? IDX_EDGE : IDX_BRICK;
     }
     /* cell 2 (x=32): coin */
     for (int y = 3; y < 13; y++) {
@@ -178,6 +235,10 @@ static void build_palette(const sync32_api_t *api) {
     pal[10] = COL_HUD;
     pal[11] = COL_WARN;
     pal[12] = COL_GND;
+    pal[241] = RGB(9,14,36);
+    pal[242] = RGB(38,47,86);
+    pal[243] = RGB(74,226,218);
+    pal[244] = RGB(255,206,89);
     api->palette_set(pal);
 }
 
@@ -190,7 +251,7 @@ static void build_map(const sync32_api_t *api) {
     }
     /* platforms + coins */
     for (int c = 6; c < MAP_W - 4; c += 7) {
-        int h = 4 + (int)(api->rng_next() % 5);
+        int h = 2 + (int)(api->rng_next() % 2);
         int w = 2 + (int)(api->rng_next() % 4);
         for (int k = 0; k < w && c + k < MAP_W; k++) {
             g.map[MAP_H - 2 - h][c + k] = 1;
@@ -213,7 +274,7 @@ static void reset_run(const sync32_api_t *api) {
 }
 
 static void respawn(const sync32_api_t *api) {
-    if (--g.lives <= 0) { hiscore_save(api, g.score, &g.hiscore); g.state = ST_OVER; return; }
+    chime(92); if (--g.lives <= 0) { hiscore_save(api, g.score, &g.hiscore); g.state = ST_OVER; return; }
     g.x = 32; g.y = (float)((MAP_H - 3) * TILE); g.vx = g.vy = 0;
 }
 
@@ -226,6 +287,7 @@ void game_main(const sync32_api_t *api) {
     reset_run(api);
     g.state = ST_TITLE;
 
+    int grace=0, buffer=0;
     uint16_t prev = 0;
     for (;;) {
         s32_pad_t pad;
@@ -233,7 +295,7 @@ void game_main(const sync32_api_t *api) {
         uint16_t pressed = (uint16_t)(pad.buttons & ~prev);
 
         if (g.state != ST_PLAY) {
-            if (pressed & (S32_PAD_START | S32_PAD_A)) { reset_run(api); g.state = ST_PLAY; }
+            if (pressed & (S32_PAD_START | S32_PAD_A)) { reset_run(api); chime(784); g.state = ST_PLAY; }
         } else {
             /* ---- HARDWARE-INDEPENDENT physics: float maths is cheap here ---- */
             if (pad.buttons & S32_PAD_LEFT)  { g.vx -= RUN_A; g.face = -1; }
@@ -242,7 +304,10 @@ void game_main(const sync32_api_t *api) {
             if (g.vx >  RUN_MAX) g.vx =  RUN_MAX;
             if (g.vx < -RUN_MAX) g.vx = -RUN_MAX;
 
-            if ((pressed & S32_PAD_A) && g.on_ground) { g.vy = JUMP_V; g.on_ground = 0; }
+            if (g.on_ground) grace=5; else if (grace) grace--;
+            if (pressed & S32_PAD_A) buffer=6; else if (buffer) buffer--;
+            if (!(pad.buttons & S32_PAD_A) && g.vy < -3) g.vy=-3;
+            if (buffer && grace) { buffer=grace=0; chime(494); g.vy = JUMP_V; g.on_ground = 0; }
             g.vy += GRAVITY;
             if (g.vy > 9.0f) g.vy = 9.0f;
 
@@ -273,12 +338,14 @@ void game_main(const sync32_api_t *api) {
             {
                 int c = (int)(g.x + TILE / 2) / TILE, r = (int)(g.y + TILE / 2) / TILE;
                 if (c >= 0 && c < MAP_W && r >= 0 && r < MAP_H && g.map[r][c] == 2) {
-                    g.map[r][c] = 0; g.score += 50;
+                    g.map[r][c] = 0; g.score += 50; chime(988);
                 }
             }
 
             if (g.x < 0) { g.x = 0; g.vx = 0; }
-            if (g.x > (MAP_W - 1) * TILE) { g.x = (float)((MAP_W - 1) * TILE); g.vx = 0; }
+            if (g.x > (MAP_W - 1) * TILE) { g.score+=500; chime(1175);
+                hiscore_save(api,g.score,&g.hiscore);
+                build_map(api); g.x=32; g.y=(MAP_H-3)*TILE; g.vx=g.vy=0; }
             if (g.y > (MAP_H + 2) * TILE) respawn(api);      /* fell in a gap */
 
             /* camera follows, clamped to the world */
@@ -291,10 +358,17 @@ void game_main(const sync32_api_t *api) {
 
         /* ---- draw ---- */
         api->clear(COL_SKY);
-        for (int i = 0; i < 6; i++) {                        /* parallax hills */
-            int hx = (int)(i * 90 - (int)(g.cam * 0.35f) % 540);
-            api->rect(hx, 150, 70, 90, COL_HILL);
+        for (int i=0;i<5;i++) {
+            int x=i*94-((int)g.cam/5)%94;
+            int y=40+(i%3)*19;
+            api->rect(x,y,46,7,COL_HUD);
+            api->rect(x+10,y-6,20,6,COL_HUD);
         }
+        for (int i=0;i<8;i++) {
+            int x=i*64-((int)g.cam/3)%64;
+            for (int j=0;j<8;j++) api->rect(x-j*5,112+(i%3)*12+j*10,12+j*10,122,COL_HILL);
+        }
+        api->rect(0,0,(int)g.x*SCR_W/(MAP_W*TILE),3,GOLD);
         api->rect(0, SCR_H - 8, SCR_W, 8, COL_GND);
 
         int c0 = (int)g.cam / TILE, c1 = c0 + SCR_W / TILE + 1;
@@ -313,15 +387,14 @@ void game_main(const sync32_api_t *api) {
         for (int l = 0; l < g.lives; l++) api->rect(SCR_W - 16 - l * 12, 8, 8, 8, COL_WARN);
 
         if (g.state == ST_TITLE) {
-            api->rect(36, 84, 248, 62, COL_HILL);
-            draw_text(api, GAME_TITLE, 64, 92, 3, COL_HUD);
-            draw_text(api, "PRESS START", 96, 124, 2, COL_HUD);
+            marquee(api, "RUN AND HOLD A TO JUMP");
         } else if (g.state == ST_OVER) {
             api->rect(48, 92, 224, 56, COL_HILL);
             draw_text(api, "GAME OVER", 84, 104, 3, COL_HUD);
             draw_num(api, g.score, 132, 128, 2, COL_WARN);
         }
 
+        soundtrack(api);
         api->present();
         if ((pad.buttons & S32_PAD_START) && (pad.buttons & S32_PAD_SELECT)) api->exit();
     }

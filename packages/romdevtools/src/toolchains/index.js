@@ -1060,12 +1060,15 @@ export async function buildForPlatform(args) {
     // code - the Lua is source. Accept bare Lua (`source`/`lua`) wrapped into a valid .p8,
     // or a complete .p8 passed through. Optional data sections (gfx/map/sfx/music) via
     // `sections`. The "binary" IS the .p8 text bytes, which FAKE-08 loads + runs directly.
-    const { packP8 } = await import("./pico8/pack.js");
+    const { packP8, isP8Cart } = await import("./pico8/pack.js");
     try {
-      const lua = args.lua ?? args.source ?? args.code;
+      const entries = Object.entries(args.sources ?? {});
+      if (entries.length > 1) throw new Error("pico8: select a single .p8 or .lua entry");
+      const lua = args.lua ?? args.source ?? args.code ?? entries[0]?.[1];
+      const cart = typeof lua === "string" && (isP8Cart(lua) || /^pico-8 cartridge/i.test(lua.trimStart()) || /\.p8$/i.test(entries[0]?.[0] ?? args.sourceName));
       const { text, bytes, warnings } = packP8({
         lua,
-        p8: args.p8,
+        p8: args.p8 ?? (cart ? lua : undefined),
         version: args.p8Version,
         sections: args.sections ?? {},
       });

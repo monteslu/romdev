@@ -31,15 +31,46 @@
 /* ── GAME LOGIC (clay - reshape freely) ──────────────────────────────────────
  * Tile art. Each 8x8 tile = 16 bytes: 8 plane-0 rows then 8 plane-1 rows
  * (2bpp - plane0-only pixels use colour 1, both planes = colour 3). */
+
+/* Two phrases of eighth notes. NTSC timer periods, 0 = rest.
+ * Pulse 2 plays a short plucked lead over a triangle bass. Pulse 1
+ * and noise are reserved for effects. The runtime sets length-halt,
+ * so count frames here and silence each channel explicitly. */
+static const uint8_t lead[32] = {
+  106,134,0,159,134,0,106,0,94,0,119,142,119,142,0,0,
+  106,134,159,0,134,0,106,89,94,0,119,142,179,0,159,0
+};
+static const uint16_t bass[8] = { 426, 285, 478, 319, 426, 285, 478, 319 };
+static uint8_t beat, phase, tone_left, noise_left;
+static void cue(uint16_t period, uint8_t volume, uint8_t frames) {
+  sound_play_tone(0, period, volume, frames);
+  tone_left = frames;
+}
+static void impact(uint8_t period, uint8_t volume, uint8_t frames) {
+  sound_play_noise(period, volume, frames);
+  noise_left = frames;
+}
+static void audio_tick(void) {
+  if (tone_left && !--tone_left) *(volatile uint8_t*)0x4000 = 0xB0;
+  if (noise_left && !--noise_left) *(volatile uint8_t*)0x400C = 0x30;
+  if (!phase) {
+    if (lead[beat]) sound_play_tone(1, lead[beat], 5, 4);
+    if (!(beat & 3)) sound_play_tone(2, bass[beat >> 2], 0, 12);
+    if ((beat & 1) && !noise_left) impact((beat & 2) ? 4 : 1, 2, 2);
+    beat = (beat + 1) & 31;
+  }
+  if (phase == 3) *(volatile uint8_t*)0x4004 = 0x72;
+  if (phase == 7) *(volatile uint8_t*)0x4004 = 0x70;
+  if (++phase == 12) phase = 0;
+}
+
 static const uint8_t tile_blank[16]  = { 0 };
 /* Paddle = solid 4px-wide column; players stack 3 of these (24px tall). */
-static const uint8_t tile_paddle[16] = {
-  0x3C, 0x3C, 0x3C, 0x3C, 0x3C, 0x3C, 0x3C, 0x3C,
-  0,    0,    0,    0,    0,    0,    0,    0,
+static const uint8_t tile_paddle[] = {
+  0x7E,0xFE,0xF8,0xDC,0xDC,0xF8,0x78,0x00,0x7C,0x81,0x87,0xA3,0xA3,0x87,0x87,0x7E,
 };
-static const uint8_t tile_ball[16] = {
-  0x00, 0x3C, 0x7E, 0x7E, 0x7E, 0x7E, 0x3C, 0x00,
-  0,    0,    0,    0,    0,    0,    0,    0,
+static const uint8_t tile_ball[] = {
+  0x3C,0x7E,0xFE,0xFE,0xFC,0xF8,0x40,0x00,0x00,0x0C,0x0F,0x1F,0x7F,0x7F,0x7E,0x3C,
 };
 /* Court BG tiles (BACKGROUND pattern table $1000 - separate from the sprite
  * table at $0000; the runtime's PPUCTRL setup makes that split):
@@ -47,17 +78,14 @@ static const uint8_t tile_ball[16] = {
  *   BG_NET   - dashed vertical bar (colour 1): the centre net.
  *   BG_FLOOR - faint hatch (colour 2): the court surface, so the arena
  *              reads as a court instead of sprites on flat black. */
-static const uint8_t tile_wall[16] = {
-  0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
-  0,    0,    0,    0,    0,    0,    0,    0,
+static const uint8_t tile_wall[] = {
+  0x00,0xFF,0xFF,0xFF,0x00,0x00,0x00,0x00,0xFF,0xFF,0x00,0xFF,0xFF,0xFF,0xFF,0xFF,
 };
-static const uint8_t tile_net[16] = {
-  0x18, 0x18, 0x00, 0x00, 0x18, 0x18, 0x00, 0x00,
-  0,    0,    0,    0,    0,    0,    0,    0,
+static const uint8_t tile_net[] = {
+  0x03,0x03,0x03,0x03,0x00,0x00,0x00,0x00,0x03,0x03,0x03,0x03,0x00,0x00,0x00,0x00,
 };
-static const uint8_t tile_floor[16] = {
-  0,    0,    0,    0,    0,    0,    0,    0,
-  0xAA, 0x55, 0xAA, 0x55, 0xAA, 0x55, 0xAA, 0x55,
+static const uint8_t tile_floor[] = {
+  0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0xFF,0x80,0x80,0x80,0x80,0x80,0x80,0x80,
 };
 #define BG_WALL  1   /* BG slot 1 → CHR $1010 */
 #define BG_NET   2   /* BG slot 2 → CHR $1020 */
@@ -69,17 +97,10 @@ static const uint8_t tile_floor[16] = {
 #define T_BALL   2
 
 static const uint8_t palette[32] = {
-  /* BG: near-black backdrop, white rails/net (idx1), dark-green floor (idx2).
-   * The font also draws with idx1 → white text everywhere. */
-  0x0F, 0x30, 0x1A, 0x00,
-  0x0F, 0x30, 0x1A, 0x00,
-  0x0F, 0x30, 0x1A, 0x00,
-  0x0F, 0x30, 0x1A, 0x00,
-  /* Sprites: pal 0 = P1 (blue), pal 1 = P2/CPU (red), pal 2 = ball (white) */
-  0x0F, 0x21, 0x11, 0x30,
-  0x0F, 0x16, 0x06, 0x30,
-  0x0F, 0x30, 0x10, 0x00,
-  0x0F, 0x30, 0x10, 0x00,
+  0x0F, 0x30, 0x01, 0x21, 0x0F, 0x30, 0x03, 0x25,
+  0x0F, 0x30, 0x01, 0x21, 0x0F, 0x30, 0x03, 0x25,
+  0x0F, 0x2C, 0x11, 0x30, 0x0F, 0x25, 0x15, 0x30,
+  0x0F, 0x30, 0x17, 0x28, 0x0F, 0x28, 0x17, 0x30,
 };
 
 /* ── GAME LOGIC (clay - reshape freely) ──────────────────────────────────────
@@ -129,6 +150,7 @@ static uint8_t random8(void) {
 }
 
 /* ── GAME LOGIC (clay) - serve: ball to centre, toward the chosen side ── */
+static uint8_t smash, smash2;
 static void serve_ball(uint8_t to_left) {
   bx = 124;
   by = 116;
@@ -153,25 +175,62 @@ static void draw_hud_labels(void) {
 /* ── GAME LOGIC (clay) - the title screen ──────────────────────────────────
  * Painted with the PPU OFF (text_draw_unsafe = raw VRAM writes; the queued
  * variant would deadlock with rendering disabled - see TROUBLESHOOTING). */
+
+/* The title reserves BG slots 16-31 for a 4x4 emblem, 32-33 for trim. */
+static const uint8_t emblem[] = {
+  0x00,0x00,0x00,0x00,0x0F,0x0F,0x0F,0x0F,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
+  0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
+  0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0x00,0x00,0x00,0x00,0xFF,0xFF,0xFF,0xFF,
+  0x00,0x00,0x00,0x00,0xF0,0xF0,0xF0,0xF0,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
+  0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
+  0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0x00,0x00,0x00,0x00,0x0F,0x0F,0x0F,0x0F,
+  0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,
+  0xF0,0xF0,0xF0,0xF0,0xF0,0xF0,0xF0,0xF0,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,
+  0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0x0F,0x0F,0x0F,0x0F,0x0F,0x0F,0x0F,0x0F,
+  0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,
+  0xFF,0xFF,0xFF,0xFF,0xF0,0xF0,0xF0,0xF0,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,
+  0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,
+  0x0F,0x0F,0x0F,0x0F,0x00,0x00,0x00,0x00,0x0F,0x0F,0x0F,0x0F,0x00,0x00,0x00,0x00,
+  0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,
+  0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,
+  0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0xF0,0xF0,0xF0,0xF0,0x00,0x00,0x00,0x00,
+  0,0,255,0,0,0,0,0, 0,255,0,255,255,0,0,0,
+  0,0,0,0,0,0,0,0, 17,34,68,136,17,34,68,136
+};
+static const uint8_t menu_colors[32] = {
+  0x0F,0x30,0x01,0x27, 0x0F,0x27,0x01,0x30,
+  0x0F,0x30,0x01,0x27, 0x0F,0x30,0x01,0x27,
+  0x0F,0x30,0x01,0x27, 0x0F,0x30,0x01,0x27,
+  0x0F,0x30,0x01,0x27, 0x0F,0x30,0x01,0x27
+};
 static void paint_title(void) {
-  uint8_t r, c;
+  uint8_t x, y, t;
+  uint16_t addr = 0x2000;
+  uint16_t record = best_streak;
   ppu_off();
-  /* Carpet the screen with court floor; keep rows 0-1 blank (row 0 is
-   * overscan-cropped, row 1 is where the in-game HUD will live). */
-  for (r = 0; r < 30; r++)
-    for (c = 0; c < 32; c++)
-      vram_unsafe_set((uint16_t)(0x2000 + r * 32 + c), (r == 0 || r == 1) ? 0 : BG_FLOOR);
-  text_draw_unsafe(0x2000 + 8 * 32 + ((32 - sizeof(GAME_TITLE) + 1) / 2), GAME_TITLE);
-  text_draw_unsafe(0x2000 + 13 * 32 + 9, "1P VS CPU - A");
-  text_draw_unsafe(0x2000 + 15 * 32 + 9, "2P VERSUS - B");
-  /* Persistent record line - the battery-backed best CPU-mode win streak. */
-  text_draw_unsafe(0x2000 + 20 * 32 + 7, "BEST STREAK");
-  {
-    uint16_t v = best_streak;
-    uint8_t d[5], i;
-    for (i = 0; i < 5; i++) { d[i] = v % 10; v /= 10; }
-    for (i = 0; i < 5; i++) vram_unsafe_set((uint16_t)(0x2000 + 20 * 32 + 19 + i), (uint8_t)(0x40 + d[4 - i]));
+  palette_load(menu_colors);
+  chr_ram_upload(0x1100, emblem, sizeof(emblem));
+  for (y = 0; y < 30; ++y) {
+    for (x = 0; x < 32; ++x) {
+      t = 0;
+      if (x < 3 || x > 28 || y < 3 || y > 26) t = 33;
+      else if (y == 11 || y == 19) t = 32;
+      else if (x >= 14 && x < 18 && y >= 4 && y < 8)
+        t = 16 + (y - 4) * 4 + x - 14;
+      vram_unsafe_set(addr++, t);
+    }
   }
+  for (x = 0; x < 64; ++x)
+    vram_unsafe_set(addr++, (x / 8 == 2 || x / 8 == 5) ? 0x55 : 0);
+  text_draw_unsafe(0x2000 + 9 * 32 + ((33 - sizeof(GAME_TITLE)) / 2), GAME_TITLE);
+  text_draw_unsafe(0x2000 + 14 * 32 + 9, "A  1P VS CPU");
+  text_draw_unsafe(0x2000 + 16 * 32 + 9, "B  2P VERSUS");
+  text_draw_unsafe(0x2000 + 21 * 32 + 10, "BEST");
+  for (x = 0; x < 5; ++x) {
+    vram_unsafe_set(0x2000 + 21 * 32 + 20 - x, 0x40 + record % 10);
+    record /= 10;
+  }
+  text_draw_unsafe(0x2000 + 24 * 32 + 8, "HOLD A TO SMASH");
   ppu_scroll(0, 0);
   oam_clear();
   ppu_on_all();
@@ -184,6 +243,10 @@ static void paint_title(void) {
 static void paint_court(void) {
   uint8_t r, c;
   ppu_off();
+  palette_load(palette);
+  /* Four columns of attributes per team, cyan left and magenta right. */
+  for (c = 0; c < 64; c++)
+    vram_unsafe_set(0x23C0 + c, (c & 4) ? 0x55 : 0);
   for (c = 0; c < 32; c++) {
     vram_unsafe_set((uint16_t)(0x2000 + 0 * 32 + c), 0);        /* row 0: overscan-cropped */
     vram_unsafe_set((uint16_t)(0x2000 + 1 * 32 + c), 0);        /* row 1: HUD (queued draws fill it) */
@@ -243,15 +306,15 @@ static void end_match(void) {
   if (new_record) text_draw(0, 11, 16, "NEW RECORD");
   text_draw(0, 10, 18, "PRESS START");
   /* End-of-match whistle: two quick descending tones. */
-  sound_play_tone(0, 0x0D6, 10, 8);
-  sound_play_tone(1, 0x1AA, 10, 12);
+  cue(0x0D6, 10, 8);
+  cue(0x1AA, 10, 12);
   state = ST_OVER;
 }
 
 /* ── GAME LOGIC (clay) - one point scored ── */
 static void score_point(uint8_t for_p1) {
   if (for_p1) ++score_p1; else ++score_p2;
-  sound_play_noise(5, 8, 8);
+  impact(5, 8, 8);
   draw_hud();                    /* queued - safe while rendering */
   if (score_p1 >= WIN_SCORE || score_p2 >= WIN_SCORE) end_match();
   else serve_ball(for_p1);       /* winner of the point receives */
@@ -261,14 +324,21 @@ static void score_point(uint8_t for_p1) {
  * Centre = flat-ish, edges = steep. Max |bdy| is 2 - the CPU moves at 1,
  * so an edge hit is exactly how a human beats it. A ±1 random "spin" on
  * every return keeps rallies from repeating (see the PRNG note above). */
-static void deflect(int16_t paddle_y) {
+static void deflect(int16_t paddle_y, uint8_t power) {
   int16_t rel = (by + BALL_H / 2) - (paddle_y + PADDLE_H / 2);
   bdy = (int8_t)(rel >> 3);
   bdy += (int8_t)((random8() & 2) - 1);     /* spin: -1 or +1 */
   if (bdy > 2) bdy = 2;
   if (bdy < -2) bdy = -2;
   if (bdy == 0) bdy = (rel < 0) ? -1 : 1;   /* never return a flat ball */
-  sound_play_tone(0, 0x150, 8, 4);
+  /* A smash trades angle for speed. Hit with an edge to keep spin. */
+  bdx = (bdx < 0) ? -2 : 2;
+  if (power && (rel > 5 || rel < -5)) {
+    bdx *= 2;
+    bdy = (rel < 0) ? -3 : 3;
+    impact(3, 6, 4);
+  }
+  cue(power ? 0x0AA : 0x150, 7, 4);
 }
 
 void main(void) {
@@ -287,7 +357,6 @@ void main(void) {
   chr_ram_upload(0x1020, tile_net, 16);
   chr_ram_upload(0x1030, tile_floor, 16);
   font_upload();                 /* '0'-'9'=$40, 'A'-'Z'=$4A, '-'=$64 (BG table) */
-  palette_load(palette);
   sound_init();
 
   best_streak = hiscore_load();  /* battery SRAM - 0 on first boot */
@@ -300,7 +369,7 @@ void main(void) {
       /* ── GAME LOGIC (clay) - title: A/START = 1P vs CPU, B = 2P versus ── */
       oam_clear();
       ppu_wait_nmi();
-      sound_music_tick();
+      audio_tick();
       pad = pad_poll(0);
       if ((pad & PAD_A) && !(prev_pad & PAD_A)) start_match(0);
       else if ((pad & PAD_B) && !(prev_pad & PAD_B)) start_match(1);
@@ -320,7 +389,7 @@ void main(void) {
         for (i = 0; i < PADDLE_H / 8; i++) oam_spr(PADDLE_X2, (uint8_t)(p2y + i * 8), T_PADDLE, P2_PAL);
       }
       ppu_wait_nmi();
-      sound_music_tick();
+      audio_tick();
       pad = pad_poll(0);
       if ((pad & (PAD_START | PAD_A)) && !(prev_pad & (PAD_START | PAD_A))) {
         state = ST_TITLE;
@@ -345,11 +414,13 @@ void main(void) {
         oam_spr(PADDLE_X1, (uint8_t)(p1y + i * 8), T_PADDLE, P1_PAL);
       for (i = 0; i < PADDLE_H / 8; i++)
         oam_spr(PADDLE_X2, (uint8_t)(p2y + i * 8), T_PADDLE, P2_PAL);
+      if (bdx == 4 || bdx == -4)
+        oam_spr((uint8_t)(bx - 2 * bdx), (uint8_t)(by - 2 * bdy), T_BALL, 3);
       oam_spr((uint8_t)bx, (uint8_t)by, T_BALL, BALL_PAL);
     }
 
     ppu_wait_nmi();
-    sound_music_tick();
+    audio_tick();
 
     /* ── GAME LOGIC (clay) from here down ── */
     random8();                   /* tick the noise source every play frame */
@@ -358,12 +429,15 @@ void main(void) {
      * the result screen's edge-detect doesn't eat a held button.) */
     pad = pad_poll(0);
     prev_pad = pad;
+    smash = pad & PAD_A;
+    smash2 = 0;
     if ((pad & PAD_UP)   && p1y > COURT_TOP)            p1y -= 2;
     if ((pad & PAD_DOWN) && p1y < COURT_BOT - PADDLE_H) p1y += 2;
 
     if (two_player) {
       /* P2 - port 1, same speed: a fair simultaneous-versus match. */
       uint8_t pad2 = pad_poll(1);
+      smash2 = pad2 & PAD_A;
       if ((pad2 & PAD_UP)   && p2y > COURT_TOP)            p2y -= 2;
       if ((pad2 & PAD_DOWN) && p2y < COURT_BOT - PADDLE_H) p2y += 2;
     } else {
@@ -383,8 +457,8 @@ void main(void) {
     by += bdy;
 
     /* Rail bounce. */
-    if (by < COURT_TOP)          { by = COURT_TOP;          bdy = -bdy; sound_play_tone(1, 0x100, 8, 4); }
-    if (by + BALL_H > COURT_BOT) { by = COURT_BOT - BALL_H; bdy = -bdy; sound_play_tone(1, 0x100, 8, 4); }
+    if (by < COURT_TOP)          { by = COURT_TOP;          bdy = -bdy; cue(0x100, 8, 4); }
+    if (by + BALL_H > COURT_BOT) { by = COURT_BOT - BALL_H; bdy = -bdy; cue(0x100, 8, 4); }
 
     /* Paddle collisions (direction-gated so the ball can't double-hit). */
     if (bdx < 0
@@ -392,14 +466,14 @@ void main(void) {
         && by + BALL_H > p1y && by < p1y + PADDLE_H) {
       bdx = -bdx;
       bx = PADDLE_X1 + 8;
-      deflect(p1y);
+      deflect(p1y, smash);
     }
     if (bdx > 0
         && bx + BALL_W >= PADDLE_X2 && bx <= PADDLE_X2 + 8
         && by + BALL_H > p2y && by < p2y + PADDLE_H) {
       bdx = -bdx;
       bx = PADDLE_X2 - BALL_W;
-      deflect(p2y);
+      deflect(p2y, smash2);
     }
 
     /* Off either side → point. */

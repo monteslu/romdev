@@ -8,8 +8,51 @@ import { FACE_BUTTON_MAP } from "romdev-core-host/types.js";
 // it in here for an older pinned host so input({op:'set', ports:[{east:true}]})
 // resolves instead of silently pressing nothing.
 if (!FACE_BUTTON_MAP.sync32) FACE_BUTTON_MAP.sync32 = { north: "x", east: "a", south: "b", west: "y" };
+if (!FACE_BUTTON_MAP.pico8) FACE_BUTTON_MAP.pico8 = { east: "a", south: "b" };
+
+// Keep the three consoles usable with a pinned core host from before these mappings.
+FACE_BUTTON_MAP.n64 ??= { south: "b", west: "y" };
+for (const id of ["ps1", "dreamcast"]) {
+  FACE_BUTTON_MAP[id] ??= { north: "x", east: "a", south: "b", west: "y" };
+}
 
 const HARDWARE_LAYOUTS = {
+  n64: {
+    register: "n64_pad() in n64.h",
+    protocol: "Joybus",
+    strobe: "The helper sends a controller read through SI to the PIF.",
+    readSequence: "Read once per game tick. The helper also converts the analog stick to direction bits.",
+    bitOrder: ["A", "B", "Z", "Start", "Up", "Down", "Left", "Right", "-", "-", "L", "R", "C-Up", "C-Down", "C-Left", "C-Right"],
+    note: "High bit first. Use start to play, b for N64 A (PAD_ACTION), y for B (PAD_ALT), l2 for Z. The racing example also accepts up for throttle.",
+    faceButtons: FACE_BUTTON_MAP.n64,
+  },
+  ps1: {
+    register: "psx_pad() in psx.h",
+    protocol: "SIO",
+    strobe: "The helper polls the digital pad through the serial port.",
+    readSequence: "Test the returned active-high mask with PAD_* constants.",
+    bitOrder: ["Select", "-", "-", "Start", "Up", "Right", "Down", "Left", "L2", "R2", "L1", "R1", "Triangle", "Circle", "Cross", "Square"],
+    note: "Low bit first. Use start to play, b for Cross (PAD_ACTION), y for Square (PAD_ALT), a for Circle and x for Triangle.",
+    faceButtons: FACE_BUTTON_MAP.ps1,
+  },
+  dreamcast: {
+    register: "dc_pad() in dc.h",
+    protocol: "Maple DMA",
+    strobe: "Request controller data on port A.",
+    readSequence: "dc_pad() inverts the reply. Test DC_BTN_* on the returned word. arcade.h supplies held and pressed.",
+    bitOrder: ["C", "B", "A", "Start", "Up", "Down", "Left", "Right", "-", "Y", "X"],
+    note: "Low bit first. Use start to play, b for Dreamcast A, a for B, y for X and x for Y. dc_pad() returns digital buttons only.",
+    faceButtons: FACE_BUTTON_MAP.dreamcast,
+  },
+  pico8: {
+    register: "btn(index, player) / btnp(index, player)",
+    protocol: "Lua API",
+    strobe: "FAKE-08 samples the joypad for the cart.",
+    readSequence: "Use btn(0) for held left and btnp(4) for an O press with repeat.",
+    bitOrder: ["left", "right", "up", "down", "O", "X"],
+    note: "Player 0 uses port 0. FAKE-08 maps libretro b to O (4) and a to X (5).",
+    faceButtons: FACE_BUTTON_MAP.pico8,
+  },
   sync32: {
     register: "none - a game calls api->pad(port, &pad) and reads pad.buttons (uint16_t) + pad.lx/ly (int8_t sticks) + pad.connected",
     protocol: "api-struct",
@@ -173,6 +216,17 @@ const LIBRETRO_JOYPAD_IDS = {
 // are protocol ids for setInput, NOT hardware bit positions. (Confusing
 // the two is a classic footgun.)
 const HARDWARE_BITS = {
+  n64: {
+    a: 0x8000, b: 0x4000, z: 0x2000, start: 0x1000,
+    up: 0x800, down: 0x400, left: 0x200, right: 0x100, l: 0x20, r: 0x10,
+    cUp: 8, cDown: 4, cLeft: 2, cRight: 1,
+  },
+  ps1: {
+    select: 1, start: 8, up: 0x10, right: 0x20, down: 0x40, left: 0x80,
+    l2: 0x100, r2: 0x200, l1: 0x400, r1: 0x800,
+    triangle: 0x1000, circle: 0x2000, cross: 0x4000, square: 0x8000,
+  },
+  dreamcast: { b: 2, a: 4, start: 8, up: 0x10, down: 0x20, left: 0x40, right: 0x80, y: 0x200, x: 0x400 },
   sync32: { // the uint16 `buttons` word api->pad() fills; identical to sync32.h's S32_PAD_*
     up: 0x0001, down: 0x0002, left: 0x0004, right: 0x0008,
     start: 0x0010, select: 0x0020, l: 0x0100, r: 0x0200,
@@ -216,6 +270,10 @@ const HARDWARE_BITS = {
 // on a platform is a silent no-op. This map lets the agent ask "what's real
 // here" instead of probing.
 const PHYSICAL_BUTTONS = {
+  n64: ["up", "down", "left", "right", "south", "west", "l", "r", "l2", "start"],
+  ps1: ["up", "down", "left", "right", "north", "east", "south", "west", "l", "r", "l2", "r2", "start", "select"],
+  dreamcast: ["up", "down", "left", "right", "north", "east", "south", "west", "start"],
+  pico8: ["up", "down", "left", "right", "south", "east"],
   // dpad and start/select are universal on platforms that have any input at all
   nes:       ["up", "down", "left", "right", "east", "west", "start", "select"],
   gb:        ["up", "down", "left", "right", "east", "west", "start", "select"],

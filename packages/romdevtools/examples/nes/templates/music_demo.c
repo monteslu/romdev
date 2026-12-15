@@ -1,8 +1,7 @@
 /* ── music_demo.c - continuous-music NES starter ────────────────
  *
  * Bundled-driver demo: FamiTone2 (Shiru, public domain) plays a multi-
- * channel music track from ROM. Compare to `default.c` (silent) or
- * `hello_sprite.c` (single APU beep on button press).
+ * channel music track from ROM. Press A or B to change tracks.
  *
  * What ships:
  *   famitone2.s         - the 6502 music engine (~1.5 KB of code)
@@ -41,80 +40,67 @@ void __fastcall__ famitone_update(void);
 /* music_data lives in music_data.s. */
 extern const unsigned char music_data[];
 
-static const unsigned char bg_colors[4] = { 0x0F, 0x01, 0x21, 0x31 };
 
-/* Two BG tiles so the backdrop isn't a single flat colour (a uniform
- * screen reads >=92% one colour and fails the blank-screen check):
- *   tile 1 - solid colour 1
- *   tile 2 - solid colour 2
- * We checkerboard them across the nametable below. NES BG fetches from
- * $1000-$1FFF under the default PPUCTRL (bit 4 set), so BG tiles upload
- * there. */
-static const unsigned char bg_tiles[2 * 16] = {
-  /* tile 1: solid colour 1 (plane 0 all set, plane 1 clear) */
-  0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,
-  0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
-  /* tile 2: solid colour 2 (plane 1 all set, plane 0 clear) */
-  0x00,0x00,0x00,0x00,0x00,0x00,0x00,0x00,
-  0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,
+/* Tile rows are low plane first, then high plane. The background
+ * uses slots 1-2 at $1010. Sprites use slots 1-2 at $0010. */
+static const uint8_t backdrop[] = {
+  0xFF,0xFF,0xFF,0x00,0x00,0x00,0x00,0x00,0xFF,0x00,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,
+  0xFF,0xFF,0xFF,0x00,0x00,0x00,0x00,0x00,0xFF,0x00,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,
+};
+static const uint8_t sprites[] = {
+  0xFF,0xFF,0xFF,0x00,0x00,0x00,0x00,0x00,0xFF,0x00,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,
+  0x18,0x3C,0x7E,0xFF,0xFF,0x7E,0x3C,0x18,0x00,0x08,0x1C,0x3E,0x7E,0x3C,0x18,0x00,
+};
+static const uint8_t palette[32] = {
+  0x0F,0x30,0x01,0x21, 0x0F,0x30,0x01,0x21,
+  0x0F,0x30,0x01,0x21, 0x0F,0x30,0x01,0x21,
+  0x0F,0x30,0x15,0x25, 0x0F,0x30,0x17,0x28,
+  0x0F,0x30,0x19,0x2A, 0x0F,0x30,0x11,0x2C
 };
 
-/* Fill nametable 0 ($2000) with a checkerboard of tiles 1 and 2 so the
- * screen shows two distinct colours. Attribute table left at palette 0.
- * Caller must have the PPU off. */
-static void fill_bg(void) {
-  unsigned int addr;
-  unsigned char y, x;
-  for (y = 0; y < 30; y++) {
-    addr = 0x2000 + (unsigned int)y * 32;
-    for (x = 0; x < 32; x++) {
-      vram_unsafe_set(addr, (unsigned char)(((x ^ y) & 1) + 1));
-      ++addr;
+void main(void) {
+  uint8_t x, y, pad, pressed, previous = 0;
+  uint8_t song = 0, frame = 0;
+  /* Visual pulse pattern, separate from the music driver's sound data. */
+  static const uint8_t wave[16] = {1,2,4,6,8,7,4,2,1,2,4,5,4,3,2,1};
+  ppu_off();
+  chr_ram_upload(0x1010, backdrop, sizeof(backdrop));
+  chr_ram_upload(0x0010, sprites, sizeof(sprites));
+  palette_load(palette);
+  font_upload();
+  for (y = 0; y < 30; ++y) {
+    for (x = 0; x < 32; ++x) {
+      uint8_t t = 0;
+      if (y == 5 || y == 25) t = 2;
+      else if (y > 5 && y < 25 && ((x * 13 + y * 5) & 15) == 1) t = 1;
+      vram_unsafe_set(0x2000 + y * 32 + x, t);
     }
   }
-}
-
-void main(void) {
-  unsigned char palette[32];
-  unsigned char i;
-  unsigned char shade = 0;
-  unsigned char frame = 0;
-
-  for (i = 0; i < 32; i++) palette[i] = bg_colors[0];
-  /* BG palette 0: backdrop black, colour 1 blue, colour 2 red - gives the
-   * checkerboard two visibly different cells. */
-  palette[0] = 0x0F;   /* $3F00 backdrop */
-  palette[1] = 0x11;   /* colour 1 - blue */
-  palette[2] = 0x16;   /* colour 2 - red  */
-
-  ppu_off();
-  palette_load(palette);
-  /* Upload the two BG tiles to the BG pattern table at $1000. */
-  chr_ram_upload(0x1000, bg_tiles, sizeof(bg_tiles));
-  /* Paint the checkerboard backdrop so the screen is visibly NOT blank. */
-  fill_bg();
+  text_draw_unsafe(0x2000 + 3 * 32 + 9, "FAMITONE   01");
+  text_draw_unsafe(0x2000 + 27 * 32 + 6, "A TRACK 1  B TRACK 2");
   oam_clear();
-
-  /* Start the music BEFORE rendering - FamiToneInit takes a few
-   * hundred cycles, but it disables NMI internally only via APU regs;
-   * the PPU is unaffected. Safe to call with PPU off. */
   famitone_init(music_data);
   famitone_play(0);
-
   ppu_on_all();
-
   for (;;) {
-    ppu_wait_nmi();
-    /* Drive the music engine once per frame. FamiTone2's docs call
-     * for invocation from the NMI itself; calling it here (right
-     * after the NMI returns) is equivalent for music-only use and
-     * keeps the engine out of the vblank-critical path. */
-    famitone_update();
-
-    ++frame;
-    if ((frame & 0x1F) == 0) {       /* every 32 frames */
-      shade = (unsigned char)((shade + 1) & 0x03);
-      vram_set(0x3F00, bg_colors[shade]);
+    oam_clear();
+    /* Eight columns stay within the eight-sprites-per-line limit. */
+    for (x = 0; x < 8; ++x) {
+      uint8_t height = wave[((frame >> 2) + x * (song ? 3 : 1)) & 15];
+      for (y = 0; y < height; ++y)
+        oam_spr(68 + x * 16, 152 - y * 9, 1, x & 3);
     }
+    ppu_wait_nmi();
+    pad = pad_poll(0);
+    pressed = pad & ~previous;
+    previous = pad;
+    if (pressed & (PAD_A | PAD_B)) {
+      song = (pressed & PAD_B) ? 1 : 0;
+      famitone_play(song);
+      tile_set(0, 21, 3, 0x41 + song);
+      frame = 0;
+    }
+    famitone_update();
+    ++frame;
   }
 }

@@ -1,49 +1,60 @@
-/* ── Hello, Game Boy in C - SDCC sm83 port ─────────────────────────
- * Minimal: cycle the BG palette on every vblank.
- *
- * Build: build({ output: "rom",  platform: "gb", source: <this file>, language: "c" })
- *
- * SDCC 4.4.0 codegen quirks to avoid in `__sfr __at` register-heavy
- * code:
- *   - `for (;;) { switch (x) { ... } }`  → crashes the register allocator.
- *     Workaround: do { ... } while (1).
- *   - `if (cond) { switch (x) { ... write to __sfr } }` → same crash.
- *     Workaround: lift the writes into a small lookup-table read
- *     (`BGP = palettes[idx]`) so there's no branching-into-sfr-write.
- *
- * The workaround is what this example uses; it cycles BGP through 4
- * preset values continuously rather than via a frame-counter `if`.
- */
-
+/* Standalone SDCC example. Paint a night sky, then advance a four-note
+ * pulse phrase while cycling the lights and drifting the sky to the left.
+ * build({output:"run", platform:"gb", language:"c",
+ *        sources:{"main.c":<this file>}, crt0:<lib/c/gb_crt0.s>,
+ *        codeLoc:0x150, dataLoc:0xC200}) */
 __sfr __at 0xFF40 LCDC;
 __sfr __at 0xFF42 SCY;
 __sfr __at 0xFF43 SCX;
 __sfr __at 0xFF44 LY;
 __sfr __at 0xFF47 BGP;
+__sfr __at 0xFF16 NR21;
+__sfr __at 0xFF17 NR22;
+__sfr __at 0xFF18 NR23;
+__sfr __at 0xFF19 NR24;
+__sfr __at 0xFF24 NR50;
+__sfr __at 0xFF25 NR51;
+__sfr __at 0xFF26 NR52;
 
-static const unsigned char palettes[4] = { 0xE4, 0xB1, 0x6C, 0x1B };
+static const unsigned char tiles[4][16] = {
+  { 0 },
+  { 0,0,0,0,0x10,0,0x28,0x38,0x10,0,0,0,0,0,0,0 },
+  { 0,0,0xFF,0,0,0xFF,0xFF,0xFF,0xAA,0xFF,0,0xFF,0xFF,0,0,0 },
+  { 0xFF,0,0xFF,0,0xF0,0x0F,0xFF,0,0xFF,0,0xE7,0,0xFF,0,0xFF,0 }
+};
 
 void main(void) {
-  unsigned char idx;
-  unsigned char vblank_count;
-  idx = 0;
-  vblank_count = 0;
-
-  /* Wait for safe LCD-off. */
-  while (LY < 144) { }
+  static const unsigned char colors[4] = { 0x1B, 0x17, 0x07, 0x17 };
+  static const unsigned char notes[4] = { 6, 57, 89, 57 };
+  volatile unsigned char *dst = (volatile unsigned char *)0x8000;
+  unsigned char x, y, frame = 0, beat;
+  if (LCDC & 0x80) while (LY < 144) {}
   LCDC = 0;
-  BGP  = 0xE4;
-  SCY  = 0;
-  SCX  = 0;
-  LCDC = 0x91;                 /* LCD on + BG on, tile data $8000 */
+  for (y = 0; y < 4; ++y)
+    for (x = 0; x < 16; ++x) *dst++ = tiles[y][x];
+  dst = (volatile unsigned char *)0x9800;
+  for (y = 0; y < 18; ++y)
+    for (x = 0; x < 32; ++x)
+      *dst++ = y > 14 ? 3 : y == 14 ? 2 : ((x + y*3) & 7) == 0;
+  SCY = SCX = 0;
+  BGP = colors[0];
+  LCDC = 0x91;
+  NR52 = 0x80;
+  NR50 = 0x77;
+  NR51 = 0x22;
 
-  do {
-    /* Wait one full vblank period. */
-    while (LY <  144) { }
-    while (LY >= 144) { }
-    vblank_count++;
-    /* Cycle palette every 32 frames - leaves the eye time to register. */
-    idx = (vblank_count >> 5) & 0x03;
-    BGP = palettes[idx];
-  } while (1);
+  for (;;) {
+    while (LY >= 144) {}
+    while (LY < 144) {}
+    if (!(frame & 1)) ++SCX;
+    if (!(frame & 31)) {
+      beat = (frame >> 5) & 3;
+      BGP = colors[beat];
+      NR21 = 0x80;
+      NR22 = 0x83;
+      NR23 = notes[beat];
+      NR24 = 0x87;
+    }
+    ++frame;
+  }
 }

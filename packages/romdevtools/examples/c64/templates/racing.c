@@ -93,12 +93,27 @@ int __fastcall__ cbm_write(unsigned char lfn, const void *buffer, unsigned int s
 #define SPR_PTR(img)    (uint8_t)(SPR_DATA(img) / 64)   /* $3F00/64 = $FC */
 #define IMG_CAR   0
 
-static const uint8_t car_sprite[64] = {   /* a little top-down car, nose up */
-  0x00,0x00,0x00, 0x03,0xC0,0x00, 0x07,0xE0,0x00, 0x07,0xE0,0x00,
-  0x3F,0xFC,0x00, 0x7F,0xFE,0x00, 0x7F,0xFE,0x00, 0x66,0x66,0x00,
-  0x66,0x66,0x00, 0x7F,0xFE,0x00, 0x7F,0xFE,0x00, 0x7F,0xFE,0x00,
-  0x66,0x66,0x00, 0x66,0x66,0x00, 0x7F,0xFE,0x00, 0x7F,0xFE,0x00,
-  0x3F,0xFC,0x00, 0x18,0x18,0x00, 0x18,0x18,0x00, 0,0,0, 0,0,0, 0,
+static const uint8_t car_sprite[64] = {
+  0x05,0x55,0x00,
+  0x05,0x55,0x00,
+  0x36,0xA9,0xC0,
+  0x36,0xA9,0xC0,
+  0x36,0xA9,0xC0,
+  0x36,0xA9,0xC0,
+  0x39,0x56,0xC0,
+  0x39,0x56,0xC0,
+  0x0B,0xFE,0x00,
+  0x0B,0xFE,0x00,
+  0x09,0x56,0x00,
+  0x09,0x56,0x00,
+  0x3A,0xAA,0xC0,
+  0x3A,0xAA,0xC0,
+  0x3A,0x5A,0xC0,
+  0x3A,0x5A,0xC0,
+  0x3E,0xAB,0xC0,
+  0x3E,0xAB,0xC0,
+  0x07,0xFD,0x00,
+  0x07,0xFD,0x00,
 };
 
 /* ── HARDWARE IDIOM (load-bearing - reshape gameplay around this; see TROUBLESHOOTING) ──
@@ -314,6 +329,11 @@ typedef struct { uint16_t freq; uint8_t len; } Note;
 /* The table IS the song - edit these to rescore your fork. A driving riff
  * over a pumping bass; the road never stops, neither does the loop. */
 static const Note melody[] = {
+  /* Opening hook. Each line spans eight steps. */
+  { N_D4, STEP }, { N_F4, STEP }, { N_A4, STEP }, { N_C5, STEP }, { N_E5, STEP }, { N_D5, STEP }, { N_C5, STEP }, { N_A4, STEP },
+  { N_G4, STEP }, { N_D4, STEP }, { N_B4, STEP }, { N_G4, STEP }, { N_D5, STEP }, { N_B4, STEP }, { N_A4, STEP }, { N_G4, STEP },
+  { N_A4, STEP }, { N_E4, STEP }, { N_A4, STEP }, { N_B4, STEP }, { N_C5, STEP }, { N_B4, STEP }, { N_A4, STEP }, { N_E4, STEP },
+  { N_F4, STEP }, { N_C4, STEP }, { N_F4, STEP }, { N_A4, STEP }, { N_G4, STEP }, { N_D4, STEP }, { N_B4, STEP }, { N_G4, STEP },
   { N_E4, STEP }, { N_G4, STEP }, { N_A4, STEP*2 }, { N_G4, STEP }, { N_E4, STEP }, { N_A4, STEP*2 },
   { N_E4, STEP }, { N_G4, STEP }, { N_C5, STEP*2 }, { N_B4, STEP }, { N_A4, STEP }, { N_G4, STEP*2 },
   { N_D4, STEP }, { N_F4, STEP }, { N_A4, STEP*2 }, { N_F4, STEP }, { N_D4, STEP }, { N_A4, STEP*2 },
@@ -484,9 +504,9 @@ static void draw_road_row(uint8_t sr, uint8_t phase) {
   uint8_t dash = (uint8_t)((phase & 3) < 2);            /* 4-on/4-off dash    */
   for (c = 0; c < 40; c++) {
     uint8_t ch;
-    if (c < ROAD_L || c > ROAD_R)        ch = CH_GRASS;
+    if (c < ROAD_L || c > ROAD_R)        ch = ((c + phase * 3) & 7) ? CH_BLANK : 0x2A;
     else if (c == ROAD_L || c == ROAD_R) ch = CH_SHOULDER;
-    else if (c == CENTER)                ch = CH_DIVIDE;
+    else if (c == CENTER)                ch = dash ? CH_DIVIDE : CH_DASH;
     else if ((c == LANE_DASH1 || c == LANE_DASH2) && dash) ch = CH_DASH;
     else                                 ch = CH_ASPHALT;
     *s++ = ch;
@@ -649,6 +669,17 @@ static void paint_title(void) {
   draw_u16(17, 20, best);
   field_d011 = D011_BAR;        /* title field holds still (text lives in it) */
   POKE(VIC_SPR_ENA, 0);
+  /* Colour the title and add two rainbow rails. Only the title bands
+   * change, leaving the static scrolling layer intact. */
+  {
+    uint8_t x;
+    static const uint8_t stripe[8] = { 6, 14, 3, 1, 7, 8, 10, 4 };
+    for (x = 3; x < 37; ++x) {
+      uint16_t pos = 7 * 40 + x;
+      COLORS[pos] = stripe[(x >> 1) & 7];
+      if (x < 10 || x >= 30) SCREEN[pos] = 0xA0;
+    }
+  }
   state = ST_TITLE;
 }
 
@@ -774,6 +805,11 @@ void main(void) {
   POKE(CIA1_DDRB, 0x00);                  /* port B reads rows / stick 1 */
 
   build_col_color();
+  POKE(0xD018, 0x14);   /* uppercase and graphics ROM */
+  /* Multicolour pairs: 00 clear, 01 white, 10 actor tint, 11 violet. */
+  POKE(0xD025, COLOR_WHITE);
+  POKE(0xD026, COLOR_PURPLE);
+  POKE(0xD01C, 3);
   sfx_init();
   music_init();
   best = best_load();                     /* 0 until the core save round lands */
@@ -860,13 +896,19 @@ void main(void) {
 
     /* Distance: 16 scrolled px = 1 unit (≈ one car length). */
     dist_frac += speed;
-    while (dist_frac >= 16) { dist_frac -= 16; ++dist; draw_bar_stats(); }
+    while (dist_frac >= 16) { dist_frac -= 16; ++dist;
+      /* Earn one repair at each 128-unit checkpoint. */
+      if (!two_player && !(dist & 127) && crashes_left[0] < CRASHES_MAX) {
+        ++crashes_left[0];
+        sfx_tone(2, 0x40, 0x42, 9);
+      }
+      draw_bar_stats(); }
 
     /* Traffic: rival cars drift DOWN the road a touch faster than the scroll
      * so the player overtakes them. Erase the old cell, advance, redraw as a
      * char in its lane-center column. */
     ++spawn_timer;
-    if (spawn_timer >= SPAWN_PERIOD) { spawn_timer = 0; spawn_traffic(); }
+    if (spawn_timer >= SPAWN_PERIOD - speed * 2) { spawn_timer = 0; spawn_traffic(); }
     for (i = 0; i < MAX_TRAFFIC; i++) {
       int16_t prow;
       uint8_t col, srow;

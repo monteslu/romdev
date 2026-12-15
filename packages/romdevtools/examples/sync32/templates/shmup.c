@@ -129,6 +129,15 @@ static void build_sheet(void) {
         for (int x = 40 - half; x <= 40 + half; x++) px(x, y, IDX_ENEMY_B);
     }
 
+    for (int x=0;x<16;x++) {
+        int wing=x<8?x:15-x;
+        px(x,11-wing/2,IDX_CANOPY);
+        px(x,12-wing/2,IDX_HULL);
+        if (wing==2 || wing==5) px(x+16,7,IDX_BULLET);
+        if (wing>=5) px(x+16,5,IDX_HULL);
+        px(x+32,8,IDX_EDGE);
+        if (wing>=6) px(x+32,7,IDX_BULLET);
+    }
     /* bullet: a 4x8 slug, CENTRED in the 8-wide cell that starts at x=48.
      * The blit below reads sx=48 w=8, i.e. columns 48..55 - art drawn outside
      * that span is silently clipped, which is the easiest sheet mistake to
@@ -155,6 +164,10 @@ static void build_palette(const sync32_api_t *api) {
     pal[10] = COL_STAR_HI;
     pal[11] = COL_HUD;
     pal[12] = COL_WARN;
+    pal[241] = RGB(9,14,36);
+    pal[242] = RGB(38,47,86);
+    pal[243] = RGB(74,226,218);
+    pal[244] = RGB(255,206,89);
     api->palette_set(pal);
 }
 
@@ -196,6 +209,59 @@ static void draw_text(const sync32_api_t *api, const char *t, int x, int y, int 
         x += s * 4;
     }
 }
+
+/* HARDWARE IDIOM: mix stereo in short batches. Advance the sequencer only
+ * for samples the console has room to accept. One tick is 800 samples. */
+static unsigned fx_hz, fx_left;
+static void chime(unsigned hz) { fx_hz = hz; fx_left = 4800; }
+
+static void soundtrack(const sync32_api_t *api) {
+    static const unsigned lead[] = {330,494,659,0,784,740,494,392,330,587,0,440,392,370,294,247};
+    static unsigned sample, step, melody, bass, effect;
+    static int16_t pcm[1600];
+    const unsigned period = 800 * 6;
+    int n = api->audio_space();
+    if (n > 800) n = 800;
+    for (int i = 0; i < n; i++) {
+        unsigned note = lead[step & 15];
+        melody += note * 89478u; /* 2^32 / 48000 */
+        bass += lead[step & 12] * 22370u;
+        int v = (int)(melody >> 24) - 128;
+        if (v < 0) v = -v;
+        int top = note ? (v - 64) * (int)(period - sample) / 120 : 0;
+        int low = (bass >> 31 ? 1 : -1) * (int)(period - sample) / 4;
+        if (fx_left) {
+            effect += fx_hz * 89478u;
+            low += (effect >> 31 ? 1 : -1) * (int)fx_left--;
+        }
+        pcm[2*i] = low + top;
+        pcm[2*i+1] = low + top * 3 / 4;
+        if (++sample == period) { sample = 0; step = (step + 1) & 15; }
+    }
+    api->audio_push(pcm, n);
+}
+
+#define INK RGB(9,14,36)
+#define SLATE RGB(38,47,86)
+#define MINT RGB(74,226,218)
+#define GOLD RGB(255,206,89)
+
+static void marquee(const sync32_api_t *api, const char *hint) {
+    int len = sizeof(GAME_TITLE)-1, scale = len > 11 ? 3 : 5;
+    int x = (SCR_W - (len*4-1)*scale)/2;
+    api->rect(14, 67, 292, 96, INK);
+    for (int i=0; i<6; i++) {
+        api->rect(18+i*10, 71, 7, 3, GOLD);
+        api->rect(245+i*10, 156, 7, 3, MINT);
+    }
+    draw_text(api, GAME_TITLE, x+2, 85, scale, SLATE);
+    draw_text(api, GAME_TITLE, x, 82, scale, MINT);
+    draw_text(api, "PRESS START", 117, 119, 2, GOLD);
+    int n=0;
+    while (hint[n]) n++;
+    draw_text(api, hint, 161-n*4, 139, 2, COL_HUD);
+}
+
 
 /* ── HARDWARE IDIOM: persistence ─────────────────────────────────────────────
  * `save_read`/`save_write` take a SLOT index (0..S32_SAVE_SLOTS-1), not a
@@ -277,6 +343,7 @@ void game_main(const sync32_api_t *api) {
     reset_run(api);
     g.state = ST_TITLE;
 
+    int shield=0, chain=0, fuse=0;
     uint16_t prev = 0;
 
     for (;;) {
@@ -287,9 +354,9 @@ void game_main(const sync32_api_t *api) {
         step_starfield();
 
         if (g.state == ST_TITLE) {
-            if (pressed & (S32_PAD_START | S32_PAD_A)) { reset_run(api); g.state = ST_PLAY; }
+            if (pressed & (S32_PAD_START | S32_PAD_A)) { reset_run(api); chain=fuse=shield=0; chime(784); g.state = ST_PLAY; }
         } else if (g.state == ST_OVER) {
-            if (pressed & (S32_PAD_START | S32_PAD_A)) { reset_run(api); g.state = ST_PLAY; }
+            if (pressed & (S32_PAD_START | S32_PAD_A)) { reset_run(api); chain=fuse=shield=0; chime(784); g.state = ST_PLAY; }
         } else {
             /* ---- ship ---- */
             float dx = 0, dy = 0;
@@ -297,6 +364,9 @@ void game_main(const sync32_api_t *api) {
             if (pad.buttons & S32_PAD_RIGHT) dx += 3.4f;
             if (pad.buttons & S32_PAD_UP)    dy -= 3.0f;
             if (pad.buttons & S32_PAD_DOWN)  dy += 3.0f;
+            if (pad.buttons & S32_PAD_B) { dx*=0.45f; dy*=0.45f; }
+            if (shield) shield--;
+            if (fuse) fuse--; else chain=0;
             g.ship_x += dx; g.ship_y += dy;
             if (g.ship_x < 0) g.ship_x = 0;
             if (g.ship_y < 0) g.ship_y = 0;
@@ -312,7 +382,7 @@ void game_main(const sync32_api_t *api) {
                 g.spawn_timer = 46 - (g.wave * 3);
                 if (g.spawn_timer < 12) g.spawn_timer = 12;
             }
-            if (g.score >= (uint32_t)(g.wave * 220)) g.wave++;
+            if (g.wave<15 && g.score >= (uint32_t)(g.wave * 220)) g.wave++;
 
             /* ---- bullets ---- */
             for (int i = 0; i < MAX_BULLETS; i++) {
@@ -336,16 +406,19 @@ void game_main(const sync32_api_t *api) {
                                  g.enemies[e].x, g.enemies[e].y, ENEMY_W, ENEMY_H)) {
                         g.bullets[b].alive = 0;
                         g.enemies[e].alive = 0;
-                        g.score += g.enemies[e].kind ? 25 : 10;
+                        if (chain<5) chain++;
+                        fuse=90;
+                        chime(330+66*chain);
+                        g.score += chain*(g.enemies[e].kind ? 25 : 10);
                         break;
                     }
                 }
                 if (!g.enemies[e].alive) continue;
 
-                if (overlaps(g.ship_x, g.ship_y, SHIP_W, SHIP_H,
+                if (!shield && overlaps(g.ship_x, g.ship_y, SHIP_W, SHIP_H,
                              g.enemies[e].x, g.enemies[e].y, ENEMY_W, ENEMY_H)) {
                     g.enemies[e].alive = 0;
-                    if (--g.lives <= 0) { hiscore_save(api); g.state = ST_OVER; }
+                    shield=80; chain=0; chime(92); if (--g.lives <= 0) { hiscore_save(api); g.state = ST_OVER; }
                     else { g.ship_x = SCR_W / 2 - SHIP_W / 2; g.ship_y = SCR_H - 34; }
                 }
             }
@@ -355,11 +428,16 @@ void game_main(const sync32_api_t *api) {
 
         /* ---- draw ---- */
         api->clear(COL_SPACE);
+        for (int i=0;i<25;i++) {
+            int w=73;
+            while (w*w+9*i*i>73*73) w--;
+            api->rect(244-w,156+i*3,2*w,3,i==24?MINT:SLATE);
+            api->rect(244-w,153-i*3,2*w,3,i==24?MINT:SLATE);
+        }
         draw_starfield(api);
 
         if (g.state == ST_TITLE) {
-            draw_text(api, GAME_TITLE, 96, 84, 4, COL_HUD);
-            draw_text(api, "PRESS START", 104, 140, 2, COL_STAR);
+            marquee(api, "HOLD A TO FIRE   B TO FOCUS");
             if (g.hiscore) {
                 draw_text(api, "HI", 128, 168, 2, COL_STAR);
                 draw_num(api, g.hiscore, 152, 168, 2, COL_WARN);
@@ -372,8 +450,12 @@ void game_main(const sync32_api_t *api) {
                                 (int)g.enemies[e].x, (int)g.enemies[e].y, 0);
             for (int b = 0; b < MAX_BULLETS; b++)
                 if (g.bullets[b].alive)
-                    api->sprite(sh, 48, 0, 8, 16, (int)g.bullets[b].x - 2, (int)g.bullets[b].y, 0);
-            if (g.state == ST_PLAY)
+                    api->sprite(sh, 48, 0, 8, 16, (int)g.bullets[b].x - 2, (int)g.bullets[b].y-4, 0);
+            if (chain) {
+                draw_num(api,chain,8,26,2,GOLD);
+                api->rect(8,38,fuse/2,2,MINT);
+            }
+            if (g.state==ST_PLAY && !(shield & 4))
                 api->sprite(sh, 0, 0, SHIP_W, SHIP_H, (int)g.ship_x, (int)g.ship_y, 0);
 
             draw_num(api, g.score, 8, 8, 2, COL_HUD);
@@ -386,6 +468,7 @@ void game_main(const sync32_api_t *api) {
             }
         }
 
+        soundtrack(api);
         api->present();
 
         if ((pad.buttons & S32_PAD_START) && (pad.buttons & S32_PAD_SELECT)) api->exit();

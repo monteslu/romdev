@@ -275,6 +275,19 @@ static const uint8_t NIB2[16] = {
  * works). */
 #define S16 0x55,0x55,0x55,0x55,0x55,0x55,0x55,0x55,0x55,0x55,0x55,0x55,0x55,0x55,0x55,0x55
 #define S256 S16,S16,S16,S16,S16,S16,S16,S16,S16,S16,S16,S16,S16,S16,S16,S16
+/* MARIA starts an eight-line zone at +7 pages and counts down.
+ * Pad each pattern row to a page, storing the bottom row first. */
+#define MOTIF(a,b,c,d) a,b,c,d,a,b,c,d,a,b,c,d,a,b,c,d,a,b,c,d,a,b,c,d,a,b,c,d,a,b,c,d
+static const uint8_t trim[8][256] = {
+  { MOTIF(0x05,0x50,0x00,0x00) },
+  { MOTIF(0x1A,0xA4,0x00,0x00) },
+  { MOTIF(0x6A,0xA9,0x00,0x00) },
+  { MOTIF(0x6A,0xA9,0x00,0x00) },
+  { MOTIF(0x6F,0xA9,0x00,0x00) },
+  { MOTIF(0x6F,0xA9,0x00,0x00) },
+  { MOTIF(0x1A,0xA4,0x00,0x00) },
+  { MOTIF(0x05,0x50,0x00,0x00) },
+};
 static const uint8_t SOLID8[2048] = { S256,S256,S256,S256,S256,S256,S256,S256 };
 
 /* Full-width band DL: a DL drawable is at most 32 bytes (128px), so a
@@ -499,20 +512,26 @@ static void canvas_dls(uint8_t* dls, const uint8_t* canvas, uint8_t pal) {
  * voices): when the game fires an effect, sfx_hold mutes the bass for the
  * effect's length, then the bass re-enters on its next note. That
  * steal-and-return is the standard 2-voice arbitration trick. */
-static const uint8_t MEL_F[16] = { 19,17,15,17, 19,15,12,255, 17,15,13,15, 17,13,15,255 };
+static const uint8_t MEL_F[32] = {
+  19,17,15,17, 19,15,12,255, 17,15,13,15, 17,13,15,255,
+  19,15,12,255, 10,12,15,17, 19,255,17,15, 13,15,17,255
+};
 static const uint8_t MEL_L[16] = {  8, 8, 8, 8,  8, 8,16, 8,  8, 8, 8, 8,  8, 8,16, 8 };
 static const uint8_t BAS_F[8]  = { 27,27,23,23, 25,25,29,25 };
 static uint8_t mel_i, mel_t, bas_i, bas_t, sfx_hold;
 
 static void music_tick(void) {
   if (mel_t) --mel_t;
+  /* Gate each note early for articulation. Leave rests silent. */
+  if (MEL_F[mel_i] != 255 && mel_t == 5) AUDV0 = 2;
+  if (mel_t == 2) AUDV0 = 0;
   if (mel_t == 0) {
-    mel_i = (uint8_t)((mel_i + 1) & 15);
-    mel_t = MEL_L[mel_i];
+    mel_i = (uint8_t)((mel_i + 1) & 31);
+    mel_t = MEL_L[mel_i & 15];
     if (MEL_F[mel_i] == 255) {
       AUDV0 = 0;                          /* 255 = rest                   */
     } else {
-      AUDC0 = 4; AUDF0 = MEL_F[mel_i]; AUDV0 = 6;
+      AUDC0 = 4; AUDF0 = MEL_F[mel_i]; AUDV0 = 4;
     }
   }
   if (sfx_hold) {                         /* an effect owns voice 1       */
@@ -521,10 +540,12 @@ static void music_tick(void) {
     return;
   }
   if (bas_t) --bas_t;
+  if (bas_t == 9) AUDV1 = 1;
+  if (bas_t == 5) AUDV1 = 0;
   if (bas_t == 0) {
     bas_i = (uint8_t)((bas_i + 1) & 7);
     bas_t = 16;
-    AUDC1 = 6; AUDF1 = BAS_F[bas_i]; AUDV1 = 5;
+    AUDC1 = 6; AUDF1 = BAS_F[bas_i]; AUDV1 = 3;
   }
 }
 
@@ -597,7 +618,7 @@ static void composite_row(uint8_t p, uint8_t row) {
     col = board[p][row][c];
     v = col ? (uint8_t)(col * 0x55) : 0;      /* fill all 4 px of the byte  */
     dst[1 + (uint16_t)c * 2]     = v;
-    dst[1 + (uint16_t)c * 2 + 1] = v;
+    dst[1 + (uint16_t)c * 2 + 1] = v & 0xFC;  /* dark seam between pieces */
   }
   dst[CANVAS_ROW_BYTES - 1] = (uint8_t)(FRAME_V * 0x55);  /* right frame col */
 }
@@ -794,6 +815,13 @@ static void update_player(uint8_t p, uint8_t pad, uint8_t fire) {
   else        { rt = (uint8_t)(pad & J2_RIGHT); lf = (uint8_t)(pad & J2_LEFT); }
   lr = (uint8_t)((lf ? 1 : 0) | (rt ? 2 : 0));
 
+  /* Delayed horizontal repeat after the initial tap. */
+  {
+    static uint8_t delay[2];
+    if (!lr || lr != prev_lr[p]) delay[p] = 9;
+    else if (delay[p]) --delay[p];
+    else { prev_lr[p] = 0; delay[p] = 3; }
+  }
   if ((lr & 1) && !(prev_lr[p] & 1) &&
       can_place(p, (int8_t)(piece_x[p] - 1), piece_y[p])) { --piece_x[p]; fx_move(); }
   if ((lr & 2) && !(prev_lr[p] & 2) &&
@@ -890,6 +918,8 @@ static void paint_title(void) {
     point_field_zone((uint8_t)(56 + i), (uint16_t)(uintptr_t)(td + 56 + i * 7));
     point_field_zone((uint8_t)(76 + i), (uint16_t)(uintptr_t)(td + 112 + i * 7));
   }
+  for (i = 0; i < 8; ++i)
+    point_field_zone(100 + i, (uint16_t)(uintptr_t)dl_band_b);
   draw_hud_title();
   state = ST_TITLE;
   CTRL = 0x40;                            /* DMA back on                  */
@@ -1015,7 +1045,7 @@ static void overlay_trio(uint8_t p) {
       col = piece_col[p][i];
       v = (uint8_t)(col * 0x55);
       dst[1 + (uint16_t)piece_x[p] * 2]     = v;   /* +1 skips left frame col  */
-      dst[1 + (uint16_t)piece_x[p] * 2 + 1] = v;
+      dst[1 + (uint16_t)piece_x[p] * 2 + 1] = v & 0xFC;  /* dark seam between pieces */
       trio_rows[p][i] = cy;
     }
   }
@@ -1035,8 +1065,10 @@ void main(void) {
   a = (uint16_t)(uintptr_t)SOLID8;
   dl_band_a[0] = dl_band_a[5] = (uint8_t)(a & 0xFF);
   dl_band_a[2] = dl_band_a[7] = (uint8_t)(a >> 8);
+  a = (uint16_t)(uintptr_t)trim;
   dl_band_b[0] = dl_band_b[5] = (uint8_t)(a & 0xFF);
   dl_band_b[2] = dl_band_b[7] = (uint8_t)(a >> 8);
+  a = (uint16_t)(uintptr_t)SOLID8;
   dl_base[0] = dl_base[5] = (uint8_t)(a & 0xFF);
   dl_base[2] = dl_base[7] = (uint8_t)(a >> 8);
 
@@ -1080,6 +1112,8 @@ void main(void) {
   P4C1 = 0x36; P4C2 = 0xB6; P4C3 = 0x96;
   P5C1 = 0xC8;                            /* HUD green / frame / floor    */
   P6C1 = 0x54;                            /* decor band deep purple       */
+  *(volatile uint8_t*)0x3E = 0x9A;   /* trim midtone */
+  *(volatile uint8_t*)0x3F = 0x0E;   /* trim highlight */
   P7C1 = 0x58;                            /* decor band brighter purple   */
   CHARBASE = 0;
   OFFSET = 0;                             /* must stay 0 (7800 standard)  */

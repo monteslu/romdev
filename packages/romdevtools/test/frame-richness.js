@@ -33,3 +33,21 @@ export function frameDifference(a, b) {
   }
   return n / total;
 }
+
+/** Require both halves of gameplay to have signal, so a single start chime
+ * or a constant DC offset cannot pass for a soundtrack. */
+export function hasGameAudio(chunks) {
+  const middle = Math.floor(chunks.length / 2);
+  function hasSignal(start, end) {
+    let lo = Infinity, hi = -Infinity;
+    for (let i = start; i < end; i++) {
+      for (const sample of chunks[i]) {
+        if (sample < lo) lo = sample;
+        if (sample > hi) hi = sample;
+        if (hi - lo > 256) return true;
+      }
+    }
+    return false;
+  }
+  return hasSignal(0, middle) && hasSignal(middle, chunks.length);
+}

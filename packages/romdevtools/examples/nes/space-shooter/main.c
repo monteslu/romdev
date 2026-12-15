@@ -1,5 +1,6 @@
 /*
- * NES fixed-shooter (space-shooter genre)
+ * Signal Sweep - NES fixed-shooter. A fires, B slows movement for aiming.
+ * Chain hits without missing for a bonus. Start retries after a loss.
  *
  * Player cannon at the bottom shoots a descending grid of aliens, with
  * destructible shields and a score/lives HUD. A 5-column formation keeps
@@ -31,8 +32,11 @@
 #define T_PLAYER_R 17
 #define T_PLAYER_SHOT 18
 #define T_ALIEN_SHOT 19
-#define T_BANNER 20
-#define TILE_COUNT 21
+#define T_BURST 20
+#define T_STAR 21
+#define T_GLINT 22
+#define T_RAIL 23
+#define TILE_COUNT 24
 
 #define PAL_PLAYER 0
 #define PAL_SHOT 1
@@ -54,6 +58,8 @@ static Shield shields[SHIELD_COUNT];
 static Shot player_shot;
 static Shot alien_shot;
 
+static uint8_t combo, burst_x, burst_y, burst_time;
+static uint8_t pulse_time, noise_time, invulnerable;
 static uint8_t player_x;
 static uint8_t player_cooldown;
 static uint8_t alien_x;
@@ -69,14 +75,14 @@ static uint8_t frame_count;
 static uint16_t rng_state;
 
 static const uint8_t palette[32] = {
-  0x0F, 0x27, 0x17, 0x30,
-  0x0F, 0x21, 0x11, 0x30,
+  0x0F, 0x2C, 0x12, 0x30,
+  0x0F, 0x28, 0x17, 0x30,
   0x0F, 0x2A, 0x1A, 0x30,
-  0x0F, 0x16, 0x06, 0x30,
-  0x0F, 0x2A, 0x1A, 0x30,
-  0x0F, 0x27, 0x17, 0x30,
-  0x0F, 0x21, 0x11, 0x30,
-  0x0F, 0x16, 0x06, 0x30
+  0x0F, 0x26, 0x06, 0x30,
+  0x0F, 0x2A, 0x19, 0x30,
+  0x0F, 0x28, 0x16, 0x30,
+  0x0F, 0x2C, 0x12, 0x30,
+  0x0F, 0x25, 0x14, 0x30
 };
 
 static uint16_t next_rand(void) {
@@ -86,8 +92,8 @@ static uint16_t next_rand(void) {
 
 static const uint8_t chr_tiles[16 * TILE_COUNT] = {
   0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-  0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
-  0xF7, 0xFF, 0xBB, 0xEF, 0xFE, 0x7D, 0xFF, 0xDF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+  0xFF, 0xFE, 0xFE, 0xFE, 0xFE, 0xFE, 0x7E, 0x81, 0x7E, 0x81, 0x81, 0x81, 0x81, 0x81, 0x81, 0x7E,
+  0x5A, 0xE8, 0x26, 0xCE, 0x26, 0x34, 0x78, 0x00, 0x50, 0x81, 0x09, 0x80, 0x81, 0x41, 0x01, 0x28,
   0x00, 0x3C, 0x66, 0x6E, 0x76, 0x66, 0x66, 0x3C, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
   0x00, 0x18, 0x38, 0x18, 0x18, 0x18, 0x18, 0x7E, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
   0x00, 0x3C, 0x66, 0x06, 0x1C, 0x30, 0x60, 0x7E, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
@@ -98,14 +104,17 @@ static const uint8_t chr_tiles[16 * TILE_COUNT] = {
   0x00, 0x7E, 0x06, 0x0C, 0x18, 0x30, 0x30, 0x30, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
   0x00, 0x3C, 0x66, 0x66, 0x3C, 0x66, 0x66, 0x3C, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
   0x00, 0x3C, 0x66, 0x66, 0x3E, 0x06, 0x06, 0x3C, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-  0x3C, 0x7E, 0xDB, 0xFF, 0xA5, 0x7E, 0x24, 0x42, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-  0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x24, 0x7E, 0xDB, 0xFF, 0xFF, 0x5A, 0x81, 0x42,
-  0x81, 0x42, 0x7E, 0xDB, 0xFF, 0x3C, 0x24, 0x66, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-  0x00, 0x01, 0x00, 0x00, 0x00, 0x7F, 0xFF, 0xDB, 0x00, 0x01, 0x03, 0x0F, 0x3F, 0x00, 0x00, 0xDB,
-  0x00, 0x80, 0x00, 0x00, 0x00, 0xFE, 0xFF, 0xDB, 0x00, 0x80, 0xC0, 0xF0, 0xFC, 0x00, 0x00, 0xDB,
+  0x81, 0x7E, 0xBD, 0xFF, 0xE7, 0x7E, 0x00, 0x81, 0x00, 0x00, 0x7E, 0x42, 0x66, 0x81, 0x5A, 0x00,
+  0x3C, 0x5A, 0xBD, 0xE7, 0xFF, 0x3C, 0x00, 0xC3, 0x00, 0x3C, 0x42, 0xA5, 0x00, 0xC3, 0x5A, 0x00,
+  0x3C, 0xFF, 0xFF, 0xDB, 0x7E, 0x24, 0xC3, 0x00, 0x00, 0x3C, 0x42, 0x18, 0x81, 0x5A, 0x00, 0x42,
+  0x01, 0x03, 0x05, 0x49, 0x7F, 0xFF, 0xF0, 0x0C, 0x01, 0x02, 0x06, 0x0E, 0x40, 0x47, 0x0F, 0xCC,
+  0x80, 0xC0, 0xA0, 0x92, 0xFE, 0xFF, 0x0F, 0x30, 0x80, 0x40, 0x60, 0x70, 0x02, 0xE2, 0xF0, 0x33,
   0x18, 0x18, 0x18, 0x18, 0x18, 0x00, 0x00, 0x00, 0x18, 0x00, 0x00, 0x00, 0x18, 0x00, 0x00, 0x00,
   0x24, 0x18, 0x24, 0x18, 0x24, 0x18, 0x24, 0x00, 0x00, 0x18, 0x00, 0x18, 0x00, 0x18, 0x00, 0x00,
-  0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00
+  0x91, 0x42, 0x3C, 0xA5, 0x3C, 0x42, 0x91, 0x00, 0x10, 0x24, 0x18, 0xA5, 0x18, 0x24, 0x10, 0x00,
+  0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x04, 0x00, 0x00, 0x00, 0x00,
+  0x00, 0x00, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10, 0x28, 0x10, 0x00, 0x00, 0x00, 0x00,
+  0x00, 0x00, 0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xFF, 0x38, 0x70, 0x00, 0x00,
 };
 
 static void draw_number(uint8_t row, uint8_t col, uint16_t value, uint8_t digits) {
@@ -125,25 +134,30 @@ static void draw_number(uint8_t row, uint8_t col, uint16_t value, uint8_t digits
 /* Only redraw the HUD when a value actually changed.
  *
  * Every tile_set queues a VRAM write, and the NMI drains a fixed budget per
- * frame. Redrawing all 10 HUD tiles unconditionally spent most of that budget
+ * frame. Redrawing all 11 HUD tiles unconditionally spent most of that budget
  * every frame, so anything else -- a shield repaint -- pushed the queue past
  * full, and vram_queue_push then BLOCKS on ppu_wait_nmi(), costing a whole
  * frame per write. That is what made the game crawl. */
 static uint16_t hud_score = 0xFFFF;
 static uint8_t hud_wave = 0xFF;
 static uint8_t hud_lives = 0xFF;
+static uint8_t hud_combo = 0xFF;
 
 /* Row 0 is inside overscan -- a CRT hides the top and bottom 8 scanlines, and
  * emulators crop them the same way, so a HUD drawn there is invisible on every
- * display that matters. Row 2 clears it and still sits well above the aliens,
+ * display that matters. Rows 2 and 3 clear it and sit above the aliens,
  * which start at row 6. */
-#define HUD_ROW 2
+#define HUD_ROW 3
 
 static void draw_hud(void) {
   uint8_t i;
 
-  if (score != hud_score) { draw_number(HUD_ROW, 1, score, 5); hud_score = score; }
+  if (score != hud_score) { draw_number(HUD_ROW, 2, score, 5); hud_score = score; }
   if (wave != hud_wave) { draw_number(HUD_ROW, 14, wave, 2); hud_wave = wave; }
+  if (combo != hud_combo) {
+    tile_set(0, 20, HUD_ROW, combo ? T_DIGIT_0 + combo : T_BLANK);
+    hud_combo = combo;
+  }
   if (lives != hud_lives) {
     for (i = 0; i < 3; i++) {
       tile_set(0, (uint8_t)(25 + i), HUD_ROW, i < lives ? T_SHIELD_FULL : T_BLANK);
@@ -154,7 +168,19 @@ static void draw_hud(void) {
 
 static void clear_tilemap_init(void) {
   uint16_t addr;
-  for (addr = 0x2000; addr < 0x23C0; addr++) vram_unsafe_set(addr, T_BLANK);
+  uint8_t star = 17;
+  for (addr = 0x2000; addr < 0x23C0; addr++) {
+    star = star * 33 + 17;
+    if ((addr >= 0x2080 && addr < 0x20a0) || addr >= 0x2380)
+      vram_unsafe_set(addr, T_RAIL);
+    else if (addr >= 0x20a0 && star < 27)
+      vram_unsafe_set(addr, star < 5 ? T_GLINT : T_STAR);
+    else vram_unsafe_set(addr, T_BLANK);
+  }
+  text_draw_unsafe(0x2042, "SCORE");
+  text_draw_unsafe(0x204d, "WAVE");
+  text_draw_unsafe(0x2053, "HIT");
+  text_draw_unsafe(0x2058, "LIVES");
   for (addr = 0x23C0; addr < 0x2400; addr++) vram_unsafe_set(addr, 0);
 }
 
@@ -221,7 +247,8 @@ static void reset_wave(void) {
     for (b = 0; b < SHIELD_BLOCKS; b++) shields[s].hp[b] = 3;
   }
 
-  player_x = 120;
+  player_x = 90; /* clear firing lane between shields */
+  invulnerable = combo = burst_time = 0;
   player_cooldown = 0;
   alien_x = 68;
   alien_y = 48;
@@ -275,7 +302,8 @@ static void fire_player(void) {
   player_shot.x = (uint8_t)(player_x + 4);
   player_shot.y = 204;
   player_cooldown = 14;
-  sound_play_tone(0, 0x100, 8, 5);
+  pulse_time = 6;
+  sound_play_tone(0, 142, 5, 5);
 }
 
 static void spawn_alien_shot(void) {
@@ -314,7 +342,7 @@ static void update_aliens(void) {
     for (col = 0; col < ALIEN_COLS; col++) {
       if (!(alien_alive_mask[row] & alien_bit(col))) continue;
       x = alien_cell_x(col);
-      if ((alien_dir > 0 && x > 178) || (alien_dir < 0 && x < 12)) {
+      if ((alien_dir > 0 && x > 232) || (alien_dir < 0 && x < 12)) {
         hit_edge = 1;
         break;
       }
@@ -333,6 +361,24 @@ static void update_aliens(void) {
   }
 }
 
+/* The runtime sets the APU halt bits, so a length latch alone cannot
+ * silence a voice. Explicitly decay each pulse and noise effect. */
+static void impact(uint8_t frames) {
+  noise_time = frames;
+  sound_play_noise(frames, 7, 1);
+}
+
+static void decay(void) {
+  if (pulse_time) {
+    --pulse_time;
+    sound_play_tone(0, 260 - pulse_time * 20, pulse_time, 1);
+  }
+  if (noise_time) {
+    --noise_time;
+    *(volatile uint8_t*)0x400c = 0x30 | ((noise_time + 1) >> 1);
+  }
+}
+
 static void update_shots(void) {
   uint8_t row;
   uint8_t col;
@@ -341,12 +387,12 @@ static void update_shots(void) {
   uint8_t hit;
 
   if (player_shot.active) {
-    if (player_shot.y < 18) player_shot.active = 0;
+    if (player_shot.y < 18) player_shot.active = combo = 0;
     else player_shot.y = (uint8_t)(player_shot.y - 5);
     if (player_shot.active) {
       hit = point_hits_shield(player_shot.x, player_shot.y);
       if (hit < SHIELD_COUNT) {
-        player_shot.active = 0;
+        player_shot.active = combo = 0;
         draw_shield(hit);
       }
     }
@@ -360,15 +406,17 @@ static void update_shots(void) {
       if (hit < SHIELD_COUNT) {
         alien_shot.active = 0;
         draw_shield(hit);
-        sound_play_noise(8, 8, 3);
+        impact(3);
       }
     }
-    if (alien_shot.active &&
+    if (!invulnerable && alien_shot.active &&
         alien_shot.x >= player_x && alien_shot.x <= (uint8_t)(player_x + 16) &&
         alien_shot.y >= 208 && alien_shot.y <= 224) {
       alien_shot.active = 0;
+      invulnerable = 72;
+      combo = 0;
       if (lives > 0) lives--;
-      sound_play_noise(8, 8, 10);
+      impact(10);
       if (lives == 0) state = STATE_OVER;
     }
   }
@@ -392,8 +440,12 @@ static void update_shots(void) {
           player_shot.y >= ay && player_shot.y <= (uint8_t)(ay + 8)) {
         alien_alive_mask[row] &= (uint8_t)~alien_bit(col);
         player_shot.active = 0;
-        score = (uint16_t)(score + 10u + (ALIEN_ROWS - row) * 5u);
-        sound_play_noise(8, 8, 6);
+        burst_x = ax;
+        burst_y = ay;
+        burst_time = 8;
+        if (combo < 5) ++combo;
+        score = (uint16_t)(score + combo * 5u + 5u + (ALIEN_ROWS - row) * 5u);
+        impact(6);
         if (aliens_alive() == 0) {
           wave++;
           if (wave > 9) state = STATE_WIN;
@@ -407,15 +459,21 @@ static void update_shots(void) {
 
 static void update_game(uint8_t pad) {
   uint8_t row;
-  uint8_t col;
+  uint8_t speed = (pad & PAD_B) ? 1 : 2;
 
+  decay();
+  if (invulnerable) --invulnerable;
+  if (burst_time) --burst_time;
   if (state != STATE_PLAY) {
-    if (pad & PAD_START) reset_game();
+    if (pad & PAD_START) {
+      text_draw(0, 8, 15, "                ");
+      reset_game();
+    }
     return;
   }
 
-  if ((pad & PAD_LEFT) && player_x > 8) player_x = (uint8_t)(player_x - 2);
-  if ((pad & PAD_RIGHT) && player_x < 232) player_x = (uint8_t)(player_x + 2);
+  if ((pad & PAD_LEFT) && player_x > 8) player_x = (uint8_t)(player_x - speed);
+  if ((pad & PAD_RIGHT) && player_x < 232) player_x = (uint8_t)(player_x + speed);
   if (pad & PAD_A) fire_player();
   if (player_cooldown) player_cooldown--;
 
@@ -428,11 +486,10 @@ static void update_game(uint8_t pad) {
   for (row = 0; row < ALIEN_ROWS; row++) {
     if (alien_alive_mask[row] && alien_cell_y(row) > 196) {
       state = STATE_OVER;
-      sound_play_noise(8, 8, 15);
+      impact(15);
       return;
     }
   }
-  (void)col;
 }
 
 /* Per-row tile, precomputed. `row % 3` in the sprite loop called cc65's
@@ -447,13 +504,16 @@ static void stage_sprites(void) {
   uint8_t row;
   uint8_t col;
   uint8_t tile;
+  uint8_t attributes;
   uint8_t mask;
   uint8_t y;
   uint8_t bit;
   uint8_t x;
 
   oam_clear();
-  if (state == STATE_PLAY) {
+  if (state != STATE_PLAY) return;
+  if (burst_time) oam_spr(burst_x, burst_y, T_BURST, burst_time & 3);
+  if (!(invulnerable & 4)) {
     oam_spr(player_x, 216, T_PLAYER_L, PAL_PLAYER);
     oam_spr((uint8_t)(player_x + 8), 216, T_PLAYER_R, PAL_PLAYER);
   }
@@ -479,30 +539,26 @@ static void stage_sprites(void) {
     mask = alien_alive_mask[row];
     y = alien_cell_y(row);
     tile = alien_row_tile[row];
+    attributes = row | (frame_count & 0x40);
     x = alien_x;
     bit = 1;
     for (col = 0; col < ALIEN_COLS; col++) {
       /* dead -> $F0 (off-screen), alive -> the real row Y. Branchless. */
-      oam_spr(x, (mask & bit) ? y : 0xF0, tile, (uint8_t)(row & 3));
+      oam_spr(x, (mask & bit) ? y : 0xF0, tile, attributes);
       bit = (uint8_t)(bit << 1);
       x = (uint8_t)(x + 24);                   /* matches alien_cell_x's stride */
-    }
-  }
-
-  if (state != STATE_PLAY) {
-    for (col = 0; col < 8; col++) {
-      oam_spr((uint8_t)(80 + col * 12), 112, T_BANNER, PAL_RED);
     }
   }
 }
 
 void main(void) {
-  uint8_t pad;
+  uint8_t pad, previous;
 
   ppu_off();
   chr_ram_upload(0x0000, chr_tiles, sizeof(chr_tiles));
   chr_ram_upload(0x1000, chr_tiles, sizeof(chr_tiles));
   palette_load(palette);
+  font_upload();
   clear_tilemap_init();
   oam_clear();
   ppu_scroll(0, 0);
@@ -518,7 +574,10 @@ void main(void) {
      * sound_init left it on -- one continuous tone for the whole session. */
     sound_music_tick();
     pad = pad_poll(0);
+    previous = state;
     update_game(pad);
+    if (previous != state && state != STATE_PLAY)
+      text_draw(0, 8, 15, state == STATE_WIN ? "YOU WIN    START" : "GAME OVER  START");
     draw_hud();
     frame_count++;
   }
