@@ -5,8 +5,10 @@ export function memoryVictims(samples, perWorker, budget) {
   const candidates = [], victims = [];
   for (const s of samples) {
     if (s.mb == null) continue;
-    if (s.mb > perWorker) {
-      victims.push({ runner: s.runner, reason: `exceeded ROMDEV_RUNNER_MAX_RSS_MB (${s.mb} MiB resident, limit ${perWorker} MiB)` });
+    const limit = Math.min(perWorker, s.limit ?? perWorker);
+    if (s.mb > limit) {
+      const setting = limit < perWorker ? "ROMDEV_PLUGIN_MAX_RSS_MB" : "ROMDEV_RUNNER_MAX_RSS_MB";
+      victims.push({ runner: s.runner, reason: `exceeded ${setting} (${s.mb} MiB resident, limit ${limit} MiB)` });
       continue;
     }
     total += s.mb;

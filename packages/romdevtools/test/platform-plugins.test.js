@@ -49,6 +49,7 @@ test("approved platform packages install lazily and work on the original tool su
   const home = path.join(root, "cache");
   process.env.ROMDEV_PLUGIN_CATALOG = catalog;
   process.env.ROMDEV_PLUGIN_DIR = home;
+  process.env.ROMDEV_PLUGIN_MAX_RSS_MB = "1234";
   process.env.ROMDEV_PLUGIN_OFFLINE = "1";
   // Reject unapproved sources and unsafe paths at catalog load, before I/O.
   for (const [index, bad] of [
@@ -91,13 +92,22 @@ test("approved platform packages install lazily and work on the original tool su
     await assert.rejects(ensureInstalled({...row, version:"1.0.1"}), /version mismatch/);
     await assert.rejects(ensureInstalled({...row, platform:"wrong"}), /incompatible/);
     assert.equal(installed(row),false);
+    // A valid package alongside an unrelated file is still an invalid archive.
+    await writeFile(path.join(root, "outside.txt"), "extra");
+    const dirty = path.join(root, "dirty.tgz");
+    await c({ cwd:root, file:dirty, gzip:true }, ["package", "outside.txt"]);
+    await assert.rejects(ensureInstalled({...row, archive:dirty, integrity:digest(await readFile(dirty))}), /Unsafe path/);
+    assert.deepEqual(await readdir(path.dirname(packageDir(row))), []);
     // Both calls must install and continue in the same invocation.
-    const results = await Promise.all(["first","second"].map(k =>
+    const pending = Promise.all(["first","second"].map(k =>
       pool.call(k, "build", {output:"run", platform, source:cart, frames:30})));
+    assert.deepEqual(pool.info().map(r => r.maxRssMb), [1234,1234]);
+    const results = await pending;
     for (const result of results) {
       assert.ok(!result.isError, result.content[0]?.text);
       assert.ok(result.content.some(c => c.type === "image"), result.content[0]?.text);
     }
+    assert.deepEqual(pool.info().map(r => r.maxRssMb), [1234,1234]);
     assert.deepEqual(await readdir(path.dirname(packageDir(row))), [path.basename(packageDir(row))]);
     assert.equal((await status()).plugin.installed, true);
     assert.equal((await call("platform",{op:"toolchains",id:"tiny-pack"})).installed,true);

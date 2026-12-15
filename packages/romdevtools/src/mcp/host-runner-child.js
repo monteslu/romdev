@@ -80,6 +80,7 @@ function snapshot() {
   return {
     hostLive: peek.hostLive,
     hostBLive: state.hostLifetimeStats().liveHostsSlotB > 0,
+    platformB: state.peekHostBPlatform(sessionKey),
     loaded: peek.loaded,
     platform: peek.platform ?? null,
     mediaPath: peek.path ?? null,
@@ -159,9 +160,11 @@ handle = async (m) => {
     case "call": {
       let out;
       try { out = await runCall(m); } catch (e) { out = { ok: false, error: e?.message ?? String(e) }; }
+      // Publish the new host before the front clears the pending-call
+      // memory budget. The next request must see the new platform too.
+      report();
       if (out.ok) send({ t: "result", id: m.id, ok: true, result: out.result });
       else send({ t: "result", id: m.id, ok: false, error: out.error });
-      report();
       if (sessionEnded) { sessionEnded = false; send({ t: "sessionEnd" }); }
       break;
     }

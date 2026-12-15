@@ -462,6 +462,9 @@ export function getHostB(sessionKey) {
 }
 
 /** @param {string} sessionKey */
+export function peekHostBPlatform(sessionKey) { return hostsB.get(sessionKey)?.status?.platform ?? null; }
+
+/** @param {string} sessionKey */
 export function getHostBOrNull(sessionKey) {
   const host = hostsB.get(sessionKey) ?? null;
   if (host) touchHost(sessionKey);

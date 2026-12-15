@@ -39,6 +39,7 @@
 //
 // Plain JS ESM + JSDoc.
 
+import { pluginFor } from "../plugins/catalog.js";
 import { memoryVictims } from "./runner-memory.js";
 import { fork } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -73,6 +74,16 @@ function positiveMiB(value, fallback) {
 }
 const MAX_RSS_MB = positiveMiB(process.env.ROMDEV_RUNNER_MAX_RSS_MB, 4096);
 const POOL_RSS_MB = positiveMiB(process.env.ROMDEV_RUNNERS_MAX_RSS_MB, 8192);
+
+const PLUGIN_RSS_MB = positiveMiB(process.env.ROMDEV_PLUGIN_MAX_RSS_MB, 1536);
+
+function runnerLimit(r) {
+  // Before the first frame the child may be stuck compiling WASM and unable
+  // to send a snapshot. Cover in-flight plugin requests from the parent too.
+  if (pluginFor(r.snap?.platform) || pluginFor(r.snap?.platformB)) return PLUGIN_RSS_MB;
+  for (const pending of r.pending.values()) if (pending.plugin) return PLUGIN_RSS_MB;
+  return MAX_RSS_MB;
+}
 
 function rssMbOf(pid) {
   try {
@@ -241,7 +252,7 @@ export function createHostRunnerPool() {
   function request(r, msg, kind, meta = {}) {
     const id = nextId++;
     return new Promise((resolve, reject) => {
-      r.pending.set(id, { resolve, reject, kind, startedAt: Date.now(), tool: meta.tool ?? kind, op: meta.op });
+      r.pending.set(id, { resolve, reject, kind, startedAt: Date.now(), tool: meta.tool ?? kind, op: meta.op, plugin: !!pluginFor(msg.args?.platform) });
       r.ready.then(() => { if (!send(r, { ...msg, id })) { r.pending.delete(id); reject(new Error("host runner is gone")); } },
         () => { /* the exit handler settles pending requests */ });
     });
@@ -384,7 +395,7 @@ export function createHostRunnerPool() {
     for (const r of runners.values()) {
       if (r.retiring || r.wedged || r.memoryReason) continue;
       const mb = process.platform === "linux" ? rssMbOf(r.pid) : r.reportedMb;
-      samples.push({ runner: r, mb, windowOpen: r.snap?.playtestOpen, busy: isBusy(r) });
+      samples.push({ runner: r, mb, limit: runnerLimit(r), windowOpen: r.snap?.playtestOpen, busy: isBusy(r) });
     }
     for (const { runner, reason } of memoryVictims(samples, MAX_RSS_MB, POOL_RSS_MB)) {
       runner.memoryReason = reason;
@@ -434,7 +445,7 @@ export function createHostRunnerPool() {
     info() {
       const now = Date.now();
       return [...runners.values()].map((r) => ({
-        session: r.key, pid: r.pid, rssMb: rssMbOf(r.pid) ?? r.reportedMb ?? null, maxRssMb: MAX_RSS_MB,
+        session: r.key, pid: r.pid, rssMb: rssMbOf(r.pid) ?? r.reportedMb ?? null, maxRssMb: Math.min(MAX_RSS_MB, runnerLimit(r)),
         hostLive: !!r.snap?.hostLive, ...(r.snap?.platform ? { platform: r.snap.platform } : {}),
         ...(r.snap?.gpuApi ? { gpuApi: r.snap.gpuApi } : {}),
         playtestWindowOpen: !!r.snap?.playtestOpen,

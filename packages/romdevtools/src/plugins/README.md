@@ -69,3 +69,9 @@ Use unique platform and toolchain IDs. The integration test in `test/platform-pl
 A catalog entry can set a package-relative `systemDir` containing firmware or other system assets. The host mirrors it into MEMFS. Use `coreOptions` for string defaults that a caller can override via loadMedia. Both options also apply to build-and-run.
 
 The experimental `proxied` option is for cores with the romdev pthread shim, hardware rendering and MEMFS. Set `hwRender` to true and export PThread so disposal can release the workers. The Node host provides the resolved native-gles and webgl-node URLs as `romdev.proxiedGL` worker environment data.
+
+## Resource limits
+
+Downloads are capped at 512 MiB compressed, 1 GiB expanded and 32,768 archive entries. Only regular files and directories under the npm package root are accepted.
+
+The server supervises plugin host runners from the first request, with a default RSS threshold of 1,536 MiB. Set `ROMDEV_PLUGIN_MAX_RSS_MB` to tune it. The general worker and combined pool thresholds still apply. This is sampled process monitoring. It can overshoot between samples and excludes compiler subprocesses. Use a separate OS memory limit for unverified builds or direct host tests.
