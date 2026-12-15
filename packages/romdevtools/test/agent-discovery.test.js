@@ -155,3 +155,13 @@ test("examples listing supplies a runnable fork and corrects a misplaced destina
   await call("examples", {...list.fork, example:"pico8/platformer", name:"Firefly Frog", path:dir});
   assert.match(await readFile(path.join(dir,"main.p8"),"utf8"), /^pico-8 cartridge/);
 });
+
+test("a short example name with a separate platform selects the same donor", async () => {
+  const expected = await call("examples", {op:"show", example:"genesis/shmup"});
+  const actual = await call("examples", {op:"show", platform:"genesis", example:"shmup"});
+  assert.deepEqual(actual, expected);
+  for (const args of [{example:"shmup"}, {platform:"genesis", example:"shmup", template:"sports"}]) {
+    const result = await runTool(registry.get("examples"), {op:"show", ...args}, key);
+    assert.equal(result.ok, false);
+  }
+});

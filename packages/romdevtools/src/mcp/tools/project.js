@@ -3370,6 +3370,11 @@ const UNCOVERED_GENRE_GUIDANCE =
 /** "<platform>/<template>" → {platform, template}; also accepts separate args. */
 function resolveExampleId({ example, platform, template }) {
   if (example) {
+    // A client may supply the platform separately and the name in example.
+    if (platform && /^[a-z0-9_-]+$/.test(example)) {
+      if (template && template !== example) throw new Error("examples: example and template disagree. Supply one name.");
+      return { platform, template: example };
+    }
     const m = /^([a-z0-9]+)\/(.+)$/.exec(example);
     if (!m) throw new Error(`examples: bad example id '${example}' - use "<platform>/<name>" (e.g. "nes/shmup"). examples({op:'list'}) shows them all.`);
     return { platform: m[1], template: m[2] };
@@ -3419,7 +3424,7 @@ export function registerProjectTools(server, z) {
     {
       op: z.enum(["list", "fork", "show", "snippets", "copySnippets"]).describe("list the library; fork an example into your game; show donor source/technique without forking; legacy snippets."),
       platform: z.string().optional().describe("op=list: filter to one platform. op=fork/show/snippets/copySnippets: platform id (or encode it in `example`)."),
-      example: z.string().optional().describe("op=fork/show: example id as \"<platform>/<name>\" (e.g. \"nes/shmup\", \"gb/puzzle\") - from op:'list'."),
+      example: z.string().optional().describe("op=fork/show: example id as \"<platform>/<name>\" (e.g. \"nes/shmup\", \"gb/puzzle\") from op:'list', or a short name with platform."),
       template: z.string().optional().describe("op=fork/show: example name when passing `platform` separately (alias of the id's second half)."),
       name: z.string().optional().describe("op=fork: YOUR game's name (project dir naming, output binary, and the in-game title where the example carries one). Required."),
       path: z.string().optional().describe("op=fork: absolute path where the project dir is created. Required."),
