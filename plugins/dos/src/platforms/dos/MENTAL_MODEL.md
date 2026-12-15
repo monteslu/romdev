@@ -2,9 +2,27 @@
 
 Start with `examples({op:"fork", example:"dos/default", name:"Skywire", path:"/absolute/game"})`, edit main.asm and call `build({output:"run",platform:"dos",path:"/absolute/game",frames:30})`. Use romdev's input, frame and audio tools to check your changes. The installed plugin supplies NASM and DOSBox-SVN.
 
+## Building a project folder
+
+Fork `dos/plasma` for Aurora, an example with nested files. The same directory works with both run and export.
+
+```js
+examples({op:"fork", example:"dos/plasma", name:"Aurora", path:"/absolute/aurora"})
+build({output:"run", platform:"dos", path:"/absolute/aurora", frames:90})
+build({output:"rom", platform:"dos", path:"/absolute/aurora", outputPath:"/absolute/aurora.com"})
+```
+
+By default NASM assembles main.asm. Set `entry:"src/start.asm"` to select a different source. Write include paths relative to the project root, even in nested files. Use forward slashes and match capitalization. The builder stages the following inputs in a private filesystem for each invocation.
+
+- NASM text files with .asm, .inc, .nasm, .mac or .s extensions for `%include "vga/dac.inc"`.
+- Binary .bin, .pal, .raw and .dat files, plus other non-source files in assets/, for `incbin "assets/wave.bin"`.
+- For an inline source, supply `asmIncludes` or `includes` with text values and `binaryIncludes` with base64 values. File paths can also be passed through `asmIncludePaths` and `binaryIncludePaths`.
+
+Use `exclude` globs to skip unwanted files. Symlinks, hidden files, build/, dist/ and node_modules/ are ignored. Inputs are limited to 256 files totaling 4 MiB. A .COM image has a ceiling of 65,280 bytes before accounting for the stack. Assets are embedded at assembly time. Games that open separate files after startup still need additional drive support.
+
 ## Program layout
 
-Use one NASM source file with `bits 16` and `org 100h`. The flat .COM image starts at offset 256 after DOS's Program Segment Prefix. CS, DS, ES and SS initially share a segment. Leave space for the stack below offset 65536. For standalone executable tests supply `loadMedia` a .com or .exe path. For base64 include `virtualName:"game.com"`. Each launch stages a single program in a fresh virtual C drive.
+Start the entry file with `bits 16` and `org 100h`. The flat .COM image starts at offset 256 after DOS's Program Segment Prefix. CS, DS, ES and SS initially share a segment. Leave space for the stack below offset 65536. For standalone executable tests supply `loadMedia` a .com or .exe path. For base64 include `virtualName:"game.com"`. Each launch stages a single program in a fresh virtual C drive.
 
 ## Display and sound
 

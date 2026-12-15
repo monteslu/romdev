@@ -19,7 +19,9 @@ export async function pack(dir) {
     pkg:release.name, version:release.version, integrity:release.integrity,
     archive:path.resolve(dir,release.filename), extension:".com", language:"asm",
     toolchain:"nasm", templates:{default:{main:"skywire.asm",
-      describe:"Skywire • steer a hovercraft through falling plasma. Mode 13h, keyboard IRQs, PC speaker."}}
+      describe:"Skywire • steer a hovercraft through falling plasma. Mode 13h, keyboard IRQs, PC speaker."},
+      plasma:{main:"plasma.asm",describe:"Aurora • cycle the VGA palette with a reusable include and a binary cosine table.",
+        runtime:[{src:"lib/dac.inc",dst:"vga/dac.inc"},{src:"assets/wave.bin",dst:"assets/wave.bin"}]}}
   }], null, 2) + "\n");
   return catalog;
 }
