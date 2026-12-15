@@ -63,3 +63,9 @@ Run `npm pack --ignore-scripts --json` in the package directory. Put the resulti
 ```
 
 Use unique platform and toolchain IDs. The integration test in `test/platform-plugins.test.js` builds a local package and exercises concurrent installation, project creation, ROM export and playback.
+
+## Runtime options
+
+A catalog entry can set a package-relative `systemDir` containing firmware or other system assets. The host mirrors it into MEMFS. Use `coreOptions` for string defaults that a caller can override via loadMedia. Both options also apply to build-and-run.
+
+The experimental `proxied` option is for cores with the romdev pthread shim, hardware rendering and MEMFS. Set `hwRender` to true and export PThread so disposal can release the workers. The Node host provides the resolved native-gles and webgl-node URLs as `romdev.proxiedGL` worker environment data.

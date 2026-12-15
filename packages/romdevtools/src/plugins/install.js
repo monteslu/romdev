@@ -24,6 +24,9 @@ function validate(record, dir) {
       throw new Error("incompatible romdev plugin API or platform");
     }
     files.push(path.join(dir, "build.mjs"));
+    if (record.systemDir && !statSync(path.join(dir, record.systemDir)).isDirectory()) {
+      throw new Error("systemDir must be a directory inside the plugin");
+    }
     for (const t of Object.values(record.templates)) {
       files.push(path.join(dir, "examples", record.platform, t.main));
       for (const f of t.runtime ?? []) files.push(path.join(dir, "src", "platforms", record.platform, f.src));

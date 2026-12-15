@@ -24,6 +24,7 @@ test("approved platform packages install lazily and work on the original tool su
   const platform = "tiny8";
   const meta = { type:"module", name:"@test/romdev-tiny8", version:"1.0.0", romdev:{api:1, platform},
     scripts:{ postinstall:"exit 1" } };
+  await file("assets/metadata.txt", "demo");
   await file("package.json", JSON.stringify(meta));
   await file("build.mjs", `
     import {readFile} from "node:fs/promises";
@@ -41,6 +42,7 @@ test("approved platform packages install lazily and work on the original tool su
   const digest = data => "sha512-" + createHash("sha512").update(data).digest("base64");
   const row = { platform, pkg:meta.name, version:meta.version, archive, api:1,
     integrity:digest(await readFile(archive)), displayName:"Tiny Eight", coreName:"fake08",
+    systemDir:"assets", coreOptions:{tiny8_test:"enabled"},
     language:"lua", toolchain:"tiny-pack", extension:".p8",
     templates:{ default:{ main:"start.p8", describe:"Paint the screen red", runtime:[{src:"lib/data.dat",dst:"assets/data.dat"}] } } };
   const catalog = path.join(root, "allowed.json");
@@ -54,6 +56,7 @@ test("approved platform packages install lazily and work on the original tool su
     { ...row, pkg:"https://example.com/pack.tgz" },
     { ...row, templates:{ default:{ main:"../escape", describe:"bad" } } },
     { ...row, api:2 },
+    { ...row, systemDir:"../outside" },
   ].entries()) {
     await writeFile(catalog, JSON.stringify([bad]));
     await assert.rejects(import(`../src/plugins/catalog.js?invalid=${index}`), { name:"ZodError" });
@@ -102,6 +105,10 @@ test("approved platform packages install lazily and work on the original tool su
     assert.equal(installed(row), false);
     await ensureInstalled(row);
     assert.equal(installed(row), true);
+    const { resolveCore } = await import("../src/cores/registry.js");
+    const resolved = resolveCore(platform);
+    assert.equal(resolved.systemDir, path.join(packageDir(row), "assets"));
+    assert.equal(resolved.coreOptions.tiny8_test, "enabled");
     await rm(archive);
     assert.equal((await call("platform",{op:"doc",platform,name:"mental_model"})).contents,"Example system guide");
     assert.equal((await call("examples",{op:"show",example:"tiny8/default"})).source,cart);
@@ -129,4 +136,23 @@ test("approved platform packages install lazily and work on the original tool su
     clearHost(key);
     await pool.shutdownAll();
   }
+});
+
+test("proxied cores unload on the owning thread and release the pthread pool on eviction", async () => {
+  const { LibretroHost } = await import("romdev-core-host/LibretroHost.js");
+  const host = new LibretroHost();
+  const calls = [];
+  host._proxied = true;
+  host.mod = {
+    _retro_unload_game: () => calls.push("wrong thread"),
+    _retro_deinit: () => calls.push("wrong thread"),
+    _romdev_proxied_unload: () => calls.push("unload"),
+    PThread: { terminateAllThreads: () => calls.push("terminate") },
+  };
+  host.status.loaded = true;
+  host.unloadMedia();
+  host.status.loaded = true;
+  host.dispose();
+  host.dispose();
+  assert.deepEqual(calls, ["unload", "terminate"]);
 });

@@ -416,6 +416,7 @@ export class LibretroHost {
       this.state.hwRender = this.hwRender;
     }
 
+    if (this._proxied && opts.hwRender) this._io?.prepareProxiedGL?.();
     const mod = await loadLibretroCore({ jsPath, wasmPath, factory, wasmBinary, glCanvas });
     this.mod = mod;
 
@@ -625,8 +626,6 @@ export class LibretroHost {
     if (this.systemDir && !this._systemDirMounted && mod.FS) {
       try {
         const FS_SYS = "/system";
-        // Proxied cores read the system dir on the app thread (separate per-thread MEMFS); mirror
-        // ONLY there. Non-proxied cores read main's FS. (Mirroring to both is wasted work.)
         if (!this._io) {
           throw new Error("systemDir is a host-disk path but this host has no Node I/O - pass systemFiles ({relPath: bytes}) instead");
         }
@@ -718,10 +717,7 @@ export class LibretroHost {
     const pathPtr = mod._malloc(pathBytes.length);
     mod.HEAPU8.set(pathBytes, pathPtr);
 
-    // Proxied cores run on the app thread, whose MEMFS is a SEPARATE (per-thread) JS heap - the
-    // main-thread FS.writeFile above is invisible there. PPSSPP fopen's the path on the app
-    // thread, so write the ROM into the app thread's MEMFS too (the bytes are already in shared
-    // WASM memory at dataPtr).
+    // Use the same virtual filesystem as the system assets.
     if (this._proxied) {
       mod._romdev_app_fs_write(pathPtr, dataPtr, dataLen);
     }
@@ -947,7 +943,8 @@ export class LibretroHost {
   unloadMedia() {
     const mod = this._needMod();
     if (this.status.loaded) {
-      mod._retro_unload_game();
+      if (this._proxied) mod._romdev_proxied_unload();
+      else mod._retro_unload_game();
       this.status.loaded = false;
       this.status.platform = null;
       this.status.mediaPath = null;
@@ -979,11 +976,14 @@ export class LibretroHost {
   dispose() {
     const mod = this.mod;
     if (mod) {
-      try { if (this.status.loaded) mod._retro_unload_game(); } catch { /* ignore */ }
-      // Proxied cores run retro_deinit on the app thread; calling the main-thread
-      // export directly would race the worker. Their module teardown is the
-      // pthread pool going away with the instance, so skip the explicit deinit.
-      try { if (!this._proxied) mod._retro_deinit?.(); } catch { /* ignore */ }
+      if (this._proxied) {
+        // A dead app thread cannot answer synchronous unload requests. Stop
+        // the entire pool on eviction to release its shared heap even then.
+        try { mod.PThread?.terminateAllThreads?.(); } catch { /* best effort */ }
+      } else {
+        try { if (this.status.loaded) mod._retro_unload_game(); } catch { /* ignore */ }
+        try { mod._retro_deinit?.(); } catch { /* ignore */ }
+      }
     }
     this.status.loaded = false;
     this.status.platform = null;
