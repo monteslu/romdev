@@ -1,0 +1,65 @@
+// Exercise a fresh install through the same handlers as the shared viewer.
+// No server, GPU, registry traffic or global cache.
+import assert from "node:assert/strict";
+import { mkdtemp, rm, readFile } from "node:fs/promises";
+import path from "node:path";
+
+const work = path.resolve(process.argv[2]);
+const temp = await mkdtemp(path.join(work, "smoke-"));
+process.env.ROMDEV_PLUGIN_CATALOG = path.join(work, "ps2-catalog.json");
+process.env.ROMDEV_PLUGIN_DIR = path.join(temp, "plugins");
+process.env.ROMDEV_PLUGIN_OFFLINE = "1";
+const { buildToolRegistry, runTool } = await import("../../packages/romdevtools/src/http/tool-registry.js");
+const { clearHost, getHost } = await import("../../packages/romdevtools/src/mcp/state.js");
+const key = "ps2-probe";
+const registry = buildToolRegistry(key);
+async function call(name, args) {
+  const r = await runTool(registry.get(name), args, key);
+  assert.ok(r.ok, r.error);
+  return r.result;
+}
+try {
+  const platform = "ps2";
+  const project = path.join(temp, "project");
+  const status = () => call("platform", { op: "list", platform, slim: true });
+  assert.equal((await status()).plugin.installed, false);
+  await call("examples", { op: "fork", example: "ps2/default", name: "Orbit", path: project });
+  assert.equal((await status()).plugin.installed, true);
+  await call("build", { output: "run", platform, path: project, frames: 4 });
+  assert.equal(getHost(key).screenshotRgba().width, 128);
+  clearHost(key);
+  const outputPath = path.join(work, "orbit.elf");
+  const built = await call("build", { output: "rom", platform, path: project, outputPath });
+  assert.ok(built.ok, built.log);
+  const elf = await readFile(outputPath);
+  assert.equal(elf.readUInt16LE(18), 8);
+  assert.equal(elf.readUInt32LE(24), 0x100000);
+  assert.ok((await call("loadMedia", { platform, path: outputPath })).loaded);
+  const host = getHost(key);
+  const word = offset => Buffer.from(host.readMemory("system_ram", 0x200000 + offset, 4)).readUInt32LE();
+  const tick = word(0);
+  assert.ok(tick > 0);
+  assert.equal(word(4), 64);
+  const before = host.screenshotRgba();
+  assert.equal(before.width, 128);
+  assert.equal(before.height, 96);
+  assert.deepEqual([...before.rgba.slice(0, 4)], [19, 12, 48, 255]);
+  const start = performance.now();
+  await call("input", { op: "press", button: "left", frames: 6 });
+  assert.ok(word(4) < 64);
+  const left = word(4);
+  await call("input", { op: "press", button: "right", frames: 6 });
+  assert.ok(word(4) > left);
+  const t = word(0);
+  host.stepFrames(30);
+  assert.equal(word(0), t + 30);
+  assert.equal(word(4), 64);
+  const frame = host.screenshotRgba();
+  assert.notDeepEqual(frame.rgba, before.rgba);
+  await call("frame", { op: "screenshot", path: path.join(work, "orbit.png") });
+  console.log({ elfBytes: elf.length, tick, left, right: word(4), elapsedMs: performance.now() - start,
+    lastTick: word(0), peakMiB: process.resourceUsage().maxRSS / 1024 });
+} finally {
+  clearHost(key);
+  await rm(temp, { recursive: true, force: true });
+}
