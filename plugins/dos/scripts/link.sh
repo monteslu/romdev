@@ -17,3 +17,4 @@ em++ dosbox.a -o "$OUT/dosbox_libretro.js" \
   --all-features --asyncify --pass-arg=asyncify-ignore-imports \
   '--pass-arg=asyncify-removelist@romdev_co_trampoline,CPU_Core_*' --strip-debug \
   -o "$OUT/dosbox_libretro.wasm"
+node "$(dirname "$0")/check-locals.mjs" "$OUT/dosbox_libretro.wasm"

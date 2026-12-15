@@ -8,6 +8,6 @@
   "files": ["build.mjs", "wasm/", "examples/", "src/", "LICENSE", "README.md"],
   "scripts": {
     "build": "bash scripts/build.sh",
-    "test": "node --experimental-vm-modules --test test.mjs"
+    "test": "node --experimental-vm-modules --test scripts/check-locals.test.mjs test.mjs"
   }
 }
