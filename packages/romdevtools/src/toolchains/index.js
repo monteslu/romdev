@@ -1,3 +1,5 @@
+import { pluginFor } from "../plugins/catalog.js";
+import { pluginBuilder } from "../plugins/install.js";
 // Toolchain dispatcher: build a project for a given platform using the right
 // bundled assembler/compiler.
 
@@ -183,6 +185,9 @@ export function rankIssues(issues) {
  * happen for any supported platform - fallback safety).
  */
 export function getLanguageOptions(platform) {
+  const plugin = pluginFor(platform);
+  if (plugin) return { defaultLanguage: plugin.language,
+    languages: [{ language: plugin.language, toolchain: plugin.toolchain, available: true }] };
   const langs = LANGUAGE_TOOLCHAIN[platform];
   if (!langs) return null;
   return {
@@ -375,6 +380,17 @@ function looksLikeCSource(src) {
 }
 
 export async function buildForPlatform(args) {
+  const plugin = pluginFor(args.platform);
+  if (plugin) {
+    if (args.language && args.language !== plugin.language) throw new Error(`${args.platform} expects ${plugin.language}`);
+    const { build } = await pluginBuilder(args.platform);
+    const result = await build({ ...args, language: plugin.language });
+    if (typeof result?.ok !== "boolean" || (result.ok && !(result.binary instanceof Uint8Array && result.binary.length))) {
+      throw new Error(`${args.platform} plugin returned an invalid build result`);
+    }
+    return { ...result, toolchain: plugin.toolchain, binary: result.ok ? result.binary : null,
+      exitCode: result.exitCode ?? (result.ok ? 0 : 1), log: result.log ?? "" };
+  }
   // Resolve an omitted language from source filenames/content when there's a
   // clear signal. Without this, genesis/gba/etc. silently fell to their FIRST
   // (asm) toolchain instead of `defaultLanguage` - so a bare

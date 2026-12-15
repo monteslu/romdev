@@ -1,5 +1,5 @@
 import { nextActions } from "../discovery.js";
-import { resolveCore, coresFor } from "../../cores/registry.js";
+import { ensureCore, coresFor } from "../../cores/registry.js";
 import { existsSync, readFileSync } from "node:fs";
 import nodePath from "node:path";
 import {
@@ -132,7 +132,7 @@ export function registerLifecycleTools(server, z, sessionKey) {
     }
 
     if (core && !coresFor(platform).includes(core)) throw new Error(`loadMedia: core '${core}' is not a ${platform} core (${coresFor(platform).join(", ") || "none"})`);
-    const resolved = resolveCore(platform, core);
+    const resolved = await ensureCore(platform, core);
     if (!resolved) throw new Error(`no ${core ? core + " " : ""}core available for platform '${platform}'`);
     const slotB = slot === "b";
     const host = slotB ? resetHostB(sessionKey) : resetHost(sessionKey);

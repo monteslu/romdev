@@ -1,10 +1,11 @@
+import { plugins } from "../plugins/catalog.js";
 // Toolchain registry - the platform → toolchain bundling map.
 //
 // All v1 toolchains are bundled WASM, no install. The `source` field is a
 // reference for our build scripts; runtime resolution happens in the loader.
 
 /**
- * @typedef {1 | 2} ToolchainTier
+ * @typedef {1 | 2 | "plugin"} ToolchainTier
  * @typedef {Object} ToolchainInfo
  * @property {string} id
  * @property {string} displayName
@@ -65,3 +66,10 @@ export const TOOLCHAINS = {
     source: "bundled:romdev-platform-gba",
   },
 };
+
+for (const { platform, toolchain, pkg } of plugins) {
+  if (toolchain in TOOLCHAINS) throw new Error(`Duplicate plugin toolchain id: ${toolchain}`);
+  TOOLCHAINS[toolchain] = {
+    id: toolchain, displayName: toolchain, platforms: [platform], tier: "plugin", source: pkg,
+  };
+}

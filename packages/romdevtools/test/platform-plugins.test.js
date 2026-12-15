@@ -1,0 +1,132 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { existsSync } from "node:fs";
+import { cp, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { c } from "tar";
+
+// One process, two real host workers, no HTTP port and no registry traffic.
+test("approved platform packages install lazily and work on the original tool surface", {timeout:60000}, async t => {
+  const root = await mkdtemp(path.join(tmpdir(), "romdev-plugins-"));
+  t.after(() => rm(root, { recursive:true, force:true }));
+  const pkg = path.join(root, "package");
+  const file = async (name, contents) => {
+    const full = path.join(pkg, name);
+    await mkdir(path.dirname(full), { recursive:true });
+    await writeFile(full, contents);
+  };
+  const core = path.dirname(fileURLToPath(import.meta.resolve("romdev-core-fake08")));
+  await cp(path.join(core, "wasm"), path.join(pkg, "wasm"), { recursive:true });
+  const cart = 'pico-8 cartridge // http://www.pico-8.com\nversion 18\n__lua__\nfunction _draw() cls(8) end\n';
+  const platform = "tiny8";
+  const meta = { type:"module", name:"@test/romdev-tiny8", version:"1.0.0", romdev:{api:1, platform},
+    scripts:{ postinstall:"exit 1" } };
+  await file("package.json", JSON.stringify(meta));
+  await file("build.mjs", `
+    import {readFile} from "node:fs/promises";
+    import path from "node:path";
+    export async function readProject(dir) {
+      return { sources: {"virtual.p8": await readFile(path.join(dir, "main.p8"), "utf8")}, includes:{}, binaryIncludes:{} };
+    }
+    export function build({source}) { return {ok:true, binary:Buffer.from(source)}; }
+  `);
+  await file("src/platforms/tiny8/MENTAL_MODEL.md", "Example system guide");
+  await file("src/platforms/tiny8/lib/data.dat", Buffer.from([255,0,129]));
+  await file("examples/tiny8/start.p8", cart);
+  const archive = path.join(root, "tiny.tgz");
+  await c({ cwd:root, file:archive, gzip:true }, ["package"]);
+  const digest = data => "sha512-" + createHash("sha512").update(data).digest("base64");
+  const row = { platform, pkg:meta.name, version:meta.version, archive, api:1,
+    integrity:digest(await readFile(archive)), displayName:"Tiny Eight", coreName:"fake08",
+    language:"lua", toolchain:"tiny-pack", extension:".p8",
+    templates:{ default:{ main:"start.p8", describe:"Paint the screen red", runtime:[{src:"lib/data.dat",dst:"assets/data.dat"}] } } };
+  const catalog = path.join(root, "allowed.json");
+  const home = path.join(root, "cache");
+  process.env.ROMDEV_PLUGIN_CATALOG = catalog;
+  process.env.ROMDEV_PLUGIN_DIR = home;
+  process.env.ROMDEV_PLUGIN_OFFLINE = "1";
+  // Reject unapproved sources and unsafe paths at catalog load, before I/O.
+  for (const [index, bad] of [
+    { ...row, archive:"relative.tgz" },
+    { ...row, pkg:"https://example.com/pack.tgz" },
+    { ...row, templates:{ default:{ main:"../escape", describe:"bad" } } },
+    { ...row, api:2 },
+  ].entries()) {
+    await writeFile(catalog, JSON.stringify([bad]));
+    await assert.rejects(import(`../src/plugins/catalog.js?invalid=${index}`), { name:"ZodError" });
+  }
+  await writeFile(catalog, JSON.stringify([row]));
+  const { buildToolRegistry, runTool } = await import("../src/http/tool-registry.js");
+  const { createHostRunnerPool } = await import("../src/mcp/host-runners.js");
+  const { ensureInstalled, installed } = await import("../src/plugins/install.js");
+  const { fallbackFor, packageDir } = await import("../src/plugins/catalog.js");
+  const { liveSkillDoc } = await import("../src/http/skill-doc.js");
+  const { clearHost } = await import("../src/mcp/state.js");
+  const key = "plugin-integration";
+  const registry = buildToolRegistry(key);
+  const call = async (name, args) => {
+    const result = await runTool(registry.get(name), args, key);
+    assert.ok(result.ok, result.error);
+    return result.result;
+  };
+  const pool = createHostRunnerPool();
+  try {
+    assert.match(await liveSkillDoc(), /tiny8=Tiny Eight/);
+    const status = () => call("platform", {op:"list", platform, slim:true});
+    assert.equal((await status()).plugin.installed, false);
+    assert.equal((await call("platform",{op:"capabilities", platform})).ops.run,true);
+    assert.equal((await call("examples",{op:"list",platform})).fork.example, "tiny8/default");
+    assert.equal((await call("catalog",{op:"search",platform,query:"compile"})).matches[0].example.platform, platform);
+    assert.equal(existsSync(home), false);
+    await assert.rejects(ensureInstalled(fallbackFor("pico8")), /OFFLINE/);
+    await assert.rejects(call("build",{output:"run",platform:"unlisted",source:cart}),/no core/);
+    assert.equal(existsSync(home), false);
+    await assert.rejects(ensureInstalled({...row, integrity:digest("wrong")}), /integrity mismatch/);
+    await assert.rejects(ensureInstalled({...row, version:"1.0.1"}), /version mismatch/);
+    await assert.rejects(ensureInstalled({...row, platform:"wrong"}), /incompatible/);
+    assert.equal(installed(row),false);
+    // Both calls must install and continue in the same invocation.
+    const results = await Promise.all(["first","second"].map(k =>
+      pool.call(k, "build", {output:"run", platform, source:cart, frames:30})));
+    for (const result of results) {
+      assert.ok(!result.isError, result.content[0]?.text);
+      assert.ok(result.content.some(c => c.type === "image"), result.content[0]?.text);
+    }
+    assert.deepEqual(await readdir(path.dirname(packageDir(row))), [path.basename(packageDir(row))]);
+    assert.equal((await status()).plugin.installed, true);
+    assert.equal((await call("platform",{op:"toolchains",id:"tiny-pack"})).installed,true);
+    await rm(path.join(packageDir(row), "build.mjs"));
+    assert.equal(installed(row), false);
+    await ensureInstalled(row);
+    assert.equal(installed(row), true);
+    await rm(archive);
+    assert.equal((await call("platform",{op:"doc",platform,name:"mental_model"})).contents,"Example system guide");
+    assert.equal((await call("examples",{op:"show",example:"tiny8/default"})).source,cart);
+    await assert.rejects(call("examples",{op:"show",example:"tiny8/default",file:"../../package.json"}), /escapes/);
+    const project = path.join(root, "project");
+    await call("examples",{op:"fork", example:"tiny8/default",name:"Red",path:project});
+    assert.equal(await readFile(path.join(project,"MENTAL_MODEL.md"),"utf8"),"Example system guide");
+    assert.deepEqual(await readFile(path.join(project,"assets/data.dat")),Buffer.from([255,0,129]));
+    assert.match(await readFile(path.join(project,".gitignore"),"utf8"), /!main\.p8/);
+    const rerun = await pool.call("first", "build", {output:"run", platform, path:project, frames:30});
+    assert.ok(rerun.content.some(c => c.type === "image"), rerun.content[0]?.text);
+    const outputPath = path.join(root, "red.p8");
+    const built = await call("build",{output:"rom",platform,path:project,outputPath});
+    assert.equal(built.ok,true);
+    assert.equal(await readFile(outputPath, "utf8"),cart);
+    assert.equal((await call("loadMedia",{platform,path:outputPath})).loaded,true);
+    await call("input",{op:"press",button:"a",frames:20});
+    const shot = path.join(root, "screen.png");
+    await call("frame",{op:"screenshot",path:shot});
+    const {PNG} = await import("pngjs");
+    const png = PNG.sync.read(await readFile(shot));
+    assert.equal(png.width,128);
+    assert.ok(png.data[0] > 200 && png.data[1] < 100, "PICO-8 red screen");
+  } finally {
+    clearHost(key);
+    await pool.shutdownAll();
+  }
+});

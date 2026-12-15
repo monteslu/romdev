@@ -1,0 +1,134 @@
+// Install self-contained npm artifacts without invoking npm lifecycle scripts,
+// resolving a second dependency tree, or changing the user's project.
+import { createHash } from "node:crypto";
+import { createReadStream, createWriteStream, existsSync, readFileSync, statSync } from "node:fs";
+import { mkdir, mkdtemp, readFile, rename, rm, writeFile, link } from "node:fs/promises";
+import path from "node:path";
+import { pipeline } from "node:stream/promises";
+import { setTimeout as delay } from "node:timers/promises";
+import { pathToFileURL } from "node:url";
+import { packageDir, pluginFor } from "./catalog.js";
+
+const inflight = new Map();
+const marker = ".romdev-ready";
+export function coreFiles(record, dir = packageDir(record)) {
+  const base = path.join(dir, "wasm", record.coreName + "_libretro");
+  return { jsPath: base + ".js", wasmPath: base + ".wasm" };
+}
+function validate(record, dir) {
+  const pkg = JSON.parse(readFileSync(path.join(dir, "package.json"), "utf8"));
+  if (pkg.name !== record.pkg || pkg.version !== record.version) throw new Error("package name or version mismatch");
+  const files = Object.values(coreFiles(record, dir));
+  if (record.api) {
+    if (pkg.romdev?.api !== record.api || pkg.romdev?.platform !== record.platform) {
+      throw new Error("incompatible romdev plugin API or platform");
+    }
+    files.push(path.join(dir, "build.mjs"));
+    for (const t of Object.values(record.templates)) {
+      files.push(path.join(dir, "examples", record.platform, t.main));
+      for (const f of t.runtime ?? []) files.push(path.join(dir, "src", "platforms", record.platform, f.src));
+    }
+  }
+  for (const file of files) {
+    const s = statSync(file);
+    if (!s.isFile() || !s.size) throw new Error(`Invalid plugin file: ${file}`);
+  }
+}
+export function installed(record) {
+  const dir = packageDir(record);
+  if (!existsSync(path.join(dir, marker))) return false;
+  try {
+    validate(record, dir);
+    return readFileSync(path.join(dir, marker), "utf8") === record.integrity;
+  } catch { return false; }
+}
+
+async function unpack(record, stage) {
+  const { pkg, version, integrity, archive } = record;
+  const name = pkg.split("/").at(-1);
+  const tarball = path.join(stage, "download.tgz");
+  let stream;
+  if (archive) stream = createReadStream(archive);
+  else {
+    const url = `https://registry.npmjs.org/${pkg}/-/${name}-${version}.tgz`;
+    const response = await fetch(url, { redirect: "error", signal: AbortSignal.timeout(120000) });
+    if (!response.ok) throw new Error(`npm registry HTTP ${response.status}`);
+    stream = response.body;
+  }
+  const hash = createHash("sha512");
+  await pipeline(stream, async function* (chunks) {
+    for await (const chunk of chunks) {
+      hash.update(chunk);
+      yield chunk;
+    }
+  }, createWriteStream(tarball, { flags: "wx" }));
+  if ("sha512-" + hash.digest("base64") !== integrity) throw new Error("npm archive integrity mismatch");
+
+  const { x } = await import("tar");
+  await x({ cwd: stage, file: tarball, strict: true, keep: true,
+    filter(name, entry) {
+      const parts = name.replace(/\/$/, "").split("/");
+      return parts[0] === "package" && !name.includes("\\") && !name.includes(":") &&
+        parts.every(p => p && p !== ".." && p !== ".") &&
+        ["File", "Directory", "OldFile"].includes(entry.type);
+    },
+  });
+  const dir = path.join(stage, "package");
+  validate(record, dir);
+  await writeFile(path.join(dir, marker), integrity, { flag: "wx" });
+  return dir;
+}
+
+async function install(record) {
+  const dir = packageDir(record);
+  if (installed(record)) return dir;
+  if (process.env.ROMDEV_PLUGIN_OFFLINE === "1" && !record.archive) {
+    throw new Error("not cached and ROMDEV_PLUGIN_OFFLINE=1");
+  }
+  const parent = path.dirname(dir);
+  await mkdir(parent, { recursive: true, mode: 0o700 });
+  const stage = await mkdtemp(path.join(parent, ".stage-"));
+  // Multiple host processes can request the same release simultaneously.
+  // A hard link publishes the owner's PID atomically, including on Windows.
+  const lock = dir + ".lock";
+  const owner = path.join(stage, "owner");
+  const deadline = Date.now() + 150000;
+  let held = false;
+  try {
+    await writeFile(owner, String(process.pid));
+    while (!held) {
+      if (installed(record)) return dir;
+      try { await link(owner, lock); held = true; }
+      catch (error) {
+        if (error.code !== "EEXIST") throw error;
+        if (Date.now() > deadline) throw new Error("timed out waiting for another installer");
+        try { process.kill(Number(await readFile(lock, "utf8")), 0); }
+        catch (e) { if (e.code === "ESRCH") await rm(lock, { force: true }); }
+        await delay(100);
+      }
+    }
+    if (installed(record)) return dir;
+    const payload = await unpack(record, stage);
+    if (existsSync(dir)) await rename(dir, path.join(stage, "damaged"));
+    await rename(payload, dir);
+    return dir;
+  } finally {
+    if (held) await rm(lock, { force: true });
+    await rm(stage, { recursive: true, force: true });
+  }
+}
+
+export function ensureInstalled(record) {
+  const key = packageDir(record);
+  if (!inflight.has(key)) inflight.set(key, install(record)
+    .catch(error => { throw new Error(`Cannot install ${record.platform} (${record.pkg}@${record.version}): ${error.message}`, { cause: error }); })
+    .finally(() => inflight.delete(key)));
+  return inflight.get(key);
+}
+
+export async function pluginBuilder(platform) {
+  const dir = await ensureInstalled(pluginFor(platform));
+  const mod = await import(pathToFileURL(path.join(dir, "build.mjs")).href);
+  if (typeof mod.build !== "function") throw new Error(`${platform} plugin must export build(args)`);
+  return mod;
+}

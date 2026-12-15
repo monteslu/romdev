@@ -1,3 +1,4 @@
+import { plugins } from "../plugins/catalog.js";
 // capabilities.js - the platform CAPABILITY CONTRACT.
 //
 // One declarative entry per platform stating, in machine-readable form, what
@@ -414,6 +415,18 @@ export const CAPABILITIES = {
   },
 };
 
+// New libretro targets start with portable operations. Avoid promising
+// register decoding or architecture-specific tooling that is not wired up.
+for (const { platform } of plugins) {
+  if (platform in CAPABILITIES) throw new Error(`Reserved plugin platform '${platform}'`);
+  CAPABILITIES[platform] = {
+    tier: "plugin", cpuFamily: "unknown", cpus: { main: "unknown", secondary: [] },
+    renderingKind: "framebuffer", introspection: "shallow",
+    audioChips: [], memoryRegions: [...GENERIC_REGIONS],
+    ops: Object.fromEntries(OP_KEYS.map(op => [op, ["build", "run", "screenshot"].includes(op)])),
+  };
+}
+
 /** The 32-bit MIPS tier (PS1/N64) - marked `tier:"mips"`. A PARTIAL tier: they
  *  run + screenshot + disasm, but don't yet have the full op surface of the canonical
  *  14 (no build toolchain, no MIPS decompile/cpuState, framebuffer/3D renderers have
@@ -428,7 +441,7 @@ export const MIPS_TIER_PLATFORMS = Object.entries(CAPABILITIES)
  *  is held to its OWN conformance, not the "all 14" cross-checks; a new platform
  *  starts here (analysis-first) and graduates as run/build/etc. land. */
 export const NEXTGEN_TIER_PLATFORMS = Object.entries(CAPABILITIES)
-  .filter(([, c]) => c.tier === "mips" || c.tier === "sh" || c.tier === "fantasy" || c.tier === "arm")
+  .filter(([, c]) => c.tier === "mips" || c.tier === "plugin" || c.tier === "sh" || c.tier === "fantasy" || c.tier === "arm")
   .map(([p]) => p);
 
 /** Back-compat: the analysis-only set is now empty (PS1/N64 gained run/screenshot

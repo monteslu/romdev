@@ -1,9 +1,10 @@
+import { pluginFor } from "../plugins/catalog.js";
 // Discoverability is independent of installed payloads. Keep this module free
 // of host/toolchain imports so clients can orient before opening a session.
 import { CORES } from "../cores/registry.js";
 
 export function supportedSystems(cores = CORES) {
-  return "Supported systems include those needing extra packages. " +
+  return "Supported systems include those needing extra packages. Approved plugins install on first use. " +
     Object.entries(cores).map(([id, core]) => {
       const name = core.displayName.split(" (")[0];
       return name === id ? name : id + "=" + name;
@@ -150,7 +151,7 @@ export function searchTasks(query, platform) {
       if (tool === "loadMedia" || tool === "disasm") example.path = "/absolute/game." + ({
         snes:"sfc", genesis:"md", c64:"prg", n64:"z64", ps1:"exe", dreamcast:"elf", pico8:"p8",
         gametank:"gtr", atari2600:"a26", atari7800:"a78", msx:"rom", lynx:"lnx", sync32:"s32", wasmcart:"wasc",
-      }[system] ?? system);
+      }[system] ?? pluginFor(system)?.extension.slice(1) ?? system);
     }
     // Avoid presenting a different machine's driver as a recipe for this one.
     if (system && ((tool === "encodeAudio" && system !== (args.target === "brr" ? "snes" : "nes")) ||

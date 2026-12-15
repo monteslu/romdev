@@ -1,0 +1,10 @@
+[
+  {
+    "kind": "core",
+    "platform": "pico8",
+    "coreName": "fake08",
+    "pkg": "romdev-core-fake08",
+    "version": "0.1.1",
+    "integrity": "sha512-zAPCm22/0Im5DaaaK+HuvFb3WEPKT1XmUE4kqBJ8THTa3WKeAS6Kkra9YFpf9xmypQlEi1E1MhvFOmTUXigcwQ=="
+  }
+]

@@ -1,4 +1,6 @@
-import { CORES, listAvailableCores, resolveCore } from "../../cores/registry.js";
+import { installed } from "../../plugins/install.js";
+import { pluginFor, fallbackFor } from "../../plugins/catalog.js";
+import { CORES, listAvailableCores, resolveCore, ensureCore } from "../../cores/registry.js";
 import { TOOLCHAINS } from "../../toolchains/registry.js";
 import { getLanguageOptions } from "../../toolchains/index.js";
 import { jsonContent, safeTool } from "../util.js";
@@ -114,6 +116,13 @@ export function listPlatformsCore({ platform, slim } = {}) {
           coreAvailable: available.has(id),
           toolchains,
         };
+        const plugin = pluginFor(id);
+        const release = plugin ?? fallbackFor(id);
+        if (release && (plugin || !entry.coreAvailable || installed(release))) entry.plugin = {
+          package: release.pkg, version: release.version, installed: entry.coreAvailable,
+          source: plugin && !plugin.official ? "operator" : "official",
+          installOnUse: process.env.ROMDEV_PLUGIN_OFFLINE !== "1" || !!release.archive,
+        };
         const langs = getLanguageOptions(id);
         if (langs) {
           // `slim` drops the heavy per-language `note` + `quirks` prose (the big
@@ -170,9 +179,9 @@ export function registerPlatformTools(server, z) {
     "for one, omit it for the whole matrix. Check this BEFORE calling a platform-sensitive tool to avoid an " +
     "'unsupported' error - every tool that can't do an op on a platform returns {unsupported:true, platform, op, " +
     "reason, alternative}.\n" +
-    "'resolve': resolved core paths for a platform (debugging aid).\n" +
+    "'resolve': install if needed and return resolved core paths.\n" +
     "'toolchains': the bundled homebrew toolchains (all Tier-1 = bundled WASM, no install). Pass `id` to confirm a " +
-    "specific toolchain's install status (everything is bundled, so it is always installed).\n" +
+    "specific toolchain's install status. Approved plugins install on first use.\n" +
     "'docs': the doc names available for a platform. 'doc': the full markdown of one (`name`: mental_model / " +
     "troubleshooting / upstream_sources; `platform:'romhacking'` + `name:'playbook'` for the RE decision tree; " +
     "`platform:'guide'` for the cross-platform guides: recompile, debugging, assets, music, wasmcart, bezels, sessions). " +
@@ -207,6 +216,7 @@ export function registerPlatformTools(server, z) {
         }
         case "resolve": {
           if (!args.platform) throw new Error("platform({op:'resolve'}): `platform` is required.");
+          await ensureCore(args.platform);
           return jsonContent(resolvePlatformCore(args));
         }
         case "toolchains": return jsonContent(args.id ? installToolchainCore(args) : listToolchainsCore());
