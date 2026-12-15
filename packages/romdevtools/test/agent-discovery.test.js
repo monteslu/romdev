@@ -1,0 +1,167 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { z } from "zod";
+import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { createMcpHandler, McpServer as Modern } from "@modelcontextprotocol/server";
+import { mkdtemp, rm, readFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import { CORES } from "../src/cores/registry.js";
+import { buildToolRegistry, runTool } from "../src/http/tool-registry.js";
+import { liveSkillDoc, mcpPreamble } from "../src/http/skill-doc.js";
+import { compactListing, supportedSystems, toolSummary } from "../src/mcp/discovery.js";
+import { registerTools } from "../src/mcp/tools/index.js";
+import { withV1ToolApi } from "../src/mcp/v2-adapter.js";
+import { clearHost } from "../src/mcp/state.js";
+
+const key = "discovery-test";
+const registry = buildToolRegistry(key);
+async function call(name, args) {
+  const response = await runTool(registry.get(name), args, key);
+  assert.ok(response.ok, response.error);
+  return response.result;
+}
+
+test("startup advertises all tools and systems independent of local installations", async () => {
+  const skill = await liveSkillDoc();
+  const manual = await liveSkillDoc({full:true});
+  assert.ok(skill.length < 11000 && manual.length > 5 * skill.length);
+  assert.ok(mcpPreamble.length < 4096);
+  assert.match(supportedSystems({extra:{displayName:"Test console",pkg:"missing"}}), /extra=Test console/);
+  assert.deepEqual(Object.keys(toolSummary).sort(), [...registry.keys()].sort());
+  for (const doc of [skill,mcpPreamble]) {
+    for (const id of [...Object.keys(CORES),"wasmcart","jsgame",...registry.keys()]) {
+      assert.ok(doc.toLowerCase().includes(id.toLowerCase()), id);
+    }
+    assert.match(doc.slice(0,1500), /NEVER install a host compiler.*emulator.*debugger/);
+    assert.match(doc, /frame\(\{"op":"screenshot"/);
+    assert.match(doc, /frame\(\{"op":"video"/);
+    assert.match(doc, /before making a helper/i);
+  }
+});
+
+test("common tasks lead to a usable built-in operation", async () => {
+  for (const [query,tool,op] of [
+    ["take a screenshot of gameplay","frame","screenshot"],
+    ["save a PNG","frame","screenshot"], ["look at game","frame","screenshot"],
+    ["grab screen","frame","screenshot"], ["record gameplay with audio","frame","video"],
+    ["make a NES game","examples","list"], ["see my gameplay","frame","screenshot"],
+    ["Game Boy Color","platform","doc"], ["MP4","frame","video"], ["capture audio","audioDebug","record"],
+    ["check FPS","frame","timing"], ["debugger","cpu","read"],
+    ["compile NES code","build","run"], ["load ROM","loadMedia"],
+    ["press button","input","press"], ["inspect variables","memory","read"],
+    ["peek","memory","read"], ["poke","memory","write"],
+    ["convert PNG to SNES tiles","encodeArt","tiles"], ["convert music","encodeAudio","famitone"],
+    ["decompile","disasm","decompile"], ["Dreamcast","platform","doc"],
+    ["sample screenshots every interval","recordSession"],
+  ]) {
+    const {matches} = await call("catalog",{op:"search",query});
+    assert.equal(matches[0]?.tool,tool,query);
+    const a = matches[0].example;
+    assert.equal(a.op ?? a.stage ?? a.output ?? a.target,op,query);
+    assert.ok(registry.get(tool).inputSchema.safeParse(a).success,query);
+    assert.ok(matches.length <= 3);
+  }
+  for (const query of ["Game Boy Color","gameboy color","GBC"]) {
+    const data = await call("catalog",{op:"search",query});
+    assert.equal(data.matches[0].example.platform,"gbc",query);
+  }
+  const nes = await call("catalog",{op:"search",query:"compile",platform:"nes"});
+  assert.equal(nes.matches[0].example.platform,"nes");
+  assert.doesNotMatch(JSON.stringify(nes), /dreamcast/i);
+  const help = await call("catalog",{op:"help",tool:"frame",fields:["path"]});
+  assert.deepEqual(Object.keys(help.fields),["path"]);
+  assert.match(help.fields.path.description,/screenshot/);
+  assert.ok(!help.schema);
+  for (const args of [{op:"search"},{op:"help",tool:"__proto__"},{op:"help",tool:"frame",fields:["oops"]}]) {
+    assert.equal((await runTool(registry.get("catalog"),args,key)).ok,false);
+  }
+});
+
+test("suggested screenshot and MP4 actions actually produce files in one session", async t => {
+  const dir = await mkdtemp(path.join(tmpdir(),"romdev-discover-"));
+  t.after(async () => { clearHost(key); await rm(dir,{recursive:true,force:true}); });
+  const cart = fileURLToPath(new URL("fixtures/avsync.wasc",import.meta.url));
+  const loaded = await call("loadMedia",{platform:"wasmcart",path:cart});
+  assert.match(loaded.nextActions.video,/frame.*video/);
+  await call("frame",{op:"step",frames:3});
+  for (const [query,ext] of [["screenshot","png"],["video","mp4"]]) {
+    const {matches:[{tool,example}]} = await call("catalog",{op:"search",query});
+    const file = path.join(dir,"game."+ext);
+    await call(tool,{...example,path:file,...(ext === "mp4" ? {frames:30} : {})});
+    const bytes = await readFile(file);
+    assert.equal(ext === "mp4" ? bytes.toString("ascii",4,8) : bytes.toString("ascii",1,4),ext === "mp4" ? "ftyp" : "PNG");
+  }
+});
+
+const info = {name:"discovery",version:"1"};
+async function modernList(compact) {
+  const handler = createMcpHandler(() => {
+    const s = new Modern(info,{capabilities:{tools:{}}});
+    registerTools(withV1ToolApi(s,{sessionParam:true}),z,"modern-discovery");
+    if (compact) compactListing(s,z,{modern:true});
+    return s;
+  },{legacy:"reject"});
+  const protocol = "2026-07-28";
+  const response = await handler.fetch(new Request("http://localhost/mcp",{
+    method:"POST", headers:{"content-type":"application/json","mcp-protocol-version":protocol,
+      "mcp-method":"tools/list","mcp-name":"tools/list"},
+    body:JSON.stringify({jsonrpc:"2.0",id:1,method:"tools/list",params:{
+      _meta:{"io.modelcontextprotocol/protocolVersion":protocol,"io.modelcontextprotocol/clientCapabilities":{}}}}),
+  }));
+  return (await response.json()).result.tools;
+}
+
+async function legacyList(compact) {
+  const s = new McpServer(info,{capabilities:{tools:{}}});
+  registerTools(s,z,"legacy-discovery");
+  if (compact) compactListing(s,z);
+  const [a,b] = InMemoryTransport.createLinkedPair();
+  const client = new Client(info);
+  await Promise.all([s.connect(b),client.connect(a)]);
+  try {
+    const result = await client.callTool({name:"catalog",arguments:{op:"help",tool:"frame",detail:true}});
+    assert.match(JSON.parse(result.content[0].text).schema.properties.path.description,/screenshot/);
+    return (await client.listTools()).tools;
+  } finally { await client.close(); await s.close(); }
+}
+
+for (const list of [legacyList, modernList]) {
+  test(list.name + " reduces discovery text without dropping any options or constraints", async t => {
+    const full = await list(false), brief = await list(true);
+    const size = x => JSON.stringify(x).length;
+    t.diagnostic(`${size(full)} to ${size(brief)} characters`);
+    assert.ok(size(brief) < size(full) * 0.45);
+    const contract = tools => JSON.parse(JSON.stringify(tools,(k,v) => k === "description" && typeof v === "string" ? undefined : v));
+    assert.deepEqual(contract(brief),contract(full));
+  });
+}
+
+test("examples listing supplies a runnable fork and corrects a misplaced destinationDir", async t => {
+  const dir = await mkdtemp(path.join(tmpdir(), "romdev-fork-"));
+  t.after(() => rm(dir, {recursive:true, force:true}));
+  const list = await call("examples", {op:"list", platform:"pico8"});
+  assert.ok(list.examples.some(e => e.example === list.fork.example));
+  assert.equal(list.fork.op, "fork");
+  assert.ok(list.fork.name && list.fork.path);
+  const wrong = await runTool(registry.get("examples"), {
+    op:"fork", example:"pico8/platformer", title:"Firefly Frog", destinationDir:dir,
+  }, key);
+  assert.equal(wrong.ok, false);
+  assert.match(wrong.error, /destinationDir.*path.*name/);
+  await call("examples", {...list.fork, example:"pico8/platformer", name:"Firefly Frog", path:dir});
+  assert.match(await readFile(path.join(dir,"main.p8"),"utf8"), /^pico-8 cartridge/);
+});
+
+test("a short example name with a separate platform selects the same donor", async () => {
+  const expected = await call("examples", {op:"show", example:"genesis/shmup"});
+  const actual = await call("examples", {op:"show", platform:"genesis", example:"shmup"});
+  assert.deepEqual(actual, expected);
+  for (const args of [{example:"shmup"}, {platform:"genesis", example:"shmup", template:"sports"}]) {
+    const result = await runTool(registry.get("examples"), {op:"show", ...args}, key);
+    assert.equal(result.ok, false);
+  }
+});

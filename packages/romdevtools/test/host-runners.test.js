@@ -337,3 +337,30 @@ test("host runners: a call whose caller hangs up ends its host process (no work 
     await must(srv.port, "hangup", "loadMedia", { platform: "nes", path: NES });
   } finally { await srv.stop(); }
 });
+
+test("host runners: an RSS breach ends the worker and reports its limit without killing the front", { timeout: 30000 }, async () => {
+  // Set the limit below Node startup RSS instead of allocating a large buffer.
+  const srv = await startServer({ ROMDEV_RUNNER_MAX_RSS_MB: "1" });
+  try {
+    for (let i = 0; i < 2; i++) {
+      const result = await tool(srv.port, "small-budget", "loadMedia", { platform: "nes", path: NES });
+      assert.equal(result.status, 400);
+      assert.match(result.json.error, /exceeded ROMDEV_RUNNER_MAX_RSS_MB .*limit 1 MiB/);
+      const cat = await must(srv.port, "observer", "catalog", { op: "status" });
+      const deaths = cat.json.serverHealth.hostRunnerDeaths;
+      assert.equal(deaths.length, i + 1);
+      assert.equal(new Set(deaths.map(d => d.pid)).size, i + 1);
+    }
+  } finally { await srv.stop(); }
+});
+
+test("host runners: the server enforces and reports the combined RSS budget", { timeout: 30000 }, async () => {
+  const srv = await startServer({ ROMDEV_RUNNERS_MAX_RSS_MB: "1" });
+  try {
+    const result = await tool(srv.port, "pool-budget", "loadMedia", { platform: "nes", path: NES });
+    assert.equal(result.status, 400);
+    assert.match(result.json.error, /ROMDEV_RUNNERS_MAX_RSS_MB=1,/);
+    const cat = await must(srv.port, "observer", "catalog", { op: "status" });
+    assert.equal(cat.json.serverHealth.maxHostRunnersRssMb, 1);
+  } finally { await srv.stop(); }
+});

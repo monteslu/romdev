@@ -1,3 +1,5 @@
+import { pico8BootIssue } from "../../platforms/pico8/boot.js";
+import { nextActions } from "../discovery.js";
 import { mkdir, mkdtemp, writeFile, readdir, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -479,7 +481,7 @@ export function registerToolchainTools(server, z, sessionKey) {
             "playtest({}). It returns immediately " +
             "and the window follows your rebuilds, so the emulator stays available to " +
             "all other tools (frame, memory, state, host, ...) " +
-            "while the human plays - frame({op:'screenshot'}) shows the same frame the human sees. " +
+            "while the human plays - frame({op:'screenshot',inline:true}) shows the same frame the human sees. " +
             "Recommended early in any session where a user is watching."
           )
         : null;
@@ -492,6 +494,10 @@ export function registerToolchainTools(server, z, sessionKey) {
         exitCode: result.exitCode,
         binaryBytes: result.binary ? result.binary.length : 0,
         binaryPath: finalPath,
+        ...(result.ok && finalPath ? { nextActions: {
+          load: "loadMedia(" + JSON.stringify({platform,path:finalPath}) + ")",
+          then: nextActions.screenshot,
+        }} : {}),
         ...(result.dataDir ? { dataDir: result.dataDir, dataFiles: result.dataFileNames } : {}),
         outputPath: outputPath && result.binary ? outputPath : null,
         romLayout: describeRomLayout(platform, result.binary),
@@ -735,6 +741,8 @@ export function registerToolchainTools(server, z, sessionKey) {
       if (platform === "nes") host.stepFrames(1);
       const shot = host.screenshot();
 
+      const bootIssue = platform === "pico8" && frames > 0 && pico8BootIssue(host.screenshotRgba());
+
       // One-shot "open playtest" hint. Conditions to attach:
       //   - the run succeeded (we only got here on success)
       //   - no playtest window is currently open
@@ -743,7 +751,7 @@ export function registerToolchainTools(server, z, sessionKey) {
       // (CI, automated tests, agent working alone). Once is a nudge;
       // repeated is friction.
       let hint;
-      if (!isPlaytestRunning(sessionKey) && !playtestHintGiven.has(sessionKey)) {
+      if (!bootIssue && !isPlaytestRunning(sessionKey) && !playtestHintGiven.has(sessionKey)) {
         playtestHintGiven.add(sessionKey);
         hint = "No playtest window is open. If a human is watching, consider " +
                "`playtest({op:\"open\"})` so they can play this ROM live while you " +
@@ -753,7 +761,7 @@ export function registerToolchainTools(server, z, sessionKey) {
       }
 
       const summary = {
-        ok: true,
+        ok: !bootIssue,
         platform,
         core: resolved.coreName,
         toolchain: build.toolchain,
@@ -762,6 +770,9 @@ export function registerToolchainTools(server, z, sessionKey) {
         ...(build.ramUsage ? { ramUsage: build.ramUsage } : {}),
         ...(build.sdkEditIgnored ? { sdkEditIgnored: build.sdkEditIgnored } : {}),
         framesRun: frames,
+        ...(bootIssue
+          ? { stage: "run", error: "The cart was packaged and sent to the emulator. " + bootIssue.detail, check: bootIssue.check }
+          : { nextActions }),
         framebuffer: { width: shot.width, height: shot.height },
         // Surface lint/build issues even on successful runs so agents see
         // linter warnings BEFORE the next iteration (was: runSource silently

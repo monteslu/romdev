@@ -7,6 +7,7 @@
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -51,6 +52,11 @@ test("runSource: first call in a session attaches the playtest hint", { timeout:
   });
   const parsed = parseToolJson(res);
   assert.equal(parsed.ok, true, "build should succeed:\n" + JSON.stringify(parsed, null, 2));
+  const call = parsed.nextActions.screenshot.match(/^frame\((.+)\)$/);
+  assert.ok(call);
+  const shot = await client.callTool({ name: "frame", arguments: JSON.parse(call[1]) });
+  assert.ok(shot.content.some(item => item.type === "image" && item.mimeType === "image/png"));
+  assert.match(parsed.nextActions.video, /frame.*video/);
   assert.ok(parsed.hint, "first call must include the playtest hint");
   assert.match(parsed.hint, /playtest/i);
 });
@@ -70,4 +76,45 @@ test("runSource: second call in the same session does NOT attach the hint", { ti
   const parsed2 = parseToolJson(r2);
   assert.equal(parsed2.ok, true);
   assert.equal(parsed2.hint, undefined, "second call must not nag with another hint");
+});
+
+test("PICO-8 cart browser is a failed run and never consumes the playtest hint", async t => {
+  const client = await startClient();
+  t.after(() => client.close());
+  const run = source => client.callTool({
+    name: "build", arguments: { output: "run", platform: "pico8", source, frames: 60 },
+  });
+  const verify = async () => parseToolJson(await client.callTool({
+    name: "frame", arguments: { op: "verify", frames: 20 },
+  }));
+  for (const source of ["function _draw() tri(0) end", "function _init() missing() end", "function _draw( invalid"]) {
+    const result = await run(source);
+    const parsed = parseToolJson(result);
+    assert.equal(parsed.ok, false);
+    assert.equal(parsed.stage, "run");
+    assert.equal(parsed.check, "fake08CartBrowser");
+    assert.match(parsed.error, /Lua/);
+    assert.equal(parsed.hint, undefined);
+    assert.equal(parsed.nextActions, undefined);
+    assert.ok(result.content.some(c => c.type === "image"));
+    const check = await verify();
+    assert.equal(check.verified, false);
+    assert.ok(check.issues.some(i => i.check === "fake08CartBrowser"));
+  }
+  const good = parseToolJson(await run("function _draw() cls(1) rectfill(10,10,80,80,7) end"));
+  assert.equal(good.ok, true);
+  assert.match(good.hint, /playtest/);
+  assert.equal((await verify()).verified, true);
+});
+
+test("PICO-8 starter games run without a cart browser warning", async t => {
+  const client = await startClient();
+  t.after(() => client.close());
+  for (const name of ["shmup", "platformer", "racing", "sports", "puzzle"]) {
+    const source = await readFile(new URL(`../examples/pico8/templates/${name}.p8`, import.meta.url), "utf8");
+    const result = parseToolJson(await client.callTool({
+      name: "build", arguments: { output: "run", platform: "pico8", source, frames: 60 },
+    }));
+    assert.equal(result.ok, true, name + " " + JSON.stringify(result));
+  }
 });

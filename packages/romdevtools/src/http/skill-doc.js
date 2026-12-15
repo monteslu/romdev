@@ -1,76 +1,42 @@
 // SKILL.md generator (Agent Skills open standard) + the channel-aware preambles.
 //
-// One shared body (AGENTS.md, channel-neutral) is wrapped per delivery channel:
-//   - MCP connection instructions = mcpPreamble + body   (says "call the MCP
-//     tools"; never mentions HTTP routes / skills)
-//   - GET /skills/romdev/SKILL.md = skill frontmatter + skillPreamble + body +
-//     generated tool reference     (says "POST /tool/{name}"; never mentions MCP)
-//
-// So neither surface mentions the other: the delivery instructions live in the
-// preambles here, not in AGENTS.md. The tool reference is generated from the live
-// registry (descriptions + JSON-Schema params), so it never drifts from the code.
-
+// Both channels share the capability index. The complete AGENTS guide
+// and parameter reference are available through SKILL.md?full=1.
+import { firstSteps, toolSummary } from "../mcp/discovery.js";
 import { readFile } from "node:fs/promises";
 import { toolJsonSchema, buildToolRegistry } from "./tool-registry.js";
 import { decompSkillSection } from "../decomp/skill-sync.js";
 
-/**
- * MCP-channel preamble - prepended to the shared AGENTS body when the server
- * hands instructions to an MCP client. Talks ONLY about MCP tool-calling.
- */
 export const mcpPreamble = [
-  "romdev: homebrew retro game development + reverse-engineering for coding agents - 19 platforms (NES through GBA, C64, GameTank, sync32, + the 3D consoles N64/PlayStation/Dreamcast).",
-  "HARD RULE: NEVER install a host compiler or emulator (no clang/gcc/Xcode/devkitPro/brew/apt, no downloaded emulator). romdev BUNDLES every compiler (cc65, sdcc, gcc, arm/m68k/mips/sh-gcc, tcc, wla, rgbds, asar, dasm) + every emulator core as WASM and runs them through these tools - build({output:'rom'|'run'}) compiles, loadMedia+frame runs. If you're about to install or call a host toolchain, STOP and use the romdev build tool instead; an install kicking off is a DEFECT to report.",
-  "RUNNING A WASMCART CART (.wasc, a cart directory, or a cart .wasm, from any SDK: C, Rust, Lua, Ruby, Python, JavaScript, Defold, cartwheel)? Run it HERE: loadMedia({platform:'wasmcart', path}) then frame({op:'stepAndShot'}), input({op:'sequence'}) (input({op:'policy'}) for a bot that reacts to what it reads, a whole stretch in one call), wasm({op:'debugState'}). Prefer this over the wasmcart CLI's headless --frames/--shot, a repo's own CartHost scripts or a native build for every look, play and behaviour check: those give one frame and nothing else, while romdev gives screenshots, input, named debug state, audio and timing, and the person you work for can watch the session live. A repo's own test scripts still run as its tests; this is where you look at and play the cart.",
-  "All 38 tools register at session init. Some clients (Claude Code among them) list tools by name only and load each one's schema on first use: catalog, loadMedia, input and wasm come preloaded; load frame (and any other tool) that way the first time you need it. Each is a domain VERB with an operation axis: memory({op}), build({output}), breakpoint({on}), cpu({op}), sprites({op}), tiles({op}), disasm({target}), romPatch({op}), ...",
-  "RE engine (18 platforms, all but sync32): disasm({target:'functions'}) auto-detects functions, disasm({target:'cfg'}) graphs control flow, disasm({target:'xrefs'}) finds cross-references, disasm({target:'decompile'}) emits Ghidra C pseudocode, symbols({op:'analyze'}) maps a ROM's structure in one call.",
-  "catalog({op:'categories'}) maps the tools by purpose (a guide, not a gate); catalog({op:'status'}) is a session re-orient.",
+  "romdev game development. All tools register at session init. If your client defers tools, find them by name.",
+  firstSteps,
+  "Run carts with loadMedia({platform:'wasmcart', path}) and wasm({op:'debugState'}). Prefer romdev over the wasmcart CLI. Keep the same session for every call.",
+  "Tool index: " + Object.keys(toolSummary).join(", "),
 ].join("\n");
 
-/**
- * Skill-channel preamble - talks ONLY about the HTTP routes. No MCP.
- */
-export const skillPreamble = [
-  "romdev gives you homebrew retro game development + reverse-engineering for 19 platforms (NES, SNES, Game Boy, Genesis, GBA, Atari, C64, GameTank, sync32, the 3D consoles N64/PlayStation/Dreamcast, and more) - build, run, screenshot, inspect, patch, disassemble, convert assets, drive emulators.",
-  "It also ships a full RE analysis engine (Rizin + Ghidra, 18 platforms: all but sync32): control-flow graphs, cross-references, auto-detected functions, a one-shot structural map, and a C-pseudocode decompiler - `disasm({target:'cfg'|'xrefs'|'functions'|'decompile'})` and `symbols({op:'analyze'})`.",
-  "",
-  "## HARD RULE: never install a compiler or emulator - romdev already bundles every one",
-  "Every compiler/assembler/linker (cc65, sdcc, gcc, arm/m68k/mips/sh-gcc, tcc, wla, rgbds, asar, dasm) and every emulator core ships as WASM INSIDE romdev and runs in-process through these tools - `build({output:'rom'|'run'})` compiles, `loadMedia`+`frame` runs. You do NOT need, and must NOT install, a host `clang`/`gcc`/Xcode/Command-Line-Tools/devkitPro/`brew`/`apt` compiler or any emulator to build or run a ROM here. If you catch yourself about to install or invoke a host compiler/emulator - STOP. That's never the move: use the romdev `build` tool. (`platform({op:'toolchains'})` lists what's bundled for each platform.) A compiler/emulator install kicking off while using romdev is a DEFECT to report, not a step to take.",
-  "",
-  "## Running a wasmcart cart",
-  "A wasmcart cart (.wasc, a cart directory, or a cart .wasm, from any SDK: C, Rust, Lua, Ruby, Python, JavaScript, Defold, cartwheel) runs HERE: POST /tool/loadMedia {\"platform\":\"wasmcart\",\"path\":...}, then /tool/frame {\"op\":\"stepAndShot\"}, /tool/input {\"op\":\"sequence\"} (or {\"op\":\"policy\"} for a bot that reacts to what it reads, a whole stretch in one call), /tool/wasm {\"op\":\"debugState\"}. Prefer this over the wasmcart CLI's headless --frames/--shot, a repo's own CartHost scripts or a native build for every look, play and behaviour check: those give one frame and nothing else, while romdev gives screenshots, input, named debug state, audio and timing, and a person can watch the session live at /livestream.",
-  "",
-  "## Prerequisite: romdev runs LOCALLY (same machine as you)",
-  "The romdev SERVER hosts all that bundled WASM in-process; start it once with `npx romdevtools` (listens on http://localhost:7331 - that single `npx` is the ONLY install, and it pulls the toolchains/cores as bundled WASM, never a host compiler). If a call gets connection-refused, the server isn't running - start it.",
-  "**romdev runs on the SAME machine as you, and tools take FILESYSTEM PATHS** (`path`, `outputPath`, `modulePath`, `vgmPath`, ...) - those are paths on the local disk romdev shares with you, NOT uploads. Pass an absolute local path; romdev reads/writes it directly. (This is also why it's localhost-only and needs no auth.) Likewise output paths land on the local disk where you can read them back.",
-  "",
-  "## How to call romdev",
-  "Each capability is an HTTP route on the local romdev server (default http://localhost:7331):",
-  "  • POST /tool/{name}  - run a tool. The JSON request body is the arguments. The response is JSON.",
-  "  • GET  /tool/{name}/schema - that tool's JSON Schema (the exact parameters + types).",
-  "  • GET  /openapi.json - the full machine-readable API; GET /documentation - a browsable console.",
-  "",
-  "## Sessions - IMPORTANT for stateful work (load → step → read)",
-  "**Pick ONE session id for yourself and send it as the `x-romdev-session` header on EVERY call.** Make it UNIQUE and DESCRIPTIVE of what you're doing - e.g. `nes-platformer-build`, `rpg-romhack-text`, `gba-sprite-debug` (a slug, optionally with a short random suffix to stay unique). A human may be watching the live observer at /livestream, where your session id is the label for all your activity - a descriptive id tells them at a glance which agent/task each call belongs to; a bare uuid or `default` is opaque. The emulator/host is per-session: the ROM you `loadMedia` lives in YOUR session, and the next `frame`/`memory`/`cpu` call only sees it if it carries the SAME id. Do NOT send a new id each call - that's a fresh empty session every time (your loaded ROM vanishes; \"No ROM loaded\"). Several agents can share one server safely: each just sends a DIFFERENT id, so nobody clobbers another's ROM (another reason to make yours distinctive). The header is REQUIRED on every `/tool/{name}` call - omit it and you get a **401** (the server will NOT silently run you in a throwaway session). Pure file tools (romPatch/cart/encodeAudio) still need the header; just reuse your one id everywhere.",
-  "",
-  "**Showing a game running on /livestream: one call, never a loop.** POST /tool/host {\"op\":\"play\",\"seconds\":120} runs your session in real time on the server and returns at once; it stops on time, on {\"op\":\"stop\"}, or on your session's next tool call. Do NOT script a loop of frame step calls to keep the stream alive.",
-  "",
-  "Each tool is a domain VERB keyed by an operation axis - e.g. POST /tool/memory {\"op\":\"read\",...},",
-  "POST /tool/build {\"output\":\"rom\",...}, POST /tool/romPatch {\"op\":\"findPointer\",...}. The full per-tool",
-  "parameter list is in the TOOL REFERENCE at the end of this doc (and /openapi.json).",
-].join("\n");
+function skillIntro(port) {
+  return [
+    "## Making a game",
+    firstSteps,
+    "## Calling romdev",
+    `Use http://localhost:${port}. If unavailable start npx romdevtools${port === 7331 ? "" : " --port " + port}. POST /tool/{name} with JSON and Content-Type: application/json. Send the same unique x-romdev-session header on EVERY request. Pass absolute local paths.`,
+    'For a .wasc or cart directory use POST /tool/loadMedia {"platform":"wasmcart","path":"/absolute/game.wasc"} then POST /tool/frame {"op":"stepAndShot","frames":60}.',
+    "Fetch just the fields you need with catalog help or GET /tool/{name}/schema. Full guide and reference at GET /skills/romdev/SKILL.md?full=1.",
+  ].join("\n\n");
+}
+export const skillPreamble = skillIntro(7331);
 
 /**
- * Build GET /skills/romdev/SKILL.md: frontmatter + skill preamble + shared body +
+ * Build a channel-specific guide with a compact or full
  * generated tool reference.
  * @param {{registry: Map<string,any>, agentsBody: string, version?: string}} args
  * @returns {string}
  */
-export function buildSkillDoc({ registry, agentsBody, version, decompPlatforms = [], decompOps = [], generatedAt }) {
+export function buildSkillDoc({ registry, agentsBody, version, decompPlatforms = [], decompOps = [], generatedAt, port = 7331, compact = false }) {
   const frontmatter = [
     "---",
     "name: romdev",
-    "description: Homebrew retro game development and ROM reverse-engineering for 19 platforms (NES, SNES, Game Boy/Color, Genesis, GBA, Atari 2600/7800, Lynx, C64, SMS, Game Gear, PC Engine, MSX, GameTank, sync32, N64, PlayStation, Dreamcast). Also runs, plays and inspects wasmcart carts (.wasc, cart directories) and jsgame games from any SDK. Use when building, running, debugging, disassembling, asset-converting, or romhacking a retro game, or running or testing a wasmcart cart - drives bundled emulators and toolchains over HTTP. NEVER install a host compiler/emulator; romdev bundles all of them as WASM (use the build tool).",
+    "description: Homebrew retro game development, building, running, debugging, screenshots, video, assets and reverse engineering, including wasmcart and jsgame. NEVER install a host compiler, emulator or debugger. Use romdev.",
     `metadata:`,
     `  version: "${version ?? "0.0.0"}"`,
     ...(generatedAt ? [
@@ -82,7 +48,9 @@ export function buildSkillDoc({ registry, agentsBody, version, decompPlatforms =
   ].join("\n");
 
   const body = sanitizeForSkillChannel((agentsBody || "").trim());
-  const reference = skillToolReference(registry);
+  const reference = compact
+    ? ["# TOOL REFERENCE", ...[...registry.keys()].map(name => name + " — " + (toolSummary[name] ?? "See catalog help"))].join("\n")
+    : skillToolReference(registry);
   const decomp = decompSkillSection({ decompPlatforms, ops: decompOps });
 
   // Update note - stamped with the running server's version. A saved skill is a
@@ -95,15 +63,15 @@ export function buildSkillDoc({ registry, agentsBody, version, decompPlatforms =
     "## Keeping this skill current",
     `This skill was generated by romdev **v${v}** (it's a snapshot - it does not auto-update). ` +
     "romdev generates it live from the running server, so to update: run the latest `npx romdevtools`, " +
-    `then re-fetch \`GET http://localhost:7331/skills/romdev/SKILL.md\` and overwrite your saved copy. ` +
+    `then re-fetch \`GET http://localhost:${port}/skills/romdev/SKILL.md?full=1\` and overwrite your saved copy. ` +
     "To check whether you're stale, ask the running server its version - `POST /tool/catalog {\"op\":\"status\"}` " +
     "returns `romdevVersion` (or `GET /healthz` → `version`); if it's newer than the `metadata.version` above, re-fetch.",
   ].join("\n");
 
   return [
     frontmatter,
-    skillPreamble,
-    "\n" + updateNote,
+    skillIntro(port),
+    compact ? `Compare GET /healthz with v${v}. Refresh from GET /skills/romdev/SKILL.md after upgrades.` : "\n" + updateNote,
     body ? "\n---\n\n" + body : "",
     decomp ? "\n---\n\n" + decomp : "",
     "\n---\n\n" + reference,
@@ -208,19 +176,21 @@ export function decompPlatformsOf(capabilities) {
  * runner process, where the HTTP routes do not exist). The written copy adds
  * only its `generated` stamp.
  */
-export async function liveSkillDoc({ generatedAt } = {}) {
+export async function liveSkillDoc({ generatedAt, full = false, port = Number(process.env.ROMDEV_SKILL_PORT) || 7331 } = {}) {
   const [{ CAPABILITIES }, { DECOMP_OPS }] = await Promise.all([
     import("../cores/capabilities.js"),
     import("../mcp/tools/decomp.js"),
   ]);
   const root = new URL("../../", import.meta.url);
   const [agentsBody, pkg] = await Promise.all([
-    readFile(new URL("AGENTS.md", root), "utf8"),
+    full ? readFile(new URL("AGENTS.md", root), "utf8") : "",
     readFile(new URL("package.json", root), "utf8"),
   ]);
   return buildSkillDoc({
     registry: buildToolRegistry("__meta__"),
     agentsBody,
+    port,
+    compact: !full,
     version: JSON.parse(pkg).version,
     decompPlatforms: decompPlatformsOf(CAPABILITIES),
     decompOps: [...DECOMP_OPS],

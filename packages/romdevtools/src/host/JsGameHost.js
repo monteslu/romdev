@@ -148,11 +148,16 @@ export class JsGameHost {
     if (!this.session) throw new Error("no jsgame loaded - loadMedia first");
     if (this.status.paused) return 0;
     this.session.setInput(this._inputPorts);
+    // Native canvas can retain a source snapshot per drawImage until
+    // readback. Drain each frame, including intermediate frames of a long
+    // input sequence. Only publish the final frame to callers.
+    let f;
     for (let i = 0; i < n; i++) {
       await this.session.stepFrame();
       this.status.frameCount++;
+      f = this.session.readFrame();
     }
-    const f = this.session.readFrame(); // { data (RGBA), width, height }
+    f ??= this.session.readFrame(); // Preserve zero-step refresh.
     this.state.lastFrame = {
       width: f.width,
       height: f.height,

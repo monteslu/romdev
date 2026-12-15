@@ -33,7 +33,11 @@ You drive the work. The human directs: they may want a game, a disassembly, a ro
 
 `platform({op:'docs', platform})` lists what a platform ships; `platform({op:'docs', platform:'guide'})` lists the guides.
 
-## The one hard rule: never install a compiler or emulator
+## Use romdev’s compiler, emulator and debugger
+
+Before writing a helper, try `catalog({op:"search",query:"your task"})`. Use `catalog({op:"help",tool:"frame",fields:["path"]})` for focused help.
+Use `frame({op:"screenshot",inline:true})` for PNGs and `frame({op:"video",frames:480,path:"/absolute/game.mp4"})` for video with sound.
+Use `cpu`, `memory`, `watch` and `breakpoint` for debugging. Never install an external debugger for this work.
 
 You never need, and must never install, a compiler or emulator to build or run a ROM here. Every compiler, assembler and linker (cc65, sdcc, gcc and binutils for m68k/arm/mips/sh, tcc, wla, rgbds, asar, dasm), every SDK (SGDK, PVSnesLib, libtonc/libgba, cc65 libs) and every emulator core is bundled as WASM and runs through these tools: `build`, `loadMedia`, `frame`, the inspectors, `playtest`.
 
@@ -151,7 +155,7 @@ If two or three iterations on the example do not converge, switch from editing t
 
 - `frame({op:'verify'})` answers "is the game actually rendering?" without vision: `{verified:true|false|null, issues[], pixels, render}`.
 - Assert state by reading memory, not by reading screenshots: `build({output:'romWithDebug'})`, `symbols({op:'resolve', name})`, `memory({op:'read'})`. The debugging guide has the per-toolchain table.
-- `frame({op:'screenshot'})` takes `crop:{x,y,w,h}` (a native-resolution HUD strip for a fraction of the tokens), `scale` (below 1 for cheap change checks, not for reading text; integer above 1 to enlarge), `format:'ascii'`, and `source` when an Active Bezel is attached.
+- `frame({op:'screenshot',inline:true})` takes `crop:{x,y,w,h}` (a native-resolution HUD strip for a fraction of the tokens), `scale` (below 1 for cheap change checks, not for reading text; integer above 1 to enlarge), `format:'ascii'`, and `source` when an Active Bezel is attached.
 - Input: `input({op:'set', ports})` is positional (`ports[N]` is port N) with one boolean per button; the spatial names `north/east/south/west` resolve to the right physical button on every platform (the raw libretro `a`/`b` are inverted on Genesis, SMS and Game Gear). `input({op:'layout', platform})` gives the real buttons and bit order; read it before writing a `read_pad` routine. `input({op:'timeline'})` is an absolute per-frame schedule for differential runs; `navigate` advances menus on screen change. A wasmcart cart's keyboard is `keys:['space', 'w']` (SDL scancode names) on `set` and on each `sequence` step, held while the step holds.
 - One request per decision: `input({op:'sequence', steps, fields:[...], stopWhen:{field, equals}})` and `frame({op:'step', frames, fields, stopWhen})` return the named debug fields after the last frame and stop the range the frame a field reaches a value, so a step and its look are one request, never a step and then a read, and never a request per frame. A bot that looks hundreds of times runs inside the host instead: the policy op below.
 - `memory({op:'regions'})` lists the regions for the loaded platform; start there rather than guessing.
@@ -345,7 +349,7 @@ The sessions guide covers the window ops, hotkeys, aspect, pointer carts and the
 
 ## Active Bezels
 
-An Active Bezel (`.ab`) runs beside a ROM every frame and draws a composite scene. With one attached, `frame({op:'screenshot'})` returns the composite by default, not the core's picture; `catalog({op:'status'})` reports `activeBezel` whenever one is attached, so check it before interpreting captures in an unfamiliar session. `source:'core'|'both'` selects the picture. Bezels with `pre_frame` can poke memory and override input invisibly to breakpoints (`activeBezel.preFrame` in status). Load with `loadMedia({..., useActiveBezel:true})`; authoring needs no toolchain (`npx --package active-bezel abtool scaffold my-bezel lua`). Details: `platform({op:'doc', platform:'guide', name:'bezels'})`.
+An Active Bezel (`.ab`) runs beside a ROM every frame and draws a composite scene. With one attached, `frame({op:'screenshot',inline:true})` returns the composite by default, not the core's picture; `catalog({op:'status'})` reports `activeBezel` whenever one is attached, so check it before interpreting captures in an unfamiliar session. `source:'core'|'both'` selects the picture. Bezels with `pre_frame` can poke memory and override input invisibly to breakpoints (`activeBezel.preFrame` in status). Load with `loadMedia({..., useActiveBezel:true})`; authoring needs no toolchain (`npx --package active-bezel abtool scaffold my-bezel lua`). Details: `platform({op:'doc', platform:'guide', name:'bezels'})`.
 
 ## Sessions
 

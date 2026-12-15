@@ -1,3 +1,4 @@
+import { nextActions } from "../discovery.js";
 import { resolveCore, coresFor } from "../../cores/registry.js";
 import { existsSync, readFileSync } from "node:fs";
 import nodePath from "node:path";
@@ -94,6 +95,7 @@ export function registerLifecycleTools(server, z, sessionKey) {
       const caps = host.getCapabilities();
       const result = {
         loaded: true, platform, kind: caps.kind,
+        ...(!slotB ? { nextActions } : {}),
         ...(slotB ? { slot: "b" } : {}),
         mediaKind: host.status.mediaKind,
         ...(bytes ? { bytes: bytes.length } : { path: host.status.mediaPath }),
@@ -233,6 +235,7 @@ export function registerLifecycleTools(server, z, sessionKey) {
     const settleFrames = host.status.settleFramesUsed || 0;
     const payload = jsonContent({
       loaded: true,
+      ...(!slotB ? { nextActions } : {}),
       platform,
       ...(slotB ? { slot: "b" } : {}),
       core: resolved.coreName,
@@ -287,7 +290,7 @@ export function registerLifecycleTools(server, z, sessionKey) {
       preferredSize: z.object({ width: z.number().int().min(1).max(16384), height: z.number().int().min(1).max(16384) }).optional().describe("wasmcart carts only: the host's preferred size, written into the cart's host info before wc_init (wasmcart preferredWidth/preferredHeight). A cart that sizes itself from it renders at that size: cartwheel picks its render scale from it, e.g. {width:3840, height:2160} for a 4K measurement, though a deterministic load (deterministicSeed) keeps cartwheel at its default 1080 lines. Must be set at load time."),
       gpuTiming: z.boolean().optional().describe("wasmcart WebGPU carts only: make the cart's WebGPU device with the timestamp-query feature (where the adapter has it), so frame({op:'timing'}) can measure GPU time and the cart's own pass timers (cartwheel's 'pipeline') can run. Off by default: the device is then wasmcart's floor, as in a browser host, and a cart that adapts to timestamps (cartwheel's Auto quality) behaves as there. gpuAdapter.timestampQuery in the load result says whether it got it. Must be set at load time. GL carts need nothing: their timer queries are always there."),
       wgpuFeatureLevel: z.enum(["core", "compatibility"]).optional().describe("wasmcart WebGPU carts only: the WebGPU feature level of the cart's device. Unset: core WebGPU where the GPU offers it (an HDR scene can multisample, depth textures can be read directly), else compatibility mode (wasmcart's floor). 'compatibility' runs the cart as a GLES-class device would (a cart must still work there). gpuAdapter.featureLevel in the load result says which it got. Must be set at load time."),
-      presentWindow: z.boolean().optional().describe("wasmcart GL carts only: load this cart on its OWN GL context so a later playtest({op:'open'}) can present it by GPU blit+swap instead of reading every frame back to the CPU. Measured on a 1080p 3D cart: convertMs 3.52 -> 0, window cost ~7.45ms -> ~2.0ms at a steady 60fps. Pass it when you intend to open a window for a HUMAN to play a 3D/GL cart; skip it for headless work, where the readback is what you want anyway. MUST be set at load time - the GL context binds when the cart's wasm loads and cannot be swapped afterward, so a cart already loaded without it keeps the readback path until reloaded. CAPTURES ARE UNAFFECTED BY CONTRACT: frame({op:'screenshot'}) and playtest({op:'framebuffer'}) return the full cart frame at the cart's resolution, byte-identical to a plain load, and capture dimensions are a function of the CART only - nothing a human does to the window (drag, F11) changes them. Costs one extra GL context per loaded cart; a cart loaded WITHOUT it shares the process-wide offscreen context, which can never be attached to a window (doing so would drag every other session's cart into that window). No effect on 2D carts or emulator cores."),
+      presentWindow: z.boolean().optional().describe("wasmcart GL carts only: load this cart on its OWN GL context so a later playtest({op:'open'}) can present it by GPU blit+swap instead of reading every frame back to the CPU. Measured on a 1080p 3D cart: convertMs 3.52 -> 0, window cost ~7.45ms -> ~2.0ms at a steady 60fps. Pass it when you intend to open a window for a HUMAN to play a 3D/GL cart; skip it for headless work, where the readback is what you want anyway. MUST be set at load time - the GL context binds when the cart's wasm loads and cannot be swapped afterward, so a cart already loaded without it keeps the readback path until reloaded. CAPTURES ARE UNAFFECTED BY CONTRACT: frame({op:'screenshot',inline:true}) and playtest({op:'framebuffer'}) return the full cart frame at the cart's resolution, byte-identical to a plain load, and capture dimensions are a function of the CART only - nothing a human does to the window (drag, F11) changes them. Costs one extra GL context per loaded cart; a cart loaded WITHOUT it shares the process-wide offscreen context, which can never be attached to a window (doing so would drag every other session's cart into that window). No effect on 2D carts or emulator cores."),
     },
     safeTool(doLoadMedia),
   );

@@ -8,6 +8,7 @@
 // the project elsewhere and rebuild with cc65/sdcc directly, every byte
 // that compiles is in the directory.
 
+import { nextActions } from "../discovery.js";
 import { jsonContent, safeTool } from "../util.js";
 import { starterSnippetsCore, copyStarterSnippetsCore } from "./snippets.js";
 
@@ -3176,7 +3177,15 @@ ${buildBlock}
 - No-vision render health: \`frame({op:"verify"})\` - "is the game actually rendering?" in one call.
 - Human eyes: \`playtest({op:"open"})\` - a live window that follows your rebuilds; the emulator stays available to every other tool.
 `;
-  await fs.writeFile(path.join(projPath, "README.md"), readme, "utf-8");
+  const toolGuide = `
+## Capture and debug with romdev
+
+Use the built-in compiler, emulator and debugger. Read [the ${platform} guide](MENTAL_MODEL.md) before editing.
+After a run, use the same session for \`${nextActions.screenshot}\` or \`${nextActions.video}\`.
+Replace the example path with an absolute output path. For debugger and asset tools, try
+\`catalog({op:"search",query:"inspect variables",platform:"${platform}"})\` before writing a helper.
+`;
+  await fs.writeFile(path.join(projPath, "README.md"), readme + toolGuide, "utf-8");
   writtenFiles.push("README.md");
 
   const gitignore = `# Build outputs\n*${romExt}\n${platform === "pico8" ? "!main.p8\n" : ""}*.o\n*.rel\n*.ihx\n*.lst\n*.map\n*.sym\n*.dbg\n\n# Editor\n.vscode/\n.idea/\n*.swp\n.DS_Store\n`;
@@ -3361,6 +3370,11 @@ const UNCOVERED_GENRE_GUIDANCE =
 /** "<platform>/<template>" → {platform, template}; also accepts separate args. */
 function resolveExampleId({ example, platform, template }) {
   if (example) {
+    // A client may supply the platform separately and the name in example.
+    if (platform && /^[a-z0-9_-]+$/.test(example)) {
+      if (template && template !== example) throw new Error("examples: example and template disagree. Supply one name.");
+      return { platform, template: example };
+    }
     const m = /^([a-z0-9]+)\/(.+)$/.exec(example);
     if (!m) throw new Error(`examples: bad example id '${example}' - use "<platform>/<name>" (e.g. "nes/shmup"). examples({op:'list'}) shows them all.`);
     return { platform: m[1], template: m[2] };
@@ -3410,7 +3424,7 @@ export function registerProjectTools(server, z) {
     {
       op: z.enum(["list", "fork", "show", "snippets", "copySnippets"]).describe("list the library; fork an example into your game; show donor source/technique without forking; legacy snippets."),
       platform: z.string().optional().describe("op=list: filter to one platform. op=fork/show/snippets/copySnippets: platform id (or encode it in `example`)."),
-      example: z.string().optional().describe("op=fork/show: example id as \"<platform>/<name>\" (e.g. \"nes/shmup\", \"gb/puzzle\") - from op:'list'."),
+      example: z.string().optional().describe("op=fork/show: example id as \"<platform>/<name>\" (e.g. \"nes/shmup\", \"gb/puzzle\") from op:'list', or a short name with platform."),
       template: z.string().optional().describe("op=fork/show: example name when passing `platform` separately (alias of the id's second half)."),
       name: z.string().optional().describe("op=fork: YOUR game's name (project dir naming, output binary, and the in-game title where the example carries one). Required."),
       path: z.string().optional().describe("op=fork: absolute path where the project dir is created. Required."),
@@ -3442,7 +3456,10 @@ export function registerProjectTools(server, z) {
           examples.sort((a, b) => (a.kind === b.kind ? a.example.localeCompare(b.example) : a.kind === "game" ? -1 : 1));
           return jsonContent({
             count: examples.length,
-            doctrine: "Fork the example whose CORE LOOP matches your game; op:'show' the others for techniques to graft. " +
+            ...(examples.length ? { fork: {
+              op: "fork", example: examples[0].example, name: "MyGame", path: "/absolute/path/to/MyGame",
+            }} : {}),
+            doctrine: "Replace the fork fields with the closest example ID, your game name and a new absolute project path. Use op:'show' to inspect other examples. " +
               "Ranked: nearest fork alone > fork + one graft > fork + many grafts - prefer the leftmost that gets your game made.",
             uncoveredGenres: UNCOVERED_GENRE_GUIDANCE,
             examples,

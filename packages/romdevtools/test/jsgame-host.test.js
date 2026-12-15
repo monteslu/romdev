@@ -90,3 +90,27 @@ test("jsgame: load + capabilities + step + screenshot + input + JS introspection
   // JS introspection (the V8 bonus): rungame exposes _jsg = {controllers, ...}
   assert.ok(Array.isArray(r.globals) && r.globals.length > 0, "exposes the game's _jsg globals bag");
 });
+
+test("jsgame: drain native draws on every frame of a batch, publish only the final pixels", async () => {
+  const { JsGameHost } = await import("../src/host/JsGameHost.js");
+  const host = new JsGameHost();
+  let draws = 0, reads = 0;
+  host.session = {
+    setInput() {},
+    async stepFrame() {
+      assert.equal(draws, reads, "previous frame still pending");
+      draws++;
+    },
+    readFrame() {
+      reads++;
+      return { width: 1, height: 1, data: Uint8Array.of(draws & 255, 0, 0, 255) };
+    },
+  };
+  assert.equal(await host.stepFrames(2450), 2450);
+  assert.equal(reads, 2450);
+  assert.equal(host.status.frameCount, 2450);
+  assert.equal(host.getFramebuffer().pixels[0], 2450 & 255);
+  host.pause();
+  assert.equal(await host.stepFrames(3), 0);
+  assert.equal(reads, 2450);
+});

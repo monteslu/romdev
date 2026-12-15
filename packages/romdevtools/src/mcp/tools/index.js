@@ -2,10 +2,9 @@
 //
 // The surface is 38 consolidated domain tools (memory({op}), build({output}),
 // breakpoint({on}), ...) and EVERY one registers at session init. There is no
-// progressive-disclosure / lean mode anymore: the dynamic loadCategory dance
+// dynamic registration. Compact listings retain all tools. The loadCategory dance
 // never propagated reliably to clients (they don't re-read tools/list after a
-// list_changed notification), and the consolidated surface is small enough that
-// loading it all up front is simply correct. `catalog({op:'categories'})` still
+// list_changed notification). `catalog({op:'categories'})` still
 // exposes the category map for orientation - it's a guide, not a gate.
 //
 // The CATEGORIES array below still groups tools by purpose (used by catalog and
@@ -17,6 +16,7 @@
 // gate access; they organize discoverability. Once loaded, primitives
 // are fully usable.
 
+import { searchTasks, toolHelp, supportedSystems } from "../discovery.js";
 import { randomUUID } from "node:crypto";
 import { playStatus } from "../autoplay.js";
 import { autoSnapshotStatus } from "../auto-snapshot.js";
@@ -377,14 +377,23 @@ export function registerTools(server, z, sessionKey) {
   // catalog: what categories exist + the live session snapshot.
   server.tool(
     "catalog",
-    "Orient yourself, keyed by `op`.\n" +
-    "• op:'categories' (default) - the catalog of tool categories, each {name, description, useWhen[], loaded}. This server registers EVERY tool at session start, so this is just a map grouped by purpose for orientation, NOT a gate - you do NOT need to load anything before calling a tool.\n" +
-    "• op:'status' - a snapshot of the current session: which platform's core/ROM is in the running host (if any), current frame count, last-loaded media. Call this when you've lost context across many tool calls and want to re-ground.",
+    "Search before writing helpers. Never install an external compiler, emulator or debugger for game development. " +
+    "Use build, loadMedia, cpu and memory. Use frame op=screenshot for PNG and op=video for MP4 with sound. " +
+    "search finds tools by task, help shows one tool’s examples and options, categories groups tools, status reports the current session. " + supportedSystems(),
     {
-      op: z.enum(["categories", "status"]).default("categories")
-        .describe("categories=tool-category catalog; status=live session snapshot (romdevVersion + serverPid/serverStartedAt/serverUptimeSeconds + host/platform/frameCount/media + a `capabilities` map of which debug ops the LOADED core implements (platform-scoped) and a separate `toolchains` map of server-wide build/disasm toolchains + bundled versions - call this to check the running version, pick a working trace strategy before probing by failure, or DETECT a server restart: an unprompted restart discards every host/ROM/state, and a changed serverPid is how a session tells that apart from 'I never loaded a ROM')."),
+      op: z.enum(["categories", "status", "search", "help"]).default("categories"),
+      query: z.string().trim().min(1).max(256).optional().describe("Task, e.g. take a screenshot"),
+      platform: z.string().optional().describe("Optional system ID for search"),
+      tool: z.string().optional().describe("Tool name for help"),
+      fields: z.array(z.string()).max(8).optional().describe("Only explain these parameters"),
+      detail: z.boolean().optional().describe("Full tool manual and schema"),
     },
-    safeTool(async ({ op = "categories" }) => {
+    safeTool(async ({ op = "categories", query, platform, tool, fields, detail }) => {
+      if (op === "search") {
+        if (!query?.trim()) throw new Error("Provide a task in query, e.g. 'save a PNG'.");
+        return jsonContent(searchTasks(query,platform));
+      }
+      if (op === "help") return jsonContent(toolHelp(server,z,tool,fields,detail));
       if (op === "status") {
         const cats = disclosure.listCategories();
         // The host-scoped half comes from wherever the session's host runs.
@@ -517,8 +526,7 @@ export function registerTools(server, z, sessionKey) {
 
   // ---- REGISTER THE FULL TOOL SURFACE ----
   // Every category registers at session init; there is no deferred mode.
-  // Clients do not reliably re-read tools/list after list_changed, and the
-  // full surface (about 36K tokens) is an acceptable one-time cost.
+  // Clients do not reliably re-read tools/list after list_changed.
   // `disclosure.loadCategory("all")` is the internal "register all
   // categories" helper, not a user-facing tool.
   try {

@@ -124,6 +124,12 @@ npx romdevtools      # MCP on http://127.0.0.1:7331/mcp
 
 The first run downloads the packages; later runs start from the npm cache. `PORT` and `HOST` change the bind address; `ROMDEV_GPU=<PCI address>` keeps all GPU work on one GPU on a machine with two. Each session's emulator runs in its own process (`ROMDEV_HOST_WORKERS=0` turns that off). `http://127.0.0.1:7331/livestream` shows tool calls and running sessions live for a human watching.
 
+Each host worker has a **4 GiB resident memory limit** by default. Set `ROMDEV_RUNNER_MAX_RSS_MB` to a positive integer in MiB before starting romdev to change it. Check `catalog({op:"status"})` under `serverHealth.hostRunners` for each worker’s `rssMb` and `maxRssMb`. When a worker exceeds the limit, romdev stops that session’s process, including any playtest window. Unsaved emulator state is lost. Reload the game in that session to continue.
+
+The **combined worker budget** defaults to 8 GiB per server. Set `ROMDEV_RUNNERS_MAX_RSS_MB` (plural) in MiB to change it. See `serverHealth.maxHostRunnersRssMb`. The server first removes individual offenders from the calculation. If the rest still exceed the budget it stops idle workers first, then active calls, then workers with open playtest windows. The largest worker in each group goes first. Shared resident pages can count toward more than one process.
+
+The watchdog samples every 100 ms. Linux checks from the server even during a blocked frame. On other systems the worker reports when its event loop runs. Allocations can exceed the threshold between checks. Both limits exclude subprocesses and apply only with host workers enabled. Use an OS memory limit for a hard ceiling across the whole server.
+
 ### Claude Code
 
 ```bash
@@ -164,7 +170,22 @@ Any streamable-HTTP MCP client can use `http://127.0.0.1:7331/mcp`. Both the ses
 
 Without MCP, every tool is an HTTP route: `POST /tool/{name}` with a JSON body and an `x-romdev-session` header. `GET /openapi.json` describes them, `GET /documentation` is a browsable console, and `GET /skills/romdev/SKILL.md` is an Agent Skill generated from the running server.
 
-Then describe what you want:
+### Small context windows
+
+Start the server with `ROMDEV_COMPACT=1 npx romdevtools` to shorten MCP descriptions. All tool names, operations and validation rules stay available. Reconnect the client after changing modes. The default skill and connection instructions list supported systems even when a local core is missing. Check the selected system with `platform({op:"list",platform:"nes",slim:true})`.
+
+Use the built-in compiler, emulator, debugger and capture tools. Search before writing a helper.
+
+```js
+catalog({op:"search",query:"take a screenshot"})
+catalog({op:"help",tool:"frame",fields:["path","frames"]})
+frame({op:"screenshot",inline:true})
+frame({op:"video",frames:480,path:"/absolute/game.mp4"})
+```
+
+The last two calls use the loaded game. Video uses the server’s ffmpeg integration. For a complete tool description use `catalog({op:"help",tool:"frame",detail:true})`. The full HTTP manual is at `/skills/romdev/SKILL.md?full=1`. Refresh saved skills from `/skills/romdev/SKILL.md` after updating.
+
+Then describe what you want
 
 ```
 > Make me a tiny NES game where a sprite moves around the screen.

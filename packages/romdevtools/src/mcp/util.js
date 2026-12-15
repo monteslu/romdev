@@ -459,6 +459,9 @@ export function makeScopeChecker(shape, toolName) {
       if (scopes.has(String(op))) continue;
       // The parameter is real, just not for THIS op. Name where it does apply:
       // the caller is usually one word away from the right call.
+      if (toolName === "examples" && op === "fork" && key === "destinationDir") {
+        return "examples: 'destinationDir' does not apply to op:'fork'. Use path for the absolute project directory and name for your game. Supply example from op:'list'.";
+      }
       const where = [...scopes].map((x) => `${discriminator}:'${x}'`).join(" or ");
       return `${toolName}: '${key}' does not apply to ${discriminator}:'${op}' - it belongs to ${where}. `
         + `Passing it here would be silently ignored, so it is refused instead.`;

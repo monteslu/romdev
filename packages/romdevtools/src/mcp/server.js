@@ -74,7 +74,7 @@ if (missingFlags.length && !process.env.ROMDEV_REEXEChild) {
 //     (binds to all interfaces; DNS rebinding protection disabled - only
 //      use this when you're explicitly fronting the server.)
 
-import { readFile } from "node:fs/promises";
+import { compactListing } from "./discovery.js";
 import { readFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
@@ -117,29 +117,9 @@ const PKG_VERSION = (() => {
   }
 })();
 
-// AGENTS.md is the CHANNEL-NEUTRAL body (workflow knowledge, footguns, per-platform
-// docs) - it must not contain "how to connect / how to call" prose, because that
-// differs per delivery channel. The MCP channel prepends mcpPreamble ("call the
-// MCP tools...", never mentions HTTP routes); the skill channel (GET /skills/romdev/SKILL.md)
-// prepends skillPreamble ("POST /tool/{name}...", never mentions MCP). Both live in
-// src/http/skill-doc.js so neither leaks into the other surface.
-async function loadAgentsBody() {
-  try {
-    const agentsPath = path.resolve(__dirname, "..", "..", "AGENTS.md");
-    return await readFile(agentsPath, "utf-8");
-  } catch {
-    return "";
-  }
-}
-
-/** MCP connection instructions = mcpPreamble + the shared AGENTS body. */
-async function loadInstructions() {
-  const body = await loadAgentsBody();
-  return body ? `${mcpPreamble}\n\n${body}` : mcpPreamble;
-}
-
-// Host runners (src/mcp/host-runners.js): each session's host in its own
-// process. null = every host in this process (ROMDEV_HOST_WORKERS=0).
+// Some clients repeat server instructions alongside every tool definition.
+// Keep startup guidance short. Full guides remain available on demand.
+const compact = process.env.ROMDEV_COMPACT === "1";
 /** @type {null | ReturnType<typeof createHostRunnerPool>} */
 let pool = null;
 
@@ -164,6 +144,7 @@ function buildMcpServer(instructions, sessionKey) {
   // The modern era sets this in withV1ToolApi; the legacy SDK's .tool() takes
   // no _meta, so mark the core tools here.
   markAlwaysLoad(server);
+  if (compact) compactListing(server, z);
   return server;
 }
 
@@ -189,7 +170,7 @@ async function main() {
   // demonstrably broken (see host/xauth.js).
   resolveXauthority({ log });
 
-  const instructions = await loadInstructions();
+  const instructions = mcpPreamble;
 
   if (hostWorkersEnabled()) {
     pool = createHostRunnerPool();
@@ -423,6 +404,7 @@ async function main() {
       installObserverMiddleware(wrapped, sessionKey);
       if (pool) installHostForwarding(wrapped, sessionKey, pool);
       registerTools(wrapped, z, sessionKey);
+      if (compact) compactListing(server, z, {modern:true});
       return server;
     },
     { legacy: "reject", onerror: (e) => log.debug(`[mcp/modern] ${e?.message}`) },
@@ -631,6 +613,8 @@ async function main() {
     process.exit(1);
   });
   httpServer.on("listening", () => {
+    // Host runners generating a saved skill need the same port as the HTTP guide.
+    process.env.ROMDEV_SKILL_PORT = String(httpServer.address().port);
     // pid + version on one greppable line. A log that ends without the
     // matching "shutting down" line was KILLED (OOM, SIGKILL), not stopped --
     // which is otherwise indistinguishable from a truncated log.

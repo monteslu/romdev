@@ -1,3 +1,4 @@
+import { pico8BootIssue } from "../../platforms/pico8/boot.js";
 import { writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -209,6 +210,8 @@ export async function computeVerify(host, frames, sessionKey) {
 
   // --- fuse into a verdict + issues[] ---
   const issues = [];
+  const bootIssue = platform === "pico8" && pico8BootIssue({ width, height, rgba });
+  if (bootIssue) issues.push(bootIssue);
   if (distinctColors <= 1) {
     issues.push({ check: "blankScreen", detail: `the entire framebuffer is one color (${pixels.dominantColor}) - nothing is being drawn.` });
   } else if (dominantFraction >= NEARLY_BLANK_DOMINANT) {
