@@ -32,6 +32,11 @@ on:
     branches: [main]
   pull_request:
 
+# Keep only the newest revision of each PR. Main pushes remain independent.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 permissions:
   contents: read
 
