@@ -187,7 +187,8 @@ export function rankIssues(issues) {
 export function getLanguageOptions(platform) {
   const plugin = pluginFor(platform);
   if (plugin) return { defaultLanguage: plugin.language,
-    languages: [{ language: plugin.language, toolchain: plugin.toolchain, available: true }] };
+    languages: [plugin.language, ...(plugin.additionalLanguages ?? [])].map(language =>
+      ({ language, toolchain: plugin.toolchain, available: true })) };
   const langs = LANGUAGE_TOOLCHAIN[platform];
   if (!langs) return null;
   return {
@@ -382,9 +383,11 @@ function looksLikeCSource(src) {
 export async function buildForPlatform(args) {
   const plugin = pluginFor(args.platform);
   if (plugin) {
-    if (args.language && args.language !== plugin.language) throw new Error(`${args.platform} expects ${plugin.language}`);
+    const languages = [plugin.language, ...(plugin.additionalLanguages ?? [])];
+    const language = args.language ?? (languages.includes("c") && /\.c$/i.test(args.sourceName ?? "") ? "c" : plugin.language);
+    if (!languages.includes(language)) throw new Error(`${args.platform} expects ${languages.join(" or ")}`);
     const { build } = await pluginBuilder(args.platform);
-    const result = await build({ ...args, language: plugin.language });
+    const result = await build({ ...args, language });
     if (typeof result?.ok !== "boolean" || (result.ok && !(result.binary instanceof Uint8Array && result.binary.length))) {
       throw new Error(`${args.platform} plugin returned an invalid build result`);
     }

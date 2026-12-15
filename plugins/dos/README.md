@@ -4,6 +4,8 @@ Skywire is a VGA arcade game assembled with NASM and played in DOSBox-SVN. Move 
 
 The second starter, Aurora, shows how to split a project across files. Fork `dos/plasma` to get a NASM entry point, reusable VGA routines and a binary waveform. Left and Right choose the direction. A toggles pause.
 
+Comet Run demonstrates the 16-bit Smaller C toolchain. Fork `dos/comet` for C source and a small BIOS, mouse and VGA header. Collect 20 stars with three lives. A and D or arrow keys steer, Space brakes and left-click steers to the mouse position.
+
 This package works with romdev's API 1 plugin catalog. It lives outside npm workspaces to keep the optional runtimes out of the default installation. A game author needs only the approved plugin. To build the plugin itself from a romdev checkout, use a Linux shell with emsdk 4.0.18 activated, Node 24, GNU make, patch, curl and tar.
 
 ```sh
@@ -15,10 +17,10 @@ node scripts/catalog.mjs "$HOME/.romdev/local-dos"
 
 Start romdev with ROMDEV_PLUGIN_CATALOG pointing to the printed JSON path. If you have an existing operator catalog, add the generated row to it. Review the release and protect its directory before enabling it. The first build, example fork or media load installs the pinned local archive. See [the platform guide](src/platforms/dos/MENTAL_MODEL.md) for commands.
 
-The plugin assembles one entry point plus project-relative NASM includes and binary assets into a standalone .COM program. It accepts standalone .COM and .EXE media, stages them in MEMFS and maps controller input to 16 keyboard keys. Only .COM homebrew was exercised. Mouse, full keyboard entry, games requiring companion files at runtime, disk images, persistent drives, save states and x86 debugging are outside this first release. The CPU uses 6000 cycles/ms. The frontend schedules 60 steps per second.
+Build a standalone COM with NASM or one freestanding Smaller C translation unit. The plugin accepts COM and EXE media, copies explicit companion files to a disposable RAM drive, reads x86 registers, and supports keyboard, mouse and controller input through romdev. Tests exercise COM homebrew. Disk images, persistent drives, save states, x86 disassembly and breakpoints remain outside this release. The CPU uses 6000 cycles/ms. The frontend schedules 60 steps per second.
 
 ## Source and distribution
 
-The build recipe pins DOSBox-SVN and libretro-common by commit, NASM by release and all three by SHA-256. It applies the included adapter patch and romdev's libco-wasm backend. The CPU interpreters must stay outside Binaryen Asyncify instrumentation. They return to the event queue before the host yields, and instrumenting their huge switches can exhaust memory in V8. The four asyncify import warnings during the intermediate link are expected. The final wasm-opt pass resolves them.
+The build recipe pins DOSBox-SVN, Smaller C and libretro-common by commit, NASM by release and all four by SHA-256. It applies the included adapter patch and romdev's libco-wasm backend. The CPU interpreters must stay outside Binaryen Asyncify instrumentation. They return to the event queue before the host yields, and instrumenting their huge switches can exhaust memory in V8. The four asyncify import warnings during the intermediate link are expected. The final wasm-opt pass resolves them.
 
-DOSBox-SVN is distributed under GPL-2.0-or-later. Include matching complete corresponding source with any binary distribution, including the pinned upstream trees, romdev libco backend, patches and build scripts. The local catalog helper produces a test archive only. NASM is BSD-2-Clause and its notice accompanies the generated binary.
+DOSBox-SVN is distributed under GPL-2.0-or-later. Include matching complete corresponding source with any binary distribution, including the pinned upstream trees, romdev libco backend, patches and build scripts. The local catalog helper produces a test archive only. NASM and Smaller C are BSD-2-Clause. Both notices accompany the generated binaries.

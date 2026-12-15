@@ -11,15 +11,17 @@ export async function pack(dir) {
   }));
   const catalog = path.resolve(dir,"catalog.json");
   const files = new Set(release.files.map(file => file.path));
-  for (const file of ["dosbox_libretro.js","dosbox_libretro.wasm","nasm.js","nasm.wasm","NASM-LICENSE"]) {
+  for (const file of ["dosbox_libretro.js","dosbox_libretro.wasm","nasm.js","nasm.wasm","NASM-LICENSE","smlrc.js","smlrc.wasm","SMALLERC-LICENSE"]) {
     if (!files.has("wasm/" + file)) throw new Error("Missing " + file + ". Run npm run build first.");
   }
   await writeFile(catalog, JSON.stringify([{
-    platform:"dos", displayName:"DOS (DOSBox-SVN)", api:1, coreName:"dosbox",
+    platform:"dos", displayName:"DOS (DOSBox-SVN)", api:1, coreName:"dosbox", cpuState:"dos-x86",
     pkg:release.name, version:release.version, integrity:release.integrity,
     archive:path.resolve(dir,release.filename), extension:".com", language:"asm",
-    toolchain:"nasm", templates:{default:{main:"skywire.asm",
+    toolchain:"smallerc-nasm", additionalLanguages:["c"], templates:{default:{main:"skywire.asm",
       describe:"Skywire • steer a hovercraft through falling plasma. Mode 13h, keyboard IRQs, PC speaker."},
+      comet:{main:"comet.c",language:"c",describe:"Comet Run • a VGA keyboard chase in 16-bit C.",
+        runtime:[{src:"lib/dos.h",dst:"dos.h"}]},
       plasma:{main:"plasma.asm",describe:"Aurora • cycle the VGA palette with a reusable include and a binary cosine table.",
         runtime:[{src:"lib/dac.inc",dst:"vga/dac.inc"},{src:"assets/wave.bin",dst:"assets/wave.bin"}]}}
   }], null, 2) + "\n");

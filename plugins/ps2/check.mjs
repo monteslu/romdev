@@ -3,11 +3,12 @@
 import assert from "node:assert/strict";
 import { mkdtemp, rm, readFile } from "node:fs/promises";
 import path from "node:path";
-import { playPrism } from "./playthrough.mjs";
+import { checkAudio, playPrism } from "./playthrough.mjs";
 
 const work = path.resolve(process.argv[2]);
 const game = process.argv[3] ?? "orbit";
 assert.ok(["orbit", "prism"].includes(game), "Use orbit or prism");
+const width = game === "orbit" ? 128 : 320;
 const center = game === "orbit" ? 64 : 32;
 const temp = await mkdtemp(path.join(work, "smoke-"));
 process.env.ROMDEV_PLUGIN_CATALOG = path.join(work, "ps2-catalog.json");
@@ -30,7 +31,7 @@ try {
   await call("examples", { op: "fork", example: game === "orbit" ? "ps2/default" : "ps2/prism", name: game, path: project });
   assert.equal((await status()).plugin.installed, true);
   await call("build", { output: "run", platform, path: project, frames: 4 });
-  assert.equal(getHost(key).screenshotRgba().width, 128);
+  assert.equal(getHost(key).screenshotRgba().width, width);
   clearHost(key);
   const outputPath = path.join(work, game + ".elf");
   const built = await call("build", { output: "rom", platform, path: project, outputPath });
@@ -45,8 +46,8 @@ try {
   assert.ok(tick > 0);
   assert.equal(word(4), center);
   const before = host.screenshotRgba();
-  assert.equal(before.width, 128);
-  assert.equal(before.height, 96);
+  assert.equal(before.width, width);
+  assert.equal(before.height, width * 3 / 4);
   assert.deepEqual([...before.rgba.slice(0, 4)], game === "orbit" ? [19, 12, 48, 255] : [18, 14, 52, 255]);
   const start = performance.now();
   await call("input", { op: "press", button: "left", frames: 6 });
@@ -63,6 +64,7 @@ try {
   assert.notDeepEqual(frame.rgba, before.rgba);
   await call("frame", { op: "screenshot", path: path.join(work, game + ".png") });
   if (game === "prism") playPrism(host);
+  else checkAudio(host, true);
   console.log({ elfBytes: elf.length, tick, left, right, elapsedMs: performance.now() - start,
     lastTick: word(0), peakMiB: process.resourceUsage().maxRSS / 1024 });
 } finally {

@@ -20,13 +20,14 @@ const plugin = release.extend({
   api: z.literal(1),
   displayName: z.string().min(1).max(100),
   extension: z.string().regex(/^\.[a-z0-9]+$/),
-  language: stem, toolchain: stem,
+  language: stem, toolchain: stem, additionalLanguages: z.array(stem).optional(),
+  cpuState: z.literal("dos-x86").optional(),
   hwRender: z.boolean().optional(), noderawfs: z.boolean().optional(),
   proxied: z.boolean().optional(),
   systemDir: file.optional(),
   coreOptions: z.record(stem, z.string()).optional(),
   templates: z.record(stem, z.strictObject({
-    main: file, describe: z.string(),
+    main: file, describe: z.string(), language: stem.optional(),
     runtime: z.array(z.strictObject({ src: file, dst: file })).optional(),
   })).default({}),
 });
@@ -47,6 +48,11 @@ function register(rows, official) {
       continue;
     }
     const row = plugin.parse(data);
+    if (row.cpuState && row.platform !== "dos") throw new Error("dos-x86 requires DOS");
+    const languages = new Set([row.language, ...(row.additionalLanguages ?? [])]);
+    for (const t of Object.values(row.templates)) {
+      if (t.language && !languages.has(t.language)) throw new Error(`Unknown template language: ${t.language}`);
+    }
     if (row.proxied && (!row.hwRender || row.noderawfs)) {
       throw new Error("Proxied plugins require hardware rendering and MEMFS");
     }

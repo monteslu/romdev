@@ -2629,7 +2629,7 @@ TEMPLATES.atari7800 = {
 for (const plugin of plugins) {
   if (plugin.platform in TEMPLATES || plugin.platform in SIMPLE_STARTERS) throw new Error(`Reserved platform: ${plugin.platform}`);
   TEMPLATES[plugin.platform] = Object.fromEntries(Object.entries(plugin.templates).map(([id, t]) =>
-    [id, { ...t, lang: plugin.language, ext: plugin.extension }]));
+    [id, { ...t, lang: t.language ?? plugin.language, ext: plugin.extension }]));
 }
 
 function pickRomExt(platform) {

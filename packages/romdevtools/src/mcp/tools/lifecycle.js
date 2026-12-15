@@ -37,7 +37,8 @@ export function registerLifecycleTools(server, z, sessionKey) {
   // slot:'b' targets the secondary comparison host (for frame sideBySide);
   // it gets its own fresh host and does NOT overwrite slot A's recovery
   // breadcrumb, since B is transient scratch, not the session's main ROM.
-  async function doLoadMedia({ platform, path, base64, mediaKind, virtualName, cheats, slot, deterministicSeed, deterministicStepMs, coreOptions, core, firmware, presentWindow, gpuPower, wgpu, wgpuFeatureLevel, gpuTiming, preferredSize, firstCommand, useActiveBezel, activeBezelPath, activeBezelConfig, activeBezelForce, activeBezelRenderer }) {
+  async function doLoadMedia({ platform, path, base64, dosFiles, mediaKind, virtualName, cheats, slot, deterministicSeed, deterministicStepMs, coreOptions, core, firmware, presentWindow, gpuPower, wgpu, wgpuFeatureLevel, gpuTiming, preferredSize, firstCommand, useActiveBezel, activeBezelPath, activeBezelConfig, activeBezelForce, activeBezelRenderer }) {
+    if (dosFiles && platform !== "dos") throw new Error("dosFiles requires platform dos");
     if (!path && !base64) throw new Error("loadMedia: provide either `path` (file on disk) or `base64` (ROM bytes).");
     if (path && base64) throw new Error("loadMedia: provide `path` OR `base64`, not both.");
     if (deterministicSeed !== undefined && !NATIVE_RUNTIME_HOSTS[platform]) {
@@ -137,6 +138,10 @@ export function registerLifecycleTools(server, z, sessionKey) {
     const slotB = slot === "b";
     const host = slotB ? resetHostB(sessionKey) : resetHost(sessionKey);
     await host.loadCore(resolved.jsPath, resolved.wasmPath, { hwRender: resolved.hwRender, noderawfs: resolved.noderawfs, proxied: resolved.proxied });
+    if (dosFiles) {
+      const {stageDosFiles} = await import("./dos-files.js");
+      await stageDosFiles(host,dosFiles);
+    }
     // a coprocessor's firmware or data ROM the core reads from its system directory (snes9x: dsp1b.data.rom, st011.rom, ...; bsnes: st011.rom, ...)
     if (firmware) {
       if (!existsSync(firmware)) throw new Error(`loadMedia: firmware: no file at ${firmware}`);
@@ -271,6 +276,7 @@ export function registerLifecycleTools(server, z, sessionKey) {
       platform: z.string().describe("Platform id (e.g. 'nes', 'gb', 'c64'). Use platform({op:'list'}) to discover."),
       path: z.string().optional().describe("Absolute path to the media file. Provide this OR `base64`."),
       base64: z.string().optional().describe("Base64-encoded media bytes. Provide this OR `path`."),
+      dosFiles: z.record(z.string(),z.string()).optional().describe("DOS: guest 8.3 filenames mapped to absolute companion file paths (32 MiB total)."),
       mediaKind: z.enum(MEDIA_KINDS).optional().describe("Default 'cartridge' for consoles, 'program' for C64."),
       virtualName: z.string().optional().describe("With `base64`: virtual filename shown to cores that fopen() the path (default '/rom')."),
       cheats: z.array(z.string()).max(64).optional().describe("Codes applied before the first frame (Game Genie / raw ADDR:VAL[:COMPARE] / native device codes). A raw ROM-address code is re-encoded to a read-intercept so it doesn't silently no-op. Returns a per-code `cheats:[{code, appliedAs, applied}]` report."),

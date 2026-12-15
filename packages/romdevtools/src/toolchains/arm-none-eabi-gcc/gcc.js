@@ -21,14 +21,15 @@
 // is actually built. ARMv4T (arm7tdmi), thumb-interwork.
 import { makeGccToolchain } from "../common/gcc-toolchain.js";
 
-const ARM_FLAGS = ["-mcpu=arm7tdmi", "-mthumb-interwork"];
 
 /**
  * Build the 4 ARM tool runners, optionally over an injected environment.
  * @param {import("../common/gcc-toolchain.js").GccToolchainEnv} [env]
+ * @param {string} [cpu] ARM CPU for compiler and assembler
  * @returns {{ runCc1arm:Function, runArmAs:Function, runArmLd:Function, runArmObjcopy:Function }}
  */
-export function makeArmGccTools(env) {
+export function makeArmGccTools(env, cpu = "arm7tdmi") {
+  const cpuFlags = ["-mcpu=" + cpu, "-mthumb-interwork"];
   const { runCc1, runAs, runLd, runObjcopy } = makeGccToolchain({
     pkg: "romdev-platform-gba",
     localDir: new URL(".", import.meta.url).href,
@@ -39,8 +40,8 @@ export function makeArmGccTools(env) {
       ld: "arm-none-eabi-ld.mjs",
       objcopy: "arm-none-eabi-objcopy.mjs",
     },
-    cc1Flags: ARM_FLAGS,
-    asFlags: ARM_FLAGS,
+    cc1Flags: cpuFlags,
+    asFlags: cpuFlags,
     ldScriptName: "gba.ld",
     outputName: "main.gba",
   }, env);

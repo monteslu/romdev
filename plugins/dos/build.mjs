@@ -4,7 +4,7 @@ import nasm from "./wasm/nasm.js";
 
 const maxFiles = 256;
 const maxBytes = 4 * 1024 * 1024;
-const textFile = /\.(asm|inc|nasm|mac|s)$/i;
+const textFile = /\.(asm|inc|nasm|mac|s|c|h)$/i;
 const dataFile = /\.(bin|pal|dat|raw)$/i;
 
 function checkName(name) {
@@ -32,9 +32,15 @@ function fileBudget() {
   };
 }
 
-export async function readProject(dir, {entry = "main.asm", exclude = []} = {}) {
+export async function readProject(dir, {entry, exclude = []} = {}) {
+  if (entry == null) {
+    const candidates = await Promise.all(["main.asm","main.c"].map(async name =>
+      (await lstat(path.join(dir,name)).catch(() => null))?.isFile() ? name : null));
+    if (candidates.every(Boolean)) throw new Error("Both main.asm and main.c exist. Set entry explicitly.");
+    entry = candidates.find(Boolean) ?? "main.asm";
+  }
   checkName(entry);
-  if (!textFile.test(entry)) throw new Error("DOS entry must be an assembly source");
+  if (!textFile.test(entry)) throw new Error("DOS entry must be a C or assembly source");
   const sources = Object.create(null);
   const asmIncludes = Object.create(null);
   const binaryIncludes = Object.create(null);
@@ -69,24 +75,31 @@ export async function readProject(dir, {entry = "main.asm", exclude = []} = {}) 
     }
   }
   await visit("");
-  if (!(entry in sources)) throw new Error(`DOS entry "${entry}" missing. Use main.asm or set entry.`);
+  if (!(entry in sources)) throw new Error(`DOS entry "${entry}" missing. Use main.asm, main.c or set entry.`);
   return {sources, asmIncludes, binaryIncludes};
 }
 
-export async function build({source, sourceName, sources, includes, asmIncludes, binaryIncludes}) {
+export async function build({source, sourceName, sources, language, includes, asmIncludes, binaryIncludes}) {
   const lines = [];
   const output = line => lines.push(line);
   const asm = await nasm({ print:output, printErr:output });
   const count = fileBudget();
-  const entry = sourceName ?? "main.asm";
+  const entry = sourceName ?? (language === "c" || (sources?.["main.c"] && !sources["main.asm"]) ? "main.c" : "main.asm");
+  const isC = /\.c$/i.test(entry) || language === "c";
+  const cc = isC ? await (await import("./wasm/smlrc.js")).default({ print:output, printErr:output }) : null;
   const fs = asm.FS;
-  fs.mkdir("/project");
-  fs.chdir("/project");
+  const filesystems = cc ? [fs, cc.FS] : [fs];
+  for (const target of filesystems) {
+    target.mkdir("/project");
+    target.chdir("/project");
+  }
   function stage(name, value) {
     count(name, Buffer.byteLength(value));
     const parent = path.posix.dirname(name);
-    if (parent !== ".") fs.mkdirTree(parent);
-    fs.writeFile(name, value);
+    for (const target of filesystems) {
+      if (parent !== ".") target.mkdirTree(parent);
+      target.writeFile(name, value);
+    }
   }
   try {
     if (source != null) stage(entry, source);
@@ -108,7 +121,17 @@ export async function build({source, sourceName, sources, includes, asmIncludes,
   const previous = process.exitCode;
   let exitCode;
   try {
-    exitCode = asm.callMain(["-f", "bin", "-o", "/game.com", "./" + entry]);
+    let program = "./" + entry;
+    if (cc) {
+      exitCode = cc.callMain(["-seg16","-nobss","-no-externs","-I",".",program,"/generated.asm"]);
+      if (exitCode) return {ok:false, log:lines.join("\n"), exitCode};
+      // DOS loads a COM at CS:0100 with all segments equal. Call the C entry,
+      // then pass its low return byte to DOS. No external CRT or linker.
+      const start = "bits 16\norg 100h\nsection .text\ncld\ncall _main\nmov ah,4ch\nint 21h\n";
+      program = "/generated.asm";
+      fs.writeFile(program, start + cc.FS.readFile(program,{encoding:"utf8"}));
+    }
+    exitCode = asm.callMain(["-f", "bin", "-o", "/game.com", program]);
   } finally {
     process.exitCode = previous;
   }

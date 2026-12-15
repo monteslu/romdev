@@ -48,8 +48,10 @@ test("observer `call` event carries the loaded platform/system (livestream shows
   observer.on("event", onEvent);
   const dir = await mkdtemp(join(tmpdir(), "plat-ev-"));
   try {
-    await runTool(reg.get("examples"), { op: "fork", platform: "nes", template: "shmup", name: "g", path: join(dir, "nes") }, sk);
-    await runTool(reg.get("build"), { output: "run", platform: "nes", path: join(dir, "nes"), frames: 20 }, sk);
+    const fork = await runTool(reg.get("examples"), { op: "fork", platform: "nes", template: "shmup", name: "g", path: join(dir, "nes") }, sk);
+    assert.ok(fork.ok, fork.error);
+    const build = await runTool(reg.get("build"), { output: "run", platform: "nes", path: join(dir, "nes"), frames: 20 }, sk);
+    assert.ok(build.ok, build.result?.log || build.error);
     await runTool(reg.get("frame"), { op: "verify" }, sk);
   } finally {
     observer.off?.("event", onEvent);
