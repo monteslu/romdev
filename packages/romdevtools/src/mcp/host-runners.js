@@ -66,6 +66,8 @@ const MAX_RUNNERS = Number(process.env.ROMDEV_MAX_HOST_RUNNERS ?? MAX_HOSTS + 6)
 const WEDGE_MS = Number(process.env.ROMDEV_RUNNER_WEDGE_MS ?? 10 * 60 * 1000);
 const STATUS_WAIT_MS = Number(process.env.ROMDEV_RUNNER_STATUS_WAIT_MS ?? 1500);
 const TAIL_LINES = 40;
+const requestedMb = Number(process.env.ROMDEV_RUNNER_MAX_RSS_MB ?? 4096);
+const MAX_RSS_MB = Number.isSafeInteger(requestedMb) && requestedMb > 0 ? requestedMb : 4096;
 
 function rssMbOf(pid) {
   try {
@@ -84,6 +86,8 @@ function describeCall(c) {
  * @property {string} key
  * @property {import("node:child_process").ChildProcess} child
  * @property {number} pid
+ * @property {number} [overLimitMb]
+ * @property {number} [reportedMb]
  * @property {Promise<void>} ready
  * @property {Map<number, {resolve: Function, reject: Function, tool: string, op?: string, startedAt: number, kind: string}>} pending
  * @property {object} snap  last state the child reported
@@ -160,6 +164,10 @@ export function createHostRunnerPool() {
     switch (m.t) {
       case "ready": readyResolve(); break;
       case "hb": break;
+      case "rss":
+        r.reportedMb = m.mb;
+        checkMemory(r, m.mb);
+        break;
       case "result": {
         const p = r.pending.get(m.id);
         if (!p) break;
@@ -193,7 +201,9 @@ export function createHostRunnerPool() {
   function onExit(r, code, signal, readyReject) {
     if (runners.get(r.key) === r) runners.delete(r.key);
     readyReject(new Error("host runner exited"));
-    const how = signal ? `was killed by ${signal}` : `exited with code ${code}`;
+    const how = r.overLimitMb
+      ? `exceeded ROMDEV_RUNNER_MAX_RSS_MB (${r.overLimitMb} MiB resident, limit ${MAX_RSS_MB} MiB) and was stopped`
+      : signal ? `was killed by ${signal}` : `exited with code ${code}`;
     const pending = [...r.pending.values()];
     r.pending.clear();
     if (r.retiring) {
@@ -362,13 +372,26 @@ export function createHostRunnerPool() {
     return evicted;
   }
 
+  // Native allocations are invisible to V8 heap limits. On Linux sample
+  // from the front so a blocked runner cannot stall its own safety check.
+  // Other systems report their process RSS over the existing IPC channel.
+  function checkMemory(r, mb) {
+    if (mb == null || mb <= MAX_RSS_MB || r.retiring || r.wedged || r.overLimitMb) return;
+    r.overLimitMb = mb;
+    try { r.child.kill("SIGKILL"); } catch { /* already gone */ }
+  }
+  const memoryWatch = process.platform === "linux" ? setInterval(() => {
+    for (const r of runners.values()) checkMemory(r, rssMbOf(r.pid));
+  }, 100) : null;
+  memoryWatch?.unref();
+
   // A child whose event loop has stopped answering while a call runs is
   // wedged (a cart spinning inside one frame). Kill it so the session gets an
   // answer and its next call a fresh host.
   const watchdog = setInterval(() => {
     const now = Date.now();
     for (const r of runners.values()) {
-      if (r.retiring || r.wedged) continue;
+      if (r.retiring || r.wedged || r.overLimitMb) continue;
       if (isBusy(r) && now - r.lastHeartbeat > WEDGE_MS) {
         r.wedged = [...r.pending.values()].find((p) => p.kind === "call");
         try { r.child.kill("SIGKILL"); } catch { /* gone */ }
@@ -403,7 +426,7 @@ export function createHostRunnerPool() {
     info() {
       const now = Date.now();
       return [...runners.values()].map((r) => ({
-        session: r.key, pid: r.pid, rssMb: rssMbOf(r.pid),
+        session: r.key, pid: r.pid, rssMb: rssMbOf(r.pid) ?? r.reportedMb ?? null, maxRssMb: MAX_RSS_MB,
         hostLive: !!r.snap?.hostLive, ...(r.snap?.platform ? { platform: r.snap.platform } : {}),
         ...(r.snap?.gpuApi ? { gpuApi: r.snap.gpuApi } : {}),
         playtestWindowOpen: !!r.snap?.playtestOpen,
@@ -442,6 +465,8 @@ export function createHostRunnerPool() {
     },
     /** Shut every runner down (server shutdown). Resolves when they exit or after `ms`. */
     async shutdownAll(ms = 3000) {
+      clearInterval(memoryWatch);
+      clearInterval(watchdog);
       const all = [...runners.values()];
       const exits = all.map((r) => new Promise((res) => { if (r.child.exitCode != null || r.child.signalCode) res(); else r.child.once("exit", res); }));
       for (const r of all) retire(r.key, "server shutdown");

@@ -24,6 +24,14 @@ installCartLogFilter();
 
 const send = (m) => { try { process.send?.(m); } catch { /* the front is gone */ } };
 
+// The front reads /proc directly on Linux. Elsewhere report process-wide
+// RSS (including native graphics memory) as long as this loop can run.
+if (process.platform !== "linux") {
+  const reportRss = () => send({ t: "rss", mb: Math.round(process.memoryUsage.rss() / 1048576) });
+  reportRss();
+  setInterval(reportRss, 100).unref();
+}
+
 // Livestream: events go to the front's bus; frames are rasterized here (the
 // host is here) at the cadence the front's watcher count asks for.
 const { observer } = await import("../observer/bus.js");

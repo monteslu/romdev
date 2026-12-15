@@ -124,6 +124,10 @@ npx romdevtools      # MCP on http://127.0.0.1:7331/mcp
 
 The first run downloads the packages; later runs start from the npm cache. `PORT` and `HOST` change the bind address; `ROMDEV_GPU=<PCI address>` keeps all GPU work on one GPU on a machine with two. Each session's emulator runs in its own process (`ROMDEV_HOST_WORKERS=0` turns that off). `http://127.0.0.1:7331/livestream` shows tool calls and running sessions live for a human watching.
 
+Each host worker has a **4 GiB resident memory limit** by default. Set `ROMDEV_RUNNER_MAX_RSS_MB` to a positive integer in MiB before starting romdev to change it. Check `catalog({op:"status"})` under `serverHealth.hostRunners` for each worker’s `rssMb` and `maxRssMb`. When a worker exceeds the limit, romdev stops that session’s process, including any playtest window. Unsaved emulator state is lost. Reload the game in that session to continue.
+
+The watchdog samples every 100 ms. Linux checks from the server even during a blocked frame. On other systems the worker reports when its event loop runs. Allocations can exceed the threshold between checks. The limit covers each worker separately, excludes subprocesses and does not apply in single-process mode. Use an OS memory limit for a hard ceiling across the whole server.
+
 ### Claude Code
 
 ```bash
