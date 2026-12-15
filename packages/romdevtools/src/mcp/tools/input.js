@@ -10,22 +10,23 @@ import { parseLooks, LookRunner, looksSchema } from "./looks.js";
 
 /**
  * The keyboard half of a pad set: `keys` (SDL scancode names or numbers) on a
- * wasmcart host. Returns the fields to add to the host's setInput call and to
- * the result. A non-wasmcart host refuses keys (the C64 has pressKey/typeText),
+ * DOS or wasmcart host. Returns the fields to add to the host's setInput call and to
+ * the result. Other hosts refuse keys (the C64 has pressKey/typeText),
  * and keys on a cart that never asked for the keyboard are reported, not
  * silently dropped: a binding that "never fires" because the cart lacks
  * WC_FLAG_KEYBOARD must read as a fact about the cart.
  */
 function keysFor(host, keys, op) {
+  const dos = host?.status?.platform === "dos" && typeof host?.mod?._romdev_dos_keyboard === "function";
   const wasmcart = host?.kind === "wasmcart" || typeof host?.setKeys === "function";
   if (keys != null && !Array.isArray(keys)) throw new Error(`input({op:'${op}'}): \`keys\` must be an array of key names (['space', 'w']) or scancode numbers.`);
-  if (!wasmcart) {
-    if (keys && keys.length) throw new Error(`input({op:'${op}'}): \`keys\` drive a wasmcart cart's keyboard; this ${host?.kind || host?.status?.platform || "host"} has no keyboard here (C64: pressKey / typeText).`);
+  if (!wasmcart && !dos) {
+    if (keys && keys.length) throw new Error(`input({op:'${op}'}): \`keys\` drive a wasmcart cart's keyboard or a DOS keyboard; this ${host?.kind || host?.status?.platform || "host"} has no keyboard here (C64: pressKey / typeText).`);
     return { input: {}, report: {} };
   }
   let codes;
   try { codes = keyScancodes(keys ?? []); } catch (e) { throw new Error(`input({op:'${op}'}): ${e.message}`); }
-  const wanted = typeof host.keyboardWanted === "function" ? host.keyboardWanted() : null;
+  const wanted = dos ? true : typeof host.keyboardWanted === "function" ? host.keyboardWanted() : null;
   const report = codes.length ? { keys: codes.map(keyName), scancodes: codes, keyboard: wanted } : {};
   if (codes.length && wanted === false) {
     report.note = "the cart did not set WC_FLAG_KEYBOARD: a real host sends it no keys either, so these keys reach nothing. Pads still work.";
@@ -462,7 +463,7 @@ export function registerInputTools(server, z, sessionKey) {
     "first so edge-triggered handlers (START pause, menu confirm) always see a fresh newpress even if the " +
     "button was already held by a prior set.\n" +
     "'sequence': scripted frame-by-frame `steps:[{input:{ports, keys?}, frames}]` for replays/tests and bots: `fields` returns named debug fields after the last frame and `stopWhen:{field, equals}` ends the range early, so a bot looks at the cart in the SAME request that moved it (one request per decision, never a step then a read).\n" +
-    "WASMCART KEYBOARD: `keys:['space','w']` (SDL scancode names, or scancode numbers) on 'set' and on each 'sequence' step holds those keys while the step holds, delivered as a real host's keyboard (key down/up events with modifiers, the held mask every frame); a step or set without `keys` releases them, as it releases unnamed buttons. The result says `keyboard:false` when the cart never asked for a keyboard.\n" +
+    "DOS AND WASMCART KEYBOARD: `keys:['space','w']` (SDL scancode names, or scancode numbers) on 'set' and on each 'sequence' step holds those keys while the step holds, delivered as a real host's keyboard (key down/up events with modifiers, the held mask every frame); a step or set without `keys` releases them, as it releases unnamed buttons. The result says `keyboard:false` when the cart never asked for a keyboard.\n" +
     "'policy': a REACTIVE bot in ONE call, for input that depends on what the cart shows (a range cannot say that): every `every` frames (default 6) the host reads the debug `fields`, calls `script` (JS source of a function (fields, history, t) => ({ports, hold?, stop?, log?, shot?, result?}); an IIFE returning it keeps state in its closure) with the last `delay` looks as `history` (oldest first: a reaction time) and t = {look, frame, frameCount}, and holds the returned ports for `hold` frames (default `every`; no ports = keep holding). Stops on `stopWhen`, on stop:true, or at `maxFrames` (required). Sandboxed (node:vm: no I/O, no clock, no eval; `timeoutMs` a look, default 250); rng() and Math.random are seeded by `seed`, so a run repeats exactly. `shots:{dir, at?:[frames], every?, end?}` writes PNGs. The script may also return pointer:{x, y, left?, right?, id?, active?} (a tap or drag at cart pixels; a pointer-only answer keeps the pads) and commands:[...] (debug commands answered at once, replies in the next look's t.replies). Returns {framesRun, looks, stopped:{reason}, fields, result, logs, shots, pointer, lookResults}. A gate that looped a step and a read per look is one call per run with this.\n" +
     "'sequence' and 'policy' (and frame({op:'step'})) take looks:[{frame, shot?, fields?, commands?:['notes', {shot}, ...]}]: debug commands, screenshots and reads at chosen frames inside the one range, every reply returned in lookResults.\n" +
     "'navigate': walk a menu by advancing on SCREEN CHANGE - `steps:[{button, holdFrames?, maxWaitFrames?, " +
@@ -477,7 +478,7 @@ export function registerInputTools(server, z, sessionKey) {
     "when ITS code polls; re-apply immediately before the consuming frame step and verify via the held-buttons RAM " +
     "byte, not this echo.",
     {
-      op: z.enum(["set", "press", "sequence", "timeline", "policy", "navigate", "layout", "pressKey", "typeText", "joyport", "pointer", "wheel"]).describe("set/hold buttons; press one button; run a sequence; policy = a closed-loop bot run inside the host (a sandboxed JS function picks the pad from debug fields every few frames, for a whole range in ONE call); navigate a menu; get the input layout. WASMCART: pointer (absolute mouse/touch - position the cursor at an exact {x,y} and click; for carts that declare FLAG_POINTER), wheel (scroll delta for the frame). C64-ONLY: pressKey/typeText/joyport."),
+      op: z.enum(["set", "press", "sequence", "timeline", "policy", "navigate", "layout", "pressKey", "typeText", "joyport", "pointer", "wheel"]).describe("set/hold buttons; press one button; run a sequence; policy = a closed-loop bot run inside the host (a sandboxed JS function picks the pad from debug fields every few frames, for a whole range in ONE call); navigate a menu; get the input layout. Pointer supports DOS mouse, WASMCART FLAG_POINTER and DS stylus (bottom screen, x=0..255 y=0..191, left=true to touch, active=false to lift). Wheel scrolls on WASMCART. C64-ONLY: pressKey/typeText/joyport."),
       // pointer (wasmcart absolute cursor)
       x: z.number().int().optional().describe("op=pointer: cursor X in cart pixels."),
       y: z.number().int().optional().describe("op=pointer: cursor Y in cart pixels."),
@@ -506,8 +507,8 @@ export function registerInputTools(server, z, sessionKey) {
       frames: z.number().int().min(1).max(600).default(2).describe("op=press: frames to hold the button. op=pressKey: frames to hold the C64 key (default 4)."),
       port: z.number().int().min(0).max(1).default(0).describe("op=press: which port (default 0)."),
       // sequence
-      steps: z.array(z.any()).optional().describe("op=sequence: [{input:{ports:[...], keys?:['space']}, frames}] (keys: wasmcart only; `keys` may also sit on the step itself). op=navigate: [{button, holdFrames?, maxWaitFrames?, settleFrames?}]. (Two distinct step shapes by op.)"),
-      keys: z.array(z.union([z.string(), z.number().int().min(0).max(255)])).optional().describe("op=set (wasmcart): keyboard keys held from the next frame on, SDL scancode names ('space', 'w', 'return', 'left', 'lshift', 'f1', ...) or USB HID scancode numbers; omitted = no key held. Released by the next set/sequence step that does not name them."),
+      steps: z.array(z.any()).optional().describe("op=sequence: [{input:{ports:[...], keys?:['space']}, frames}] (keys: DOS or wasmcart; `keys` may also sit on the step itself). op=navigate: [{button, holdFrames?, maxWaitFrames?, settleFrames?}]. (Two distinct step shapes by op.)"),
+      keys: z.array(z.union([z.string(), z.number().int().min(0).max(255)])).optional().describe("op=set (DOS or wasmcart): keyboard keys held from the next frame on, SDL scancode names ('space', 'w', 'return', 'left', 'lshift', 'f1', ...) or USB HID scancode numbers; omitted = no key held. Released by the next set/sequence step that does not name them."),
       fields: z.array(z.string()).optional().describe("op=sequence/policy: debug field names (policy: read at EVERY look and handed to the script; also returned at the end). op=sequence: debug field names (wasm({op:'debugState'}) names, e.g. ['cue.arrow', 'game.done']) read from the cart after the last frame run, returned as `fields:{name: value}` (a number, an array, or a bytes field's text). One request per decision for a bot: the step and the look together."),
       stopWhen: z.object({ field: z.string(), equals: z.any().optional(), atLeast: z.number().optional(), atMost: z.number().optional(), index: z.number().int().min(0).optional(), every: z.number().int().min(1).optional() }).optional().describe("op=sequence/policy: end the sequence (or the policy run) as soon as a debug field meets the condition ({field:'game.done', equals:1}; or atLeast / atMost; `index` picks an element of an array field; `every` = frames between checks, default 1). The result's `stopped` is {field, value, step, frameCount} or false, and framesRun counts the frames actually run."),
       commands: z.array(z.string()).optional().describe("op=policy: debug commands posted at EVERY look before the script runs, each answered before the next (one frame each, counted in framesRun and commandFrames and taken from the hold, so looks keep their cadence); each reply is the script's field 'cmd:<text>' (e.g. commands:['pirates_ai 0'] -> fields['cmd:pirates_ai 0'].yaw)."),
@@ -532,6 +533,7 @@ export function registerInputTools(server, z, sessionKey) {
     safeTool(async (args) => {
       switch (args.op) {
         case "set": {
+          if (!args.ports && args.keys && getHost(sessionKey)?.status?.platform === "dos") args.ports = [{}];
           if (!args.ports) throw new Error("input({op:'set'}): `ports` is required.");
           return attachObserverFrame(jsonContent(inputSetCore(args, sessionKey)), getHost(sessionKey), "input set");
         }

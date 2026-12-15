@@ -1,6 +1,31 @@
 # DOS game development with romdev
 
-Start with `examples({op:"fork", example:"dos/default", name:"Skywire", path:"/absolute/game"})`, edit main.asm and call `build({output:"run",platform:"dos",path:"/absolute/game",frames:30})`. Use romdev's input, frame and audio tools to check your changes. The installed plugin supplies NASM and DOSBox-SVN.
+Start with `examples({op:"fork", example:"dos/default", name:"Skywire", path:"/absolute/game"})`, edit main.asm and call `build({output:"run",platform:"dos",path:"/absolute/game",frames:30})`. Use romdev's input, frame and audio tools to check your changes. The installed plugin supplies NASM, Smaller C and DOSBox-SVN.
+
+## Freestanding 16-bit C
+
+```js
+examples({op:"fork",example:"dos/comet",name:"Comet",path:"/absolute/comet"})
+build({output:"run",platform:"dos",path:"/absolute/comet",frames:40})
+input({op:"sequence",steps:[{keys:["d"],frames:5},{keys:[],frames:5}]})
+cpu({op:"read"})
+```
+
+Use main.c or pass `language:"c"` for inline code. Include dos.h from the starter for VGA, BIOS key polling, mouse and PC speaker helpers. The built-in Smaller C preprocessor handles simple includes and object macros. The compiler emits NASM assembly for one translation unit, with near pointers and 16-bit int. Start at `int main(void)`. The provided startup returns to DOS after main. No C standard library is linked. Keep all code and data within one 64 KiB segment and leave stack space. The fill helper needs positive rectangle dimensions inside the 320×200 screen.
+
+## Running existing DOS programs
+
+```js
+loadMedia({platform:"dos",path:"/absolute/demo.com",dosFiles:{"DATA/TILES.BIN":"/absolute/tiles.bin"}})
+input({op:"pointer",x:100,y:330,left:true})
+frame({op:"step",frames:5})
+input({op:"pointer",x:100,y:330})
+```
+
+Each load stages GAME.COM or GAME.EXE and up to 256 explicit companion files totaling 32 MiB. Use absolute host paths and guest 8.3 names separated by forward slashes. Reissue loadMedia with the same files to reboot. Writes stay in memory. Pointer coordinates use the romdev framebuffer dimensions (typically 640×400), with left and right buttons. For keyboard chords use `input({op:"set",ports:[{}],keys:["lshift","a"]})`. Release with an empty keys array. The common PC keys including function keys F1–F12 and the numeric keypad are wired. The controller and keyboard merge their held keys.
+
+The CPU readout includes 32-bit general registers, EIP, EFLAGS and segment selectors. pc is the linear address CS_BASE + EIP. It can point into a DOS or BIOS handler between frames. No breakpoint, disassembler or protected-mode page translation is supplied.
+
 
 ## Building a project folder
 
@@ -12,17 +37,17 @@ build({output:"run", platform:"dos", path:"/absolute/aurora", frames:90})
 build({output:"rom", platform:"dos", path:"/absolute/aurora", outputPath:"/absolute/aurora.com"})
 ```
 
-By default NASM assembles main.asm. Set `entry:"src/start.asm"` to select a different source. Write include paths relative to the project root, even in nested files. Use forward slashes and match capitalization. The builder stages the following inputs in a private filesystem for each invocation.
+By default the plugin builds main.asm or main.c. If both exist specify entry. Set `entry:"src/start.asm"` to select a different source. Write include paths relative to the project root, even in nested files. Use forward slashes and match capitalization. The builder stages the following inputs in a private filesystem for each invocation.
 
-- NASM text files with .asm, .inc, .nasm, .mac or .s extensions for `%include "vga/dac.inc"`.
+- Text files with .c, .h, .asm, .inc, .nasm, .mac or .s extensions for `%include "vga/dac.inc"`.
 - Binary .bin, .pal, .raw and .dat files, plus other non-source files in assets/, for `incbin "assets/wave.bin"`.
 - For an inline source, supply `asmIncludes` or `includes` with text values and `binaryIncludes` with base64 values. File paths can also be passed through `asmIncludePaths` and `binaryIncludePaths`.
 
-Use `exclude` globs to skip unwanted files. Symlinks, hidden files, build/, dist/ and node_modules/ are ignored. Inputs are limited to 256 files totaling 4 MiB. A .COM image has a ceiling of 65,280 bytes before accounting for the stack. Assets are embedded at assembly time. Games that open separate files after startup still need additional drive support.
+Use `exclude` globs to skip unwanted files. Symlinks, hidden files, build/, dist/ and node_modules/ are ignored. Inputs are limited to 256 files totaling 4 MiB. A .COM image has a ceiling of 65,280 bytes before accounting for the stack. Assets are embedded at assembly time. For runtime data files, export a COM and use loadMedia with dosFiles.
 
 ## Program layout
 
-Start the entry file with `bits 16` and `org 100h`. The flat .COM image starts at offset 256 after DOS's Program Segment Prefix. CS, DS, ES and SS initially share a segment. Leave space for the stack below offset 65536. For standalone executable tests supply `loadMedia` a .com or .exe path. For base64 include `virtualName:"game.com"`. Each launch stages a single program in a fresh virtual C drive.
+Start the entry file with `bits 16` and `org 100h`. The flat .COM image starts at offset 256 after DOS's Program Segment Prefix. CS, DS, ES and SS initially share a segment. Leave space for the stack below offset 65536. For standalone executable tests supply `loadMedia` a .com or .exe path. Base64 defaults to COM. Specify `virtualName:"game.exe"` for EXE. Each launch uses a fresh virtual C drive.
 
 ## Display and sound
 

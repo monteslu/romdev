@@ -195,6 +195,7 @@ export const PLATFORM_VIRTUAL_EXT = {
   gbc:        ".gbc",
   gba:        ".gba",
   c64:        ".prg",
+  dos:        ".com",
   lynx:       ".lnx",
   atari2600:  ".a26",
   atari7800:  ".a78",
@@ -1290,7 +1291,37 @@ export class LibretroHost {
 
   /** @param {import("./types.js").FrameInput} input */
   setInput(input) {
+    if (input.pointer && this.status.platform === "nds") {
+      const { x, y, id = 0, active = true, left = true } = input.pointer;
+      if (id !== 0 || !Number.isInteger(x) || !Number.isInteger(y) || x < 0 || x >= 256 || y < 0 || y >= 192) {
+        throw Error("DS stylus expects slot 0 and bottom-screen coordinates (0..255, 0..191)");
+      }
+      // Libretro absolute pointer uses signed coordinates over both stacked screens.
+      this.state.stylus = [x * 256 + 128 - 32768, Math.floor((y + 0.5) * 65536 / 384), Number(active && left)];
+      if (!input.ports) return;
+    }
     const platform = this.status.platform ?? undefined;
+    if (platform === "dos" && this.mod?._romdev_dos_keyboard) {
+      if (input.pointer) {
+        const { id = 0, x, y, left, right, active = true } = input.pointer;
+        if (id !== 0 || !Number.isFinite(x) || !Number.isFinite(y)) throw new Error("DOS requires mouse id 0 and numeric framebuffer coordinates");
+        const unit = (v, length) => Math.max(0, Math.min(1, v / Math.max(length - 1, 1)));
+        this.mod._romdev_dos_pointer(unit(x, this.status.fbWidth), unit(y, this.status.fbHeight),
+          active ? ((left ? 1 : 0) | (right ? 2 : 0)) : 0);
+        if (!input.ports && !input.keys) return;
+      }
+      const codes = input.keys ?? [];
+      for (const code of codes) {
+        if (!Number.isInteger(code) || !((code >= 4 && code <= 100) || [224,225,226,228,229,230].includes(code))) {
+          throw new Error(`DOS keyboard does not support HID scancode ${code}`);
+        }
+      }
+      const ptr = this.mod._romdev_dos_keyboard();
+      const keys = this.mod.HEAPU8.subarray(ptr,ptr+256);
+      keys.fill(0);
+      for (const code of codes) keys[code] = 1;
+      if (!input.ports) input = {...input,ports:[]};
+    }
     // C64: route the keyboard-mapped controller buttons (Space/Run-Stop/Return/
     // F1-F7) to the key matrix so a CONTROLLER alone can play - the
     // Batocera/RetroDeck model. The joystick bits (d-pad + Fire) still flow to

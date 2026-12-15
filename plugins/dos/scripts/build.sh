@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Rebuild the two runtime payloads with emsdk 4.0.18. No native DOS tools.
+# Rebuild the three runtime payloads with emsdk 4.0.18. No native DOS tools.
 set -euo pipefail
 BASE="$(cd "$(dirname "$0")/.." && pwd)"
 ROOT="$(cd "$BASE/../.." && pwd)"
@@ -21,6 +21,7 @@ fetch https://codeload.github.com/libretro/libretro-common/tar.gz/fa8a1b572a444f
   6803ff96bada0ba968cd5d9f417a217ebeca527a0e8b849145a2183ad779faff "$WORK/dosbox/libretro/deps/common"
 cd "$WORK/dosbox/libretro"
 cp "$ROOT/packages/romdevtools/scripts/patches/libco-wasm/libco-wasm.c" deps/common/libco/libco.c
+cp "$BASE/scripts/patches/romdev-dos.h" .
 patch -p1 < "$BASE/scripts/patches/romdev.patch"
 EMCC_CFLAGS="-O1 -sDISABLE_EXCEPTION_CATCHING=1 -Wno-register -Wno-narrowing" \
   make -j"$EMCC_CORES" platform=emscripten WITH_IPX=0 CC=emcc CXX=em++ AR=emar
@@ -32,3 +33,8 @@ cd "$WORK/nasm"
 emconfigure ./configure --host=wasm32-unknown-emscripten
 emmake make -j"$EMCC_CORES" asm/nasm.o libnasm.a CFLAGS=-O1
 bash "$BASE/scripts/link-nasm.sh"
+
+fetch https://codeload.github.com/alexfru/SmallerC/tar.gz/1865d79ce7a5ad3f8a9515a571437cee084b8b1d \
+  b5df9bad7fdb2de917efd1053f5488741021292a7c9cbde4ec02afc377d4a374 "$WORK/smallerc"
+cd "$WORK/smallerc"
+bash "$BASE/scripts/link-smallerc.sh"

@@ -42,6 +42,8 @@ export function build({ source }) {
 }
 ```
 
+A plugin can declare `additionalLanguages` alongside its default `language`. A starter may select one with its own `language` field. DOS plugins exposing the register snapshot ABI can declare `cpuState:"dos-x86"`.
+
 A builder can be async. Handle `sources` for multiple input files and return a nonempty Uint8Array on success. Omit `readProject(dir, options)` to use the standard project reader. The fork operation renames the entry point to main with its source extension. Optional template `runtime` entries such as `{"src":"lib/data.dat","dst":"assets/data.dat"}` copy files from the platform guide directory into the project.
 
 Run `npm pack --ignore-scripts --json` in the package directory. Put the resulting absolute archive path and integrity value into a trusted catalog like this one. Match the package name and version exactly. Omit `archive` to fetch the pinned release from the public npm registry.
@@ -75,3 +77,11 @@ The experimental `proxied` option is for cores with the romdev pthread shim, har
 Downloads are capped at 512 MiB compressed, 1 GiB expanded and 32,768 archive entries. Only regular files and directories under the npm package root are accepted.
 
 The server supervises plugin host runners from the first request, with a default RSS threshold of 1,536 MiB. Set `ROMDEV_PLUGIN_MAX_RSS_MB` to tune it. The general worker and combined pool thresholds still apply. This is sampled process monitoring. It can overshoot between samples and excludes compiler subprocesses. Use a separate OS memory limit for unverified builds or direct host tests.
+
+## Checking preview packages
+
+Set `ROMDEV_PLUGIN_CATALOG` to the absolute path of an approved local catalog with archive paths. From the repository root run `node plugins/check-previews.mjs`. The check uses a temporary cache, disables registry downloads, lists starters before installation, and forks and builds each one through the tool registry. On a worker with the DS preview, add `--play-nds` to verify bottom-screen touch and D-pad control after release.
+
+The builder receives an optional second argument with `makeArmGccTools(env, cpu)` for reusing the installed ARM compiler. The DS preview uses it for ARM7TDMI and ARM946E-S builds.
+
+If your operator catalog changes, refresh saved skills from the restarted server. The skill status check compares the live system list even when the version stays the same.

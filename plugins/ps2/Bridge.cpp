@@ -1,10 +1,10 @@
-// Experimental single-threaded Play! adapter. Reads a fixed PSMCT32 test
-// framebuffer from GS memory. GSH_Null handles transfers, not 3D drawing.
+// Single-threaded Play! adapter for PSMCT32 transfers and GS primitives.
 #include "Ps2VmJs.h"
-#include "gs/GSH_Null.h"
+#include "SoftwareGs.h"
+#include "SpuMailbox.h"
+#include "PS2VM_Preferences.h"
 #include "iop/Iop_PadMan.h"
 #include "iop/IopBios.h"
-#include "gs/GsPixelFormats.h"
 #include "ui_libretro/PH_Libretro_Input.h"
 #include "ui_libretro/ext/libretro.h"
 #include <fstream>
@@ -21,8 +21,8 @@ retro_input_state_t g_input_state_cb;
 bool libretro_supports_bitmasks = false;
 std::map<int, int> g_ds2_to_retro_btn_map;
 static CPs2VmJs* vm;
-static constexpr unsigned width = 128, height = 96;
-static uint32_t pixels[width * height];
+static SpuMailbox mailbox;
+static uint32_t pixels[320 * 240];
 
 class SpuOutput : public CSoundHandler {
 public:
@@ -45,7 +45,8 @@ void retro_get_system_info(retro_system_info* i) {
   *i = {"Play! EE probe", "1", "elf", false, false};
 }
 void retro_get_system_av_info(retro_system_av_info* i) {
-  *i = {{width, height, width, height, 4.f/3}, {59.94, 44100}};
+  const auto width = vm ? static_cast<SoftwareGs*>(vm->GetGSHandler())->width : 128u;
+  *i = {{width, width*3/4, 320, 240, 4.f/3}, {59.94, 44100}};
 }
 void retro_init() {
   const int buttons[] = { RETRO_DEVICE_ID_JOYPAD_UP, RETRO_DEVICE_ID_JOYPAD_DOWN,
@@ -64,7 +65,9 @@ static bool boot() {
   retro_unload_game();
   try {
     vm = new CPs2VmJs();
-    vm->BootLocal("/probe.elf", CGSH_Null::GetFactoryFunction(),
+    mailbox = {};
+    CAppConfig::GetInstance().SetPreferenceInteger(PREF_AUDIO_SPUBLOCKCOUNT, 8);
+    vm->BootLocal("/probe.elf", [] { return new SoftwareGs(); },
       CPH_Libretro_Input::GetFactoryFunction(), [] { return new SpuOutput(); });
     // The guest has no PS2SDK startup. Pre-open pad 0 in its reserved
     // 128-byte PADMAN area using the same RPC that libpad would send.
@@ -109,8 +112,16 @@ bool retro_load_game(const retro_game_info* info) {
 void retro_run() {
   if(!vm) return;
   static_cast<CPH_Libretro_Input*>(vm->GetPadHandler())->UpdateInputState();
+  auto* gs = static_cast<SoftwareGs*>(vm->GetGSHandler());
+  unsigned previous = gs->width;
   vm->StepFrame();
-  CGsPixelFormats::CPixelIndexorPSMCT32 fb(vm->GetGSHandler()->GetRam(), 0, width / 64);
+  mailbox.update(*vm);
+  const unsigned width = gs->width, height = gs->height();
+  if (width != previous) {
+    retro_game_geometry geometry{width, height, 320, 240, 4.f/3};
+    environment(RETRO_ENVIRONMENT_SET_GEOMETRY, &geometry);
+  }
+  CGsPixelFormats::CPixelIndexorPSMCT32 fb(gs->GetRam(), 0, width / 64);
   for(unsigned y = 0; y < height; ++y) for(unsigned x = 0; x < width; ++x) {
     uint32_t p = fb.GetPixel(x, y);
     pixels[y * width + x] = ((p & 255) << 16) | (p & 0xff00) | ((p >> 16) & 255);

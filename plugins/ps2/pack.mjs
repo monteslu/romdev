@@ -9,7 +9,7 @@ const here = fileURLToPath(new URL(".", import.meta.url));
 const packages = path.resolve(here, "../../packages");
 const compiler = path.dirname(fileURLToPath(import.meta.resolve("romdev-toolchain-mips-gcc")));
 const stage = await mkdtemp(path.join(work, "stage-"));
-const pkg = { name: "romdev-ps2-probe", version: "0.2.0", type: "module", private: true,
+const pkg = { name: "romdev-ps2-probe", version: "0.3.0", type: "module", private: true,
   romdev: { api: 1, platform: "ps2" } };
 async function copy(src, dest) {
   const target = path.join(stage, dest);
@@ -39,13 +39,13 @@ try {
   }
   const [out] = JSON.parse(execFileSync("npm", ["pack", "--json", "--ignore-scripts",
     "--pack-destination", work], { cwd: stage, encoding: "utf8" }));
-  const entry = { ...pkg.romdev, displayName: "PS2 experimental EE framebuffer",
+  const entry = { ...pkg.romdev, displayName: "PS2 experimental GS and SPU2",
     pkg: pkg.name, version: pkg.version, archive: path.join(work, out.filename),
     integrity: out.integrity, coreName: "playprobe", language: "c", extension: ".elf",
     toolchain: "ee-probe",
     templates: {
       default: { main: "orbit.c", describe: "Orbit Run. Steer between rocks and collect gold." },
-      prism: { main: "prism.c", describe: "Prism Relay. Pilot a 3D racer through twelve rotating hoops." },
+      prism: { main: "prism.c", describe: "Prism Relay. Pilot a 3D racer through twelve rotating hoops with GS textures and SPU2 music." },
     },
   };
   await writeFile(path.join(work, "ps2-catalog.json"), JSON.stringify([entry], null, 2));

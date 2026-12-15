@@ -21,7 +21,7 @@ fetch Play/deps/Dependencies/xxHash Cyan4973/xxHash e626a72bc2321cd320e953a0ccf1
 fetch Play/deps/Dependencies/zlib madler/zlib 5a82f71ed1dfc0bec044d9702463dbdf84ea3b71
 fetch Play/deps/Dependencies/zstd facebook/zstd f8745da6ff1ad1e7bab384bd1f9d742439278e99
 node "$here/prepare.mjs" Play
-cp "$here/Bridge.cpp" Play/Source/ui_js/
+cp "$here/Bridge.cpp" "$here/SoftwareGs.h" "$here/SpuMailbox.h" Play/Source/ui_js/
 export EMCC_CORES=${EMCC_CORES:-2}
 emcmake cmake -S Play -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
   -DCMAKE_CXX_FLAGS_RELEASE="-O1 -DNDEBUG" -DCMAKE_C_FLAGS_RELEASE="-O1 -DNDEBUG" \

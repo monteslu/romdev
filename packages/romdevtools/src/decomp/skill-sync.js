@@ -19,6 +19,7 @@
 // Plain JS ESM + JSDoc.
 
 import fs from "node:fs";
+import { supportedSystems } from "../mcp/discovery.js";
 import path from "node:path";
 import os from "node:os";
 import { readFile, writeFile, mkdir } from "node:fs/promises";
@@ -76,19 +77,24 @@ export async function skillStatus(server) {
   const undocumentedOps = (server.ops ?? []).filter((op) => !new RegExp(`\\bop\\s*:\\s*['"]?${op}\\b`, "i").test(installed.text ?? "")
     && !new RegExp(`\\b${op}\\b`).test(installed.text ?? ""));
 
+  // Operator catalogs can change between restarts without a server upgrade.
+  // Compare the rendered index so incidental mentions in tool examples cannot
+  // hide a missing plugin or advertise a plugin the server no longer has.
+  const systemsChanged = !installed.text.includes(supportedSystems());
   const versionDrift = installed.version && installed.version !== server.version;
-  const stale = versionDrift || missing.length > 0 || undocumentedOps.length > 0;
+  const stale = versionDrift || systemsChanged || missing.length > 0 || undocumentedOps.length > 0;
 
   return {
     installed: true, path: installed.path,
     skillVersion: installed.version, serverVersion: server.version,
-    versionDrift, undocumentedCapabilities: missing,
+    versionDrift, systemsChanged, undocumentedCapabilities: missing,
     ...(undocumentedOps.length ? { undocumentedOps } : {}),
     stale,
     ...(stale ? {
       warning: (versionDrift
         ? `The installed romdev skill is version ${installed.version} while this server is ${server.version}`
         : `The installed romdev skill reports the same version as this server (${server.version}) but its CONTENT is behind`)
+        + (systemsChanged ? ", and its supported systems list differs from the live catalog" : "")
         + (missing.length ? `, and it never mentions: ${missing.join(", ")}. An agent following it can correctly conclude romdev does not support them.` : ".")
         + (undocumentedOps.length ? ` It documents none of these ops: ${undocumentedOps.join(", ")}. A matching version number does not mean matching content.` : ""),
       remedy: `decomp({op:'skill', action:'write'}) regenerates it from the LIVE capability manifest. `

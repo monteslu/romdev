@@ -1,11 +1,29 @@
-# Experimental PlayStation 2 EE framebuffer
+# Experimental PlayStation 2 homebrew
 
-Fork `ps2/default` and use the standard romdev build, input and frame tools. In Orbit Run, steer with Left and Right. Collect gold, dodge rocks, and press Cross (libretro B) after losing three lives.
+Fork `ps2/prism` to start with Prism Relay. Use Left and Right to fly through twelve gold hoops. The cyan bar counts successful passes. Three misses end the flight. Press Cross (libretro B) to restart from either outcome.
 
-Fork `ps2/prism` for Prism Relay. Fly through twelve gold hoops with Left and Right. The cyan bar records successful passes. Three misses end the flight. Press Cross (libretro B) to restart from either outcome. The EE projects 3D vertices and fills flat-shaded triangles in software. Geometry stays in front of the camera, and far objects are drawn first. General meshes would also need clipping and depth tests.
+Fork `ps2/default` for the simpler, silent Orbit Run. Steer with Left and Right, collect gold, dodge rocks and press Cross after losing three lives.
 
-This experiment runs one freestanding C translation unit on Play!'s R5900 CPU. It uses little-endian EABI, 64-bit registers, 32-bit long and single precision. Startup sets the stack and calls main. There is no libc, PS2SDK startup or disc support. Use a fresh load to start from cleared memory.
+Use romdev's build, input and frame tools. This plugin builds one freestanding C translation unit for Play!'s R5900 CPU with little-endian EABI, 64-bit registers, 32-bit long and single precision. Startup sets the stack and calls main. There is no libc or PS2SDK startup. Only load trusted test ELFs built for this setup. Use a fresh load to clear memory.
 
-The guest writes a 128×96 image via the GIF FIFO. The host reads PSMCT32 GS RAM at base zero and stride 128 on vertical blank. Only memory transfers are visible. GS triangle drawing and texture sampling require a different graphics backend. The host opens PADMAN port 0 at EE address 0x200100. Read the active-low digital bytes at 0x20014a and 0x20014b. Orbit Run exposes its frame tick and player X at 0x200000 and 0x200004. Prism Relay uses the same addresses for tick and player X plus 32. Its score and remaining shields are at 0x200008 and 0x20000c.
+## Video
 
-Only load trusted test ELFs built for this setup. Save states and general PS2 compatibility are unavailable. Both examples are silent.
+Orbit Run uploads a 128×96 image through the GIF FIFO. Prism Relay uploads a 64×64 texture once, projects 3D vertices on the EE and issues GS register writes through GIF packed A+D packets. Its setup, upload, shaded and roadway functions demonstrate the supported commands.
+
+Play! decodes GIF packets. The plugin's software GS backend draws into the same GS RAM used for transfers. It reads PSMCT32 at base zero on vertical blank. The initial width is 128. Drawing with FRAME_1.FBW of 2 or 5 selects 128×96 or 320×240 respectively. Keep FBMSK zero. Set PRMODECONT to 1, SCISSOR_1 and XYOFFSET_1 before drawing. Supply RGBAQ and XYZ2 using 12.4 fixed-point screen coordinates.
+
+Use context 1, solid sprites or independent triangles. Triangles support flat or Gouraud color and optional PSMCT32 textures with fixed 10.4 UV, nearest repeat sampling and RGB modulation. Use 128 in each RGB channel for neutral texture color. Draw far objects first and keep Z positive. Subdivide large surfaces to reduce affine texture distortion. Depth tests, perspective-correct mapping, fog, blending, textured sprites and general GS support are unavailable.
+
+## Input and state
+
+The bridge opens PADMAN port 0 at EE address 0x200100. Read the active-low digital bytes at 0x20014a and 0x20014b. Both starters expose their frame tick and player X at 0x200000 and 0x200004. Prism adds 32 to X and exposes its score and shields at 0x200008 and 0x20000c.
+
+## Sound
+
+Prism Relay controls four voices through a plugin-specific high-level IOP service. Play!'s SPU2 decodes ADPCM, changes pitch, applies ADSR and mixes stereo. The bridge checks a volatile array of 32-bit EE words at 0x200200 once per vertical blank.
+
+- Initialize words 20–35 with one 16-byte ADPCM block per voice. Each block loops its 28 samples. The service copies these blocks once per load and forces the loop flags.
+- For voice i from 0 to 3, start at word 4 + 4i. Write 14-bit pitch, packed volume (14-bit left in the low half and right in the high half), packed ADSR1 and ADSR2, then a reserved word.
+- Write 0x32555053 to word 0 when ready. Words 1 and 2 request key-on and key-off via one bit per voice. The service clears both after consuming them. Word 3 is reserved.
+
+This mailbox is specific to the plugin. Real consoles need an IOP driver. Save states, discs and general PS2 compatibility are unavailable.

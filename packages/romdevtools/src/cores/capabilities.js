@@ -417,13 +417,13 @@ export const CAPABILITIES = {
 
 // New libretro targets start with portable operations. Avoid promising
 // register decoding or architecture-specific tooling that is not wired up.
-for (const { platform } of plugins) {
+for (const { platform, cpuState } of plugins) {
   if (platform in CAPABILITIES) throw new Error(`Reserved plugin platform '${platform}'`);
   CAPABILITIES[platform] = {
-    tier: "plugin", cpuFamily: "unknown", cpus: { main: "unknown", secondary: [] },
+    tier: "plugin", cpuFamily: cpuState ? "x86" : "unknown", cpus: { main: cpuState ? "x86" : "unknown", secondary: [] },
     renderingKind: "framebuffer", introspection: "shallow",
     audioChips: [], memoryRegions: [...GENERIC_REGIONS],
-    ops: Object.fromEntries(OP_KEYS.map(op => [op, ["build", "run", "screenshot"].includes(op)])),
+    ops: Object.fromEntries(OP_KEYS.map(op => [op, ["build", "run", "screenshot"].includes(op) || (op === "cpuState" && !!cpuState)])),
   };
 }
 

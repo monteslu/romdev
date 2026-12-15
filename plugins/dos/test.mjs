@@ -45,7 +45,16 @@ test("project bounds, explicit entry, ignore rules and symlink isolation", async
   await assert.rejects(readProject(root,{entry}),/exceed/);
 });
 
-test("cold install, fork, assemble, run, input, PC speaker and ROM reload", async t => {
+test("Smaller C emits a COM entry and surfaces compiler errors",async () => {
+  const ok = await build({language:"c",source:"int main(void) { return 7; }"});
+  assert.ok(ok.ok,ok.log);
+  assert.deepEqual([...ok.binary.slice(0,2)],[0xfc,0xe8]);
+  const bad = await build({language:"c",source:"int main(void) { return ; bad }"});
+  assert.equal(bad.ok,false);
+  assert.ok(bad.log.length);
+});
+
+test("cold install, ASM and C examples, keyboard, mouse, registers and companion files", async t => {
   const root = await mkdtemp(path.join(import.meta.dirname,"build.test-"));
   t.after(() => rm(root,{recursive:true,force:true}));
   process.env.ROMDEV_PLUGIN_DIR = path.join(root,"cache");
@@ -122,6 +131,75 @@ test("cold install, fork, assemble, run, input, PC speaker and ROM reload", asyn
     const paused = aurora.screenshotRgba().rgba;
     aurora.stepFrames(8);
     assert.deepEqual(paused,aurora.screenshotRgba().rgba);
+    assert.equal((await call("platform",{op:"capabilities",platform})).ops.cpuState,true);
+    const languages = (await status()).languages.languages.map(x => x.language);
+    assert.deepEqual(languages,["asm","c"]);
+    const comet = path.join(root,"comet");
+    await call("examples",{op:"fork",example:"dos/comet",name:"Comet",path:comet});
+    const built = await call("build",{output:"rom",platform,path:comet,outputPath:path.join(root,"comet.com")});
+    assert.ok(built.ok,built.log);
+    await call("build",{output:"run",platform,path:comet,frames:40});
+    const game = getHost(key);
+    const wing = () => {
+      const {width,height,rgba} = game.screenshotRgba();
+      for(let x=0;x<width;x++) {
+        const i=(Math.floor(172*height/200)*width+x)*4;
+        if(rgba[i]>225 && rgba[i+1]<130 && rgba[i+2]>210) return x;
+      }
+      throw new Error("Comet ship missing");
+    };
+    const start = wing();
+    const keys = await call("input",{op:"set",keys:["lshift","b"]});
+    assert.equal(keys.keyboard,true);
+    await call("input",{op:"set",keys:[]});
+    const state = await call("cpu",{op:"read"});
+    assert.equal(state.pc,state.registers.CS_BASE + state.registers.EIP);
+    assert.equal(typeof state.flags.IF,"boolean");
+    await call("input",{op:"sequence",steps:[{keys:["d"],frames:4},{keys:[],frames:4}]});
+    assert.ok(wing()>start);
+    await call("input",{op:"pointer",x:100,y:330,left:true});
+    game.stepFrames(5);
+    assert.ok(wing()<start);
+    await call("input",{op:"pointer",x:100,y:330});
+    await assert.rejects(call("input",{op:"set",ports:[{}],keys:["f24"]}),/scancode/);
+    // Open a companion file through DOS, paint the screen with its byte
+    // and leave the result on screen until the next cold boot.
+    const payload = await build({source:`bits 16
+org 100h
+mov ax,13h
+int 10h
+mov ax,3d00h
+mov dx,name
+int 21h
+jc paint
+mov bx,ax
+mov ah,3fh
+mov cx,1
+mov dx,color
+int 21h
+paint:
+mov ax,0a000h
+mov es,ax
+xor di,di
+mov al,[color]
+mov cx,64000
+rep stosb
+jmp $
+name db 'DATA',92,'COLOR.BIN',0
+color db 1`});
+    const com = path.join(root,"loader.com");
+    const file = path.join(root,"color.bin");
+    await writeFile(com,payload.binary);
+    await writeFile(file,Buffer.from([4]));
+    const run = dosFiles => call("loadMedia",{platform,path:com,dosFiles});
+    await run({"DATA/color.bin":file});
+    getHost(key).stepFrames(25);
+    assert.deepEqual([...getHost(key).screenshotRgba().rgba.slice(0,3)],[170,0,0]);
+    await call("loadMedia",{platform,base64:Buffer.from(payload.binary).toString("base64")});
+    getHost(key).stepFrames(25);
+    assert.deepEqual([...getHost(key).screenshotRgba().rgba.slice(0,3)],[0,0,170]);
+    await assert.rejects(run({"../x":file}),/8.3/);
+    await assert.rejects(run({"DATA.BIN":file,"data.bin":file}),/collision/);
   } finally {
     clearHost(key);
   }

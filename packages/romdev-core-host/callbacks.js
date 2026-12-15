@@ -251,6 +251,7 @@ export function registerCallbacks(args) {
   mod._retro_set_input_poll(inputPollCb);
 
   const inputStateCb = mod.addFunction((port, device, idx, id) => {
+    if (device === 6) return port === 0 && idx === 0 ? state.stylus?.[id] ?? 0 : 0;
     // device 3 = RETRO_DEVICE_KEYBOARD - id is the libretro keycode
     if (device === 3) {
       return state.keysDown.has(id) ? 1 : 0;

@@ -439,6 +439,8 @@ export const MemoryRegionToRetro = {
 /**
  * @typedef {Object} FrameInput
  * @property {PortInput[]} ports
+ * @property {number[]} [keys] DOS held keyboard HID usages
+ * @property {{x:number,y:number,id?:number,left?:boolean,right?:boolean,active?:boolean}} [pointer] DOS mouse
  */
 
 /**

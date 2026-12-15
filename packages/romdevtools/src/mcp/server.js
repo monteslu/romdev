@@ -632,6 +632,7 @@ async function main() {
         const { CAPABILITIES } = await import("../cores/capabilities.js");
         const st = await SK.skillStatus({ version: PKG_VERSION, platforms: Object.keys(CAPABILITIES), hasDecomp: true });
         if (st.stale) log.info(`romdev: WARNING - the installed client skill is v${st.skillVersion} against server v${st.serverVersion}`
+          + (st.systemsChanged ? "; its supported systems list differs from the live catalog" : "")
           + (st.undocumentedCapabilities?.length ? `; it never mentions ${st.undocumentedCapabilities.join(", ")}` : "")
           + `. Regenerate with decomp({op:'skill', action:'write'}).`);
       } catch { /* the skill check must never affect startup */ }

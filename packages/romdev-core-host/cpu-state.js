@@ -369,6 +369,15 @@ function gbaTiming(host) {
 }
 
 export function getCPUState(host, platform, cpu = "main") {
+  if (platform === "dos" && cpu === "main" && host.mod?._romdev_dos_regs) {
+    const base = host.mod._romdev_dos_regs() >>> 2;
+    const words = host.mod.HEAPU32.subarray(base,base+17);
+    const names = ["EAX","ECX","EDX","EBX","ESP","EBP","ESI","EDI","EIP","EFLAGS","ES","CS","SS","DS","FS","GS","CS_BASE"];
+    const registers = Object.fromEntries(names.map((name,i) => [name,words[i]]));
+    const bits = {CF:0,PF:2,AF:4,ZF:6,SF:7,TF:8,IF:9,DF:10,OF:11};
+    const flags = Object.fromEntries(Object.entries(bits).map(([name,bit]) => [name,!!(registers.EFLAGS & (1 << bit))]));
+    return {pc:(registers.CS_BASE + registers.EIP) >>> 0, registers, flags};
+  }
   if (platform === "n64" || platform === "ps1") {
     return decodeMips(host.getMipsRegs?.());
   }
