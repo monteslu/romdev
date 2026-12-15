@@ -26,6 +26,7 @@ upstream versions are pinned in `packages/romdevtools/scripts/versions.json` in
 the romdev repo, and the repo's `NOTICE` has the full third-party inventory.
 
 **Built by:** `packages/romdevtools/scripts/build-sdcc.sh` and
-`build-z80-binutils-wasm.sh` (no patches). See
+`build-z80-binutils-wasm.sh`. The `sdcc-sdasgb-32bit-addresses.patch` patch lets
+sdasgb address all 512 MBC5 banks. See
 [BUILD_MAP.md](https://github.com/monteslu/romdev/blob/main/packages/romdevtools/scripts/BUILD_MAP.md)
 for the recipe-to-package map.
