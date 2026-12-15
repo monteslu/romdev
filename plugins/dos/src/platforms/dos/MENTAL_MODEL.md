@@ -1,6 +1,6 @@
 # DOS game development with romdev
 
-Start with `examples({op:"fork", example:"dos/default", name:"Skywire", path:"/absolute/game"})`, edit main.asm and call `build({output:"run",platform:"dos",path:"/absolute/game",frames:30})`. Use romdev's input, frame and audio tools to check your changes. The installed plugin supplies NASM, Smaller C and DOSBox-SVN.
+Choose the starter by language before editing. For **C**, fork `dos/comet`. It includes `main.c` and `dos.h` with VGA, keyboard, mouse and sound helpers. Read the header with `examples({op:"show",example:"dos/comet",file:"dos.h"})`. For **assembly**, fork `dos/default` and edit `main.asm`. If you chose the wrong language, fork into a new directory. The plugin supplies NASM, Smaller C and DOSBox-SVN.
 
 ## Freestanding 16-bit C
 

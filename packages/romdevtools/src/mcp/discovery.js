@@ -1,4 +1,4 @@
-import { pluginFor } from "../plugins/catalog.js";
+import { pluginFor, plugins } from "../plugins/catalog.js";
 // Discoverability is independent of installed payloads. Keep this module free
 // of host/toolchain imports so clients can orient before opening a session.
 import { CORES } from "../cores/registry.js";
@@ -125,6 +125,25 @@ export function searchTasks(query, platform) {
   const tokens = new Set(terms.filter(w => !ignore.has(w)));
   const system = platform ? aliases.get(words(platform).join("")) : systemFromQuery(terms);
   if (platform && !system) throw new Error("Unknown system. See platform({op:'list',slim:true}).");
+  // A named starter header is a stronger signal than incidental words like
+  // "video" or "sound" in a search for the functions declared in that file.
+  const headers = new Set(query.toLowerCase().match(/[a-z0-9_.-]+\.(?:h|inc)\b/g));
+  if (headers.size) {
+    const matches = [];
+    searchHeaders: for (const plugin of plugins) {
+      if (system && plugin.platform !== system) continue;
+      for (const [id, template] of Object.entries(plugin.templates)) {
+        const example = plugin.platform + "/" + id;
+        for (const {dst} of template.runtime ?? []) {
+          if (!headers.has(dst.split("/").at(-1).toLowerCase())) continue;
+          matches.push({ tool:"examples", purpose:`Read ${dst}. Fork ${example} into a new directory to get it with the starter.`,
+            example:{ op:"show", example, file:dst } });
+          if (matches.length === 3) break searchHeaders;
+        }
+      }
+    }
+    if (matches.length) return { matches, hint:"Use the matching starter to get the header and its companion files." };
+  }
   if (system) tokens.add(system);
   const video = ["mp4","movie","video","footage","clip"].some(t => tokens.has(t)) || (tokens.has("gameplay") && tokens.has("record"));
   const audio = tokens.has("audio") || tokens.has("sound");
