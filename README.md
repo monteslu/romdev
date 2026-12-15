@@ -73,6 +73,14 @@ Approved plugins appear in the existing platform and example lists before instal
 
 See the [plugin guide](packages/romdevtools/src/plugins/README.md) for operator approval, offline use and the npm package format.
 
+Three **local previews** have build recipes. Each produces a private archive and a catalog entry. To try several together, combine the JSON arrays in one operator catalog. These targets are experimental and require explicit opt-in.
+
+| Preview | Starter | Current scope |
+| --- | --- | --- |
+| [DOS](plugins/dos/README.md) | Skywire | Single-file NASM .COM games, VGA, PC speaker and controller keys |
+| [PSP](packages/romdevtools/scripts/psp/README.md) | Moving band | Homebrew assembly ELF, GLES framebuffer, Cross input and PCM |
+| [PS2](plugins/ps2/README.md) | Orbit Run | Freestanding C ELF, fixed GS framebuffer and PADMAN input |
+
 ## Examples, sound and docs per platform
 
 All 20 retro platforms have five playable examples covering shooters, platformers, puzzles, sports and racing. Fork a game with `examples({op:'fork', example:'nes/platformer', name, path})` and build that directory with `build({output:'run', platform:'nes', path})`. Use `platform({op:'doc', platform, name:'mental_model'})` for machine-specific guidance and `name:'troubleshooting'` for common pitfalls.
