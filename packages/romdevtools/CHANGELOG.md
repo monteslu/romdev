@@ -4,6 +4,30 @@ All notable changes to `romdevtools`. Dates are release dates.
 (Published as `romdev-mcp` through 0.11.0; renamed to `romdevtools` in 0.13.0 -
 the `romdev-mcp` bin is kept as an alias.)
 
+## 0.162.2 - 2026-12-15
+
+- **Fix: a wasmcart GL cart that changes its resolution while it runs is
+  followed.** A GPU cart may change size at runtime by resizing its frame
+  and writing the size into `wc_info_t` (wasmcart SPEC.md "Resolution
+  changes"). WebGPU carts already worked. On GL the cart's default
+  framebuffer (the cart host's redirect framebuffer) kept the size the cart
+  had at load: a cart that grew drew its larger frame into the old one, so a
+  screenshot was the bottom-left corner of the picture at the old size, and
+  a cart that checks its frame after a change (a cartwheel game's Display
+  resolution setting) found the old frame, went back to the size at load and
+  stopped offering the setting. Now the framebuffer takes the cart's new
+  size between two frames, so the next frame is whole at the new size, and
+  status, screenshots, frame hashes, the playtest window and
+  `frame({op:'timing'})` all see it: one GL load can be timed at several
+  sizes through the game's own setting. A dual cart (`gpu_api` 2) loaded
+  with `wgpu:false` is handled the same way. A GPU cart's size is no longer
+  held to the `fb_ptr` bound (its frame is not there); a side over 8192 is
+  refused with one warning and the previous size kept. This is the
+  behaviour of wasmcart 0.47.2, applied here to the pinned cart host
+  (`src/host/wasmcart-gpu-resize.js`), and it steps aside for a cart host
+  that already has it. Test `wasmcart-gl-runtime-resize` (fixtures
+  `glresize.wasc` and `glresize_dual.wasc`), with two controls.
+
 ## 0.162.1 - 2026-12-14
 
 - **Fix: PS1 programs start.** `romdev-core-beetle-psx-hw` 0.3.3 is built
