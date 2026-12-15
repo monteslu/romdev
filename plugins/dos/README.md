@@ -2,6 +2,8 @@
 
 Skywire is a VGA arcade game assembled with NASM and played in DOSBox-SVN. Move with Left and Right, catch cyan energy cells to fill the top bar and avoid red plasma. Missing a cell costs one point. Reach 20 points to win. Press A to restart after winning or losing. Select exits to DOS.
 
+The second starter, Aurora, shows how to split a project across files. Fork `dos/plasma` to get a NASM entry point, reusable VGA routines and a binary waveform. Left and Right choose the direction. A toggles pause.
+
 This package works with romdev's API 1 plugin catalog. It lives outside npm workspaces to keep the optional runtimes out of the default installation. A game author needs only the approved plugin. To build the plugin itself from a romdev checkout, use a Linux shell with emsdk 4.0.18 activated, Node 24, GNU make, patch, curl and tar.
 
 ```sh
@@ -13,7 +15,7 @@ node scripts/catalog.mjs "$HOME/.romdev/local-dos"
 
 Start romdev with ROMDEV_PLUGIN_CATALOG pointing to the printed JSON path. If you have an existing operator catalog, add the generated row to it. Review the release and protect its directory before enabling it. The first build, example fork or media load installs the pinned local archive. See [the platform guide](src/platforms/dos/MENTAL_MODEL.md) for commands.
 
-The plugin currently assembles single-file .COM programs. It accepts standalone .COM and .EXE media, stages them in MEMFS and maps controller input to 16 keyboard keys. Only .COM homebrew was exercised. Mouse, full keyboard entry, multi-file games, disk images, persistent drives, save states and x86 debugging are outside this first release. The CPU uses 6000 cycles/ms. The frontend schedules 60 steps per second.
+The plugin assembles one entry point plus project-relative NASM includes and binary assets into a standalone .COM program. It accepts standalone .COM and .EXE media, stages them in MEMFS and maps controller input to 16 keyboard keys. Only .COM homebrew was exercised. Mouse, full keyboard entry, games requiring companion files at runtime, disk images, persistent drives, save states and x86 debugging are outside this first release. The CPU uses 6000 cycles/ms. The frontend schedules 60 steps per second.
 
 ## Source and distribution
 
