@@ -481,7 +481,7 @@ export function registerToolchainTools(server, z, sessionKey) {
             "playtest({}). It returns immediately " +
             "and the window follows your rebuilds, so the emulator stays available to " +
             "all other tools (frame, memory, state, host, ...) " +
-            "while the human plays - frame({op:'screenshot'}) shows the same frame the human sees. " +
+            "while the human plays - frame({op:'screenshot',inline:true}) shows the same frame the human sees. " +
             "Recommended early in any session where a user is watching."
           )
         : null;

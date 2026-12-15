@@ -16,7 +16,7 @@ export const toolSummary = {
   examples: "Start a game here. List by platform, then fork with example, name and absolute path. Use show to inspect source.",
   build: "Compile, assemble and link a ROM. output=run also loads and takes a screenshot",
   loadMedia: "Load a ROM, disk, game or cart in the built-in emulator",
-  frame: "Screenshot PNG, advance frames, record MP4 with audio, verify output or measure timing",
+  frame: "Screenshot PNG or stepAndShot (inline:true or path), advance frames, record MP4 with audio, verify output or measure timing",
   input: "Controller, keyboard, mouse, sequences and reactive bots",
   host: "Play live, pause, resume, reset or unload",
   playtest: "Open a playable window for a human",
@@ -52,7 +52,7 @@ export const toolSummary = {
 };
 
 export const nextActions = {
-  screenshot: 'frame({"op":"screenshot"})',
+  screenshot: 'frame({"op":"screenshot","inline":true})',
   play: 'input({"op":"press","button":"start","frames":2})',
   video: 'frame({"op":"video","frames":480,"path":"/absolute/game.mp4"})',
 };
@@ -74,7 +74,7 @@ export const firstSteps = [
 // Examples use template paths. Search only returns data and never calls a tool.
 const tasks = [
   ["frame", "screenshot screenshots screen shot capture png look at game grab screen see picture snapshot framebuffer preview", {op:"screenshot", path:"/absolute/game.png"}],
-  ["frame", "advance step frames then screenshot stepandshot", {op:"stepAndShot", frames:60}],
+  ["frame", "advance step frames then screenshot stepandshot", {op:"stepAndShot", frames:60, inline:true}],
   ["frame", "record video mp4 footage movie clip gameplay with audio sound recording", {op:"video",frames:480,path:"/absolute/game.mp4"}],
   ["frame", "performance benchmark timing fps", {op:"timing", frames:120}],
   ["recordSession", "timeline sample screenshots memory every interval", {frames:120,sampleEvery:30,outputDir:"/absolute/shots"}],

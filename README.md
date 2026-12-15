@@ -179,7 +179,7 @@ Use the built-in compiler, emulator, debugger and capture tools. Search before w
 ```js
 catalog({op:"search",query:"take a screenshot"})
 catalog({op:"help",tool:"frame",fields:["path","frames"]})
-frame({op:"screenshot"})
+frame({op:"screenshot",inline:true})
 frame({op:"video",frames:480,path:"/absolute/game.mp4"})
 ```
 

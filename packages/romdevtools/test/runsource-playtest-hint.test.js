@@ -52,7 +52,10 @@ test("runSource: first call in a session attaches the playtest hint", { timeout:
   });
   const parsed = parseToolJson(res);
   assert.equal(parsed.ok, true, "build should succeed:\n" + JSON.stringify(parsed, null, 2));
-  assert.match(parsed.nextActions.screenshot, /frame.*screenshot/);
+  const call = parsed.nextActions.screenshot.match(/^frame\((.+)\)$/);
+  assert.ok(call);
+  const shot = await client.callTool({ name: "frame", arguments: JSON.parse(call[1]) });
+  assert.ok(shot.content.some(item => item.type === "image" && item.mimeType === "image/png"));
   assert.match(parsed.nextActions.video, /frame.*video/);
   assert.ok(parsed.hint, "first call must include the playtest hint");
   assert.match(parsed.hint, /playtest/i);

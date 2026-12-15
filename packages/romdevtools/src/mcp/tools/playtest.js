@@ -488,7 +488,7 @@ export function registerPlaytestTools(server, z, sessionKey) {
         fpsOverlay: session.fpsOverlay ?? false,
         ...(matches ? {} : {
           hint: "The active host diverged from the playtest window (a build({output:'run'})/" +
-            "loadMedia swapped it). frame({op:'screenshot'}) now shows the active host, NOT " +
+            "loadMedia swapped it). frame({op:'screenshot',inline:true}) now shows the active host, NOT " +
             "what the human sees. Call playtest({op:'framebuffer'}) to capture the human's window.",
         }),
         // Eviction survivability: where the human's progress auto-saves, and
@@ -521,7 +521,7 @@ export function registerPlaytestTools(server, z, sessionKey) {
         return jsonContent({
           ok: false,
           error: "no playtest window open",
-          hint: "Open one with playtest({op:'open'}), or use frame({op:'screenshot'}) to capture the session's active host.",
+          hint: "Open one with playtest({op:'open'}), or use frame({op:'screenshot',inline:true}) to capture the session's active host.",
         });
       }
       if (!inline && !outPath) {
@@ -604,7 +604,7 @@ export function registerPlaytestTools(server, z, sessionKey) {
   server.tool(
     "playtest",
     "Show the loaded ROM to a HUMAN in a native SDL window, one tool keyed by `op`. For your OWN build-iteration " +
-    "testing use frame({op:'screenshot'}) / build({output:'run'}) instead.\n" +
+    "testing use frame({op:'screenshot',inline:true}) / build({output:'run'}) instead.\n" +
     "• op:'open' (default) - open (or reuse this session's) window. Only call it once the game is worth a human's " +
     "eyes (boots, renders, the feature is visible) - a window on a black screen/crash just wastes their attention. " +
     "OPENING A GL CART FOR A HUMAN? pass fastPresent:true - a GL cart loaded the ordinary way presents by dragging " +
@@ -621,9 +621,9 @@ export function registerPlaytestTools(server, z, sessionKey) {
     "Requires @kmamal/sdl. `scale`/`title`/`aspect` shape the window.\n" +
     "• op:'stop' - close THIS session's window (the host stays loaded; other agents' windows unaffected).\n" +
     "• op:'status' - is a window open, what ROM/frame it shows, and `activeHostMatchesWindow` (false = a build/" +
-    "loadMedia swapped the active host, so frame({op:'screenshot'}) no longer shows what the human sees - use op:'framebuffer').\n" +
+    "loadMedia swapped the active host, so frame({op:'screenshot',inline:true}) no longer shows what the human sees - use op:'framebuffer').\n" +
     "• op:'framebuffer' - capture the EXACT framebuffer the human's window shows (the window's own host, not the " +
-    "active host frame({op:'screenshot'}) reads). `path` (default) or `inline:true`.\n" +
+    "active host frame({op:'screenshot',inline:true}) reads). `path` (default) or `inline:true`.\n" +
     "• op:'fps' - show/hide the on-screen fps counter in the human's window (`show:true|false`, omit to toggle; " +
     "same state as the F3 hotkey). The title bar always shows live fps, and op:'status' returns `perf` " +
     "(fps/tickHz + per-stage ms) for YOUR diagnosis - use op:'fps' when the HUMAN should see the number.\n" +
