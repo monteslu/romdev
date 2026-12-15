@@ -435,6 +435,7 @@ export class LibretroHost {
       // Spawn the app thread, then build the whole GL stack on it (native-gles + webgl-node +
       // the Emscripten GL context). 480x272 is PSP native; the readback crops per-frame.
       if (typeof mod._romdev_proxy_init !== "function") {
+        this.dispose();
         throw new Error("core marked proxied but missing _romdev_proxy_init export");
       }
       mod._romdev_proxy_init();
@@ -443,19 +444,15 @@ export class LibretroHost {
       // live. Setting it eagerly would race: a proxied call issued before the loop pumps would sit
       // unprocessed and a proxy_sync would hang main. Pump + yield so the async ping is delivered.
       mod._romdev_app_ping();
-      while (mod._romdev_app_ready() !== 1) {
-        mod._romdev_pump_main_queue();
-        await new Promise((r) => setTimeout(r, 0));
-      }
+      await this._waitForProxy("app startup", () => mod._romdev_app_ready() === 1);
       if (opts.hwRender) {
         // Async GL setup: the app thread imports native-gles/webgl-node + creates the context,
         // which needs the main JS event loop. So kick it async + poll while yielding (a blocking
         // proxy_sync would freeze the event loop the import() depends on → deadlock).
         mod._romdev_proxied_gl_setup_start(480, 272);
-        while (mod._romdev_gl_setup_phase() !== 2) {
-          await new Promise((r) => setTimeout(r, 0));
-        }
+        await this._waitForProxy("GL initialization", () => mod._romdev_gl_setup_phase() === 2, false);
         if (mod._romdev_gl_setup_result() !== 1) {
+          this.dispose();
           throw new Error("proxied GL setup failed on the app thread");
         }
       }
@@ -504,7 +501,7 @@ export class LibretroHost {
     // retro_init runs on MAIN even for proxied cores (it spawns the threadManager workers via
     // pthread_create, which needs the main thread free - not blocked proxying init to app).
     // EXCEPT proxied cores defer it to loadMedia: PPSSPP's retro_init touches the system dir
-    // (fonts/flash0), which for proxied cores is only mirrored into the app-thread FS during
+    // (fonts/flash0), which for proxied cores is only mirrored into the virtual FS during
     // loadMedia - calling retro_init before the mount makes the loader hang on missing assets.
     if (!this._proxied) mod._retro_init();
     else this._retroInitPending = true;
@@ -544,7 +541,7 @@ export class LibretroHost {
     const mod = this._needMod();
     const { platform } = args;
     // Allow the systemDir to be supplied per-load (not just via the constructor) - proxied cores
-    // (PSP) need it to mirror BIOS/font assets into the app-thread FS, and callers commonly pass
+    // (PSP) need it to mirror BIOS/font assets into the virtual FS, and callers commonly pass
     // it to loadMedia rather than at construction.
     if (args.systemDir && !this.systemDir) this.systemDir = args.systemDir;
     // Derive the kind from the file/virtual extension when the caller didn't say
@@ -737,25 +734,16 @@ export class LibretroHost {
     this._coreErrors.length = 0;
     let ok;
     if (this._proxied) {
-      // Deferred retro_init (see loadCore): now that the system dir is mirrored into the app-thread
+      // Deferred retro_init (see loadCore): now that the system dir is mirrored into the virtual
       // FS, the core can init (fonts/flash0 present) without hanging.
       if (this._retroInitPending) {
         mod._retro_init();
         this._retroInitPending = false;
       }
       mod._romdev_proxied_load_game_start(infoPtr);
-      while (mod._romdev_proxied_load_state() === 0) {
-        mod._romdev_pump_main_queue();         // run callbacks the app thread proxied to main
-        await new Promise((r) => setTimeout(r, 0)); // yield → emscripten services worker ops
-      }
+      await this._waitForProxy("game load", () => mod._romdev_proxied_load_state() !== 0);
       ok = mod._romdev_proxied_load_state() === 1;
-      // NOTE: PPSSPP's ContextReset (creates DrawContext + GPU) must run for rendering - without it
-      // gpu/draw are null and EmuFrame renders nothing (the blank-frame root cause). Firing it here
-      // currently heap-corrupts inside the GL render-manager construction (under investigation), so
-      // it's disabled for now; the core loads + runs stably without it (CPU/audio work, no video).
-      // ContextReset (creates GPU/DrawContext) survives intermittently after the webgl-node
-      // MAX_UNIFORM_BLOCK_SIZE fix but still hits a non-deterministic native-heap corruption in
-      // PPSSPP's GL init - disabled until that's pinned (ASAN). Core loads + runs without it.
+      // Create PPSSPP's draw context on its GL thread only after a successful boot.
       if (ok && this.state.proxiedContextResetPtr) {
         mod._romdev_proxied_fire_context_reset(this.state.proxiedContextResetPtr);
       }
@@ -768,6 +756,7 @@ export class LibretroHost {
     mod._free(infoPtr);
 
     if (!ok) {
+      if (this._proxied) this.dispose();
       // This is the failure path for EVERY bad/wrong-platform/corrupt/
       // unsupported-mapper image - the most common loadMedia failure. The core
       // returns a bare false, so name the likely causes + the exact checks
@@ -937,6 +926,24 @@ export class LibretroHost {
       // why loadMedia took longer than expected.
       this.status.settleFramesUsed = stepped;
       this.status.settleFirstRefreshAt = firstRefreshAt;
+    }
+  }
+
+  // A failed pthread import may never publish a completion flag. Yield to
+  // Node between polls, and release the worker pool on timeout or failure.
+  async _waitForProxy(stage, ready, pump = true, timeoutMs = 30000) {
+    const mod = this.mod;
+    const deadline = performance.now() + timeoutMs;
+    try {
+      while (!ready()) {
+        if (this.mod !== mod) throw new Error("Proxied core disposed during " + stage);
+        if (performance.now() >= deadline) throw new Error("Proxied core timed out during " + stage);
+        if (pump) mod._romdev_pump_main_queue();
+        await new Promise(resolve => setTimeout(resolve, 0));
+      }
+    } catch (error) {
+      if (this.mod === mod) this.dispose();
+      throw error;
     }
   }
 

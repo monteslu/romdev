@@ -166,3 +166,14 @@ test("proxied cores unload on the owning thread and release the pthread pool on 
   host.dispose();
   assert.deepEqual(calls, ["unload", "terminate"]);
 });
+
+test("a stalled app thread times out and releases the whole pool", async () => {
+  const { LibretroHost } = await import("romdev-core-host/LibretroHost.js");
+  const host = new LibretroHost();
+  host._proxied = true;
+  let stopped = 0;
+  host.mod = { PThread: { terminateAllThreads: () => stopped++ } };
+  await assert.rejects(host._waitForProxy("GL initialization", () => false, false, 0), /timed out during GL/);
+  assert.equal(host.mod, null);
+  assert.equal(stopped, 1);
+});
