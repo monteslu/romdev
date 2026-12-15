@@ -19,14 +19,22 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 PROJECT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 BUILD_DIR="${ROMDEV_BUILD_DIR:-$PROJECT_DIR/build}/ppsspp"
 SRC="$BUILD_DIR"
-OUT="$PROJECT_DIR/src/cores/wasm"
+OUT="${ROMDEV_PSP_OUT:-$PROJECT_DIR/src/cores/wasm}"
+REV=26c20c16135f63907f4ce7b4784520f334aca53f
 REPO="https://github.com/hrydgard/ppsspp.git"
 mkdir -p "$OUT"
+OUT="$(cd "$OUT" && pwd)"
+mkdir -p "$SRC"
+SRC="$(cd "$SRC" && pwd)"
 
 if [ ! -d "$SRC/.git" ]; then
-  git clone "$REPO" "$SRC"
+  git init -q "$SRC"
+  git -C "$SRC" remote add origin "$REPO"
+  git -C "$SRC" fetch --depth 1 origin "$REV"
+  git -C "$SRC" checkout --detach FETCH_HEAD
 fi
 cd "$SRC"
+[[ "$(git rev-parse HEAD)" = "$REV" ]] || { echo "Expected PPSSPP revision $REV in $SRC" >&2; exit 1; }
 
 # Submodules the libretro emscripten build actually compiles from (NOT ffmpeg/pspautotests/
 # SDL/MoltenVK/freetype/nanosvg/etc. - those aren't in the emscripten source set).
@@ -38,30 +46,29 @@ for sub in libretro/libretro-common ext/armips ext/glslang ext/SPIRV-Cross ext/r
   fi
 done
 
-# ── emscripten/WASM patches (each fixes an x86-assumption that breaks under wasm) ──
+# Copy the reviewed PPSSPP overlay, including the pthread proxy. Preserve
+# mtimes for unchanged files to make incremental rebuilds cheap.
+PATCHES="$SCRIPT_DIR/patches/ppsspp"
+while IFS= read -r -d '' file; do
+  target="${file#"$PATCHES/"}"
+  cmp -s "$file" "$target" || cp "$file" "$target"
+done < <(find "$PATCHES" -type f -print0)
 
-# (1) Drop the x86 SSE compile flags from the emscripten target's PLATCFLAGS? NO - keep them.
-#     PPSSPP relies on emscripten's SSE→WASM-SIMD emulation, so -msse3/-mssse3/-msse4.1 stay.
-#     The breakage is specific intrinsics emscripten does NOT emulate; patched at the source.
+# NO_MMAP uses a single heap allocation, with guest RAM starting 128 MiB
+# into it. The upstream 160 MiB ends at the original PSP's 32 MiB RAM.
+# The Slim model enables 64 MiB for homebrew, overwriting the allocator.
+perl -0pi -e 's/std::malloc\(0x0A000000\)/std::calloc(1, 0x0C000000)/' Common/MemArenaPosix.cpp
+perl -0pi -e 's/#if PPSSPP_PLATFORM\(UWP\)\n\tVirtualFree\(base,/#if defined(__EMSCRIPTEN__)\n\tstd::free(base);\n#elif PPSSPP_PLATFORM(UWP)\n\tVirtualFree(base,/' Core/MemMap.cpp
 
-# (2) Common/CommonFuncs.h: under emscripten the <x86intrin.h> umbrella pulls <ia32intrin.h>
-#     whose readeflags/crc32/rdtsc/wbinvd builtins have no WASM lowering. Use the narrower
-#     <immintrin.h>, and route __rotl/__rotr to the portable fallback (the x86 __rold/__rord
-#     come from ia32intrin.h).
-F=Common/CommonFuncs.h
-if ! grep -q "romdev:" "$F"; then
-  perl -0pi -e 's{#elif \(PPSSPP_ARCH\(X86\) \|\| PPSSPP_ARCH\(AMD64\)\)\n#include <x86intrin\.h>}{#elif defined(__EMSCRIPTEN__)\n// romdev: <x86intrin.h> pulls ia32intrin.h (readeflags/crc32/rdtsc - no WASM lowering).\n#include <immintrin.h>\n#elif (PPSSPP_ARCH(X86) || PPSSPP_ARCH(AMD64))\n#include <x86intrin.h>}' "$F"
-  perl -0pi -e 's{#elif \(PPSSPP_ARCH\(X86\) \|\| PPSSPP_ARCH\(AMD64\)\)\n\treturn __rold\(x, shift\);}{#elif (PPSSPP_ARCH(X86) || PPSSPP_ARCH(AMD64)) \&\& !defined(__EMSCRIPTEN__)\n\treturn __rold(x, shift);}' "$F"
-  perl -0pi -e 's{#elif \(PPSSPP_ARCH\(X86\) \|\| PPSSPP_ARCH\(AMD64\)\)\n\treturn __rord\(x, shift\);}{#elif (PPSSPP_ARCH(X86) || PPSSPP_ARCH(AMD64)) \&\& !defined(__EMSCRIPTEN__)\n\treturn __rord(x, shift);}' "$F"
-  # the first guarded block at the top of the file (line ~33) - also exclude emscripten.
-  perl -0pi -e 's{#if \(PPSSPP_ARCH\(X86\) \|\| PPSSPP_ARCH\(AMD64\)\)(\n#include <nmmintrin\.h>)}{#if (PPSSPP_ARCH(X86) || PPSSPP_ARCH(AMD64)) \&\& !defined(__EMSCRIPTEN__)$1}' "$F" 2>/dev/null || true
-fi
+# Synchronous readbacks can be queued inside a frame. Pump the queue
+# before the wait, since the WASM proxy owns both ends on one thread.
+F=Common/GPU/OpenGL/GLRenderManager.cpp
+grep -q 'romdev: inline flush' "$F" || perl -0pi -e 's/(void GLRenderManager::FlushSync\(\).*?)(\n\t\{\n\t\tstd::unique_lock<std::mutex> lock\(syncMutex_\);)/$1\n\tThreadFrame(false);  \/\/ romdev: inline flush\n$2/s' "$F"
 
-# (3) Core/MIPS/IR/IRInterpreter.cpp: _mm_getcsr/_mm_setcsr (MXCSR FP-rounding control) has no
-#     WASM equivalent. Skip host-rounding replication under emscripten (minor accuracy detail).
-F=Core/MIPS/IR/IRInterpreter.cpp
-perl -0pi -e 's{#if PPSSPP_ARCH\(SSE2\)\n\t\tu32 csr = _mm_getcsr\(\) & ~0x6000;}{#if PPSSPP_ARCH(SSE2) \&\& !defined(__EMSCRIPTEN__)\n\t\tu32 csr = _mm_getcsr() \& ~0x6000;}' "$F"
-perl -0pi -e 's{#if PPSSPP_ARCH\(SSE2\)\n\t// TODO: We should avoid this if we didn.t apply rounding}{#if PPSSPP_ARCH(SSE2) \&\& !defined(__EMSCRIPTEN__)\n\t// TODO: We should avoid this if we didn'"'"'t apply rounding}' "$F"
+# WebGL2 links uniform precision across stages. The shared PPSSPP
+# preset matrix and tint vec2 default to highp in vertex shaders and
+# lowp in fragment shaders, which fails on Mesa with FP16 enabled.
+sed -i 's/precision lowp float;/precision highp float;/g' Common/GPU/ShaderWriter.cpp
 
 # (4) ext/libchdr LZMA CpuArch.h: emscripten's __i386__ makes it pick MY_CPU_X86 → CpuArch.c
 #     compiles x86 `cpuid` inline asm (whole file is gated on MY_CPU_X86_OR_AMD64). Exclude.
@@ -80,7 +87,7 @@ if ! grep -q "__EMSCRIPTEN__" "$F"; then
 fi
 # and don't force-claim getauxval on emscripten in the Makefile.
 F=libretro/Makefile.common
-perl -0pi -e 's{^COREFLAGS \+= -DHAVE_STRONG_GETAUXVAL}{ifneq (\$(platform), emscripten)\nCOREFLAGS += -DHAVE_STRONG_GETAUXVAL\nendif}m' "$F"
+grep -Fq 'ifneq ($(platform), emscripten)' "$F" || perl -0pi -e 's{^COREFLAGS \+= -DHAVE_STRONG_GETAUXVAL}{ifneq (\$(platform), emscripten)\nCOREFLAGS += -DHAVE_STRONG_GETAUXVAL\nendif}m' "$F"
 
 # (7) ext/aemu_postoffice sock_impl_linux.c: SO_NOSIGPIPE (BSD socket opt) not on emscripten.
 F=ext/aemu_postoffice/client/sock_impl_linux.c
@@ -88,20 +95,25 @@ perl -0pi -e 's{\t#ifndef __linux__}{\t#if !defined(__linux__) \&\& !defined(__E
 
 # ── compile (produces 800+ .o + the .bc archive) ──
 cd "$SRC/libretro"
-emmake make platform=emscripten clean >/dev/null 2>&1 || true
-emmake make platform=emscripten -j"$(nproc)"
+if [[ "${ROMDEV_PSP_INCREMENTAL:-0}" != 1 ]]; then
+  emmake make platform=emscripten clean
+  rm -f romdev_proxy.o
+fi
+emmake make platform=emscripten -j"${JOBS:-2}"
+emmake make platform=emscripten ../libretro/romdev_proxy.o
 
 # ── link ALL .o directly (NOT the .bc archive - the archive route drops GL objects so the
 #    core never calls SET_HW_RENDER). Exclude armips' precompiled MIPS test fixtures. ──
-OBJ_FILES=$(find "$SRC" -name "*.o" | grep -vE "/Tests/|/test/|/tests/|object_code" | tr '\n' ' ')
+mapfile -d '' OBJ_FILES < <(find "$SRC" -name '*.o' -print0 |
+  grep -zvE '/Tests/|/test/|/tests/|object_code|/(minixmlvalid|listdevices|upnpc-.*)\.o$' | LC_ALL=C sort -z)
 EXPORTED='["_retro_api_version","_retro_init","_retro_deinit","_retro_set_environment","_retro_set_video_refresh","_retro_set_audio_sample","_retro_set_audio_sample_batch","_retro_set_input_poll","_retro_set_input_state","_retro_get_system_info","_retro_get_system_av_info","_retro_load_game","_retro_unload_game","_retro_run","_retro_reset","_retro_serialize_size","_retro_serialize","_retro_unserialize","_retro_cheat_reset","_retro_cheat_set","_retro_get_memory_data","_retro_get_memory_size","_retro_get_region","_retro_set_controller_port_device","_malloc","_free","_emscripten_GetProcAddress"]'
-EXPORTED_RT='["ccall","cwrap","addFunction","removeFunction","HEAPU8","HEAPU16","HEAPU32","HEAP16","HEAP32","HEAPF32","UTF8ToString","stringToUTF8","lengthBytesUTF8","getValue","setValue","FS","dynCall","GL"]'
+EXPORTED_RT='["ccall","cwrap","addFunction","removeFunction","HEAPU8","HEAPU16","HEAPU32","HEAP16","HEAP32","HEAPF32","UTF8ToString","stringToUTF8","lengthBytesUTF8","getValue","setValue","FS","dynCall","GL","PThread"]'
 
 # PSP wants big memory (32MB main + upscale buffers); -pthread with a real pool (PPSSPP is
 # heavily threaded - POOL_SIZE=0 aborts on the first thread spawn). GL knobs identical to the
 # other 3D cores: -lGL + GL_ENABLE_GET_PROC_ADDRESS + "GL" in EXPORTED_RUNTIME_METHODS.
-emcc $OBJ_FILES -O3 -s WASM=1 -s MODULARIZE=1 -s EXPORT_ES6=1 \
-  -s "EXPORT_NAME=create_ppsspp" -s "ENVIRONMENT=node,web" -s ALLOW_MEMORY_GROWTH=1 \
+emcc "${OBJ_FILES[@]}" -O3 -g2 -s WASM=1 -s MODULARIZE=1 -s EXPORT_ES6=1 \
+  -s "EXPORT_NAME=create_ppsspp" -s "ENVIRONMENT=node,web,worker" -s ALLOW_MEMORY_GROWTH=1 \
   -s INITIAL_MEMORY=536870912 -s MAXIMUM_MEMORY=2147483648 -s STACK_SIZE=8388608 -s ALLOW_TABLE_GROWTH=1 \
   -s EXPORTED_FUNCTIONS="$EXPORTED" -s EXPORTED_RUNTIME_METHODS="$EXPORTED_RT" \
   -s FILESYSTEM=1 -s INVOKE_RUN=0 -s USE_ZLIB=1 \
@@ -114,4 +126,12 @@ emcc $OBJ_FILES -O3 -s WASM=1 -s MODULARIZE=1 -s EXPORT_ES6=1 \
 # Module.GL must be reachable for the host's LibretroGL native-gles bridge.
 sed -i 's/var GL={/var GL=Module.GL={/' "$OUT/ppsspp_libretro.js" 2>/dev/null || true
 
+for name in _romdev_proxy_init _romdev_proxied_run_start _romdev_using_ir; do
+  grep -q "$name" "$OUT/ppsspp_libretro.js" || { echo "Missing $name in PPSSPP glue" >&2; exit 1; }
+done
+# The core uses these files in its virtual /system/PPSSPP directory.
+ASSETS="$OUT/assets/PPSSPP"
+mkdir -p "$ASSETS/flash0/font"
+cp "$SRC"/assets/{*atlas.*,compat.ini} "$ASSETS/"
+cp "$SRC/assets/flash0/font/ltn0.pgf" "$ASSETS/flash0/font/"
 echo "Built: $OUT/ppsspp_libretro.{js,wasm} (GLES2 HW / native-gles, HLE no-BIOS)"

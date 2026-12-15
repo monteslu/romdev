@@ -496,7 +496,7 @@ static void check_variables(CoreParameter &coreParam)
    int iTexScalingType_prev;
    int iTexScalingLevel_prev;
    int iMultiSampleLevel_prev;
-   bool bDisplayCropTo16x9_prev;
+   bool bDisplayCropTo16x9_prev = g_Config.bDisplayCropTo16x9;
 
    var.key = "ppsspp_language";
    if (environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) && var.value)
@@ -548,10 +548,11 @@ static void check_variables(CoreParameter &coreParam)
        g_Config.iCpuCore = (int)CPUCore::IR_INTERPRETER;
    }
 #else
-   // romdev: PLAIN interpreter only - IR_INTERPRETER needs the IR-JIT backend (generates native
-   // code), which WASM can't do (→ "null function or function signature mismatch"). The plain
-   // interpreter is correct but ~1/465th real-time; the no-JIT speed ceiling is the PSP-in-WASM wall.
-   g_Config.iCpuCore = (int)CPUCore::INTERPRETER;
+   // IRJit(mips, false) interprets IR without generating native code.
+   // Select the backend before boot so both runs use the same WASM binary.
+   var.key = "ppsspp_cpu_core";
+   g_Config.iCpuCore = (int)((environ_cb(RETRO_ENVIRONMENT_GET_VARIABLE, &var) &&
+      var.value && !strcmp(var.value, "Interpreter")) ? CPUCore::INTERPRETER : CPUCore::IR_INTERPRETER);
 #endif
 
    var.key = "ppsspp_fast_memory";
@@ -1335,13 +1336,13 @@ namespace Libretro
    std::atomic<EmuThreadState> emuThreadState(EmuThreadState::DISABLED);
 
    static std::thread emuThread;
+extern "C" EMSCRIPTEN_KEEPALIVE int romdev_using_ir() {
+   return PSP_CoreParameter().cpuCore == CPUCore::IR_INTERPRETER;
+}
 extern "C" int romdev_get_core_state_impl() { return (int)coreState; }
 
    static void EmuFrame()
    {
-#ifdef __EMSCRIPTEN__
-      { static int n=0; n++; EM_ASM({ globalThis.__ef=$0; }, n); }
-#endif
       ctx->SetRenderTarget();
       Draw::DrawContext *draw = ctx->GetDrawContext();
       if (draw) {
@@ -1531,6 +1532,7 @@ bool retro_load_game(const struct retro_game_info *game)
    // Pin a sane 1x internal resolution + force GL backend. If iInternalResolution is left 0/garbage
    // (we don't always feed the option), pixelWidth/renderWidth = res*480 becomes 0 or huge, and the
    // GOT_BACKBUFFER FBO / render-target allocation in ContextReset sizes a buffer from it → OOB.
+   g_Config.bDisplayCropTo16x9 = false;
    g_Config.iInternalResolution = 1;
    g_Config.iGPUBackend = (int)GPUBackend::OPENGL;
    // Ignore bad memory accesses instead of dropping into CORE_STEPPING_CPU (a debugger-pause state
@@ -1580,7 +1582,9 @@ bool retro_load_game(const struct retro_game_info *game)
    // PSP_InitUpdate until done.
 
    // Launch the init process.
-   if (!PSP_InitStart(coreParam)) {
+   // The WASM loader is synchronous. Reject a failed boot here, before
+   // retro_run can access a CPU that was torn down during initialization.
+   if (!PSP_InitStart(coreParam) || PSP_GetBootState() == BootState::Failed) {
       g_bootErrorString = coreParam.errorString;
       // Can't really fail, the errors normally happen later during InitUpdate
       ERROR_LOG(Log::Boot, "%s", g_bootErrorString.c_str());
@@ -1742,6 +1746,12 @@ void retro_run(void)
       coreState = CORE_RUNNING_CPU;
       g_bootErrorString.clear();
       g_pendingBoot = false;
+#ifdef __EMSCRIPTEN__
+      // The proxy owns GL. Initialize its queue runner here as no second
+      // emulation thread will call EmuThreadStart on this target.
+      if (!useEmuThread && ctx->GetGPUCore() == GPUCORE_GLES)
+         ctx->ThreadStart();
+#endif
 
       if (unserialize_data) {
          retro_unserialize(unserialize_data, unserialize_size);
@@ -1788,8 +1798,15 @@ void retro_run(void)
          return;
       }
    }
-   else
+   else {
       EmuFrame();
+#ifdef __EMSCRIPTEN__
+      // Present enqueues the frame. Drain it before swapping or the ring
+      // fills and the fourth BeginFrame waits forever on a fence.
+      if (ctx->GetGPUCore() == GPUCORE_GLES)
+         ctx->ThreadFrame(false);
+#endif
+   }
 
    VsyncSwapIntervalDetect();
    ctx->SwapBuffers();

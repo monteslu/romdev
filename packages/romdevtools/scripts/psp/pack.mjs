@@ -1,0 +1,55 @@
+// Prepare a private offline npm-format archive and its operator catalog.
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { fileURLToPath } from "node:url";
+import path from "node:path";
+import { c } from "tar";
+
+if (process.argv.length !== 4) throw new Error("usage: node pack.mjs CORE_OUTPUT_DIR DESTINATION");
+const core = path.resolve(process.argv[2]);
+const out = path.resolve(process.argv[3]);
+const here = import.meta.dirname;
+const tools = path.resolve(here, "../../src/toolchains");
+const mips = path.join(path.dirname(fileURLToPath(import.meta.resolve("romdev-toolchain-mips-gcc"))), "wasm");
+const name = "romdev-platform-psp";
+const version = "0.0.1-preview.1";
+const archive = path.join(out, name + "-" + version + ".tgz");
+await mkdir(out, { recursive:true });
+const stage = await mkdtemp(path.join(out, ".stage-"));
+const pkg = path.join(stage, "package");
+const copy = (src, dest) => cp(src, path.join(pkg, dest), { recursive:true });
+try {
+  await mkdir(pkg);
+  await writeFile(path.join(pkg, "package.json"), JSON.stringify({
+    name, version, type:"module", private:true, romdev:{ api:1, platform:"psp" },
+  }));
+  for (const ext of ["js", "wasm"]) {
+    const file = "ppsspp_libretro." + ext;
+    await copy(path.join(core, file), "wasm/" + file);
+  }
+  await copy(path.join(core, "assets/PPSSPP"), "assets/PPSSPP");
+  for (const file of ["common/gcc-toolchain.js", "common/io.js", "common/wasm-tool.js", "_worker", "mips-elf-gcc/gcc.js"]) {
+    await copy(path.join(tools, file), "toolchains/" + file);
+  }
+  for (const tool of ["as","ld"]) for (const ext of ["mjs","wasm"]) {
+    const file = "mips-elf-" + tool + "." + ext;
+    await copy(path.join(mips, file), "toolchains/mips-elf-gcc/wasm/" + file);
+  }
+  await copy(path.join(here, "build.mjs"), "build.mjs");
+  await copy(path.join(here, "display.s"), "examples/psp/display.s");
+  await copy(path.join(here, "MENTAL_MODEL.md"), "src/platforms/psp/MENTAL_MODEL.md");
+  await c({ cwd:stage, file:archive, gzip:true, portable:true, noMtime:true }, ["package"]);
+  const integrity = "sha512-" + createHash("sha512").update(await readFile(archive)).digest("base64");
+  const catalog = [{
+    platform:"psp", displayName:"Sony PSP (experimental)", pkg:name, version, api:1, archive, integrity,
+    coreName:"ppsspp", proxied:true, hwRender:true, systemDir:"assets",
+    coreOptions:{ ppsspp_cpu_core:"IR Interpreter", ppsspp_cropto16x9:"disabled" },
+    extension:".elf", language:"asm", toolchain:"psp-allegrex",
+    templates:{ default:{ main:"display.s", describe:"Animate a framebuffer with Cross input and a PCM cue" } },
+  }];
+  const file = path.join(out, "psp-catalog.json");
+  await writeFile(file, JSON.stringify(catalog, null, 2) + "\n");
+  console.log(file);
+} finally {
+  await rm(stage, { recursive:true, force:true });
+}
