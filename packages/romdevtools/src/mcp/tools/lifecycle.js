@@ -136,7 +136,7 @@ export function registerLifecycleTools(server, z, sessionKey) {
     if (!resolved) throw new Error(`no ${core ? core + " " : ""}core available for platform '${platform}'`);
     const slotB = slot === "b";
     const host = slotB ? resetHostB(sessionKey) : resetHost(sessionKey);
-    await host.loadCore(resolved.jsPath, resolved.wasmPath, { hwRender: resolved.hwRender, noderawfs: resolved.noderawfs });
+    await host.loadCore(resolved.jsPath, resolved.wasmPath, { hwRender: resolved.hwRender, noderawfs: resolved.noderawfs, proxied: resolved.proxied });
     // a coprocessor's firmware or data ROM the core reads from its system directory (snes9x: dsp1b.data.rom, st011.rom, ...; bsnes: st011.rom, ...)
     if (firmware) {
       if (!existsSync(firmware)) throw new Error(`loadMedia: firmware: no file at ${firmware}`);
@@ -152,7 +152,8 @@ export function registerLifecycleTools(server, z, sessionKey) {
       // derive it from the file extension (a C64 .d64 → "disk", .tap → "tape",
       // .prg → "program") so status reports the kind correctly.
       ...(mediaKind ? { mediaKind } : {}),
-      ...(coreOptions ? { coreOptions } : {}),
+      systemDir: resolved.systemDir,
+      coreOptions: resolved.coreOptions ? { ...resolved.coreOptions, ...coreOptions } : coreOptions,
     });
 
     // Pre-seed cheats BEFORE the first frame - so a boot-time cheat (e.g. a Game

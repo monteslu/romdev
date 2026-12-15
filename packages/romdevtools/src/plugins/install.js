@@ -4,10 +4,26 @@ import { createHash } from "node:crypto";
 import { createReadStream, createWriteStream, existsSync, readFileSync, statSync } from "node:fs";
 import { mkdir, mkdtemp, readFile, rename, rm, writeFile, link } from "node:fs/promises";
 import path from "node:path";
+import { createGunzip } from "node:zlib";
 import { pipeline } from "node:stream/promises";
 import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
 import { packageDir, pluginFor } from "./catalog.js";
+
+// Bound bytes on both sides of decompression, before tar can allocate
+// metadata or create files. Limits apply equally to local and npm archives.
+const MiB = 1024 * 1024;
+function limitBytes(max, label, hash) {
+  return async function* (chunks) {
+    let size = 0;
+    for await (const chunk of chunks) {
+      size += chunk.length;
+      if (size > max) throw new Error(`${label} exceeds ${max / MiB} MiB`);
+      hash?.update(chunk);
+      yield chunk;
+    }
+  };
+}
 
 const inflight = new Map();
 const marker = ".romdev-ready";
@@ -16,7 +32,9 @@ export function coreFiles(record, dir = packageDir(record)) {
   return { jsPath: base + ".js", wasmPath: base + ".wasm" };
 }
 function validate(record, dir) {
-  const pkg = JSON.parse(readFileSync(path.join(dir, "package.json"), "utf8"));
+  const manifest = path.join(dir, "package.json");
+  if (statSync(manifest).size > MiB) throw new Error("Oversized plugin package.json");
+  const pkg = JSON.parse(readFileSync(manifest, "utf8"));
   if (pkg.name !== record.pkg || pkg.version !== record.version) throw new Error("package name or version mismatch");
   const files = Object.values(coreFiles(record, dir));
   if (record.api) {
@@ -24,6 +42,9 @@ function validate(record, dir) {
       throw new Error("incompatible romdev plugin API or platform");
     }
     files.push(path.join(dir, "build.mjs"));
+    if (record.systemDir && !statSync(path.join(dir, record.systemDir)).isDirectory()) {
+      throw new Error("systemDir must be a directory inside the plugin");
+    }
     for (const t of Object.values(record.templates)) {
       files.push(path.join(dir, "examples", record.platform, t.main));
       for (const f of t.runtime ?? []) files.push(path.join(dir, "src", "platforms", record.platform, f.src));
@@ -56,23 +77,35 @@ async function unpack(record, stage) {
     stream = response.body;
   }
   const hash = createHash("sha512");
-  await pipeline(stream, async function* (chunks) {
-    for await (const chunk of chunks) {
-      hash.update(chunk);
-      yield chunk;
-    }
-  }, createWriteStream(tarball, { flags: "wx" }));
+  await pipeline(stream, limitBytes(512 * MiB, "Plugin download", hash),
+    createWriteStream(tarball, { flags: "wx" }));
   if ("sha512-" + hash.digest("base64") !== integrity) throw new Error("npm archive integrity mismatch");
 
   const { x } = await import("tar");
-  await x({ cwd: stage, file: tarball, strict: true, keep: true,
+  let entries = 0;
+  let failure;
+  // tar.x uses a Minipass stream. With Node pipeline it can miss close on
+  // filtered archives. Give tar a file after checking the decompressed size.
+  await pipeline(createReadStream(tarball), createGunzip(),
+    limitBytes(1024 * MiB, "Expanded plugin"), async chunks => {
+      for await (const chunk of chunks) void chunk;
+    });
+  await x({ cwd: stage, file: tarball, strict: true, keep: true, maxDepth: 64,
     filter(name, entry) {
+      if (failure) return false;
+      if (++entries > 32768) {
+        failure = "Too many plugin archive entries";
+        return false;
+      }
       const parts = name.replace(/\/$/, "").split("/");
-      return parts[0] === "package" && !name.includes("\\") && !name.includes(":") &&
+      const accepted = parts[0] === "package" && !name.includes("\\") && !name.includes(":") &&
         parts.every(p => p && p !== ".." && p !== ".") &&
         ["File", "Directory", "OldFile"].includes(entry.type);
+      if (!accepted) failure = "Unsafe path or unsupported plugin archive entry";
+      return accepted;
     },
   });
+  if (failure) throw new Error(failure);
   const dir = path.join(stage, "package");
   validate(record, dir);
   await writeFile(path.join(dir, marker), integrity, { flag: "wx" });

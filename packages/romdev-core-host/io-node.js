@@ -9,6 +9,7 @@
 
 import { readFile } from "node:fs/promises";
 import { mkdtempSync, readdirSync, statSync, readFileSync, writeFileSync, existsSync, unlinkSync } from "node:fs";
+import { setEnvironmentData } from "node:worker_threads";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -95,9 +96,17 @@ export function mirrorDirToFS(FS, hostDir, fsDir, accept) {
   }
 }
 
-/** Mirror a host dir into a PROXIED core's APP-THREAD MEMFS (a per-thread JS heap, invisible to
- *  the main-thread FS). Each file's bytes go through shared WASM memory; romdev_app_fs_write does
- *  the FS.writeFile on the app thread, where the core's fopen runs. */
+// Cached plugin workers cannot resolve the host's packages by bare name.
+// Set before the Emscripten factory creates its pthread pool.
+export function prepareProxiedGL() {
+  setEnvironmentData("romdev.proxiedGL", {
+    nativeGles: import.meta.resolve("native-gles"),
+    webglNode: import.meta.resolve("webgl-node"),
+  });
+}
+
+/** The shim writes files where its libc resolves fopen. PPSSPP forwards
+ * pthread filesystem syscalls to main, so its shim writes main MEMFS. */
 export function mirrorDirToAppFS(mod, hostDir, fsDir) {
   for (const name of readdirSync(hostDir)) {
     const hostPath = path.join(hostDir, name);

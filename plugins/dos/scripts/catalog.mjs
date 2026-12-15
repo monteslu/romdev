@@ -1,0 +1,32 @@
+// Pack the local build and emit the operator-approved catalog. No publishing.
+import {execFileSync} from "node:child_process";
+import {mkdir, writeFile} from "node:fs/promises";
+import path from "node:path";
+import {fileURLToPath} from "node:url";
+
+export async function pack(dir) {
+  await mkdir(dir, {recursive:true});
+  const [release] = JSON.parse(execFileSync("npm", ["pack","--ignore-scripts","--json","--pack-destination",dir], {
+    cwd:fileURLToPath(new URL("../",import.meta.url)), encoding:"utf8"
+  }));
+  const catalog = path.resolve(dir,"catalog.json");
+  const files = new Set(release.files.map(file => file.path));
+  for (const file of ["dosbox_libretro.js","dosbox_libretro.wasm","nasm.js","nasm.wasm","NASM-LICENSE"]) {
+    if (!files.has("wasm/" + file)) throw new Error("Missing " + file + ". Run npm run build first.");
+  }
+  await writeFile(catalog, JSON.stringify([{
+    platform:"dos", displayName:"DOS (DOSBox-SVN)", api:1, coreName:"dosbox",
+    pkg:release.name, version:release.version, integrity:release.integrity,
+    archive:path.resolve(dir,release.filename), extension:".com", language:"asm",
+    toolchain:"nasm", templates:{default:{main:"skywire.asm",
+      describe:"Skywire • steer a hovercraft through falling plasma. Mode 13h, keyboard IRQs, PC speaker."},
+      plasma:{main:"plasma.asm",describe:"Aurora • cycle the VGA palette with a reusable include and a binary cosine table.",
+        runtime:[{src:"lib/dac.inc",dst:"vga/dac.inc"},{src:"assets/wave.bin",dst:"assets/wave.bin"}]}}
+  }], null, 2) + "\n");
+  return catalog;
+}
+
+if (import.meta.main) {
+  if (!process.argv[2]) throw new Error("Provide an output directory for the catalog and archive");
+  console.log(await pack(path.resolve(process.argv[2])));
+}

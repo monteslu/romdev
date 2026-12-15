@@ -24,3 +24,11 @@ test("individual violations do not cause duplicate pool evictions", () => {
   assert.deepEqual(result.map(v => v.runner), ["over"]);
   assert.match(result[0].reason, /ROMDEV_RUNNER_MAX_RSS_MB/);
 });
+
+test("plugin limits tighten the runner ceiling and release pressure on the pool", () => {
+  const plugin = { runner: "emulator", mb: 1600, limit: 1536, busy: true };
+  const result = memoryVictims([...samples, plugin], 4096, 9300);
+  assert.deepEqual(result.map(v => v.runner), ["emulator"]);
+  assert.match(result[0].reason, /ROMDEV_PLUGIN_MAX_RSS_MB/);
+  assert.match(memoryVictims([plugin], 1024, 4096)[0].reason, /ROMDEV_RUNNER_MAX_RSS_MB/);
+});

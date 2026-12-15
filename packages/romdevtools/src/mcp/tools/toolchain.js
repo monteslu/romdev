@@ -731,14 +731,15 @@ export function registerToolchainTools(server, z, sessionKey) {
       // build({output:'run'}) - the documented first step of a fork - was
       // refused at retro_load_game with a "corrupt / wrong platform" hint that
       // pointed nowhere near the cause (jaymcgavren, 2026-09-05).
-      await host.loadCore(resolved.jsPath, resolved.wasmPath, { hwRender: resolved.hwRender, noderawfs: resolved.noderawfs });
+      await host.loadCore(resolved.jsPath, resolved.wasmPath, { hwRender: resolved.hwRender, noderawfs: resolved.noderawfs, proxied: resolved.proxied });
       // Pass projectName as a virtualName so the playtest window titles itself
       // with the game name (the SDL window reads host.status.mediaPath). Keep
       // a platform-correct extension so shared cores still resolve the system
       // - and so a NODERAWFS core's temp file carries the extension it keys
       // its data directory off (`<name>.s32` → `<name>/`).
       const virtualName = sanitizeProjectName(projectName ?? "rom") + (VIRTUAL_EXT[platform] ?? pluginFor(platform)?.extension ?? "");
-      await host.loadMedia({ platform, bytes: build.binary, virtualName });
+      await host.loadMedia({ platform, bytes: build.binary, virtualName,
+        systemDir: resolved.systemDir, coreOptions: resolved.coreOptions });
       if (holdInputs && holdInputs.length > 0) {
         host.setInput({ ports: holdInputs });
       }

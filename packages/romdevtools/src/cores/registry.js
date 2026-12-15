@@ -1,4 +1,4 @@
-import { plugins, pluginFor, fallbackFor } from "../plugins/catalog.js";
+import { plugins, pluginFor, fallbackFor, packageDir } from "../plugins/catalog.js";
 import { coreFiles, ensureInstalled, installed } from "../plugins/install.js";
 // Core registry. Maps platform IDs to their libretro WASM core.
 //
@@ -154,7 +154,15 @@ export function resolveCore(platform, core) {
   const info = core && core !== CORES[platform]?.coreName ? ALT_CORES[platform]?.[core] : CORES[platform];
   if (!info) return null;
   const plugin = pluginFor(platform);
-  if (plugin) return installed(plugin) ? { ...info, ...coreFiles(plugin) } : null;
+  if (plugin) {
+    if (!installed(plugin)) return null;
+    return {
+      ...info, ...coreFiles(plugin),
+      proxied: plugin.proxied,
+      systemDir: plugin.systemDir && path.join(packageDir(plugin), plugin.systemDir),
+      coreOptions: plugin.coreOptions,
+    };
+  }
   const fromPkg = resolveCoreFromPackage(info.pkg, info.coreName);
   if (fromPkg) return { ...info, ...fromPkg };
   const jsPath = path.join(CORES_DIR, `${info.coreName}_libretro.js`);

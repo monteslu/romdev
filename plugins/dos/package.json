@@ -1,0 +1,13 @@
+{
+  "name": "romdev-plugin-dos",
+  "version": "0.2.0",
+  "type": "module",
+  "description": "Experimental DOSBox-SVN and NASM platform for romdev",
+  "license": "GPL-2.0-or-later",
+  "romdev": {"api":1,"platform":"dos"},
+  "files": ["build.mjs", "wasm/", "examples/", "src/", "LICENSE", "README.md"],
+  "scripts": {
+    "build": "bash scripts/build.sh",
+    "test": "node --experimental-vm-modules --test scripts/check-locals.test.mjs test.mjs"
+  }
+}

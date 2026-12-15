@@ -22,6 +22,9 @@ const plugin = release.extend({
   extension: z.string().regex(/^\.[a-z0-9]+$/),
   language: stem, toolchain: stem,
   hwRender: z.boolean().optional(), noderawfs: z.boolean().optional(),
+  proxied: z.boolean().optional(),
+  systemDir: file.optional(),
+  coreOptions: z.record(stem, z.string()).optional(),
   templates: z.record(stem, z.strictObject({
     main: file, describe: z.string(),
     runtime: z.array(z.strictObject({ src: file, dst: file })).optional(),
@@ -44,6 +47,9 @@ function register(rows, official) {
       continue;
     }
     const row = plugin.parse(data);
+    if (row.proxied && (!row.hwRender || row.noderawfs)) {
+      throw new Error("Proxied plugins require hardware rendering and MEMFS");
+    }
     if (catalog.has(row.platform) || ["wasmcart", "jsgame", "guide", "guides", "romhacking"].includes(row.platform)) {
       throw new Error(`Duplicate or reserved plugin platform: ${row.platform}`);
     }
