@@ -39,6 +39,7 @@
 //
 // Plain JS ESM + JSDoc.
 
+import { memoryVictims } from "./runner-memory.js";
 import { fork } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -66,8 +67,12 @@ const MAX_RUNNERS = Number(process.env.ROMDEV_MAX_HOST_RUNNERS ?? MAX_HOSTS + 6)
 const WEDGE_MS = Number(process.env.ROMDEV_RUNNER_WEDGE_MS ?? 10 * 60 * 1000);
 const STATUS_WAIT_MS = Number(process.env.ROMDEV_RUNNER_STATUS_WAIT_MS ?? 1500);
 const TAIL_LINES = 40;
-const requestedMb = Number(process.env.ROMDEV_RUNNER_MAX_RSS_MB ?? 4096);
-const MAX_RSS_MB = Number.isSafeInteger(requestedMb) && requestedMb > 0 ? requestedMb : 4096;
+function positiveMiB(value, fallback) {
+  const mb = Number(value);
+  return Number.isSafeInteger(mb) && mb > 0 ? mb : fallback;
+}
+const MAX_RSS_MB = positiveMiB(process.env.ROMDEV_RUNNER_MAX_RSS_MB, 4096);
+const POOL_RSS_MB = positiveMiB(process.env.ROMDEV_RUNNERS_MAX_RSS_MB, 8192);
 
 function rssMbOf(pid) {
   try {
@@ -86,7 +91,7 @@ function describeCall(c) {
  * @property {string} key
  * @property {import("node:child_process").ChildProcess} child
  * @property {number} pid
- * @property {number} [overLimitMb]
+ * @property {string} [memoryReason]
  * @property {number} [reportedMb]
  * @property {Promise<void>} ready
  * @property {Map<number, {resolve: Function, reject: Function, tool: string, op?: string, startedAt: number, kind: string}>} pending
@@ -166,7 +171,6 @@ export function createHostRunnerPool() {
       case "hb": break;
       case "rss":
         r.reportedMb = m.mb;
-        checkMemory(r, m.mb);
         break;
       case "result": {
         const p = r.pending.get(m.id);
@@ -201,8 +205,8 @@ export function createHostRunnerPool() {
   function onExit(r, code, signal, readyReject) {
     if (runners.get(r.key) === r) runners.delete(r.key);
     readyReject(new Error("host runner exited"));
-    const how = r.overLimitMb
-      ? `exceeded ROMDEV_RUNNER_MAX_RSS_MB (${r.overLimitMb} MiB resident, limit ${MAX_RSS_MB} MiB) and was stopped`
+    const how = r.memoryReason
+      ? `${r.memoryReason} and was stopped`
       : signal ? `was killed by ${signal}` : `exited with code ${code}`;
     const pending = [...r.pending.values()];
     r.pending.clear();
@@ -375,15 +379,19 @@ export function createHostRunnerPool() {
   // Native allocations are invisible to V8 heap limits. On Linux sample
   // from the front so a blocked runner cannot stall its own safety check.
   // Other systems report their process RSS over the existing IPC channel.
-  function checkMemory(r, mb) {
-    if (mb == null || mb <= MAX_RSS_MB || r.retiring || r.wedged || r.overLimitMb) return;
-    r.overLimitMb = mb;
-    try { r.child.kill("SIGKILL"); } catch { /* already gone */ }
-  }
-  const memoryWatch = process.platform === "linux" ? setInterval(() => {
-    for (const r of runners.values()) checkMemory(r, rssMbOf(r.pid));
-  }, 100) : null;
-  memoryWatch?.unref();
+  const memoryWatch = setInterval(() => {
+    const samples = [];
+    for (const r of runners.values()) {
+      if (r.retiring || r.wedged || r.memoryReason) continue;
+      const mb = process.platform === "linux" ? rssMbOf(r.pid) : r.reportedMb;
+      samples.push({ runner: r, mb, windowOpen: r.snap?.playtestOpen, busy: isBusy(r) });
+    }
+    for (const { runner, reason } of memoryVictims(samples, MAX_RSS_MB, POOL_RSS_MB)) {
+      runner.memoryReason = reason;
+      try { runner.child.kill("SIGKILL"); } catch { /* already gone */ }
+    }
+  }, 100);
+  memoryWatch.unref();
 
   // A child whose event loop has stopped answering while a call runs is
   // wedged (a cart spinning inside one frame). Kill it so the session gets an
@@ -391,7 +399,7 @@ export function createHostRunnerPool() {
   const watchdog = setInterval(() => {
     const now = Date.now();
     for (const r of runners.values()) {
-      if (r.retiring || r.wedged || r.overLimitMb) continue;
+      if (r.retiring || r.wedged || r.memoryReason) continue;
       if (isBusy(r) && now - r.lastHeartbeat > WEDGE_MS) {
         r.wedged = [...r.pending.values()].find((p) => p.kind === "call");
         try { r.child.kill("SIGKILL"); } catch { /* gone */ }
@@ -458,6 +466,7 @@ export function createHostRunnerPool() {
         hostIsolation: "process",
         hostRunners: runners.size,
         maxHostRunners: MAX_RUNNERS,
+        maxHostRunnersRssMb: POOL_RSS_MB,
       }),
       reapIdleHosts: reap,
       clearHost: (key) => retire(key, "session ended"),

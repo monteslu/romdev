@@ -126,7 +126,9 @@ The first run downloads the packages; later runs start from the npm cache. `PORT
 
 Each host worker has a **4 GiB resident memory limit** by default. Set `ROMDEV_RUNNER_MAX_RSS_MB` to a positive integer in MiB before starting romdev to change it. Check `catalog({op:"status"})` under `serverHealth.hostRunners` for each worker’s `rssMb` and `maxRssMb`. When a worker exceeds the limit, romdev stops that session’s process, including any playtest window. Unsaved emulator state is lost. Reload the game in that session to continue.
 
-The watchdog samples every 100 ms. Linux checks from the server even during a blocked frame. On other systems the worker reports when its event loop runs. Allocations can exceed the threshold between checks. The limit covers each worker separately, excludes subprocesses and does not apply in single-process mode. Use an OS memory limit for a hard ceiling across the whole server.
+The **combined worker budget** defaults to 8 GiB per server. Set `ROMDEV_RUNNERS_MAX_RSS_MB` (plural) in MiB to change it. See `serverHealth.maxHostRunnersRssMb`. The server first removes individual offenders from the calculation. If the rest still exceed the budget it stops idle workers first, then active calls, then workers with open playtest windows. The largest worker in each group goes first. Shared resident pages can count toward more than one process.
+
+The watchdog samples every 100 ms. Linux checks from the server even during a blocked frame. On other systems the worker reports when its event loop runs. Allocations can exceed the threshold between checks. Both limits exclude subprocesses and apply only with host workers enabled. Use an OS memory limit for a hard ceiling across the whole server.
 
 ### Claude Code
 

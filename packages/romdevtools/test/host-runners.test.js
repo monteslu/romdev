@@ -353,3 +353,14 @@ test("host runners: an RSS breach ends the worker and reports its limit without 
     }
   } finally { await srv.stop(); }
 });
+
+test("host runners: the server enforces and reports the combined RSS budget", { timeout: 30000 }, async () => {
+  const srv = await startServer({ ROMDEV_RUNNERS_MAX_RSS_MB: "1" });
+  try {
+    const result = await tool(srv.port, "pool-budget", "loadMedia", { platform: "nes", path: NES });
+    assert.equal(result.status, 400);
+    assert.match(result.json.error, /ROMDEV_RUNNERS_MAX_RSS_MB=1,/);
+    const cat = await must(srv.port, "observer", "catalog", { op: "status" });
+    assert.equal(cat.json.serverHealth.maxHostRunnersRssMb, 1);
+  } finally { await srv.stop(); }
+});
