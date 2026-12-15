@@ -176,26 +176,16 @@ EMSCRIPTEN_KEEPALIVE void romdev_proxy_init(void) {
   // The host calls romdev_app_ping() then waits for romdev_app_ready() in JS (yielding + pumping).
 }
 
-// Write a file into the APP THREAD's MEMFS (its JS heap), so PPSSPP's fopen on the app thread
-// finds it. MEMFS is per-thread, so a main-thread FS.writeFile is invisible to the app thread.
-// The host stages the bytes in WASM memory (shared) + the path; this copies them on the app thread.
-struct FsWriteArgs { const char *path; const unsigned char *data; int len; };
-static void fs_write_on_app(void *p) {
-  auto *a = (FsWriteArgs *)p;
-  EM_ASM({
-    var path = UTF8ToString($0);
-    var bytes = HEAPU8.subarray($1, $1 + $2);
-    try {
-      // mkdir -p the parent dirs
-      var parts = path.split('/'); var cur = '';
-      for (var i = 1; i < parts.length - 1; i++) { cur += '/' + parts[i]; try { FS.mkdir(cur); } catch(e) {} }
-      FS.writeFile(path, bytes);
-    } catch (e) { console.error('[romdev fs_write]', path, e); }
-  }, a->path, a->data, a->len);
-}
+// Emscripten's JS filesystem proxies pthread openat/read/seek to main.
+// Write there too. The per-worker JS FS is invisible to those C calls.
+// Keep the export name for compatibility with the proxied host.
 EMSCRIPTEN_KEEPALIVE void romdev_app_fs_write(const char *path, const unsigned char *data, int len) {
-  FsWriteArgs a{path, data, len};
-  emscripten_proxy_sync(g_q, g_app_thread, fs_write_on_app, &a);
+  EM_ASM({
+    var name = UTF8ToString($0);
+    var dir = name.slice(0, name.lastIndexOf("/"));
+    if (dir) FS.mkdirTree(dir);
+    FS.writeFile(name, HEAPU8.subarray($1, $1 + $2));
+  }, path, data, len);
 }
 
 // Proxied retro_init - runs the core's init on the app thread (after callbacks are registered).
@@ -325,8 +315,11 @@ static void gl_setup_ctx(em_proxying_ctx *ctx, void *p) {
     var w = $0; var h = $1; var ctx = $2;
     (async () => {
       try {
-        var nativeGles = (await import("native-gles")).default;
-        var webglNode = await import("webgl-node");
+        // Installed plugins live outside the host node_modules tree.
+        var threads = await import("node:worker_threads");
+        var deps = threads.getEnvironmentData("romdev.proxiedGL") || {};
+        var nativeGles = (await import(deps.nativeGles || "native-gles")).default;
+        var webglNode = await import(deps.webglNode || "webgl-node");
         var ctxPair = webglNode.createWebGL2Context(w, h);
         var canvas = ctxPair.canvas;
         canvas.getContextSafariWebGL2Fixed = canvas.getContext;
@@ -361,8 +354,11 @@ static void gl_setup_async(void *p) {
     var w = $0; var h = $1;
     (async () => {
       try {
-        var nativeGles = (await import("native-gles")).default;
-        var webglNode = await import("webgl-node");
+        // Installed plugins live outside the host node_modules tree.
+        var threads = await import("node:worker_threads");
+        var deps = threads.getEnvironmentData("romdev.proxiedGL") || {};
+        var nativeGles = (await import(deps.nativeGles || "native-gles")).default;
+        var webglNode = await import(deps.webglNode || "webgl-node");
         // webgl-node.createWebGL2Context creates the shared EGL surface (native-gles + webgl-node
         // render into the same surface the readback reads). Don't also call
         // nativeGles.createContext - that makes a SECOND context and segfaults.
