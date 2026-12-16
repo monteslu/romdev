@@ -123,7 +123,7 @@ const compact = process.env.ROMDEV_COMPACT === "1";
 /** @type {null | ReturnType<typeof createHostRunnerPool>} */
 let pool = null;
 
-function buildMcpServer(instructions, sessionKey) {
+function buildMcpServer(instructions, sessionKey, small) {
   const server = new McpServer(
     {
       name: "romdev",
@@ -144,7 +144,7 @@ function buildMcpServer(instructions, sessionKey) {
   // The modern era sets this in withV1ToolApi; the legacy SDK's .tool() takes
   // no _meta, so mark the core tools here.
   markAlwaysLoad(server);
-  if (compact) compactListing(server, z);
+  if (compact || small) compactListing(server, z, {small});
   return server;
 }
 
@@ -274,7 +274,7 @@ async function main() {
   // just return the client's id. This is how a client survives a server
   // restart: it shows up with an id we've never seen (because WE restarted),
   // and we transparently re-create that exact session under the hood.
-  async function createTransport(fixedId, requestedHandle) {
+  async function createTransport(fixedId, requestedHandle, small) {
     // Identity is resolved through session-key.js, not taken from the
     // transport. It already was independent here (this randomUUID is not the
     // Mcp-Session-Id), but an explicit client handle must WIN so a caller can
@@ -321,7 +321,7 @@ async function main() {
         log.debug(`[mcp] session ${transport.sessionId} closed (${transports.size} active)`);
       }
     };
-    const server = buildMcpServer(instructions, sessionKey);
+    const server = buildMcpServer(instructions, sessionKey, small);
     await server.connect(transport);
     return transport;
   }
@@ -340,9 +340,9 @@ async function main() {
   // This is the one spot that reaches into SDK internals; it's pinned by
   // package-lock and covered by a reconnect test (session-isolation.test.js).
   // If an SDK upgrade renames these, the test fails loudly and we adjust.
-  async function lazyInitTransport(clientId) {
+  async function lazyInitTransport(clientId, small) {
     try {
-      const transport = await createTransport(clientId);
+      const transport = await createTransport(clientId, undefined, small);
       const inner = transport._webStandardTransport;
       if (!inner || typeof inner !== "object") return null;
       inner.sessionId = clientId;
@@ -395,7 +395,7 @@ async function main() {
   // so a closed connection takes its binding with it; the HOST behind the key
   // is owned by state.js and reaped on idle exactly as before.
   const socketSessions = new WeakMap();
-  const buildModernHandler = (sessionKey, sessionNote) => toNodeHandler(createMcpHandler(
+  const buildModernHandler = (sessionKey, sessionNote, small) => toNodeHandler(createMcpHandler(
     () => {
       const server = new McpServerV2(
         { name: "romdev", version: PKG_VERSION },
@@ -405,13 +405,14 @@ async function main() {
       installObserverMiddleware(wrapped, sessionKey);
       if (pool) installHostForwarding(wrapped, sessionKey, pool);
       registerTools(wrapped, z, sessionKey);
-      if (compact) compactListing(server, z, {modern:true});
+      if (compact || small) compactListing(server, z, {modern:true, small});
       return server;
     },
     { legacy: "reject", onerror: (e) => log.debug(`[mcp/modern] ${e?.message}`) },
   ));
 
   app.all("/mcp", async (req, res) => {
+    const small = req.headers["x-romdev-context"] === "small";
     try {
       // Era routing. A modern request is served statelessly; anything the SDK
       // classifies as legacy falls through to the sessionful path that has
@@ -463,7 +464,7 @@ async function main() {
         setSessionAgent(sessionKey, req.body?.params?._meta?.[AGENT_META_KEY]);
         // Pass the parsed body: express already consumed the stream, so the
         // handler cannot re-read it (a raw re-read yields a JSON parse error).
-        return buildModernHandler(sessionKey, sessionNote)(req, res, req.body);
+        return buildModernHandler(sessionKey, sessionNote, small)(req, res, req.body);
       }
 
       const sid = req.headers["mcp-session-id"];
@@ -490,7 +491,7 @@ async function main() {
         // initialize request's `_meta`. Legacy clients send none and get the
         // minted key exactly as before.
         const requestedHandle = req.body?.params?._meta?.[SESSION_META_KEY];
-        transport = await createTransport(undefined, requestedHandle);
+        transport = await createTransport(undefined, requestedHandle, small);
       } else if (!transport && typeof sid === "string" && sid.length > 0) {
         // The client presented a session id we don't have - almost always
         // because WE restarted (the client's session is fine from its side).
@@ -502,7 +503,7 @@ async function main() {
         // surface registers at init by default (no per-session loadCategory
         // state to lose - the old reason we used to reject + force reinit).
         log.debug(`[mcp] lazy-init: re-adopting unknown session ${sid} (likely post-restart)`);
-        transport = await lazyInitTransport(sid);
+        transport = await lazyInitTransport(sid, small);
         if (!transport) {
           // Lazy-init failed - fall back to the spec 404 so the client
           // reinitializes cleanly rather than hanging.

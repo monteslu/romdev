@@ -2,6 +2,7 @@
 // Compare OpenCode JSONL runs without making assumptions about an emulator's
 // frame rate or asking the model to grade itself. No provider is contacted by
 // plan, report or compare. The runner uses an already configured OpenCode.
+import { verify, recoveryPrompt } from "./agent-verify.mjs";
 import { createHash } from "node:crypto";
 import { closeSync, mkdirSync, openSync, readFileSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
@@ -79,7 +80,17 @@ function report(dir){
   if(meta.promptHash!==spec.promptHash || hash(read("prompt").trim())!==spec.promptHash) throw Error("Prompt differs from benchmark.");
   return {...meta,...score(read("trace.jsonl"),meta.system)};
 }
-function main([op,...args]){
+async function main([op,...args]){
+  if(op==="verify" && (args.length===3 || args.length===4)) {
+    const [system,root,out,trace]=args;
+    const check=await verify(system,root,out);
+    if(trace) {
+      const prompt=recoveryPrompt(check,score(readFileSync(trace,"utf8"),system));
+      if(prompt) writeFileSync(join(out,"repair.txt"),prompt);
+    }
+    if(!check.smokePassed || !check.artifact) process.exitCode=1;
+    return check;
+  }
   if(op==="list") return {systems:Object.keys(systems),tasks:Object.keys(prompts)};
   if(op==="plan") return plan(...args);
   if(op==="score") {
@@ -92,7 +103,7 @@ function main([op,...args]){
     if(new Set(rows.map(r=>r.task)).size!==1) throw Error("Compare the same task across runs.");
     return rows;
   }
-  if(op!=="run" || args.length!==4) throw Error("Use list, plan SYSTEM TASK, run SYSTEM TASK MODEL NEW_DIR, score SYSTEM TRACE, or compare DIR...");
+  if(op!=="run" || args.length!==4) throw Error("Use list, plan SYSTEM TASK, run SYSTEM TASK MODEL NEW_DIR, score SYSTEM TRACE, verify SYSTEM GAME_DIR NEW_DIR [TRACE], or compare DIR...");
   const [system,task,model,folder]=args;
   const spec=plan(system,task);
   if(!/^[\w.-]+\/[\w./:-]+$/.test(model)) throw Error("Use provider/model");
@@ -105,22 +116,44 @@ function main([op,...args]){
   for(const tool of ["catalog","platform","examples","build","frame","input","loadMedia","encodeArt","encodeAudio","memory","cpu"])
     permission["romdev_"+tool]="allow";
   const config={share:"disabled",autoupdate:false,permission,agent:{build:{steps:14}},
-    mcp:{romdev:{type:"remote",url:"http://127.0.0.1:7331/mcp",enabled:true}}};
+    mcp:{romdev:{type:"remote",url:"http://127.0.0.1:7331/mcp",headers:{"x-romdev-context":"small"},enabled:true}}};
   save("opencode.json",JSON.stringify(config,null,2));
   const meta={...spec,model,configHash:hash(JSON.stringify(config)),started:new Date().toISOString(),version:JSON.parse(readFileSync(new URL("../../package.json",import.meta.url))).version};
   save("benchmark.json",JSON.stringify(meta,null,2));
-  const out=openSync(join(dir,"trace.jsonl"),"wx"), err=openSync(join(dir,"stderr.log"),"wx");
-  let child;
-  try {
-    child=spawnSync("opencode",["run","--dir",game,"--format","json","-m",model,spec.prompt],
-      {cwd:game,stdio:["ignore",out,err],timeout:1500000,env:{...process.env,PWD:game,OPENCODE_CONFIG:join(dir,"opencode.json"),OPENCODE_DISABLE_AUTOUPDATE:"true"}});
-  } finally {closeSync(out);closeSync(err);}
-  save("benchmark.json",JSON.stringify({...meta,exitCode:child.status,signal:child.signal},null,2));
-  if(child.error) throw child.error;
-  if(child.status!==0) process.exitCode=1;
+  const trace=join(dir,"trace.jsonl");
+  const attempts=[];
+  const deadline=Date.now()+1500000;
+  let prompt=spec.prompt, sid;
+  for(const phase of ["initial","repair"]) {
+    const remaining=deadline-Date.now();
+    if(remaining<=0) break;
+    const out=openSync(trace,phase==="initial"?"wx":"a"), err=openSync(join(dir,"stderr.log"),"a");
+    let child;
+    try {
+      child=spawnSync("opencode",["run","--dir",game,"--format","json","-m",model,...(sid?["--session",sid]:[]),prompt],
+        {cwd:game,stdio:["ignore",out,err],timeout:remaining,env:{...process.env,PWD:game,OPENCODE_CONFIG:join(dir,"opencode.json"),OPENCODE_DISABLE_AUTOUPDATE:"true"}});
+    } finally {closeSync(out);closeSync(err);}
+    const attempt={phase,exitCode:child.status,signal:child.signal};
+    attempts.push(attempt);
+    const persist=()=>save("benchmark.json",JSON.stringify({...meta,exitCode:child.status,signal:child.signal,attempts},null,2));
+    persist();
+    if(child.error) throw child.error;
+    if(child.status!==0) {process.exitCode=1; break;}
+    const text=readFileSync(trace,"utf8");
+    const stats=score(text,system);
+    const check=await verify(system,game,join(dir,phase));
+    attempt.verification=check;
+    persist();
+    if(phase==="repair") break;
+    prompt=recoveryPrompt(check,stats);
+    if(!prompt) break;
+    sid=text.split("\n").filter(Boolean).map(line=>JSON.parse(line).sessionID).find(Boolean);
+    if(!sid) break;
+    save("repair.txt",prompt);
+  }
   return report(dir);
 }
 if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href){
-  try{console.log(JSON.stringify(main(process.argv.slice(2)),null,2));}
+  try{console.log(JSON.stringify(await main(process.argv.slice(2)),null,2));}
   catch(e){console.error(e.message);process.exitCode=1;}
 }

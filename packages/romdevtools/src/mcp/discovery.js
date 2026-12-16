@@ -13,7 +13,7 @@ export function supportedSystems(cores = CORES) {
 
 export const toolSummary = {
   catalog: "Search tasks, get tool help, recover session status",
-  platform: "Supported systems, available cores, toolchains, hardware guides",
+  platform: "All supported systems, plugin status, toolchains and hardware guides. resolve installs an approved release.",
   examples: "New project only. List by platform and fork with example, name and absolute path. For repairs read the existing project.",
   build: "Compile, assemble and link a ROM. After edits use output=run for a screenshot or add play:{steps,review} to replay and check controls.",
   loadMedia: "Load a ROM, disk, game or cart in the built-in emulator",
@@ -212,7 +212,21 @@ export function searchTasks(query, platform) {
 // Keep the full definitions for per-tool help. Only the MCP listing changes.
 // Both SDK generations validate against the original Zod shape.
 const originals = new WeakMap();
-export function compactListing(server, z, {modern = false} = {}) {
+// The small listing retains field names, selectors and common call shapes.
+// catalog help and both SDK validators still use the original schemas.
+const listingSelectors = new Set(["op","output","target","on","stage","intent","view","session"]);
+function smallProperties(name, properties) {
+  const result = {};
+  for (const [key, field] of Object.entries(properties)) {
+    if (listingSelectors.has(key) || (name === "build" && key === "play") ||
+        (name === "input" && key === "review")) result[key] = field;
+    else if (field.type === "array") result[key] = {type:"array", items:field.items?.type ? {type:field.items.type} : {}};
+    else result[key] = field.type ? {type:field.type} : {};
+  }
+  return result;
+}
+
+export function compactListing(server, z, {modern = false, small = false} = {}) {
   for (const [name, entry] of Object.entries(server._registeredTools)) {
     const schema = entry.inputSchema;
     if (!schema?.meta || !toolSummary[name] || name === "catalog") continue;
@@ -223,7 +237,8 @@ export function compactListing(server, z, {modern = false} = {}) {
     const full = z.toJSONSchema(schema, {io:"input", target});
     const brief = JSON.parse(JSON.stringify(full, (key, value) =>
       key === "description" && typeof value === "string" ? undefined : value));
-    entry.inputSchema = schema.meta({properties:brief.properties});
+
+    entry.inputSchema = schema.meta({properties:small ? smallProperties(name,brief.properties) : brief.properties});
   }
 }
 
