@@ -2,7 +2,7 @@ import { pluginFor } from "../../plugins/catalog.js";
 import { installed, pluginBuilder } from "../../plugins/install.js";
 import { pico8BootIssue } from "../../platforms/pico8/boot.js";
 import { nextActions } from "../discovery.js";
-import { mkdir, mkdtemp, writeFile, readdir, readFile } from "node:fs/promises";
+import { mkdir, mkdtemp, writeFile, readdir, readFile, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { TOOLCHAINS } from "../../toolchains/registry.js";
@@ -573,6 +573,9 @@ export function registerToolchainTools(server, z, sessionKey) {
       // happy path; without it, output:'run' + path errored ("requires source").
       let projectSourceName;
       const noExplicitSources = source == null && sourcePath == null && sources == null && sourcesPaths == null;
+      if (!projPath && noExplicitSources) {
+        throw new Error("build({output:'run'}): pass path for a project directory, or source, sourcePath, sources or sourcesPaths for explicit code. screenshotPath only selects the output image.");
+      }
       if (projPath && noExplicitSources) {
         const r = await readProjectDir(projPath, platform, { entry, exclude });
         includes = { ...(includes ?? {}), ...r.includes };
@@ -848,7 +851,7 @@ export function registerToolchainTools(server, z, sessionKey) {
       language: z.string().optional().describe("Language override ('c'/'asm'/'basic'). USUALLY OMIT - inferred from source extension/content; only the ambiguous case falls to the platform default. Ignored by output:'romWithDebug' (C only)."),
       // source inputs (rom/romWithDebug/run)
       source: z.string().optional().describe("Single source file contents. PREFER `sourcePath` for on-disk files."),
-      sourcePath: z.string().optional().describe("Absolute path to a single source file (server reads it). Mutually exclusive with `source`. NOT read by output:'romWithDebug' - use `source` there."),
+      sourcePath: z.string().optional().describe("Single source file. For a project directory prefer path. Mutually exclusive with `source`. NOT read by output:'romWithDebug' - use `source` there."),
       sources: sourcesShape.optional().describe("Multi-file project: filename → contents ({'main.s':'...', 'aliens.s':'...'})."),
       sourcesPaths: sourcesShape.optional().describe("Path-based `sources`: virtual filename → absolute path. Mutually exclusive with `sources`. NOT read by output:'romWithDebug'."),
       includes: sourcesShape.optional().describe("Virtual filename → contents for `.include`d files (NOT separate translation units)."),
@@ -907,6 +910,13 @@ export function registerToolchainTools(server, z, sessionKey) {
       inline: z.boolean().default(false).describe("output:'rom'/'romWithDebug' - return binaryBase64 (+ debug text for romWithDebug) in the response instead of writing to disk."),
     },
     safeTool(async (args) => {
+      // Small models can repeat sourcePath=<fork directory> for an entire
+      // session. Only normalize an unambiguous, existing directory.
+      if (["project","run","rom"].includes(args.output) && args.sourcePath &&
+          args.path == null && args.source == null && args.sources == null && args.sourcesPaths == null &&
+          (await stat(args.sourcePath).catch(() => null))?.isDirectory()) {
+        args = { ...args, path: args.sourcePath, sourcePath: undefined };
+      }
       switch (args.output) {
         case "rom": {
           // `build({output:'rom', path})` (a project dir, no explicit sources) is

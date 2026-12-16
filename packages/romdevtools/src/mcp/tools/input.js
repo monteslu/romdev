@@ -232,6 +232,7 @@ async function inputPressCore({ button, frames = 2, port: p = 0 }, sessionKey) {
         releaseFrames: 1,
         preReleaseFrames: 1,
         framesStepped: frames + 2,
+        ...(resolved === "start" ? { nextStep: 'A blank transition can last several frames. Before diagnosing a crash try frame({"op":"stepAndShot","frames":60,"inline":true}). Then check controls with input op sequence and review.' } : {}),
         frameCount: host.status.frameCount,
         ...coDriveFields(sessionKey),
       };
