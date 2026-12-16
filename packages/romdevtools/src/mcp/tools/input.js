@@ -1,3 +1,4 @@
+import { sequenceReview } from "./sequence-review.js";
 import { getHost } from "../state.js";
 import { jsonContent, safeTool } from "../util.js";
 import { getInputLayoutCore } from "./input-layout.js";
@@ -243,7 +244,7 @@ async function inputPressCore({ button, frames = 2, port: p = 0 }, sessionKey) {
  * `fields` are read after the last frame run; `stopWhen` ends the sequence
  * early (the step it stopped in, and the frames run, are reported).
  */
-async function inputSequenceCore({ steps, fields, stopWhen, looks }, sessionKey) {
+async function inputSequenceCore({ steps, fields, stopWhen, looks }, sessionKey, review) {
       const host = getHost(sessionKey);
       if (!Array.isArray(steps) || !steps.length) throw new Error("input({op:'sequence'}): `steps` must be a non-empty array of {input:{ports:[...], keys?:[...]}, frames}.");
       const sw = parseStopWhen(stopWhen, "input({op:'sequence'})");
@@ -273,6 +274,7 @@ async function inputSequenceCore({ steps, fields, stopWhen, looks }, sessionKey)
         // await: a WebGPU cart steps asynchronously (an event-loop turn per
         // frame), so the next step's input must wait for this burst to end
         const r = await runner.runTo(end, (k) => stepUntil(host, k, sw));
+        review?.capture(runner.pos);
         if (r.stopped) { stopped = { ...r.stopped, step: i, frameCount: host.status.frameCount }; break; }
         if (r.short) { short = true; stopped = null; break; }
       }
@@ -507,6 +509,12 @@ export function registerInputTools(server, z, sessionKey) {
       frames: z.number().int().min(1).max(600).default(2).describe("op=press: frames to hold the button. op=pressKey: frames to hold the C64 key (default 4)."),
       port: z.number().int().min(0).max(1).default(0).describe("op=press: which port (default 0)."),
       // sequence
+      review: z.object({
+        inline:z.boolean().optional(), path:z.string().min(1).optional(),
+        region:z.object({x:z.number().int().min(0),y:z.number().int().min(0),w:z.number().int().positive(),h:z.number().int().positive()}).optional(),
+        track:z.union([z.string().regex(/^#[0-9a-fA-F]{6}$/),z.object({x:z.number().int().min(0),y:z.number().int().min(0)})]).optional(),
+        expect:z.array(z.enum(["any","changed","unchanged","nonflat","left","right","up","down"])).optional(),
+      }).strict().optional().describe("sequence: check RGB changes per step (1–11 steps, 3600 frames max). expect one check per step. For direction checks track a unique #RRGGBB or {x,y} initial screen pixel by color centroid. Optional pixel region and inline or path for a PNG contact sheet."),
       steps: z.array(z.any()).optional().describe("op=sequence: [{input:{ports:[...], keys?:['space']}, frames}] (keys: DOS or wasmcart; `keys` may also sit on the step itself). op=navigate: [{button, holdFrames?, maxWaitFrames?, settleFrames?}]. (Two distinct step shapes by op.)"),
       keys: z.array(z.union([z.string(), z.number().int().min(0).max(255)])).optional().describe("op=set (DOS or wasmcart): keyboard keys held from the next frame on, SDL scancode names ('space', 'w', 'return', 'left', 'lshift', 'f1', ...) or USB HID scancode numbers; omitted = no key held. Released by the next set/sequence step that does not name them."),
       fields: z.array(z.string()).optional().describe("op=sequence/policy: debug field names (policy: read at EVERY look and handed to the script; also returned at the end). op=sequence: debug field names (wasm({op:'debugState'}) names, e.g. ['cue.arrow', 'game.done']) read from the cart after the last frame run, returned as `fields:{name: value}` (a number, an array, or a bytes field's text). One request per decision for a bot: the step and the look together."),
@@ -599,7 +607,14 @@ export function registerInputTools(server, z, sessionKey) {
         }
         case "sequence": {
           if (!args.steps) throw new Error("input({op:'sequence'}): `steps` is required.");
-          return attachObserverFrame(jsonContent(await inputSequenceCore(args, sessionKey)), getHost(sessionKey), "input sequence");
+          const host = getHost(sessionKey);
+          const review = sequenceReview(host,args.steps,args.review);
+          const result = await inputSequenceCore(args, sessionKey,review);
+          const summary = await review?.finish(!result.short && result.framesRun === args.steps.reduce((n,s)=>n+s.frames,0));
+          if (summary) result.review = summary.report;
+          const response = jsonContent(result);
+          if (summary?.image) response.content.push(summary.image);
+          return attachObserverFrame(response, host, "input sequence");
         }
         case "timeline": {
           if (!args.timeline) throw new Error("input({op:'timeline'}): `timeline` is required - [{frame, buttons:[...], until?|holdFrames?, port?}].");

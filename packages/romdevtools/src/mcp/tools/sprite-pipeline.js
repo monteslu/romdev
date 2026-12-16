@@ -1,3 +1,4 @@
+import { pixelArt, spriteNames } from "./asset-presets.js";
 // sprite-pipeline.js - cross-game sprite-lift tools.
 //
 // Three primitives that close the gap between extractSpriteSheet and
@@ -622,8 +623,11 @@ export function registerSpritePipelineTools(server, z, _sessionKey) {
     "• stage:'tilemap' - render a large PNG (title screen, world map) to tile graphics + tilemap (the platform's screen-map form: NES nametable, SNES/SMS/GG tilemap, Genesis/GB/GBC BG map, C64 screen RAM, PCE BAT, MSX name+pattern+color) + per-cell palette/attribute + palette table, with flip-aware tile dedup. NOT 2600/7800 (no fixed tilemap - errors). PREREQUISITE: the PNG must already be sized to the platform's native screen and quantized to its palette. `dedup`/`singlePalette`/`backdrop`/`maxTiles`. **sync32** has no tilemap hardware but a 320x240 background stored flat is 76 800 B against a 311 296 B image budget, so this stage dedupes it to 8x8 chr cells (chr.bin, 64 B each, 8bpp) + a uint8 map (nametable.bin; uint16 with flip bits when `flip:true` or >256 cells) + the palette bank - ~11 KB per theme; `name`+`outputCPath` emit the C.\n" +
     "• stage:'validate' - validate generated Genesis 4bpp tile data and/or palette against the VDP's hard limits - catches the 'builds fine, renders garbage' bug. `tileDataPath` (raw 4bpp .bin) and/or `paletteJson` (lines of colors). Returns {ok, errors[], warnings[], stats}.",
     {
-      stage: z.enum(["quantize", "crop", "tiles", "tilemap", "validate"])
-        .describe("quantize=reduce colors to the platform limit; crop=slice tile cells from a grid PNG; tiles=PNG→raw native tiles; tilemap=PNG→tiles+screen/attr map; validate=check Genesis 4bpp tiles/palette."),
+      preset: z.enum(spriteNames).optional().describe("stage pixel creates an animated sprite. Edit the returned pixels or colors."),
+      pixels: z.array(z.array(z.string().regex(/^[.0-9a-fA-F]{1,128}$/)).min(1).max(128)).min(1).max(32).optional().describe("stage pixel: frames of equal-sized rows. Hex digits index colors, dot selects color 0."),
+      colors: z.array(z.string().regex(/^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/)).min(1).max(16).optional().describe("stage pixel: #RRGGBB or #RRGGBBAA. Default color 0 is transparent."),
+      stage: z.enum(["pixel", "quantize", "crop", "tiles", "tilemap", "validate"])
+        .describe("pixel=make a PNG from preset or pixels using inline or outputPath; quantize=reduce colors to the platform limit; crop=slice tile cells from a grid PNG; tiles=PNG→raw native tiles; tilemap=PNG→tiles+screen/attr map; validate=check Genesis 4bpp tiles/palette."),
       platform: z.string().optional().describe("Target platform id. Required for quantize/tiles/tilemap (validate is Genesis-only; crop is platform-agnostic)."),
       // shared PNG inputs (tiles/tilemap)
       pngBase64: z.string().optional().describe("stage:tiles/tilemap - base64 PNG. Prefer `pngPath`."),
@@ -663,6 +667,7 @@ export function registerSpritePipelineTools(server, z, _sessionKey) {
     },
     safeTool(async (args) => {
       switch (args.stage) {
+        case "pixel": return await pixelArt(args);
         case "quantize": {
           if (!args.platform) throw new Error("encodeArt({stage:'quantize'}): `platform` is required.");
           if (!args.path || !args.outputPath) throw new Error("encodeArt({stage:'quantize'}): `path` and `outputPath` are required.");

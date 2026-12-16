@@ -18,7 +18,7 @@ export const toolSummary = {
   build: "Compile, assemble and link a ROM. output=run also loads and takes a screenshot",
   loadMedia: "Load a ROM, disk, game or cart in the built-in emulator",
   frame: "Screenshot PNG or stepAndShot (inline:true or path), advance frames, record MP4 with audio, verify output or measure timing",
-  input: "Controller, keyboard, mouse, sequences and reactive bots",
+  input: "Controller, keyboard, mouse, sequences with review checks and contact sheets, reactive bots",
   host: "Play live, pause, resume, reset or unload",
   playtest: "Open a playable window for a human",
   state: "Save, restore and compare states, SRAM and disk files",
@@ -37,8 +37,8 @@ export const toolSummary = {
   sprites: "Inspect, capture and extract sprites",
   palette: "Read live colors and platform palettes",
   importArt: "Import assets from editor files or ROMs",
-  encodeArt: "Convert PNG images to tiles, palettes and tilemaps",
-  encodeAudio: "Convert music and sound effects to platform formats",
+  encodeArt: "Create pixel sprites and convert PNG to tiles, palettes and tilemaps",
+  encodeAudio: "Generate music, cues and instrument samples or convert sound to platform formats",
   audioDebug: "Inspect sound chips or record audio",
   videoDebug: "Inspect video hardware and registers",
   wasm: "Inspect cart ABI, debug state, events and exports",
@@ -65,9 +65,10 @@ export const firstSteps = [
   "Once loaded, take a PNG with " + nextActions.screenshot + ' or frame({"op":"stepAndShot","frames":60,"path":"/absolute/game.png"}).',
   "Record an MP4 with game sound using " + nextActions.video + " (8 seconds at 60 Hz). recordSession samples images and memory.",
   supportedSystems(),
-  'Read only the selected system’s guide before coding. For NES use platform({"op":"doc","platform":"nes","name":"mental_model"}). Check installed support via platform({"op":"list","platform":"nes","slim":true}). A missing core does not mean the system is unsupported.',
+  'Read only the selected system’s guide before coding. Use slim:true for headings, offset and limit for excerpts. For NES use platform({"op":"doc","platform":"nes","name":"mental_model","slim":true}). Check installed support via platform({"op":"list","platform":"nes","slim":true}). A missing core does not mean the system is unsupported.',
   'Start with examples({"op":"list","platform":"nes"}), fork one, then build({"output":"run","platform":"nes","path":"/absolute/project"}). This returns a screenshot. Use screenshotPath to save it.',
   'Debug with cpu({"op":"read"}) and memory({"op":"regions"}). Convert PNG graphics with encodeArt, music with encodeAudio. Check fps with frame({"op":"timing","frames":120}).',
+  'Test with input({"op":"sequence","steps":[{"input":{"ports":[{"right":true}]},"frames":20}],"review":{"expect":["changed"],"inline":true}}). Inspect the sheet. Pixel changes alone do not prove control. For movement set review.track to a unique player pixel {x,y} and expect ["right"]. Rebuild and recheck after the last edit. Try encodeArt({"stage":"pixel","intent":"homebrew","preset":"comet","inline":true}) or encodeAudio({"target":"gbc","preset":"glide"}).',
   'Drive input with ' + nextActions.play + '. Open playtest({}) for a human. Use host({"op":"play","seconds":60}) for live playback.',
   'After losing context use catalog({"op":"status"}). For debugging, assets or music use platform({"op":"doc","platform":"guide","name":"debugging"}) or substitute assets or music. Before a ROM hack read the romhacking playbook.',
 ].join("\n");
@@ -82,13 +83,16 @@ const tasks = [
   ["build", "build compile compiler assemble assembler link linker toolchain run source code", {output:"run",platform:"nes",path:"/absolute/project"}],
   ["loadMedia", "emulate emulator boot launch load play rom", {platform:"nes",path:"/absolute/game.nes"}],
   ["input", "controller press button simulate player gamepad start", {op:"press",button:"start",frames:2}],
-  ["input", "automate scripted inputs sequence", {op:"sequence",steps:[{frames:30,ports:[{right:true}]}]}],
+  ["input", "automate scripted inputs sequence playtesting automated playtest test gameplay controls stuck visual review contact sheet", {op:"sequence",steps:[{frames:30,input:{ports:[{right:true}]}}],review:{expect:["changed"],inline:true}}],
+  ["encodeArt", "generate create pixel sprite animation preset", {stage:"pixel",intent:"homebrew",preset:"comet",inline:true}],
+  ["encodeAudio", "generate melody jingle cue preset", {target:"gbc",preset:"glide"}],
   ["memory", "inspect variables peek read ram memory", {op:"read",region:"system_ram",offset:0,length:16}],
   ["memory", "poke write ram", {op:"write",region:"system_ram",offset:0,hex:"01"}],
   ["cpu", "debug debugger registers cpu", {op:"read"}],
   ["breakpoint", "breakpoint stop execution pc", {on:"pc",address:32768}],
   ["examples", "starter examples templates sample games create make scaffold fork", {op:"list",platform:"nes"}],
   ["encodeArt", "convert png image tiles tileset sprite sheet graphics assets", {stage:"tiles",intent:"homebrew",platform:"snes",pngPath:"/absolute/art.png",outputDir:"/absolute/tiles"}],
+  ["encodeAudio", "instrument synthesizer synthesize bell pluck reed kick snare hat drums", {target:"brr",instrument:"bell",durationMs:350}],
   ["encodeAudio", "convert sound effects samples brr pcm", {target:"brr",pcmPath:"/absolute/effect.pcm"}],
   ["encodeAudio", "music song compose famitone", {target:"famitone",txtPath:"/absolute/music.txt"}],
   ["audioDebug", "capture record audio sound wav", {op:"record",frames:180,path:"/absolute/audio.wav"}],
@@ -173,6 +177,15 @@ export function searchTasks(query, platform) {
       }[system] ?? pluginFor(system)?.extension.slice(1) ?? system);
     }
     // Avoid presenting a different machine's driver as a recipe for this one.
+    if (tool === "encodeAudio" && args.instrument) {
+      if (system) example.target = {snes:"brr",genesis:"xgm2pcm",sync32:"sync32pcm"}[system];
+      return example.target ? {score,tool,example} : {score:0};
+    }
+    if (tool === "encodeAudio" && args.preset) {
+      if (system) example.target = system==="snes" ? "spc" : system;
+      if (!["gb","gbc","sms","gg","c64","spc","atari7800","lynx","sync32"].includes(example.target)) return {score:0};
+      return {score,tool,example};
+    }
     if (system && ((tool === "encodeAudio" && system !== (args.target === "brr" ? "snes" : "nes")) ||
         (tool === "audioDebug" && args.chip && system !== args.chip))) return {score,tool};
     return {score, tool, example};

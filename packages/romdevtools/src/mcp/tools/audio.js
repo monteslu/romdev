@@ -1,3 +1,4 @@
+import { presetSong, tuneNames, instrumentNames, instrumentSample } from "./asset-presets.js";
 // Audio asset & engine tools. Helps agents close the loop on SNES (and
 // future platforms') sound work, where the asm + sample-encoding stack
 // is intricate enough that without tooling the agent burns hours.
@@ -384,6 +385,10 @@ export function registerAudioTools(server, z, sessionKey) {
       noWarnings: z.boolean().default(false).describe("target:'famitone' - skip (instead of erroring on) effects FamiTone2 doesn't support."),
       keepInstruments: z.boolean().default(false).describe("target:'famitone' - don't remove unused instruments (text2data -keep_instruments)."),
       // spc (SNES song)
+      instrument: z.enum(instrumentNames).optional().describe("Synthesize a one-shot sample for brr, xgm2pcm or sync32pcm. Use hz for pitch and durationMs for length."),
+      hz: z.number().min(40).max(1500).optional(),
+      durationMs: z.number().int().min(25).max(1500).optional(),
+      preset: z.enum(tuneNames).optional().describe("Generate a cue or looping melody instead of song for the note drivers (gb/gbc, spc, sms/gg, c64, lynx, atari7800, sync32)."),
       song: z.any().optional().describe("spc + all synth targets (gg/sms/c64/lynx/atari7800/gb/gbc) - the song; object or JSON string. spc/single-voice shape: { rows:[ {note:'C4',ticks:16} | 'C4:16' | {p:0x400,ticks:16} ], base?, baseP?, defaultTicks? }. gb/gbc use the multi-channel shape (see tool description)."),
       base: z.union([z.string(), z.number()]).optional().describe("target:'spc' - note ('C4') or absolute semitone the sample sounds at baseP. Default 'C4'."),
       baseP: z.number().int().optional().describe("target:'spc' - DSP pitch P at which the sample plays `base`. Default 0x1000 (sample's native rate)."),
@@ -392,6 +397,8 @@ export function registerAudioTools(server, z, sessionKey) {
       outputPath: z.string().optional().describe("target:'brr' - write the .brr here and return path-only."),
     },
     safeTool(async (args) => {
+      if (args.instrument) args = instrumentSample(args);
+      if (args.preset) args = {...args,song:presetSong(args)};
       switch (args.target) {
         case "brr":      return await encBrr(args);
         case "xgm2pcm":  return await encXgm(args);

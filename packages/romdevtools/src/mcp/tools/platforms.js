@@ -189,7 +189,9 @@ export function registerPlatformTools(server, z) {
     {
       op: z.enum(["list", "capabilities", "resolve", "toolchains", "docs", "doc"]).describe("list=platforms (pass `platform` to get just ONE, `slim:true` to drop the verbose notes); capabilities=per-platform op support matrix; resolve=core + toolchain artifact paths; toolchains; docs=a platform's doc names; doc=read one doc."),
       platform: z.string().optional().describe("op=list/resolve/docs/doc/capabilities: platform id (e.g. nes, gb, genesis; 'romhacking' for the RE playbook). On op=list it filters to that ONE platform's row instead of the whole matrix (big token saver)."),
-      slim: z.boolean().optional().describe("op=list: drop the heavy per-language `note` + `quirks` prose; return just {platform, toolchains[], languages{defaultLanguage,...}}. Detail stays behind op:'doc' / op:'capabilities'."),
+      offset: z.number().int().min(0).optional().describe("doc: start at a heading offset or nextOffset."),
+      limit: z.number().int().min(2).max(16000).optional().describe("doc: maximum characters per excerpt, default 2400 in slim mode."),
+      slim: z.boolean().optional().describe("op=doc: short excerpt plus headings and offsets. op=list: drop the heavy per-language `note` + `quirks` prose; return just {platform, toolchains[], languages{defaultLanguage,...}}. Detail stays behind op:'doc' / op:'capabilities'."),
       id: z.string().optional().describe("op=toolchains: a specific toolchain's install status (e.g. 'cc65')."),
       name: z.string().optional().describe("op=doc: which doc - mental_model | troubleshooting | upstream_sources | playbook."),
     },

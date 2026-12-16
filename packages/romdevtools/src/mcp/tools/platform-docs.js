@@ -1,3 +1,4 @@
+import { docWindow } from "./doc-window.js";
 import { pluginFor } from "../../plugins/catalog.js";
 import { ensureInstalled } from "../../plugins/install.js";
 // Platform documentation tools - exposes the MENTAL_MODEL.md and
@@ -121,7 +122,8 @@ export async function listPlatformDocsCore({ platform }) {
 }
 
 /** platform({op:'doc'}) - full markdown of one platform doc. Returns jsonContent. */
-export async function getPlatformDocCore({ platform, name }) {
+export async function getPlatformDocCore({ platform, name, ...options }) {
+      const respond = doc => jsonContent(docWindow(doc, options));
       const lower = name.toLowerCase();
       // Cross-platform guide lookup.
       if (GUIDES[platform]) {
@@ -129,13 +131,13 @@ export async function getPlatformDocCore({ platform, name }) {
         if (!rel) throw new Error(`unknown guide '${name}' for '${platform}'. Valid: ${Object.keys(GUIDES[platform]).join(", ")}.`);
         const full = path.join(PLATFORMS_ROOT, rel);
         const contents = await readFile(full, "utf-8");
-        return jsonContent({ platform, name: lower, file: rel, contents });
+        return respond({ platform, name: lower, file: rel, contents });
       }
       const extra = EXTRA_DOCS[platform]?.[lower === "api" || lower === "header" || lower === "sync32.h" ? "abi" : lower];
       if (extra) {
         const full = await extra.resolve();
         const contents = await readFile(full, "utf-8");
-        return jsonContent({ platform, name: lower, file: extra.file, path: full, contents });
+        return respond({ platform, name: lower, file: extra.file, path: full, contents });
       }
       let docFile;
       if (lower === "mental_model" || lower === "mental-model" || lower === "mentalmodel") {
@@ -153,7 +155,7 @@ export async function getPlatformDocCore({ platform, name }) {
       const full = path.join(await platformDirectory(platform), docFile);
       try {
         const contents = await readFile(full, "utf-8");
-        return jsonContent({ platform, name: lower, file: docFile, contents });
+        return respond({ platform, name: lower, file: docFile, contents });
       } catch (e) {
         if (e.code === "ENOENT") {
           throw new Error(

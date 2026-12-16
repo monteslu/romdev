@@ -33,6 +33,14 @@ You drive the work. The human directs: they may want a game, a disassembly, a ro
 
 `platform({op:'docs', platform})` lists what a platform ships; `platform({op:'docs', platform:'guide'})` lists the guides.
 
+## Small-context game development
+
+Use `platform({op:"doc",platform:"nes",name:"mental_model",slim:true})` to see headings. Fetch a relevant section with its `offset` and a character `limit`. Follow `nextOffset` to continue. Keep the platform specific to the game.
+
+After boot, test an actual play action. For example, if the player has a unique color at (64,96), call `input({op:"sequence",steps:[{frames:20,input:{ports:[{right:true}]}},{frames:20,input:{ports:[{left:true}]}}],review:{track:{x:64,y:96},expect:["right","left"],inline:true}})`. The sheet starts with the initial screen and reads left to right, then down. Review failures use one-based step numbers. Restrict tracking with `region:{x,y,w,h}` when other sprites use the same color. Check a score or state transition independently. Rebuild and repeat after the final edit.
+
+Make a sprite with `encodeArt({intent:"homebrew",stage:"pixel",preset:"comet",outputPath:"/absolute/ship.png"})`. Edit the returned frames with `pixels` instead of `preset`. Use stage `tiles` for native output. Try `encodeAudio({target:"gbc",preset:"glide"})` for a melody, or `pickup` and `setback` for cues. Use catalog help for target support.
+
 ## Use romdev’s compiler, emulator and debugger
 
 Before writing a helper, try `catalog({op:"search",query:"your task"})`. Use `catalog({op:"help",tool:"frame",fields:["path"]})` for focused help.

@@ -1,0 +1,182 @@
+import { spriteNames, tuneNames, instrumentNames } from "../src/mcp/tools/asset-presets.js";
+import test from "node:test";
+import assert from "node:assert/strict";
+import { fileURLToPath } from "node:url";
+import { PNG } from "pngjs";
+import { buildToolRegistry, runTool } from "../src/http/tool-registry.js";
+import { clearHost } from "../src/mcp/state.js";
+import { sequenceReview } from "../src/mcp/tools/sequence-review.js";
+import { docWindow } from "../src/mcp/tools/doc-window.js";
+
+const key="agent-loop-test", registry=buildToolRegistry(key);
+async function call(name,args) {
+  const r=await runTool(registry.get(name),args,key);
+  assert.ok(r.ok,r.error);
+  return r.result;
+}
+test("visual expectations use the selected region and immutable step endpoints",async()=>{
+  const rgba=Buffer.alloc(16,255);
+  const host={screenshotRgba:()=>({width:2,height:2,rgba})};
+  const steps=[{frames:2},{frames:3}];
+  const r=sequenceReview(host,steps,{region:{x:1,y:0,w:1,h:2},expect:["changed","changed"],inline:true});
+  rgba[0]=0;
+  r.capture(2);
+  rgba[4]=0;
+  r.capture(5);
+  const {report,image}=await r.finish(true);
+  assert.deepEqual(report.failures,[1]);
+  assert.equal(report.passed,false);
+  assert.equal(report.samples[2].changedPixels,1);
+  const sheet=PNG.sync.read(Buffer.from(image.data,"base64"));
+  assert.equal(sheet.width,6);
+  assert.equal(sheet.data[0],255);
+  assert.equal(sheet.data[8],0);
+  assert.throws(()=>sequenceReview(host,steps,{expect:["any"]}),/per step/);
+  assert.throws(()=>sequenceReview(host,steps,{region:{x:2,y:0,w:1,h:1}}),/outside/);
+  assert.throws(()=>sequenceReview(host,[{frames:3601}],{}),/3600/);
+});
+test("discovered sequence works against a real software framebuffer",async t=>{
+  t.after(()=>clearHost(key));
+  await call("loadMedia",{platform:"wasmcart",path:fileURLToPath(new URL("fixtures/avsync.wasc",import.meta.url))});
+  await call("frame",{op:"step",frames:3});
+  const [match]=(await call("catalog",{op:"search",query:"automated playtest"})).matches;
+  assert.equal(match.tool,"input");
+  const r=await call("input",match.example);
+  assert.equal(r.review.completed,true);
+  assert.equal(r.review.samples[1].frame,30);
+  assert.equal(r.preview.mimeType,"image/png");
+  const plain=await call("input",{op:"sequence",steps:[{frames:1,input:{ports:[{}]}}]});
+  assert.equal(plain.review,undefined);
+});
+test("editable sprite presets round-trip through PNG and reject malformed frames",async()=>{
+  for(const preset of spriteNames){
+    const args={stage:"pixel",intent:"homebrew",inline:true};
+    const art=await call("encodeArt",{...args,preset});
+    const png=PNG.sync.read(Buffer.from(art.preview.data,"base64"));
+    assert.deepEqual([png.width,png.height],[art.frames*8,8]);
+    assert.ok(png.data.some((v,i)=>i%4===3 && v===0));
+    for (const platform of ["nes","gbc","genesis","snes"]) {
+      const native=await call("encodeArt",{stage:"tiles",intent:"homebrew",platform,inline:true,pngBase64:art.preview.data});
+      assert.equal(native.totalTiles,art.frames);
+      assert.ok(native.tilesBytes>0);
+    }
+    const copy=await call("encodeArt",{...args,pixels:art.pixels,colors:art.colors});
+    assert.equal(copy.preview.data,art.preview.data);
+    await assert.rejects(call("encodeArt",{...args,pixels:[["11","1"]]}),/width/);
+    await assert.rejects(call("encodeArt",{...args,pixels:[["f"]]}),/palette/);
+  }
+});
+test("all music presets compile with each note driver",async()=>{
+  for(const target of ["gb","gbc","sms","gg","c64","lynx","atari7800","sync32","spc"]){
+    const results=[];
+    for(const preset of tuneNames){
+      const r=await call("encodeAudio",{target,preset});
+      results.push(r.cSource ?? r.tableBase64 ?? r.asm);
+    }
+    assert.ok(results.every(Boolean),target);
+    assert.equal(new Set(results).size,tuneNames.length,target);
+  }
+  await assert.rejects(call("encodeAudio",{target:"brr",preset:"glide"}),/note driver/);
+});
+test("doc sections allow lossless paging and ignore fenced headings",async t=>{
+  const args={op:"doc",name:"mental_model",platform:"nes"};
+  const doc=await call("platform",args);
+  const first=await call("platform",{...args,slim:true,limit:800});
+  assert.ok(first.headings.length);
+  assert.ok(first.contents.length<=800);
+  const section=await call("platform",{...args,offset:first.headings[1].offset});
+  assert.ok(section.contents.startsWith("## "));
+  let joined=first.contents, offset=first.nextOffset;
+  while(offset!=null){
+    const page=await call("platform",{...args,offset,limit:16000});
+    joined+=page.contents;
+    offset=page.nextOffset;
+  }
+  assert.equal(joined,doc.contents);
+  t.diagnostic(JSON.stringify(doc).length+" chars full, "+JSON.stringify(first).length+" slim");
+  const example={contents:"a🌻\n~~~\n# fake\n~~~\n## real"};
+  const page=docWindow(example,{slim:true,limit:2});
+  assert.equal(page.contents,"a");
+  assert.deepEqual(page.headings.map(h=>h.title),["real"]);
+});
+test("direction checks follow a player pixel through animation and fail on disappearance",async()=>{
+  const rgba=Buffer.alloc(16);
+  const host={screenshotRgba:()=>({width:4,height:1,rgba})};
+  const steps=Array.from({length:3},()=>({frames:1}));
+  rgba[4]=255;
+  const r=sequenceReview(host,steps,{track:{x:1,y:0},expect:["right","left","left"]});
+  rgba[4]=0; rgba[12]=255; rgba[2]=80;
+  r.capture(1);
+  rgba[12]=0; rgba[4]=255; rgba[2]=160;
+  r.capture(2);
+  rgba[4]=0;
+  r.capture(3);
+  const {report}=await r.finish(true);
+  assert.deepEqual(report.samples.map(s=>s.centroid?.x),[1,3,1,undefined]);
+  assert.deepEqual(report.failures,[3]);
+  assert.equal(report.trackedColor,"#ff0000");
+  assert.throws(()=>sequenceReview(host,steps,{expect:["up","any","down"]}),/require/);
+});
+
+test("benchmark uses fixed prompts and invalidates proof after the final edit",async()=>{
+  const {score,plan}=await import("../src/cli/agent-benchmark.mjs");
+  assert.equal(plan("dos","rescue").prompt,"Make me a fun little DOS game in C where I fly a rescue helicopter, dodge lightning and pick up stranded hikers.");
+  assert.equal(plan("dos","rescue").promptHash,plan("dos","rescue").promptHash);
+  assert.throws(()=>plan("nes","toString"));
+  const trace=[];
+  const call=(tool,input,output)=>trace.push(JSON.stringify({type:"tool_use",part:{tool,state:{
+    input,output:JSON.stringify(output),status:"completed"}}}));
+  call("edit",{},{});
+  call("romdev_build",{platform:"gbc",output:"run"},{ok:true});
+  call("romdev_input",{op:"sequence"},{review:{passed:true,failures:[]}});
+  const report=()=>score(trace.join("\n"),"gbc");
+  assert.equal(report().latestEditChecked,true);
+  assert.equal(score(trace.join("\n"),"nes").latestEditChecked,false);
+  call("write",{},{});
+  assert.equal(report().latestEditChecked,false);
+  assert.equal(report().latestEditBuilt,false);
+  call("romdev_build",{platform:"gbc",output:"run"},{ok:false});
+  assert.equal(report().errors,1);
+  assert.equal(report().builds,1);
+});
+test("benchmark CLI keeps runs separate and refuses mismatched prompts",{skip:process.platform==="win32"},async t=>{
+  const {mkdtemp,rm,writeFile,mkdir}=await import("node:fs/promises");
+  const {join}=await import("node:path");
+  const {tmpdir}=await import("node:os");
+  const {spawnSync}=await import("node:child_process");
+  const dir=await mkdtemp(join(tmpdir(),"agent-compare-"));
+  t.after(()=>rm(dir,{force:true,recursive:true}));
+  const script=fileURLToPath(new URL("../src/cli/agent-benchmark.mjs",import.meta.url));
+  // Use a fixture instead of contacting a provider or starting another server.
+  const bin=join(dir,"bin");
+  await mkdir(bin);
+  await writeFile(join(bin,"opencode"),'#!/bin/sh\nprintf \'%s\\n\' \'{"type":"step_finish","part":{"tokens":{"total":200}}}\'\n',{mode:0o755});
+  const run=(...args)=>spawnSync(process.execPath,[script,...args],{env:{...process.env,PATH:bin},encoding:"utf8"});
+  const folders=["nes","gbc"].map(id=>join(dir,id));
+  for(const [i,system] of ["nes","gbc"].entries()){
+    const result=run("run",system,"orchard","here/local",folders[i]);
+    assert.equal(result.status,0,result.stderr);
+    assert.equal(JSON.parse(result.stdout).peakContext,200);
+    assert.notEqual(run("run",system,"orchard","here/local",folders[i]).status,0);
+  }
+  assert.equal(JSON.parse(run("compare",...folders).stdout).length,2);
+  await writeFile(join(folders[0],"prompt"),"changed");
+  assert.match(run("compare",...folders).stderr,/Prompt differs/);
+});
+
+test("instruments produce distinct, deterministic native sample data",async()=>{
+  for(const target of ["brr","xgm2pcm","sync32pcm"]) {
+    const outputs=new Set();
+    for(const instrument of instrumentNames){
+      const args={target,instrument,durationMs:100};
+      const bytes=r=>r.brrBase64 ?? r.cSource;
+      const data=bytes(await call("encodeAudio",args));
+      assert.ok(data,target);
+      assert.equal(bytes(await call("encodeAudio",args)),data);
+      outputs.add(data);
+    }
+    assert.equal(outputs.size,instrumentNames.length);
+  }
+  await assert.rejects(call("encodeAudio",{target:"gb",instrument:"bell"}),/needs/);
+  await assert.rejects(call("encodeAudio",{target:"brr",instrument:"bell",loop:true}),/one-shot/);
+});
