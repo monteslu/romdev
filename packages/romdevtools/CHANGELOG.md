@@ -4,7 +4,9 @@ All notable changes to `romdevtools`. Dates are release dates.
 (Published as `romdev-mcp` through 0.11.0; renamed to `romdevtools` in 0.13.0 -
 the `romdev-mcp` bin is kept as an alias.)
 
-## Unreleased
+## 0.164.0 - 2026-12-16
+
+- The agent benchmark now tells agents to reload their project after verification closes the session.
 
 - DOS, PSP, PS2 and Nintendo DS now have all five game genres. The 18 new starters include source, controls, game sound and replayable objectives.
 - DOS adds 16-bit COM and MZ entry listings, raw code and live CS:IP inspection through disasm. Four arcade starters use AdLib and Sound Blaster. The source bundle now includes the Smaller C backend and floating-point files needed for a rebuild.
