@@ -104,6 +104,18 @@ export async function verify(system, root, out, endpoint=benchmarkEndpoint(),tas
 
 export function recoveryPrompt(check,stats) {
   if (!check.project || (!check.reason && stats.edits && (stats.latestEditChecked || check.gameplay?.passed))) return null;
+  if (!check.reason && check.gameplay?.passed && !stats.edits) {
+    const profile=routeFor(check.system,"beacon");
+    const startup=profile.start.map(([frames,key])=>({frames,...(key ? {input:{ports:[{[key]:true}]}} : {})}));
+    return [
+      "Only the starter was built. No source edits were recorded.",
+      "Independent romdev playback already verified five pickups, return home, victory, loss and restart. Controls work.",
+      "Continue in this same project. Do not fork another example. First edit game.h to match the request. Keep working physics, controls and internal identifiers intact.",
+      "Make a small matching change to the art if needed. Compile and test the edited project.",
+      "For a fresh session use build with "+JSON.stringify({output:"run",platform:check.system,path:check.project,frames:profile.boot,
+        ...(startup.length ? {play:{steps:startup,review:{expect:startup.map((_,i)=>i===startup.length-1?"nonflat":"any")}}} : {})}),
+    ].join("\n");
+  }
   const detail=check.reason ?? (stats.edits ? "The automatic screen smoke test passed. Verify the requested gameplay." :
     "Only the starter was built. Make a focused gameplay edit.");
   return [

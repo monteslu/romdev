@@ -384,3 +384,16 @@ test("goal checks reject blank endings, transient wins and wrong restarts",async
     else assert.match(result.reason,/frame/);
   }
 });
+
+test("recovery shares proven startup timing instead of sending an untouched fork into input debugging",async()=>{
+  const {recoveryPrompt}=await import("../src/cli/agent-verify.mjs");
+  const report={system:"nes",project:"/game/demo",gameplay:{passed:true}};
+  const message=recoveryPrompt(report,{edits:0});
+  assert.match(message,/already verified/);
+  assert.match(message,/game\.h/);
+  const build=JSON.parse(message.slice(message.indexOf("{")));
+  assert.equal(build.path,report.project);
+  assert.deepEqual(build.play.steps,[{frames:4,input:{ports:[{start:true}]}},{frames:110}]);
+  assert.equal(recoveryPrompt(report,{edits:1}),null);
+  assert.doesNotMatch(recoveryPrompt({...report,reason:"No export"},{edits:0}),/already verified/);
+});
