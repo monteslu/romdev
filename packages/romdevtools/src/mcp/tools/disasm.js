@@ -1996,7 +1996,7 @@ export async function scriptCore(args) {
 export function registerDisasmTools(server, z, sessionKey) {
   server.tool(
     "disasm",
-    "DOS: platform:'dos', inline:true with rom for COM/MZ entry, bytes for raw x86, range without path for live CS:IP. Optional fileOffset, startAddress, length (128 bytes by default). 16-bit linear listing only.\n" +
+    "DOS: platform:'dos', inline:true with rom for COM/MZ entry, bytes for raw x86, range without path for live CS:IP. Optional fileOffset, startAddress, length (128 bytes by default). 16-bit linear listing. COM/MZ returns diskHex (first 64 bytes) and MZ relocation hits. Pass loadSegment to simulate loading.\n" +
     "Disassemble code - raw bytes, a whole ROM (mapper-aware), a full re-buildable project, or find references to " +
     "an address. `target`: 'bytes' | 'rom' | 'project' | 'references'.\n" +
     "'bytes' = RAW da65 over a chunk (path/base64), 6502-family CPU via `cpu`; emits `.org` so it re-assembles.\n" +
@@ -2118,6 +2118,7 @@ export function registerDisasmTools(server, z, sessionKey) {
       // target=recompile emit=ir and once for target=script - and an object
       // literal keeps only the LAST, so the recompile form silently lost its
       // min(0) bound and its documentation.
+      loadSegment: z.number().int().min(0).max(0xffff).optional().describe("target=rom/range (DOS files only): simulate MZ fixups at the load module segment or map COM at its PSP segment. Returns entryCS, entryIP and linear address."),
       fileOffset: z.number().int().min(0).optional().describe("target=bytes/rom/range (DOS): file position. target=recompile emit=ir/blockMap: physical ROM byte offset, explicitly distinct from startAddress (CPU address). target=script: raw file offset of the script start (alternative to `address`, which maps through the platform's banking)."),
       maxRecords: z.number().int().optional().describe("target=script: decode cap (default 256)."),
       project: z.string().optional().describe("target=decompile, n64: a decomp-registered project id (decomp({op:'import'})) - the VA is resolved through the project's splat segment map (relocated segments + overlays) and the output is symbolized with the project's names. Without it the header-entry formula is used, which maps ONLY the boot segment (the result says so)."),
@@ -2138,6 +2139,7 @@ export function registerDisasmTools(server, z, sessionKey) {
         const { dosListing } = await import("./dos-disasm.js");
         return jsonContent(await dosListing(args,sessionKey));
       }
+      if (args.loadSegment!=null) throw Error("loadSegment requires platform:'dos'");
       args.startAddress ??= 0x8000;
       const smsMapper = ["sega", "codemasters", "korean", "korean-16k-v2"].includes(args.mapper);
       if ((smsMapper || args.mapperState) && (!["rom", "range", "recompile"].includes(args.target) || !["sms", "gg"].includes(args.platform ?? sniffPlatformFromPath(args.path ?? "")))) {
