@@ -273,7 +273,7 @@ async function inputSequenceCore({ steps, fields, stopWhen, looks, trace: option
         // a sequence that used keys says whether the cart takes a keyboard (a client on an older
         // server, whose schema drops `keys`, sees no `keyboard` field and knows its keys went nowhere)
         if (kb.report.keyboard !== undefined && keyReport?.keyboard !== false) keyReport = { keyboard: kb.report.keyboard, ...(kb.report.note ? { note: kb.report.note } : {}) };
-        host.setInput({ ...input, ...kb.input });
+        host.setInput({ ...input, ports: input.ports ?? [{}], ...kb.input });
         if (!frames) continue;
         end += frames;
         // await: a WebGPU cart steps asynchronously (an event-loop turn per
@@ -458,6 +458,23 @@ export const BUTTON_ENUM = [
   "c", "1", "2",
 ];
 
+export function reviewSchema(z) {
+  return z.object({
+    inline:z.boolean().optional(), path:z.string().min(1).optional(),
+    region:z.object({x:z.number().int().min(0),y:z.number().int().min(0),w:z.number().int().positive(),h:z.number().int().positive()}).optional(),
+    track:z.union([z.string().regex(/^#[0-9a-fA-F]{6}$/),z.object({x:z.number().int().min(0),y:z.number().int().min(0)})]).optional(),
+    expect:z.array(z.enum(["any","changed","unchanged","nonflat","left","right","up","down"])).optional(),
+  }).strict();
+}
+
+export async function runSequence(args, sessionKey) {
+  const review = sequenceReview(getHost(sessionKey),args.steps,args.review);
+  const result = await inputSequenceCore(args, sessionKey,review);
+  const summary = await review?.finish(!result.short && result.framesRun === args.steps.reduce((n,s)=>n+s.frames,0));
+  if (summary) result.review = summary.report;
+  return {result, image:summary?.image};
+}
+
 export function registerInputTools(server, z, sessionKey) {
   const port = buttonShape(z);
   server.tool(
@@ -516,12 +533,7 @@ export function registerInputTools(server, z, sessionKey) {
       port: z.number().int().min(0).max(1).default(0).describe("op=press: which port (default 0)."),
       // sequence
       trace: traceSchema(z),
-      review: z.object({
-        inline:z.boolean().optional(), path:z.string().min(1).optional(),
-        region:z.object({x:z.number().int().min(0),y:z.number().int().min(0),w:z.number().int().positive(),h:z.number().int().positive()}).optional(),
-        track:z.union([z.string().regex(/^#[0-9a-fA-F]{6}$/),z.object({x:z.number().int().min(0),y:z.number().int().min(0)})]).optional(),
-        expect:z.array(z.enum(["any","changed","unchanged","nonflat","left","right","up","down"])).optional(),
-      }).strict().optional().describe("sequence: check RGB changes per step (1–11 steps, 3600 frames max). expect one check per step. For direction checks track a unique #RRGGBB or {x,y} initial screen pixel by color centroid. Optional pixel region and inline or path for a PNG contact sheet."),
+      review: reviewSchema(z).optional().describe("sequence: check RGB changes per step (1–11 steps, 3600 frames max). expect one check per step. For direction checks track a unique #RRGGBB or {x,y} initial screen pixel by color centroid. Optional pixel region and inline or path for a PNG contact sheet."),
       steps: z.array(z.any()).optional().describe("op=sequence: [{input:{ports:[...], keys?:['space']}, frames}] (keys: DOS or wasmcart; `keys` may also sit on the step itself). op=navigate: [{button, holdFrames?, maxWaitFrames?, settleFrames?}]. (Two distinct step shapes by op.)"),
       keys: z.array(z.union([z.string(), z.number().int().min(0).max(255)])).optional().describe("op=set (DOS or wasmcart): keyboard keys held from the next frame on, SDL scancode names ('space', 'w', 'return', 'left', 'lshift', 'f1', ...) or USB HID scancode numbers; omitted = no key held. Released by the next set/sequence step that does not name them."),
       fields: z.array(z.string()).optional().describe("op=sequence/policy: debug field names (policy: read at EVERY look and handed to the script; also returned at the end). op=sequence: debug field names (wasm({op:'debugState'}) names, e.g. ['cue.arrow', 'game.done']) read from the cart after the last frame run, returned as `fields:{name: value}` (a number, an array, or a bytes field's text). One request per decision for a bot: the step and the look together."),
@@ -615,12 +627,9 @@ export function registerInputTools(server, z, sessionKey) {
         case "sequence": {
           if (!args.steps) throw new Error("input({op:'sequence'}): `steps` is required.");
           const host = getHost(sessionKey);
-          const review = sequenceReview(host,args.steps,args.review);
-          const result = await inputSequenceCore(args, sessionKey,review);
-          const summary = await review?.finish(!result.short && result.framesRun === args.steps.reduce((n,s)=>n+s.frames,0));
-          if (summary) result.review = summary.report;
+          const {result, image} = await runSequence(args, sessionKey);
           const response = jsonContent(result);
-          if (summary?.image) response.content.push(summary.image);
+          if (image) response.content.push(image);
           return attachObserverFrame(response, host, "input sequence");
         }
         case "timeline": {

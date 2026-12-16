@@ -19,7 +19,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { WASI } from "node:wasi";
 import { randomUUID } from "node:crypto";
-import { Worker, isMainThread, workerData, MessageChannel, receiveMessageOnPort } from "node:worker_threads";
+import { Worker, isMainThread, parentPort, workerData, MessageChannel, receiveMessageOnPort } from "node:worker_threads";
 
 const cache = new Map(); // wasm path -> WebAssembly.Module
 
@@ -80,7 +80,9 @@ if (!isMainThread && workerData?.romdevWasi) {
   let result;
   try { result = runInThread({ job, port, flag }); }
   catch (e) { result = { exitCode: 134, stdout: "", stderr: String(e?.stack ?? e), log: String(e?.stack ?? e) }; }
-  port.postMessage({ type: "done", result });
+  // Worker drains its own message queue before emitting exit. A separate
+  // MessageChannel has no such ordering guarantee when the parent is busy.
+  parentPort.postMessage(result);
 }
 
 /**
@@ -95,9 +97,13 @@ export async function runWorkerJob(job) {
   let runArgv = null;
   return await new Promise((resolve, reject) => {
     let done = false;
+    w.once("message", (result) => {
+      done = true;
+      port1.close();
+      w.terminate();
+      resolve(result);
+    });
     port1.on("message", async (m) => {
-      // the thread has nothing left to do; do not let it linger in a long-lived worker
-      if (m.type === "done") { done = true; port1.close(); w.terminate(); resolve(m.result); return; }
       if (m.type !== "exec") return;
       let r;
       try {
@@ -110,6 +116,9 @@ export async function runWorkerJob(job) {
       Atomics.notify(sig, 0);
     });
     w.on("error", (e) => { if (!done) reject(e); });
-    w.on("exit", (code) => { if (!done) reject(new Error(`WASI thread exited (${code}) before finishing`)); });
+    w.once("exit", (code) => {
+      port1.close();
+      if (!done) reject(new Error(`WASI thread exited (${code}) before finishing`));
+    });
   });
 }

@@ -1,6 +1,8 @@
 import { pluginFor } from "../../plugins/catalog.js";
 import { installed, pluginBuilder } from "../../plugins/install.js";
 import { pico8BootIssue } from "../../platforms/pico8/boot.js";
+import { validateReview } from "./sequence-review.js";
+import { reviewSchema, runSequence } from "./input.js";
 import { nextActions } from "../discovery.js";
 import { mkdir, mkdtemp, writeFile, readdir, readFile, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -554,7 +556,7 @@ export function registerToolchainTools(server, z, sessionKey) {
       return jsonContent(payload);
   }
 
-  async function runSourceImpl({ platform, language, source, sourcePath, sources, sourcesPaths, includes, binaryIncludes, binaryIncludePaths, includePaths, includeDirs, exclude, runtime, maxmod, rebuildSdk, crt0, crt0Path, codeLoc, dataLoc, linkerConfig, linkerConfigPath, inesHeader, options, defines, entry, path: projPath, frames = 60, holdInputs, screenshotPath, projectName, asmIncludes, asmIncludePaths }) {
+  async function runSourceImpl({ platform, language, source, sourcePath, sources, sourcesPaths, includes, binaryIncludes, binaryIncludePaths, includePaths, includeDirs, exclude, runtime, maxmod, rebuildSdk, crt0, crt0Path, codeLoc, dataLoc, linkerConfig, linkerConfigPath, inesHeader, options, defines, entry, path: projPath, frames = 60, holdInputs, screenshotPath, play, projectName, asmIncludes, asmIncludePaths }) {
       const { buildForPlatform } = await import("../../toolchains/index.js");
       // Merge `defines` ({_VER:1}) into `options` (--define) just like the project/rom paths,
       // so a project-dir RUN honors them too.
@@ -774,6 +776,13 @@ export function registerToolchainTools(server, z, sessionKey) {
                "(CI / batch / automated).";
       }
 
+      // The first tile is the boot frame. Leave the host at the last step
+      // for follow-up input, just as a separate input sequence would.
+      let replay;
+      if (play && !bootIssue) {
+        const review = {inline: !play.review?.path, ...play.review};
+        replay = await runSequence({steps: play.steps, review}, sessionKey);
+      }
       const summary = {
         ok: !bootIssue,
         platform,
@@ -784,6 +793,7 @@ export function registerToolchainTools(server, z, sessionKey) {
         ...(build.ramUsage ? { ramUsage: build.ramUsage } : {}),
         ...(build.sdkEditIgnored ? { sdkEditIgnored: build.sdkEditIgnored } : {}),
         framesRun: frames,
+        ...(replay ? {playFrames: replay.result.framesRun, review: replay.result.review} : {}),
         ...(bootIssue
           ? { stage: "run", error: "The cart was packaged and sent to the emulator. " + bootIssue.detail, check: bootIssue.check }
           : { nextActions }),
@@ -796,17 +806,18 @@ export function registerToolchainTools(server, z, sessionKey) {
         ...(hint ? { hint } : {}),
       };
 
-      // Default: screenshot comes back inline (runSource is the "show me the
-      // result" loop). If screenshotPath is set, write it there instead -
-      // for clients that can't display inline images.
+      // screenshotPath always saves the original boot frame. With play,
+      // send only the contact sheet inline to avoid duplicating the image.
       if (screenshotPath) {
-        // Create the parent dir if missing so a path like ".../shots/title.png"
-        // doesn't ENOENT when the agent hasn't pre-made the folder.
         await mkdir(path.dirname(screenshotPath), { recursive: true });
         await writeFile(screenshotPath, Buffer.from(shot.pngBase64, "base64"));
-        const json = jsonContent({ ...summary, screenshotPath });
-        json._observerImages = [{ kind: "image", mimeType: "image/png", base64: shot.pngBase64 }];
-        return json;
+        summary.screenshotPath = screenshotPath;
+      }
+      if (replay || screenshotPath) {
+        const response = jsonContent(summary);
+        if (replay?.image) response.content.push(replay.image);
+        else response._observerImages = [{ kind: "image", mimeType: "image/png", base64: shot.pngBase64 }];
+        return response;
       }
       return {
         content: [
@@ -885,6 +896,14 @@ export function registerToolchainTools(server, z, sessionKey) {
       // run-only
       frames: z.number().int().min(1).max(100000).default(60).describe("output:'run' - frames to run before the screenshot (default 60)."),
       holdInputs: z.array(holdInputShape).max(2).optional().describe("output:'run' - per-port input state to hold during the run (index 0 = port 0)."),
+      play: z.object({
+        steps: z.array(z.object({
+          frames: z.number().int().positive(),
+          input: z.object({ports:z.array(z.any()).optional(),keys:z.array(z.any()).optional()}).strict().optional(),
+          keys: z.array(z.any()).optional(),
+        }).strict()).min(1).max(11),
+        review: reviewSchema(z).optional(),
+      }).strict().optional().describe("run only. Replay input sequence steps after boot. Returns review and a contact sheet. Check review.passed separately from build success."),
       screenshotPath: z.string().optional().describe("output:'run' - write the screenshot here and return {screenshotPath} instead of the inline image (for clients that can't show inline images)."),
       projectName: z.string().optional().describe("output:'run' - playtest window title (no effect on the ROM)."),
       // sync32 cart header fields (the SDK's mks32 arguments). They only apply
@@ -910,6 +929,10 @@ export function registerToolchainTools(server, z, sessionKey) {
       inline: z.boolean().default(false).describe("output:'rom'/'romWithDebug' - return binaryBase64 (+ debug text for romWithDebug) in the response instead of writing to disk."),
     },
     safeTool(async (args) => {
+      if (args.play && args.output !== "run") throw Error("build.play requires output:'run'.");
+      if (args.play) validateReview(args.play.steps, args.play.review);
+      if (args.play?.review?.path && args.screenshotPath && path.resolve(args.play.review.path) === path.resolve(args.screenshotPath))
+        throw Error("Choose separate paths for screenshotPath and play.review.path.");
       // Small models can repeat sourcePath=<fork directory> for an entire
       // session. Only normalize an unambiguous, existing directory.
       if (["project","run","rom"].includes(args.output) && args.sourcePath &&

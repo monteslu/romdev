@@ -140,6 +140,17 @@ test("psx-str (WASM) in a pipeline encodes _S/_S2 strings like its own unit test
   assert.equal(fs.readFileSync(path.join(d, "out.c"), "utf8"), '{"\\xBD\\xC3\\xFF\\x9E\\xFF", 1},\n"\\x00\\x01\\x01\\xFF"\nint x = 1;\n');
 });
 
+test("WASI result survives a busy parent when the thread exits immediately", async () => {
+  const { runWorkerJob } = await import("../src/decomp/wasi-run.js");
+  const cwd = dir("fast-exit");
+  const result = runWorkerJob({ wasm: path.join(cwd, "absent.wasm"), argv: ["absent"], cwd, tmpDir: cwd });
+  // Let both the result and exit notifications queue before dispatching either.
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 250);
+  const r = await result;
+  assert.equal(r.exitCode, 134);
+  assert.match(r.stderr, /absent\.wasm/);
+});
+
 const haveGo = has(() => goToolWasm("psx-disk")) && has(() => goToolWasm("psx-assets"));
 test("Go tools (wasip1) run under node:wasi in the project directory", { skip: !haveGo && "Go tools not built (scripts/build-decomp-go-tools.sh)" }, async () => {
   const d = dir("go");
