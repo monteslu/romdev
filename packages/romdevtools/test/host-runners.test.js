@@ -6,7 +6,9 @@
 // door clients use. The isolation test has a control that must fail: the same
 // load with ROMDEV_HOST_WORKERS=0 (every host in the server process) has to
 // show the stall, or the measurement could not tell the two apart.
-import { test } from "node:test";
+import { test, after } from "node:test";
+import { rm } from "node:fs/promises";
+import { buildExampleRom } from "./build-fixture-rom.js";
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import http from "node:http";
@@ -16,7 +18,8 @@ import { fileURLToPath } from "node:url";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SERVER = path.join(HERE, "..", "src", "mcp", "server.js");
-const NES = path.join(HERE, "roms", "nestest.nes");
+const NES = await buildExampleRom("nes");
+after(() => rm(path.dirname(NES), { recursive: true, force: true }));
 const HELLO = path.join(HERE, "fixtures", "hello.wasc");
 
 const freePort = () => new Promise((resolve, reject) => {
@@ -151,7 +154,7 @@ test("host runners: a host process that dies fails only its own session, with a 
     const err = dead.json?.error ?? dead.text;
     assert.match(err, /host process \(pid \d+\) was killed by SIGABRT while running frame\(\{op:'step'\}\)/);
     assert.match(err, /Only this session was affected/);
-    assert.match(err, /loadMedia\(\{ platform: "nes", path: ".*nestest\.nes" \}\)/);
+    assert.match(err, /loadMedia\(\{ platform: "nes", path: ".*example\.nes" \}\)/);
     // The server and the other session are untouched.
     const step = await must(srv.port, "bystander", "frame", { op: "step", frames: 30 });
     assert.ok(step.ms < 5000);
@@ -163,7 +166,7 @@ test("host runners: a host process that dies fails only its own session, with a 
     // The victim's next call gets a fresh host process and the usual recovery hint.
     const again = await tool(srv.port, "victim", "frame", { op: "step", frames: 1 });
     assert.equal(again.status, 400);
-    assert.match(again.json?.error ?? again.text, /No ROM loaded in this session - the host was evicted[\s\S]*nestest\.nes/);
+    assert.match(again.json?.error ?? again.text, /No ROM loaded in this session - the host was evicted[\s\S]*example\.nes/);
     await must(srv.port, "victim", "loadMedia", { platform: "nes", path: NES });
     await must(srv.port, "victim", "frame", { op: "step", frames: 5 });
   } finally { await srv.stop(); }
@@ -198,7 +201,7 @@ test("host runners: eviction, session shutdown and the host cap behave as in-pro
     // the cap evicted the older host; its session self-heals with the hint
     const evicted = await tool(srv.port, "first", "frame", { op: "step", frames: 1 });
     assert.equal(evicted.status, 400);
-    assert.match(evicted.json?.error ?? evicted.text, /host was evicted[\s\S]*nestest\.nes/);
+    assert.match(evicted.json?.error ?? evicted.text, /host was evicted[\s\S]*example\.nes/);
     const st = await must(srv.port, "second", "catalog", { op: "status" });
     assert.equal(st.json.serverHealth.liveHosts, 1);
     // host shutdown ends the session: its runner process goes too
@@ -333,7 +336,7 @@ test("host runners: a call whose caller hangs up ends its host process (no work 
     // the server and the session carry on: the next call gets the usual recovery hint
     const again = await tool(srv.port, "hangup", "frame", { op: "step", frames: 1 });
     assert.equal(again.status, 400);
-    assert.match(again.json?.error ?? again.text, /No ROM loaded in this session - the host was evicted[\s\S]*nestest\.nes/);
+    assert.match(again.json?.error ?? again.text, /No ROM loaded in this session - the host was evicted[\s\S]*example\.nes/);
     await must(srv.port, "hangup", "loadMedia", { platform: "nes", path: NES });
   } finally { await srv.stop(); }
 });

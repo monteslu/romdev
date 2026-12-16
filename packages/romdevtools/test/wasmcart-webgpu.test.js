@@ -4,7 +4,7 @@
 // result (21 * 2 = 42), read back by the cart with mapAsync.
 //
 // Needs wasmcart with the WebGPU tier and a working adapter for webgpu-node (a
-// dependency of wasmcart); it fails rather than skips without one.
+// dependency of wasmcart); set ROMDEV_NO_GL=1 only on workers without a GPU.
 // fixtures/dualgpu.wasc (also wasmcart's) imports GL and WebGPU: green on
 // WebGPU, red on GL.
 
@@ -25,7 +25,7 @@ function pixel(f, x, y) {
   return [f.pixels[i], f.pixels[i + 1], f.pixels[i + 2]];
 }
 
-test("wasmcart webgpu: loads, reports the renderer, and a screenshot is the cart's frame", async () => {
+test("wasmcart webgpu: loads, reports the renderer, and a screenshot is the cart's frame", { skip: process.env.ROMDEV_NO_GL === "1" && "GPU disabled by ROMDEV_NO_GL" }, async () => {
   const host = new WasmcartHost();
   const status = await host.loadMedia({ platform: "wasmcart", path: WGPUCART });
   try {
@@ -51,7 +51,7 @@ test("wasmcart webgpu: loads, reports the renderer, and a screenshot is the cart
   }
 });
 
-test("wasmcart webgpu: a read issued for a burst is that burst's frame, even if stepping continues", async () => {
+test("wasmcart webgpu: a read issued for a burst is that burst's frame, even if stepping continues", { skip: process.env.ROMDEV_NO_GL === "1" && "GPU disabled by ROMDEV_NO_GL" }, async () => {
   const host = new WasmcartHost();
   await host.loadMedia({ platform: "wasmcart", path: WGPUCART });
   try {
@@ -66,7 +66,7 @@ test("wasmcart webgpu: a read issued for a burst is that burst's frame, even if 
   }
 });
 
-test("wasmcart webgpu: gpuPower picks the GPU and the status names it; wgpu:false runs a dual cart on GL", async () => {
+test("wasmcart webgpu: gpuPower picks the GPU and the status names it; wgpu:false runs a dual cart on GL", { skip: process.env.ROMDEV_NO_GL === "1" && "GPU disabled by ROMDEV_NO_GL" }, async () => {
   const host = new WasmcartHost();
   const status = await host.loadMedia({ platform: "wasmcart", path: DUALGPU, gpuPower: "low-power" });
   try {
@@ -96,7 +96,7 @@ test("wasmcart webgpu: gpuPower picks the GPU and the status names it; wgpu:fals
     /this cart is a WebGPU cart, but this host cannot provide WebGPU: the embedder disabled it/);
 });
 
-test("wasmcart webgpu: a cart gets core WebGPU where the adapter has it; wgpuFeatureLevel forces compatibility mode", async () => {
+test("wasmcart webgpu: a cart gets core WebGPU where the adapter has it; wgpuFeatureLevel forces compatibility mode", { skip: process.env.ROMDEV_NO_GL === "1" && "GPU disabled by ROMDEV_NO_GL" }, async () => {
   // wasmcart's default; this machine's GPUs (Vulkan) all offer core
   const host = new WasmcartHost();
   const status = await host.loadMedia({ platform: "wasmcart", path: DUALGPU, gpuPower: "low-power" });
@@ -120,7 +120,7 @@ test("wasmcart webgpu: a cart gets core WebGPU where the adapter has it; wgpuFea
   }
 });
 
-test("wasmcart webgpu: a long burst yields to the event loop, and overlapping bursts run in order", async () => {
+test("wasmcart webgpu: a long burst yields to the event loop, and overlapping bursts run in order", { skip: process.env.ROMDEV_NO_GL === "1" && "GPU disabled by ROMDEV_NO_GL" }, async () => {
   const host = new WasmcartHost();
   await host.loadMedia({ platform: "wasmcart", path: WGPUCART });
   try {
@@ -145,7 +145,7 @@ test("wasmcart webgpu: a long burst yields to the event loop, and overlapping bu
   }
 });
 
-test("wasmcart webgpu: a buffer map a frame asks for is answered before the next frame of the same burst", async () => {
+test("wasmcart webgpu: a buffer map a frame asks for is answered before the next frame of the same burst", { skip: process.env.ROMDEV_NO_GL === "1" && "GPU disabled by ROMDEV_NO_GL" }, async () => {
   // A browser or a native player answers a cart's mapAsync between frames: a
   // result requested in frame N is there at frame N + 1. A bare event-loop
   // turn between stepped frames does not wait for the GPU work the map waits
@@ -181,7 +181,7 @@ test("wasmcart webgpu: a buffer map a frame asks for is answered before the next
 // WebGPU cart asynchronously (an event-loop turn between frames), so they must
 // await each step. They used to call stepFrames without awaiting, which wrote
 // the release before the pressed frames ran: the cart never saw the button.
-test("wasmcart webgpu: input press/timeline/navigate hold the button for the frames they claim", async () => {
+test("wasmcart webgpu: input press/timeline/navigate hold the button for the frames they claim", { skip: process.env.ROMDEV_NO_GL === "1" && "GPU disabled by ROMDEV_NO_GL" }, async () => {
   const { z } = await import("zod");
   const { registerInputTools } = await import("../src/mcp/tools/input.js");
   const { _setHostForTest } = await import("../src/mcp/state.js");
@@ -228,7 +228,7 @@ test("wasmcart webgpu: input press/timeline/navigate hold the button for the fra
   }
 });
 
-test("wasmcart webgpu: host({op:'unload'}) unloads a WebGPU cart session", async () => {
+test("wasmcart webgpu: host({op:'unload'}) unloads a WebGPU cart session", { skip: process.env.ROMDEV_NO_GL === "1" && "GPU disabled by ROMDEV_NO_GL" }, async () => {
   const { z } = await import("zod");
   const { registerLifecycleTools } = await import("../src/mcp/tools/lifecycle.js");
   const { _setHostForTest } = await import("../src/mcp/state.js");

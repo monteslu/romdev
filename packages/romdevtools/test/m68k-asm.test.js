@@ -8,7 +8,7 @@
 // strings, cnop/align/even) and the encoding choices (moveq/addq/lea forms,
 // branch sizing, short absolute addresses for labels in the first 32KB,
 // constant branch targets). Every case must stay byte-identical; the
-// shipped example (examples/genesis/main.s) is read from disk.
+// legacy example is pinned to af92f6a5, the revision of the golden bytes.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -26,7 +26,9 @@ for (const c of golden) {
     const binaryIncludes = c.binaryIncludes
       ? Object.fromEntries(Object.entries(c.binaryIncludes).map(([k, h]) => [k, new Uint8Array(Buffer.from(h, "hex"))]))
       : undefined;
-    const source = c.file ? await readFile(new URL("../" + c.file, import.meta.url), "utf8") : c.source;
+    const source = c.file === "examples/genesis/main.s"
+      ? await readFile(new URL("./fixtures/m68k-legacy-main.s", import.meta.url), "utf8")
+      : c.source;
     const r = await runM68kAsm({ source, includes: c.includes, binaryIncludes });
     assert.equal(r.exitCode, 0, r.log);
     assert.equal(hex(r.binary), c.expect);

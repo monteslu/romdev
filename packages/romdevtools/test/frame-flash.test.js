@@ -10,7 +10,7 @@
 // nothing. Unit tests pin each measure on synthetic frames.
 //
 // Needs a working GPU for webgpu-node and native-gles, like the other wasmcart
-// GPU tests; it fails rather than skips without one.
+// GPU tests; set ROMDEV_NO_GL=1 only on workers without a GPU.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -164,7 +164,7 @@ const swell = (i) => { const v = 0.35 + 0.25 * Math.sin((2 * Math.PI * i) / 150)
 const strobe8 = (i) => (Math.floor((i * 16) / 60) % 2 ? [0.95, 0.95, 0.95] : [0.05, 0.05, 0.05]); // 8 Hz
 
 for (const api of ["gl", "webgpu"]) {
-  test(`flash through the tool on ${api}: a swell passes with its control failing; an 8 Hz strobe drawn on the GPU fails; record writes the same frames`, async (t) => {
+  test(`flash through the tool on ${api}: a swell passes with its control failing; an 8 Hz strobe drawn on the GPU fails; record writes the same frames`, { skip: process.env.ROMDEV_NO_GL === "1" && "GPU disabled by ROMDEV_NO_GL" }, async (t) => {
     const sk = `flash-${api}`;
     const reg = buildToolRegistry(sk);
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "romdev-flash-"));
@@ -232,7 +232,7 @@ test("record and flash refuse what they cannot do: nothing loaded, record withou
   try {
     const r = await runTool(reg.get("frame"), { op: "flash", frames: 30 }, sk);
     assert.equal(r.ok, false);
-    await call(reg, sk, "loadMedia", { platform: "wasmcart", path: DUALGPU, wgpu: false });
+    await call(reg, sk, "loadMedia", { platform: "wasmcart", path: path.join(HERE,"fixtures","hello.wasc") });
     const r2 = await runTool(reg.get("frame"), { op: "record", frames: 30 }, sk);
     assert.equal(r2.ok, false);
     assert.match(String(r2.error), /path/);

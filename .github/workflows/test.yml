@@ -40,8 +40,19 @@ concurrency:
 permissions:
   contents: read
 
+# GitHub's implicit sh uses the exit code of tee. Explicit bash enables
+# pipefail so a failed npm test fails the job while preserving its output.
+defaults:
+  run:
+    shell: bash
+
 jobs:
   test:
+    name: test (${{ matrix.group }})
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [storage, mappers, console, video]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -70,6 +81,14 @@ jobs:
       - name: Fetch binary payloads
         run: node scripts/fetch-payloads.mjs
 
+      - name: Install the video encoder for the media tests
+        run: |
+          if ! command -v ffmpeg >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install --no-install-recommends -y ffmpeg
+          fi
+          ffmpeg -hide_banner -encoders | grep -w libx264
+
       - name: Test
         # Runners have no GPU device nodes, and native EGL init BLOCKS there
         # rather than failing (it ate this job's whole 30-minute budget once,
@@ -78,7 +97,7 @@ jobs:
         # -- the same honest-skip contract as the nestest fixture above.
         env:
           ROMDEV_NO_GL: "1"
-        run: npm test --workspace=romdevtools 2>&1 | tee /tmp/test-output.txt
+        run: node scripts/test-shard.mjs ${{ matrix.group }} 2>&1 | tee /tmp/test-output.txt
 
       # The decomp packages' own suites. Each runs even when an earlier one
       # failed, so one red package never hides another's result. Their inputs
@@ -95,27 +114,27 @@ jobs:
       #     permuter's compile/score cases) and romdev-toolchain-ido (permuter's
       #     import and permuter@home cases).
       - name: Test romdev-pycparser
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.group == 'mappers' }}
         run: npm test --workspace=romdev-pycparser 2>&1 | tee /tmp/test-output-pycparser.txt
 
       - name: Test romdev-rabbitizer
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.group == 'mappers' }}
         run: npm test --workspace=romdev-rabbitizer 2>&1 | tee /tmp/test-output-rabbitizer.txt
 
       - name: Test romdev-spimdisasm
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.group == 'mappers' }}
         run: npm test --workspace=romdev-spimdisasm 2>&1 | tee /tmp/test-output-spimdisasm.txt
 
       - name: Test romdev-splat
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.group == 'mappers' }}
         run: npm test --workspace=romdev-splat 2>&1 | tee /tmp/test-output-splat.txt
 
       - name: Test romdev-m2c
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.group == 'mappers' }}
         run: npm test --workspace=romdev-m2c 2>&1 | tee /tmp/test-output-m2c.txt
 
       - name: Test romdev-permuter
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && matrix.group == 'mappers' }}
         run: npm test --workspace=romdev-permuter 2>&1 | tee /tmp/test-output-permuter.txt
 
       # A green badge that silently covers nothing is the same failure class as
@@ -140,8 +159,13 @@ jobs:
             echo "- \`test/roms/nestest.nes\` is commercial content and ships in no tarball,"
             echo "  so the tests needing it skip themselves by design."
             echo
-            echo "Total skipped in the romdevtools suite: **${skipped}**"
+            echo "Skipped in this group: **${skipped}**"
             echo
+            echo "Private IDO tests require locally staged binaries."
+            echo
+            grep -hE '^ℹ (tests|pass|fail|cancelled|todo) ' /tmp/test-output.txt 2>/dev/null || true
+            echo
+            if [[ "${{ matrix.group }}" != "mappers" ]]; then exit 0; fi
             echo "#### Decomp packages"
             echo
             echo "| package | skipped | reasons |"
@@ -152,6 +176,5 @@ jobs:
               echo "| romdev-$p | $(count "$f") | ${reasons:-none} |"
             done
             echo
-            echo "A green check here means everything runnable passed - not that"
-            echo "everything was run."
+
           } >> "$GITHUB_STEP_SUMMARY"

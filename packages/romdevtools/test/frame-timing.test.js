@@ -8,7 +8,7 @@
 // time must rise while the GPU time does not, so GPU time is not wall time.
 //
 // Needs a working GPU for webgpu-node and native-gles, like the other wasmcart
-// GPU tests; it fails rather than skips without one.
+// GPU tests; set ROMDEV_NO_GL=1 only on workers without a GPU.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -95,7 +95,7 @@ test("timing stats: percentiles and the union of pass intervals", () => {
   assert.equal(u.dropped, 1, "an unwritten (zero) stamp is dropped");
 });
 
-test("timing on WebGPU: GPU time is measured, rises with extra GPU work, and is not wall time", async (t) => {
+test("timing on WebGPU: GPU time is measured, rises with extra GPU work, and is not wall time", { skip: process.env.ROMDEV_NO_GL === "1" && "GPU disabled by ROMDEV_NO_GL" }, async (t) => {
   const sk = "timing-wgpu";
   const reg = buildToolRegistry(sk);
   try {
@@ -134,7 +134,7 @@ test("timing on WebGPU: GPU time is measured, rises with extra GPU work, and is 
   }
 });
 
-test("timing on WebGPU without gpuTiming: GPU time is unavailable, and says how to get it", async () => {
+test("timing on WebGPU without gpuTiming: GPU time is unavailable, and says how to get it", { skip: process.env.ROMDEV_NO_GL === "1" && "GPU disabled by ROMDEV_NO_GL" }, async () => {
   const sk = "timing-wgpu-off";
   const reg = buildToolRegistry(sk);
   try {
@@ -149,7 +149,7 @@ test("timing on WebGPU without gpuTiming: GPU time is unavailable, and says how 
   }
 });
 
-test("timing on GL: a TIME_ELAPSED query per frame, rising with extra GPU work", async (t) => {
+test("timing on GL: a TIME_ELAPSED query per frame, rising with extra GPU work", { skip: process.env.ROMDEV_NO_GL === "1" && "GPU disabled by ROMDEV_NO_GL" }, async (t) => {
   const sk = "timing-gl";
   const reg = buildToolRegistry(sk);
   try {

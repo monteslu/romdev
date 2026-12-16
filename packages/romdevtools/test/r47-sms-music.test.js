@@ -36,6 +36,7 @@ test("R47 SMS music_demo: tracker + scaffold compile + link", { timeout: 180000 
     language: "c",
     sources: {
       "main.c":         main,
+      "joypad_read.c": await readSrc("src/platforms/sms/lib/c/joypad_read.c"),
       "sms_music.c":    musicC,
       "vdp_init.c":     vdpInit,
       "load_palette.c": loadPal,
