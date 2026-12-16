@@ -44,7 +44,9 @@ export async function starterArchives(root) {
     const archive = path.join(stage,"source.tgz");
     await c({cwd:stage,file:archive,gzip:true},["package"]);
     const integrity = "sha512-"+createHash("sha512").update(await readFile(archive)).digest("base64");
-    catalog.push({...pin,archive,integrity});
+    // These source-only fixtures never invoke a compiler. Release checks
+    // exercise the real dependency graph with the complete catalog.
+    catalog.push({...pin,requires:undefined,archive,integrity});
   }
   const file=path.join(root,"catalog.json");
   await writeFile(file,JSON.stringify(catalog));

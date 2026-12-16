@@ -8,11 +8,11 @@ Check `plugin.status` from `platform({op:"list",platform:"tiny8"})` before prefe
 
 ## From discovery to a game
 
-All 24 game platforms offer `platformer`, `shmup`, `puzzle`, `sports` and `racing`. Combine a platform ID with a genre to fork a starter, such as `dos/racing`, `psp/shmup`, `ps2/puzzle` or `nds/sports`.
+All 25 game platforms offer `platformer`, `shmup`, `puzzle`, `sports` and `racing`. Combine a platform ID with a genre to fork a starter, such as `dos/racing`, `psp/shmup`, `ps2/puzzle`, `nds/sports` or `saturn/racing`.
 
 romdev includes 19 platforms in the base installation. Dreamcast starters, guides and debugging tools are always visible. Its first build fetches SuperH GCC. Running a game or calling `platform({op:"resolve",platform:"dreamcast"})` caches both the compiler and Flycast for offline use.
 
-DOS (`dos`), PSP (`psp`), PlayStation 2 (`ps2`) and Nintendo DS (`nds`) are public on-demand plugins. They appear in discovery immediately. The first fork, build, guide read or media load downloads and verifies the pinned package. Use `platform({op:"resolve",platform:"dos"})` to prefetch for offline work. No separate compiler, emulator or debugger installation is needed.
+DOS (`dos`), PSP (`psp`), PlayStation 2 (`ps2`), Nintendo DS (`nds`) and Sega Saturn (`saturn`) are public on-demand plugins. They appear in discovery immediately. The first fork, build, guide read or media load downloads and verifies the pinned package. Use `platform({op:"resolve",platform:"dos"})` to prefetch for offline work. No separate compiler, emulator or debugger installation is needed.
 
 A single-platform query gives the starter IDs and languages before downloading anything. Pick the closest starter and use the returned arguments directly. A DOS C project can start with Comet Run.
 
@@ -25,7 +25,7 @@ await build(game.build);      // Compile, run and capture.
 await build(game.exportRom);  // Write romdev-export.com in the project.
 ```
 
-The same calls work with the IDs returned for PSP, PS2 and DS. For a hardware-rendered game, run on a server with the appropriate GPU resources. Use `exportRom` alone to compile without opening the emulator. The plugin fields returned by `platform({op:"resolve",platform})` include the same starter list after installation.
+The same calls work with the IDs returned for PSP, PS2, DS and Saturn. For a hardware-rendered game, run on a server with the appropriate GPU resources. Use `exportRom` alone to compile without opening the emulator. The plugin fields returned by `platform({op:"resolve",platform})` include the same starter list after installation.
 
 ## Server configuration
 
@@ -93,7 +93,7 @@ Use unique platform and toolchain IDs. The integration test in `test/platform-pl
 
 A catalog row with `kind:"shared"` pins `pkg`, `version`, npm SHA-512 `integrity` and a nonempty `files` list of required relative paths. Shared packages are leaves. Put `"requires":["romdev-toolchain-sh-gcc"]` on a plugin to reuse the existing official pin. The installer caches each release by package, version and digest. It verifies the archive before extraction, checks required files and never executes lifecycle scripts or follows dependency trees. An operator may supply a local archive for an official shared pin only if its version and integrity match.
 
-The builder receives `dependencies`, a map from declared names to verified package directories. A plugin requiring the SuperH compiler also receives `makeShGccTools({cc1Flags,asFlags,ldFlags,ldScriptName,outputName})`. Keep CPU flags, startup code, linker scripts and runtime libraries specific to each target. The Dreamcast SDK builds little-endian SH-4 code. An SH-2 project needs its own ABI and libraries.
+The builder receives `dependencies`, a map from declared names to verified package directories. A plugin requiring the SuperH compiler also receives `makeShGccTools({cc1Flags,asFlags,ldFlags,ldScriptName,outputName})`. Keep CPU flags, startup code, linker scripts and runtime libraries specific to each target. The Dreamcast SDK builds little-endian SH-4 code. Saturn uses its own big-endian SH-2 startup and linker script with the same verified compiler package.
 
 For an existing system whose SDK stays built in, an official `kind:"core"` entry with `onDemand:true` selects the exact cached release even when a different version is resolvable through Node. The same `requires` pins apply when prefetching the core.
 

@@ -28,7 +28,7 @@ const plugin = release.extend({
   extension: z.string().regex(/^\.[a-z0-9]+$/),
   language: stem, toolchain: stem, additionalLanguages: z.array(stem).optional(),
   disassembler: z.literal("ndisasm").optional(),
-  cpuState: z.literal("dos-x86").optional(),
+  cpuState: z.enum(["dos-x86", "saturn-sh2"]).optional(),
   hwRender: z.boolean().optional(), noderawfs: z.boolean().optional(),
   proxied: z.boolean().optional(),
   systemDir: file.optional(),
@@ -81,7 +81,8 @@ function register(rows, official) {
     const row = plugin.parse(data);
     requirements(row);
     if (row.disassembler && row.platform !== "dos") throw Error("NDISASM requires DOS");
-    if (row.cpuState && row.platform !== "dos") throw new Error("dos-x86 requires DOS");
+    if (row.cpuState === "saturn-sh2" && row.platform !== "saturn") throw new Error("saturn-sh2 requires Saturn");
+    if (row.cpuState === "dos-x86" && row.platform !== "dos") throw new Error("dos-x86 requires DOS");
     const languages = new Set([row.language, ...(row.additionalLanguages ?? [])]);
     for (const t of Object.values(row.templates)) {
       if (t.language && !languages.has(t.language)) throw new Error(`Unknown template language: ${t.language}`);

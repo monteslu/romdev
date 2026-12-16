@@ -1,27 +1,8 @@
-// Acceptance through romdev's registered tools. No standalone emulator.
 import assert from "node:assert/strict";
-import {resolve,join} from "node:path";
-import {mkdir,writeFile} from "node:fs/promises";
-import {buildToolRegistry,runTool} from "../../packages/romdevtools/src/http/tool-registry.js";
-import {clearHost} from "../../packages/romdevtools/src/mcp/state.js";
-const key="neon-pass",tools=buildToolRegistry(key);
-const out=resolve(process.argv[2]);
-await mkdir(out,{recursive:true});
-async function call(name,args) {
-  const response=await runTool(tools.get(name),args,key);
-  assert.ok(response.ok && response.result?.ok!==false,response.error ?? response.result?.log);
-  return response.result;
-}
-async function status() {
-  const {hex}=await call("memory",{op:"read",region:"system_ram",offset:0xff800,length:14,inline:true});
-  const ram=Buffer.from(hex,"hex");
-  assert.equal(ram.readUInt16LE(0),0xbeef);
-  const [mode,tick,x,score,shields,lane]=Array.from({length:6},(_,i)=>ram.readInt16LE(2+2*i));
-  return {mode,tick,x,score,shields,lane};
-}
-const step=(frames,key)=>({frames,input:{ports:[key?{[key]:true}:{}]}});
-const seq=steps=>call("input",{op:"sequence",steps});
-const shot=name=>call("frame",{op:"screenshot",path:join(out,name+".png")});
+import {join} from "node:path";
+import {writeFile} from "node:fs/promises";
+import {out, call, status, step, seq, shot, close} from "./acceptance.mjs";
+
 try {
   const fork=await call("examples",{op:"fork",example:"saturn/default",name:"NeonPass",path:join(out,"project")});
   const {outputPath}=await call("build",{...fork.exportRom,outputPath:join(out,"NeonPass.iso")});
@@ -31,6 +12,19 @@ try {
   console.log({title});
   assert.equal(title.mode,0);
   await shot("title");
+  // The boot IP places R15 above the image, in the reserved stack area.
+  // Signed header decoding used to put it at 0600f000, inside game data.
+  const master=await call("cpu",{op:"read"});
+  assert.ok(master.running && master.pc>=0x06004000 && master.pc<0x060f0000);
+  assert.ok(master.sp>=0x060f0000 && master.sp<=0x060ff000);
+  const slave=await call("cpu",{op:"read",cpu:"slave"});
+  assert.equal(slave.running,false);
+  assert.deepEqual(await call("cpu",{op:"read"}),master);
+  await call("state",{op:"save",name:"title"});
+  await call("frame",{op:"step",frames:12});
+  await call("state",{op:"load",name:"title",render:false,probeLiveness:false});
+  assert.deepEqual(await call("cpu",{op:"read"}),master);
+  assert.deepEqual(await status(),title);
   const steps=[step(6,"start"),step(58),step(25,"left"),step(12)];
   await seq(steps);
   const first=await status();
@@ -87,5 +81,5 @@ try {
     assert.ok(clip.audio?.peak>0);
   }
 } finally {
-  await clearHost(key);
+  await close();
 }

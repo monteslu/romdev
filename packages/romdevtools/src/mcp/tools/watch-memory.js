@@ -16,7 +16,7 @@ import { mkdir, writeFile, readFile } from "node:fs/promises";
 import path from "node:path";
 import { getHost } from "../state.js";
 import { jsonContent, safeTool } from "../util.js";
-import { getCPUState } from "romdev-core-host/cpu-state.js";
+import { getCPUState } from "../../cores/cpu-state.js";
 import { BUTTON_ENUM, resolveButtonAlias } from "./input.js";
 import { getCPUStateCore } from "./platform-tools.js";
 import { traceVramSourceCore } from "./trace-vram-source.js";
@@ -2049,7 +2049,7 @@ export function registerWatchMemoryTools(server, z, sessionKey) {
     "decompress → {entryPC, sourceAddress, destAddress?, maxFrames?}.\n" +
     "• op:'read' - read a CPU's {pc, registers, flags, sp}. Main CPU wired for all 15 classic platforms (nes, snes, " +
     "genesis, sms, gg, gb, gbc, atari2600, atari7800, c64, lynx, gba (ARM7TDMI: 16 gprs + cpsr/spsr + execPc for " +
-    "pipeline prefetch), pce, msx). Secondary CPUs via `cpu`: 'spc700' (SNES audio - 'stuck in IPL' vs 'running' vs " +
+    "pipeline prefetch), pce, msx). Secondary CPUs via `cpu`: 'slave' (Saturn SH-2, check running), 'spc700' (SNES audio - 'stuck in IPL' vs 'running' vs " +
     "'crashed'), 'z80' (Genesis sound - held in reset until the 68k releases it via $A11100, so a fresh boot reads all-zero).\n" +
     "• op:'setReg' - write a single register by romdev reg-id (the inverse of op:'read'). **m68k reg-ids: 0-7=D0-D7, " +
     "8-15=A0-A7, 16=PC, 17=SR, 18=SP.** Returns the value read back. notSupported where the core lacks register-write.\n" +
@@ -2073,7 +2073,7 @@ export function registerWatchMemoryTools(server, z, sessionKey) {
         .describe("read=CPU registers/flags; setReg=write one register; call=drive a subroutine until it returns; decompress=call shortcut (A0=source, A1=dest)."),
       // read
       platform: z.string().optional().describe("op:read - override platform; defaults to the loaded ROM."),
-      cpu: z.enum(["main", "spc700", "z80"]).default("main").describe("op:read - which CPU: main (primary), spc700 (SNES audio), z80 (Genesis sound)."),
+      cpu: z.enum(["main", "spc700", "z80", "slave"]).default("main").describe("op:read - which CPU: main (primary), spc700 (SNES audio), z80 (Genesis sound), slave (Saturn second SH-2)."),
       // setReg
       regId: z.number().int().min(0).max(31).optional().describe("op:setReg - romdev reg-id (m68k: 0-7=D, 8-15=A, 16=PC, 17=SR, 18=SP)."),
       value: z.number().int().optional().describe("op:setReg - 32-bit value to write."),

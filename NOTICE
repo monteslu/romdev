@@ -287,7 +287,7 @@ Compiler toolchains  (their licences do not encumber compiled ROMs)
   2.46
   armips                    N64 decomp RSP          MIT               romdev-toolchain-mips-gcc
                             microcode
-  sh-elf gcc 14.2.0,        Dreamcast (C)           GPL-3.0 with the  romdev-toolchain-sh-gcc
+  sh-elf gcc 14.2.0,        Dreamcast, Saturn (C)   GPL-3.0 with the  romdev-toolchain-sh-gcc
   binutils 2.42, newlib                             GCC Runtime
   4.4.0                                             Library Exception;
                                                     newlib BSD-style
@@ -607,3 +607,6 @@ package for its source, build instructions and third-party notices.
   romdev-platform-psp  PPSSPP
   romdev-plugin-ps2    Play!
   romdev-plugin-nds    melonDS and FreeBIOS
+  romdev-plugin-saturn Yabause (GPL-2.0), libretro/yabause revision
+                       80f30ebb54f5799b5eab577cef4fffb94c9f5ece
+                       Source, patches and licenses included in the plugin.

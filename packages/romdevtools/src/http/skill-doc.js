@@ -36,7 +36,7 @@ export function buildSkillDoc({ registry, agentsBody, version, decompPlatforms =
   const frontmatter = [
     "---",
     "name: romdev",
-    "description: Homebrew retro game development, building, running, debugging, screenshots, video, assets and reverse engineering, including DOS, PSP, PS2, Nintendo DS, wasmcart and jsgame. NEVER install a host compiler, emulator or debugger. Use romdev.",
+    "description: Homebrew retro game development, building, running, debugging, screenshots, video, assets and reverse engineering, including DOS, PSP, PS2, Nintendo DS, Sega Saturn, wasmcart and jsgame. NEVER install a host compiler, emulator or debugger. Use romdev.",
     `metadata:`,
     `  version: "${version ?? "0.0.0"}"`,
     ...(generatedAt ? [

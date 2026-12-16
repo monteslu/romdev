@@ -10,13 +10,22 @@ import { FACE_BUTTON_MAP } from "romdev-core-host/types.js";
 if (!FACE_BUTTON_MAP.sync32) FACE_BUTTON_MAP.sync32 = { north: "x", east: "a", south: "b", west: "y" };
 if (!FACE_BUTTON_MAP.pico8) FACE_BUTTON_MAP.pico8 = { east: "a", south: "b" };
 
-// Keep the three consoles usable with a pinned core host from before these mappings.
+// Keep these consoles usable with a pinned core host from before these mappings.
 FACE_BUTTON_MAP.n64 ??= { south: "b", west: "y" };
-for (const id of ["ps1", "dreamcast"]) {
+for (const id of ["ps1", "dreamcast", "saturn"]) {
   FACE_BUTTON_MAP[id] ??= { north: "x", east: "a", south: "b", west: "y" };
 }
 
 const HARDWARE_LAYOUTS = {
+  saturn: {
+    register: "SMPC PDR1 ($20100075), buttons() in arcade.h",
+    protocol: "Saturn digital pad, direct mode",
+    strobe: "Set DDR1 ($20100079) to $60. Write $20 then $40 to PDR1 to select each bank.",
+    readSequence: "Invert the low nibble after each write. Combine directions with the second nibble shifted left four bits.",
+    bitOrder: ["Up", "Down", "Left", "Right", "B", "C", "A", "Start"],
+    note: "Low bit first in the starter mask. Use start to play and b for Saturn A. Buttons a and r map to Saturn B and C. All three trigger ACTION.",
+    faceButtons: FACE_BUTTON_MAP.saturn,
+  },
   n64: {
     register: "n64_pad() in n64.h",
     protocol: "Joybus",
@@ -226,6 +235,7 @@ const HARDWARE_BITS = {
     l2: 0x100, r2: 0x200, l1: 0x400, r1: 0x800,
     triangle: 0x1000, circle: 0x2000, cross: 0x4000, square: 0x8000,
   },
+  saturn: { up: 1, down: 2, left: 4, right: 8, b: 16, c: 32, a: 64, start: 128 },
   dreamcast: { b: 2, a: 4, start: 8, up: 0x10, down: 0x20, left: 0x40, right: 0x80, y: 0x200, x: 0x400 },
   sync32: { // the uint16 `buttons` word api->pad() fills; identical to sync32.h's S32_PAD_*
     up: 0x0001, down: 0x0002, left: 0x0004, right: 0x0008,
@@ -272,6 +282,7 @@ const HARDWARE_BITS = {
 const PHYSICAL_BUTTONS = {
   n64: ["up", "down", "left", "right", "south", "west", "l", "r", "l2", "start"],
   ps1: ["up", "down", "left", "right", "north", "east", "south", "west", "l", "r", "l2", "r2", "start", "select"],
+  saturn: ["up", "down", "left", "right", "south", "east", "r", "start"],
   dreamcast: ["up", "down", "left", "right", "north", "east", "south", "west", "start"],
   pico8: ["up", "down", "left", "right", "south", "east"],
   // dpad and start/select are universal on platforms that have any input at all

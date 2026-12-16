@@ -121,7 +121,17 @@ ${Array.from({length:31},(_,i)=>".global ___ashiftrt_r4_"+(31-i)+"\n___ashiftrt_
     objects["boot.o"]=await step(t.runAs({source:startup}),"object");
     for (const [name,code] of Object.entries(source==null ? sources??{} : {"main.c":source})) {
       if(!name.endsWith(".c")) throw Error("Expected C source, got "+name);
-      const asm=await step(t.runCc1({source:code,headers:includes,options:["-quiet","-Og","-fno-inline","-ffreestanding","-fno-pic","-fno-builtin"]}),"asmSource");
+      const input={source:`#line 1 ${JSON.stringify(name)}\n${code}`,headers:includes,
+        options:["-quiet","-Og","-fno-inline","-ffreestanding","-fno-pic","-fno-builtin"]};
+      let result=await t.runCc1(input);
+      // The WASM SH compiler can trap depending on its argument layout.
+      // Retry once without the compiler ID directive, which is stripped
+      // from the raw disc payload anyway. Keep source errors intact.
+      if (result.exitCode && result.log?.includes("null function or function signature mismatch")) {
+        log+="Retrying "+name+" after a SuperH compiler trap (-fno-ident)\n";
+        result=await t.runCc1({...input,options:[...input.options,"-fno-ident"]});
+      }
+      const asm=await step(result,"asmSource");
       objects["unit"+Object.keys(objects).length+".o"]=await step(t.runAs({source:asm}),"object");
     }
     const linkScript=`ENTRY(_start)
