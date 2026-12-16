@@ -27,10 +27,11 @@ try {
   // Serve three times. Move out of the path of the last rebound, then retry.
   const serves = [40, 160, 300, 440];
   const pink = [255,86,139], ink = [16,13,49], cyan = [122,247,255];
-  const frames = { 10:"title", 90:"game", 425:"lost", 460:"retry" };
+  const frames = { 10:"title", 90:"game", 110:"wide", 425:"lost", 460:"retry" };
   let initialScore;
   for (let frame = 1; frame <= 560; frame++) {
     host.setInput({ ports:[{
+      a: frame >= 96 && frame < 117,
       b: serves.some(n => frame === n || frame === n+1),
       left: frame >= 20 && frame < 32,
       right: (frame >= 330 && frame < 390) || (frame >= 477 && frame < 507),
@@ -50,6 +51,11 @@ try {
     if (frame === 90) {
       assert.notDeepEqual(score, initialScore, "first brick should score");
       assert.notDeepEqual(pixel(251,95), cyan, "brick should disappear");
+    }
+    if (frame === 110) {
+      assert.deepEqual(pixel(124,244), [255,217,108], "Circle extends the left wing");
+      assert.deepEqual(pixel(230,261), cyan, "energy is being spent");
+      assert.notDeepEqual(pixel(320,261), cyan, "charge bar drains");
     }
     const count = [430,443,456].filter(x => pixel(x,260)[0] === pink[0]).length;
     const expected = frame < 148 ? 3 : frame < 280 ? 2 : frame < 425 ? 1 : frame < 440 ? 0 : 3;

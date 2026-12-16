@@ -7,7 +7,11 @@ Choose the starter by language before editing. For **C**, fork `dos/comet`. It i
 ```js
 examples({op:"fork",example:"dos/comet",name:"Comet",path:"/absolute/comet"})
 build({output:"run",platform:"dos",path:"/absolute/comet",frames:40})
-input({op:"sequence",steps:[{keys:["d"],frames:5},{keys:[],frames:5}]})
+input({op:"sequence",steps:[
+  {keys:["f1","d"],frames:8},
+  {keys:["f1","d","space"],frames:8},
+  {keys:[],frames:8}
+],review:{inline:true}})
 cpu({op:"read"})
 ```
 
@@ -51,10 +55,14 @@ Start the entry file with `bits 16` and `org 100h`. The flat .COM image starts a
 
 ## Display and sound
 
-Mode 13h (`mov ax,13h` then `int 10h`) uses one byte per pixel at A000:0000. Pixel (x,y) has offset 320*y+x. The palette uses six-bit RGB values on ports 3C8h and 3C9h. DOSBox doubles the VGA image to 640×400. The frontend steps at 60 Hz, independently of VGA retrace. Wait for a rising edge of bit 3 on port 3DAh before copying the back buffer. Skywire uses PIT channel 2 and gates the PC speaker with port 61h. Turn it off before exit.
+Mode 13h (`mov ax,13h` then `int 10h`) uses one byte per pixel at A000:0000. Pixel (x,y) has offset 320*y+x. The palette uses six-bit RGB values on ports 3C8h and 3C9h. DOSBox doubles the VGA image to 640×400. The frontend steps at 60 Hz, independently of VGA retrace. Wait for a rising edge of bit 3 on port 3DAh before copying the back buffer. Comet uses a short bass loop, with a pickup or damage sound taking priority. The header's sound(divisor) helper uses 1193182 divided by the desired frequency in Hz. Pass 0 to silence the speaker. Use label(col,row,color,text) for static 8×8 BIOS text. Skywire uses PIT channel 2 and gates the PC speaker with port 61h. Turn it off before exit.
 
 ## Keyboard events
 
 The first controller generates PC keyboard press and release events. Arrows use the D-pad, A is Space, B is left Ctrl, X is left Alt, Y is left Shift, Start is Enter and Select is Esc. L and R send Y and N. L2 and R2 send Tab and Backspace. L3 and R3 send F1 and F2.
+
+In Comet, press and hold A/D or Left/Right. Let go to stop. Opposite directions cancel and Space brakes. Hold F1 to see three lamps for left (cyan), brake (yellow) and right (cyan), plus a white position marker. Allow several frames for keyboard interrupts and the next VGA refresh. Each step sets the entire chord. Send `keys:[]` at the end to release it. The example above shows movement, braking, then release.
+
+For C games call `keys_start()` once, poll `held(KEY_LEFT)` or similar every game update, and call `keys_stop()` on every exit path. Pass PC set 1 make codes to held. The helper folds extended arrows and keypad directions together. It is designed for common game keys and does not decode special multi-byte sequences like Pause. While the handler owns IRQ1, the BIOS keyboard queue receives no typing. For a one-shot action, save the previous frame's value and trigger on a transition from 0 to 1. See the Space latch in Comet.
 
 Use BIOS interrupt 16h for text menus. For continuous movement Skywire replaces interrupt 9, tracks make and break codes and restores the vector on exit. The IRQ handler preserves registers and acknowledges the PIC. Conventional RAM uses linear address segment*16+offset. Use frame captures for VGA output.

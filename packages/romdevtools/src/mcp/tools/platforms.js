@@ -1,4 +1,4 @@
-import { installed } from "../../plugins/install.js";
+import { installationStatus, installed } from "../../plugins/install.js";
 import { pluginFor, fallbackFor } from "../../plugins/catalog.js";
 import { CORES, listAvailableCores, resolveCore, ensureCore } from "../../cores/registry.js";
 import { TOOLCHAINS } from "../../toolchains/registry.js";
@@ -118,11 +118,19 @@ export function listPlatformsCore({ platform, slim } = {}) {
         };
         const plugin = pluginFor(id);
         const release = plugin ?? fallbackFor(id);
-        if (release && (plugin || !entry.coreAvailable || installed(release))) entry.plugin = {
-          package: release.pkg, version: release.version, installed: entry.coreAvailable,
-          source: plugin && !plugin.official ? "operator" : "official",
-          installOnUse: process.env.ROMDEV_PLUGIN_OFFLINE !== "1" || !!release.archive,
-        };
+        if (release && (plugin || !entry.coreAvailable || installed(release))) {
+          const status = installationStatus(release);
+          const blocked = status === "archive-unavailable" || status === "offline";
+          entry.plugin = {
+            package: release.pkg, version: release.version, installed: status === "ready", status,
+            source: release.official ? "official" : "operator",
+            installOnUse: !blocked,
+            ...(blocked ? {remedy:status === "offline"
+              ? "The pinned release is absent from the offline cache. Have the operator prefetch it."
+              : "Restore the approved archive on the server, then retry."} : {}),
+            ...(platform && !blocked && status !== "ready" ? {prefetch:{op:"resolve",platform:id}} : {}),
+          };
+        }
         const langs = getLanguageOptions(id);
         if (langs) {
           // `slim` drops the heavy per-language `note` + `quirks` prose (the big

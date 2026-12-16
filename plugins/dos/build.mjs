@@ -79,6 +79,18 @@ export async function readProject(dir, {entry, exclude = []} = {}) {
   return {sources, asmIncludes, binaryIncludes};
 }
 
+// Preserve the raw compiler output alongside navigable project diagnostics.
+function failed(stage, lines, exitCode) {
+  const log = lines.join("\n"), issues = [];
+  for (const m of log.matchAll(/^Error in "(?:\.\/)?([^"\n]+)" \((\d+):(\d+)\)\r?\n(.+)$/gm)) {
+    issues.push({stage, severity:"error", file:m[1], line:Number(m[2]), col:Number(m[3]), message:m[4]});
+  }
+  for (const m of log.matchAll(/^(?:\.\/)?(.+?):(\d+): (error|warning|fatal): (.+)$/gm)) {
+    issues.push({stage, severity:m[3] === "fatal" ? "error" : m[3], file:m[1], line:Number(m[2]), message:m[4]});
+  }
+  return {ok:false, stage, log, issues, exitCode};
+}
+
 export async function build({source, sourceName, sources, language, includes, asmIncludes, binaryIncludes}) {
   const lines = [];
   const output = line => lines.push(line);
@@ -126,7 +138,7 @@ export async function build({source, sourceName, sources, language, includes, as
     let program = "./" + entry;
     if (cc) {
       exitCode = cc.callMain(["-seg16","-nobss","-no-externs","-I",".",program,"/generated.asm"]);
-      if (exitCode) return {ok:false, log:lines.join("\n"), exitCode};
+      if (exitCode) return failed("smallerc", lines, exitCode);
       // DOS loads a COM at CS:0100 with all segments equal. Call the C entry,
       // then pass its low return byte to DOS. No external CRT or linker.
       const start = "bits 16\norg 100h\nsection .text\ncld\ncall _main\nmov ah,4ch\nint 21h\n";
@@ -137,7 +149,7 @@ export async function build({source, sourceName, sources, language, includes, as
   } finally {
     process.exitCode = previous;
   }
-  if (exitCode) return {ok:false, log:lines.join("\n"), exitCode};
+  if (exitCode) return failed("nasm", lines, exitCode);
   const binary = fs.readFile("/game.com");
   if (!binary.length || binary.length > 0xff00) {
     return {ok:false, log:"A DOS COM image must occupy 1 to 65280 bytes"};

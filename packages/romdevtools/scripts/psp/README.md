@@ -2,15 +2,21 @@
 
 This private development archive targets fixed-address homebrew ELF files. It includes PPSSPP, a small set of PPSSPP assets, the romdev MIPS compiler, assembler and linker, two playable C starters and an assembly diagnostic. The official catalog does not list it. Review licensing and required source distribution before considering any release.
 
+## Use the approved preview
+
+If the operator has already configured the catalog, `platform({op:"list",platform:"psp",slim:true})` reports the preview version and whether it is installed. Use `platform({op:"resolve",platform:"psp"})` to install it explicitly or just fork either starter. No host compiler or separate PSP emulator is needed.
+
+If PSP is missing, configure `ROMDEV_PLUGIN_CATALOG` with the approved local catalog when starting romdev. Set `ROMDEV_PLUGIN_OFFLINE=1` to require local archives. If the server has other previews configured, keep their entries in the same catalog. Use `node plugins/check-previews.mjs` from the repository root to check first-use installation and starter builds before switching catalogs.
+
 ## Play Sunset Rush
 
-Fork `psp/default` through examples and run the resulting project with build. Use the D-pad to move the paddle. Cross (romdev B) serves the ball, starts the next wave or retries after losing the third life. Moving into the ball adds spin. Consecutive hits before returning to the paddle raise the multiplier.
+Fork `psp/default` through examples and run the resulting project with build. Use the D-pad to move the paddle. Cross (romdev B) serves the ball, starts the next wave or retries after losing the third life. Moving into the ball adds spin. Consecutive hits before returning to the paddle raise the multiplier. Hold Circle (romdev A) to deploy energy wings that catch wide rebounds. Save charge for emergencies. A full meter lasts 120 ticks and each brick restores 24.
 
 The example uses freestanding MIPS II C with a small PSP import table for vblank, display setup, button input and two PCM channels. The builder links imports.s automatically for C projects. Keep the entry point named _start and use integer math. The installed preview also accepts the original main.s assembly projects.
 
 ## Race Azure Ridge
 
-Fork `psp/racing` for a 13-second mountain time trial. Hold Cross (romdev B) to accelerate, steer with the D-pad, brake with Down and press Circle (romdev A) while accelerating for a limited boost. The NOS bar shows the remaining boost. Watch the lane markings to anticipate turns. Traffic collisions and riding the road edge cost speed. Release and press Cross again to retry after finishing or running out of time.
+Fork `psp/racing` for a 13-second mountain time trial. Hold Cross (romdev B) to accelerate, steer with the D-pad, brake with Down and press Circle (romdev A) while accelerating for a limited boost. The NOS bar shows the remaining boost. Watch the lane markings to anticipate turns. Traffic collisions and riding the road edge cost speed. Clean overtakes at 140 km/h or faster restore 30 boost ticks, up to the initial 180. Look for arrows on the outside of bends. Release and press Cross again to retry after finishing or running out of time.
 
 This starter submits a PSP Graphics Engine (GE) command list via sceGeListEnQueue and waits with sceGeDrawSync. It uses 3D vertices, world/view/projection matrices, Gouraud shading and a generated 64×64 ABGR texture. The GE projects the road and cars. Sky, terrain, cars and HUD all use triangle batches. The code uses painter's order and a single framebuffer. Physical hardware cache handling and synchronization are outside this emulator test.
 
@@ -29,13 +35,15 @@ timeout 45 node scripts/psp/probe.mjs plain "$PWD/build/psp-preview/plain.png"
 timeout 45 node scripts/psp/probe.mjs ir "$PWD/build/psp-preview/ir.png"
 ```
 
+To refresh the starter code without rebuilding the core, pass an unpacked trusted preview’s `package/` directory to `pack.mjs` as its first argument. Keep the `wasm/` and `assets/` subdirectories intact.
+
 The build uses a dedicated checkout under `$ROMDEV_BUILD_DIR/ppsspp` (default `build/ppsspp`) and applies source overlays there. Set `ROMDEV_PSP_INCREMENTAL=1` to reuse existing objects from the same revision and SDK. After relocating an archive, update its absolute path in the catalog. The probe installs into a fresh temporary cache, runs offline, and tears down its own host. A server started with the same catalog can use the usual platform, examples and build tools. Keep the preview opt-in.
 
 ## What the test covers
 
-The racing test checks textured kerbs, steering, boost consumption, progress, finish, timeout, two retries and audio over 1,670 frames. Its optional output directory receives ridge.elf and four romdev screenshots.
+The racing test checks textured kerbs, steering, boost consumption and recovery, progress, finish, timeout, two retries and audio over 1,670 frames. Its optional output directory receives ridge.elf and six romdev screenshots.
 
-The game test loads main.c from a project directory and exercises 560 frames of Sunset Rush. It checks movement, brick destruction, score changes, three lost lives, game over, retry, a successful catch after retry and audio. Its optional output directory receives sunset.elf and four romdev screenshots.
+The game test loads main.c from a project directory and exercises 560 frames of Sunset Rush. It checks movement, energy wing extension and drain, brick destruction, score changes, three lost lives, game over, retry, a successful catch after retry and audio. Its optional output directory receives sunset.elf and five romdev screenshots.
 
 The assembly probe checks each backend separately. Each backend assembles and links the included source using the plugin, advances 90 synchronous frames and checks the guest clock, 480×272 readback, colors before and after pressing Cross, and non-silent PCM. The optional PNG is a romdev screenshot at frame 60. The final timing includes readback. It is sensitive to GPU load and frame pacing. This CPU-written framebuffer exercises GLES presentation.
 

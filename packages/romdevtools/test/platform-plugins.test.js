@@ -66,7 +66,7 @@ test("approved platform packages install lazily and work on the original tool su
   await writeFile(catalog, JSON.stringify([row]));
   const { buildToolRegistry, runTool } = await import("../src/http/tool-registry.js");
   const { createHostRunnerPool } = await import("../src/mcp/host-runners.js");
-  const { ensureInstalled, installed } = await import("../src/plugins/install.js");
+  const { ensureInstalled, installed, installationStatus } = await import("../src/plugins/install.js");
   const { fallbackFor, packageDir } = await import("../src/plugins/catalog.js");
   const { liveSkillDoc } = await import("../src/http/skill-doc.js");
   const { clearHost } = await import("../src/mcp/state.js");
@@ -82,6 +82,10 @@ test("approved platform packages install lazily and work on the original tool su
     assert.match(await liveSkillDoc(), /tiny8=Tiny Eight/);
     const status = () => call("platform", {op:"list", platform, slim:true});
     assert.equal((await status()).plugin.installed, false);
+    assert.equal((await status()).plugin.status, "local");
+    assert.deepEqual((await status()).plugin.prefetch, {op:"resolve",platform});
+    assert.equal(installationStatus(fallbackFor("pico8")), "offline");
+    assert.equal(installationStatus({...row,archive:archive+".missing"}), "archive-unavailable");
     assert.equal((await call("platform",{op:"capabilities", platform})).ops.run,true);
     assert.equal((await call("examples",{op:"list",platform})).fork.example, "tiny8/default");
     assert.equal((await call("catalog",{op:"search",platform,query:"compile"})).matches[0].example.platform, platform);
@@ -126,6 +130,7 @@ test("approved platform packages install lazily and work on the original tool su
     assert.equal(resolved.systemDir, path.join(packageDir(row), "assets"));
     assert.equal(resolved.coreOptions.tiny8_test, "enabled");
     await rm(archive);
+    assert.equal((await status()).plugin.status, "ready");
     assert.equal((await call("platform",{op:"doc",platform,name:"mental_model"})).contents,"Example system guide");
     const shown = await call("examples",{op:"show",example:"tiny8/default"});
     assert.equal(shown.source,cart);

@@ -11,4 +11,6 @@ The exact filename `arm7.c` is reserved for a replacement ARM7 program with its 
 
 Starfall uses two 256×192 direct-color BG3 bitmaps at 0x06000000 and 0x06200000. Bit 15 makes a pixel opaque. Wait for VCOUNT 192 before updating. KEYINPUT at 0x04000130 is active low. For stylus use input({op:"pointer",x:80,y:100,left:true}) in bottom-screen pixels, then release with active:false at the same position. ARM7 writes bit 31 for contact and x | (y << 8) at 0x023b0000.
 
-Steer with left/right or touch. Catch gold stars. Three misses turn the ship red. Press Start to retry.
+Steer with Left and Right or touch the lower screen. The upper-left display counts catches, with three small lamps showing the streak. A fourth consecutive catch restores a missing shield and speeds up the next star. Missing resets the streak and costs a shield. Press Start or A to retry from the same opening after losing all three shields.
+
+For a repeatable input test, leave the ship centered for the first catch. The next four targets are x = 76, 136, 24 and 108. The initial 320-pixel descent takes 107 updates. Use the score digits to confirm the catch before moving to the next position.

@@ -24,7 +24,7 @@ try {
   await host.loadCore(core.jsPath, core.wasmPath, core);
   await host.loadMedia({ platform:"psp", bytes:result.binary, virtualName:"ridge.elf", systemDir:core.systemDir, coreOptions:core.coreOptions });
   const start = performance.now();
-  const captures = { 12:"grid", 70:"race", 830:"finish", 1650:"timeout" };
+  const captures = { 12:"grid", 50:"accelerate", 70:"race", 150:"passes", 830:"finish", 1650:"timeout" };
   const mint = [72,255,215], navy = [18,24,56], gold = [255,205,62];
   for (let frame = 1; frame <= 1670; frame++) {
     // Steer through traffic with a boost. Let the second run time out, then retry.
@@ -49,10 +49,16 @@ try {
       assert.deepEqual(pixel(111,215), [249,34,59]);
       assert.deepEqual(pixel(127,215), [255,255,255]);
     }
+    if (frame === 50) assert.deepEqual(pixel(218,22), gold); // Boost active.
     if (frame === 70) {
       assert.deepEqual(pixel(201,219), [95,192,227]); // Steered left.
-      assert.notDeepEqual(pixel(298,22), mint); // Used NOS.
+      assert.deepEqual(pixel(298,22), mint); // Clean pass refilled NOS.
+      assert.deepEqual(pixel(192,46), gold); // BOOST RECHARGED.
       assert.deepEqual(pixel(23,257), mint);
+    }
+    if (frame === 150) {
+      // Without an overtake the initial 180-frame tank is down to 62.
+      assert.deepEqual(pixel(256,22), gold, "clean passes restore boost");
     }
     if (frame === 830) {
       assert.deepEqual(pixel(151,63), mint); // FINISH.

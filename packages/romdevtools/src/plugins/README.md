@@ -4,6 +4,8 @@ Use `platform({op:"list"})` and `examples({op:"list", platform:"tiny8"})` to dis
 
 The first build, media load, guide read or example fork for a plugin installs the pinned release and continues the same request. Use `platform({op:"resolve", platform:"tiny8"})` to prefetch it. The same romdev server and viewer handle play, input and screenshots. CPU-specific debugging support requires separate integration.
 
+Check `plugin.status` from `platform({op:"list",platform:"tiny8"})` before prefetching. The values `ready`, `local` and `registry` indicate a cached release, a local archive or a registry download. For `offline` or `archive-unavailable`, follow the returned remedy and retry. Discovery never downloads an archive.
+
 ## Server configuration
 
 - The server reads `official.json` and an optional absolute `ROMDEV_PLUGIN_CATALOG` JSON file at startup. Restart after changing the catalog. Installing a listed release needs no restart.

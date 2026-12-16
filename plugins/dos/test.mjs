@@ -58,6 +58,18 @@ test("Smaller C emits a COM entry and surfaces compiler errors",async () => {
   assert.ok(bad.log.length);
 });
 
+test("DOS source diagnostics preserve nested filenames and positions", async () => {
+  const badC = await build({sources:{"src/play.c":"int main(void) {\n return unknown;\n}"}});
+  assert.equal(badC.ok,false);
+  assert.deepEqual(badC.issues[0],{severity:"error",stage:"smallerc",file:"src/play.c",
+    line:2,col:17,message:"Undeclared identifier 'unknown'"});
+  const badAsm = await build({source:'bits 16\n%include "src/test.inc"',
+    asmIncludes:{"src/test.inc":"db 5\nmov ax,missing"}});
+  assert.equal(badAsm.ok,false);
+  assert.deepEqual(badAsm.issues[0],{severity:"error",stage:"nasm",file:"src/test.inc",
+    line:2,message:"symbol `missing' not defined"});
+});
+
 test("cold install, ASM and C examples, keyboard, mouse, registers and companion files", async t => {
   const root = await mkdtemp(path.join(import.meta.dirname,"build.test-"));
   t.after(() => rm(root,{recursive:true,force:true}));
@@ -112,6 +124,13 @@ test("cold install, ASM and C examples, keyboard, mouse, registers and companion
     const stopped = playerX();
     host.stepFrames(8);
     assert.equal(playerX(),stopped);
+    await call("input",{op:"sequence",steps:[{keys:["a"],frames:6},{keys:[],frames:8}]});
+    assert.ok(playerX()<stopped);
+    await call("input",{op:"sequence",steps:[{keys:["a","right"],frames:6}]});
+    const neutral = playerX();
+    await call("input",{op:"sequence",steps:[{keys:["a","right"],frames:6}]});
+    assert.equal(playerX(),neutral);
+    await call("input",{op:"set",keys:[]});
     const outputPath = path.join(root,"game.com");
     const result = await call("build",{output:"rom",platform,path:project,outputPath});
     assert.ok(result.ok,result.log);
@@ -190,6 +209,25 @@ int main(void) {
     assert.equal(typeof state.flags.IF,"boolean");
     await call("input",{op:"sequence",steps:[{keys:["d"],frames:4},{keys:[],frames:4}]});
     assert.ok(wing()>start);
+    const stoppedX = wing();
+    game.stepFrames(6);
+    assert.equal(wing(),stoppedX,"release must stop the ship");
+    const hold = async keys => call("input",{op:"sequence",steps:[{keys,frames:6}]});
+    await hold(["f1","left","space"]);
+    const indicators = game.screenshotRgba();
+    const lamp = x => {
+      const i = 4 * (Math.floor(indicators.height * 27 / 200) * indicators.width + Math.floor(x * indicators.width / 320));
+      return indicators.rgba.slice(i,i+3);
+    };
+    assert.ok(lamp(14)[2]>220 && lamp(24)[0]>220 && lamp(34)[0]<180,
+      "F1 shows left and brake held, right released");
+    assert.equal(wing(),stoppedX,"space must override steering");
+    await hold(["left","right"]);
+    assert.equal(wing(),stoppedX,"opposite directions cancel");
+    await hold(["left"]);
+    assert.ok(wing()<stoppedX,"release one half of a chord");
+    await hold([]);
+    assert.ok(game.state.audioRing.some(chunk => chunk.some(v => Math.abs(v)>100)));
     await call("input",{op:"pointer",x:100,y:330,left:true});
     game.stepFrames(5);
     assert.ok(wing()<start);

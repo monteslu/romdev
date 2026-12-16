@@ -1,5 +1,5 @@
 ; SKYWIRE | a single-file, 386-compatible DOS game for NASM.
-; Move with the arrows, collect cyan cells, dodge plasma, Space to restart.
+; Move with A/D or arrows, collect cyan cells, dodge plasma, Space to restart.
 ; Mode 13h, IRQ1 press/release, vertical retrace and PC speaker via PIT 2.
 bits 16
 org 100h
@@ -50,14 +50,19 @@ frame:
     jmp draw
 move:
     mov ax,[player]
-    cmp byte [keys+4bh],0
-    je .right
+    mov dl,[keys+4bh]
+    or dl,[keys+1eh]  ; Left or A
+    mov dh,[keys+4dh]
+    or dh,[keys+20h]  ; Right or D
+    cmp dl,dh
+    je .done           ; neutral or opposite keys
+    jb .right
     cmp ax,6
     jbe .right
     sub ax,4
 .right:
-    cmp byte [keys+4dh],0
-    je .done
+    test dh,dh
+    jz .done
     cmp ax,298
     jae .done
     add ax,4

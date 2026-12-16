@@ -20,7 +20,7 @@ export async function pack(dir) {
     archive:path.resolve(dir,release.filename), extension:".com", language:"asm",
     toolchain:"smallerc-nasm", additionalLanguages:["c"], templates:{default:{main:"skywire.asm",
       describe:"Skywire • steer a hovercraft through falling plasma. Mode 13h, keyboard IRQs, PC speaker."},
-      comet:{main:"comet.c",language:"c",describe:"Comet Run • a VGA keyboard chase in 16-bit C.",
+      comet:{main:"comet.c",language:"c",describe:"Comet Run • chase 20 stars over a neon city. Held keys, mouse, PC speaker and F1 controls overlay in 16-bit C.",
         runtime:[{src:"lib/dos.h",dst:"dos.h"}]},
       plasma:{main:"plasma.asm",describe:"Aurora • cycle the VGA palette with a reusable include and a binary cosine table.",
         runtime:[{src:"lib/dac.inc",dst:"vga/dac.inc"},{src:"assets/wave.bin",dst:"assets/wave.bin"}]}}

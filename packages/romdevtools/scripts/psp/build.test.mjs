@@ -51,3 +51,18 @@ test("PSP project links helper C and assembly units with headers and binary data
   await add("huge.raw",Buffer.alloc(8*1024*1024));
   await assert.rejects(readProject(dir),/8 MiB/);
 });
+
+test("PSP pack preflight names missing files before writing a preview", async t => {
+  const {execFileSync} = await import("node:child_process");
+  const root = await mkdtemp(path.join(tmpdir(), "psp-preflight-"));
+  t.after(() => rm(root, {recursive:true, force:true}));
+  const out = path.join(root,"out");
+  const pack = () => execFileSync(process.execPath,[path.join(import.meta.dirname,"pack.mjs"),root,out],{stdio:"pipe"});
+  await mkdir(path.join(root,"wasm"));
+  assert.throws(pack,/Missing ppsspp_libretro.js/);
+  await writeFile(path.join(root,"wasm/ppsspp_libretro.js"),"");
+  assert.throws(pack,/Missing ppsspp_libretro.wasm/);
+  await writeFile(path.join(root,"wasm/ppsspp_libretro.wasm"),"");
+  assert.throws(pack,/Missing assets\/PPSSPP\/compat.ini/);
+  await assert.rejects(readFile(path.join(out,"psp-catalog.json")),{code:"ENOENT"});
+});

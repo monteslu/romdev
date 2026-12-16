@@ -64,6 +64,16 @@ export function installed(record) {
   } catch { return false; }
 }
 
+// Inspect without fetching, extracting or creating a cache directory.
+export function installationStatus(record) {
+  if (installed(record)) return "ready";
+  if (record.archive) {
+    try { if (statSync(record.archive).isFile()) return "local"; } catch { /* absent or inaccessible */ }
+    return "archive-unavailable";
+  }
+  return process.env.ROMDEV_PLUGIN_OFFLINE === "1" ? "offline" : "registry";
+}
+
 async function unpack(record, stage) {
   const { pkg, version, integrity, archive } = record;
   const name = pkg.split("/").at(-1);

@@ -16,6 +16,7 @@ extern int peek(Pad *,int), reserve(int,int,int), output(int,int,int,const short
 static Color scene[HEIGHT][512];
 static Color (*screen)[512];
 static int bat, bx, by, vx, vy, lives, points, best, level, combo, remaining, state;
+static int energy, wing;  // Hold Circle for a wider hitbox. Bricks restore charge.
 static int bricks[4][10];
 static Color behind[4][10][15][41];
 static int trailX[5],trailY[5],flame,flashX,flashY;
@@ -103,6 +104,14 @@ static void sky(void) {
     if(i%13==0) {rect(x-2,y,5,1,PINK);rect(x,y-2,1,5,PINK);}
     screen[y][x]=WHITE;
   }
+  // Dusk halo with a bright inner rim, drawn once into the background.
+  for(int y=-55;y<=55;y++) for(int x=-55;x<=55;x++){
+    int d=x*x+y*y;
+    if(d<3025 && d>=1369){
+      int t=(3025-d)/16;
+      screen[159+y][240+x]=RGB(110+t,38+t/2,134+t/4);
+    }
+  }
   for(int y=-37;y<=37;y++) for(int x=-37;x<=37;x++)
     if(x*x+y*y<1369 && (y<0 || (y%7)>y/14))
       screen[y+159][x+240]=RGB(255,157-2*y,99+y);
@@ -113,6 +122,22 @@ static void sky(void) {
     rect(x,190-h,1,1,RGB(212,62,151));
     rect(x,190-k,1,k,RGB(37,19,79));
     rect(x,190-k,1,1,RGB(133,54,172));
+  }
+  // Backlit waterfront. Offset the towers on each new wave.
+  seed+=level*227u;
+  for(int x=10;x<470;x+=12){
+    seed=seed*1664525+1013904223;
+    int roof=184-(int)(seed>>27);
+    if(x>190&&x<282)roof+=12;
+    if(roof>184)roof=184;
+    rect(x,roof,11,190-roof,INK);
+    rect(x,roof,10,1,PINK);
+    rect(x+9,roof+1,2,189-roof,RGB(61,35,112));
+    if(seed&8){rect(x+4,roof-6,1,6,INK);rect(x+4,roof-7,1,1,WHITE);}
+    for(int y=roof+3;y<189;y+=4) for(int w=1;w<=7;w+=3){
+      seed=seed*1664525+1013904223;
+      if(seed&0x80000000u)rect(x+w,y,2,2,seed&4?PINK:RGB(125,143,251));
+    }
   }
   rect(0,190,480,2,PINK);
   for(int i=0;i<8;i++)rect(0,193+i*i*3/2,480,1,RGB(77,34,124));
@@ -131,6 +156,8 @@ static void sky(void) {
   text(12,9,"SCORE",1,ICE);text(373,9,"BEST",1,ICE);
   text(16,259,"WAVE",1,ICE);
   text(393,259,"LIVES",1,ICE);
+  rect(149,256,182,13,INK);
+  text(154,259,"CIRCLE WIDE",1,GOLD);
 }
 static void stage(void) {
   screen=scene;
@@ -153,6 +180,7 @@ static void stage(void) {
   number(45,259,level,2,1,GOLD);
   restore(0,0,480,272);
   screen=VRAM;
+  energy=120;wing=0;
   bat=240; state=SERVE; combo=0;
 }
 static void hud(void){
@@ -190,14 +218,15 @@ static void play(int pad){
     if(oldy<ty||oldy>=ty+17)vy=-vy;else vx=-vx;
     if(combo<9)combo++;
     points+=combo*10;
+    energy=energy>96?120:energy+24;
     if(points>best)best=points;
     cue(650+combo*100,87);
     hud();
     if(!--remaining){state=CLEAR;prompt(" NEXT WAVE X ");return;}
   }
-  if(vy>0&&oldy<237&&by>=237&&bx>=bat-38&&bx<=bat+38) {
+  if(vy>0&&oldy<237&&by>=237&&bx>=bat-38-wing&&bx<=bat+38+wing) {
     by=236;vy=-vy;
-    vx=(bx-bat)/8;
+    vx=(bx-bat)/(wing?13:8);
     if(vx==0)vx=(pad&128)?-1:1;
     if((pad&32)&&vx<4)vx++;
     if((pad&128)&&vx>-4)vx--;
@@ -205,6 +234,7 @@ static void play(int pad){
     combo=0;cue(430,52);
   }
   if(by>=252){
+    energy=120;wing=0;
     lives--;combo=0;cue(330,-35);
     hud();state=lives?SERVE:LOST;
     prompt(lives?"X TO RELAUNCH":" GAME OVER X ");
@@ -245,12 +275,14 @@ void _start(void){
     if(flame)flame--;
     for(int i=4;i>0;i--){trailX[i]=trailX[i-1];trailY[i]=trailY[i-1];}
     trailX[0]=state==LIVE?bx:0;trailY[0]=by;
-    restore(bat-34,241,68,11);
+    restore(bat-34-wing,241,68+2*wing,11);
+    wing=state==LIVE && (keys&8192) && energy>0 ? 20 : 0;
+    if(wing)energy--;
     restore(bx-5,by-5,11,11);
     if(keys&128)bat-=6;
     if(keys&32)bat+=6;
-    if(bat<44)bat=44;
-    if(bat>436)bat=436;
+    if(bat<44+wing)bat=44+wing;
+    if(bat>436-wing)bat=436-wing;
     if(state==LIVE)play(keys);
     else if(launch){
       if(state==LOST)reset();
@@ -265,6 +297,15 @@ void _start(void){
       flame=0;
     }
     effects(0);
+    rect(223,260,100,5,RGB(65,37,108));
+    rect(223,260,energy*5/6,5,wing?ICE:GOLD);
+    if(wing)for(int side=-1;side<=1;side+=2){
+      int x=bat+side*44-10;
+      rect(x,242,20,8,INK);
+      rect(x,243,20,5,GOLD);
+      rect(x,243,20,1,WHITE);
+      for(int i=0;i<4;i++)rect(x+2+5*i,245,2,3,PINK);
+    }
     rect(bat-34,241,68,10,INK);
     rect(bat-32,241,64,7,ICE);rect(bat-29,241,58,2,WHITE);
     rect(bat-24,245,48,3,RGB(27,113,194));

@@ -2,7 +2,7 @@
 // so a frozen game cannot pass by merely delivering video callbacks.
 import assert from "node:assert/strict";
 
-export function checkAudio(host, silent) {
+export function checkAudio(host) {
   let samples = 0, left = 0, right = 0, stereo = 0;
   for (const pcm of host.state.audioRing) {
     assert.equal(pcm.length % 2, 0);
@@ -14,11 +14,8 @@ export function checkAudio(host, silent) {
     }
   }
   assert.ok(samples > 2000);
-  if (silent) assert.equal(left + right, 0);
-  else {
-    assert.ok(Math.min(left, right) > 1000 && Math.max(left, right) < 32767);
-    assert.ok(stereo > samples / 4);
-  }
+  assert.ok(Math.min(left, right) > 1000 && Math.max(left, right) < 32767);
+  assert.ok(stereo > samples / 4);
 }
 
 function checkTrack(host) {
@@ -42,7 +39,7 @@ function checkTrack(host) {
 }
 
 export function playPrism(host) {
-  checkAudio(host, false);
+  checkAudio(host);
   checkTrack(host);
   const word = offset => Buffer.from(host.readMemory("system_ram", 0x200000 + offset, 4)).readUInt32LE();
   function advance(frames, input = {}) {
