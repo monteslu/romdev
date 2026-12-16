@@ -56,6 +56,8 @@ test("common tasks lead to a usable built-in operation", async () => {
     ["peek","memory","read"], ["poke","memory","write"],
     ["convert PNG to SNES tiles","encodeArt","tiles"], ["convert music","encodeAudio","famitone"],
     ["decompile","disasm","decompile"], ["Dreamcast","platform","doc"],
+    ["wasmcart wildcard snapshot","wasm","debugState"], ["cartwheel rollback","platform","doc"],
+    ["trace assertions","input","sequence"],
     ["sample screenshots every interval","recordSession"],
   ]) {
     const {matches} = await call("catalog",{op:"search",query});

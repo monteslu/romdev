@@ -62,3 +62,71 @@ Without it, a GL cart's frames are read back to the CPU so SDL can draw them, wh
 - `command` `{text}`: a request and reply channel through named debug fields (`dbg.cmd`, `dbg.reply`, `dbg.cmd_seq`, `dbg.reply_seq`, `dbg.reply_len`). The op writes the request, steps until the cart answers (one frame per command), and returns the reply (parsed as JSON when it is JSON). `help` lists a cart's commands.
 
 `frame({op:'verify'})` works on wasmcart and jsgame hosts (pixel scan only; GL carts are scanned through the offscreen readback; `render.renderEnabled` is null).
+
+## Replay, assertions and debugging
+
+Use `wasm({op:"debugState",fields:["cw.tick","player.*"],changedOnly:true})` to read compact values. The first snapshot includes every selected value. Subsequent calls return changes since the previous compact snapshot in that session. A different selection or a new cart resets the baseline. Only a trailing star expands names. Use an explicit field for large arrays. With no selectors or change filter the original descriptor listing remains available.
+
+Use `input({op:"sequence",...})` for a whole test in one call. Frame zero is the state after load settles, before any sequence input. A trace records that state and one delta per actual frame, including frames spent waiting for command replies. A failed assertion stops at the offending frame. An assertion without a frame applies to every sample including zero. A timed assertion that the run never reaches fails. Use `index` for an array element.
+
+```js
+input({
+  op:"sequence",
+  steps:[{frames:10},{frames:90,input:{ports:[{right:true}]}}],
+  looks:[{frame:3,commands:["profile status"]},{frame:8,shot:"/tmp/ready.png"}],
+  trace:{
+    fields:["cw.tick","score","player.*"],
+    assertions:[{field:"score",atLeast:0},{frame:8,field:"game_over",equals:0}],
+    until:{field:"cw.tick",atLeast:60},
+    region:{x:0,y:0,w:80,h:24}
+  }
+})
+```
+
+A trace accepts `until:{mark:7}` for a debug mark or `until:{log:"ready"}` for a substring. Missing the condition fails. Event predicates and `events:true` drain the cart's log and mark rings, including pending events on frame zero. Use the ordinary `stopWhen` without a trace for a cheap single field condition. Trace limits are 36,000 frames and 4 MiB of compact history. Use short ranges and narrow selections. `region` hashes the exact RGBA rectangle for replay comparison. For motion or color assertions use the existing `review` option with a region and one expectation per step.
+
+## Replay CLI
+
+Run `romdevtools replay --help` or `node src/mcp/server.js replay --help` from the package checkout. Use the same version of the CLI and the running server. The CLI uses the shared HTTP server on port 7331 or ROMDEV_URL. The server must see the same cart and output paths as the client. Every attempt has an isolated session with save persistence disabled. Start with a new output directory for each command.
+
+Save this example as plan.json and replace the cart path with a local deterministic Arena Game cart.
+
+```json
+{
+  "cart":"/games/arena_game.wasc",
+  "seed":43,
+  "steps":[{"frames":4},{"frames":8,"input":{"ports":[{"right":true}]}}],
+  "looks":[{"frame":6,"shot":"capture.png"}],
+  "trace":{"fields":["cw.tick","score","player.pos"],"assertions":[{"field":"score","atLeast":0}]},
+  "clients":[{"frame":4,"steps":[{"frames":8}]},{"frame":4,"steps":[{"frames":8,"input":{"ports":[{"left":true}]}}]}]
+}
+```
+
+```sh
+romdevtools replay run plan.json baseline
+romdevtools replay scrub baseline/report.json 4
+echo '[{"frames":8}]' > tail.json
+romdevtools replay branch baseline/report.json fork 4 tail.json
+romdevtools replay diff baseline/report.json fork/report.json
+romdevtools replay compare plan.json renderers
+romdevtools replay rollback plan.json clients
+romdevtools replay reload baseline/report.json rebuilt /games/rebuilt.wasc
+```
+
+- The report stores the plan, command replies, trace, events and timing. Failed runs include a reproduction command, expected and actual state when known, and a screenshot if the host remains available. Scheduled shots receive unique names inside the run directory. Keep the corresponding cart build for reproduction.
+- Checkpoints are replay prefixes. Branch replays through the chosen frame and substitutes the tail steps. It verifies the prefix against recorded fields and region hashes. Choose boundaries outside multi-frame commands. A checkpoint at N includes N input frames. Looks at N belong to the new tail. Diff prints the first different frame and field or region.
+- Reload replays the recorded inputs against the rebuilt cart in a fresh session. On matching history it returns the live session ID to use as `x-romdev-session`. Call `host({op:"shutdown"})` there when finished. A mismatch discards the new session. Only recorded inputs, commands and observed state are covered. Unrecorded live edits and external state cannot be restored.
+- Compare requires a dual cart. It enforces the requested GL and WebGPU backends and compares aligned frames. Include a region to test exact pixels. Different drivers can produce rounding differences.
+- Rollback tests predicted client inputs against an authoritative run. Each client supplies a correction frame and predicted tail of the same duration. The test verifies the common prefix, records the first prediction difference and checks fresh corrected replays against the authority. This simulation does not exercise network transport.
+- Use `romdevtools replay minimize plan.json reduced` on a failing field assertion. It neutralizes groups of input windows and shortens remaining holds while preserving the failing condition and frame. Adjust `trials` from 1 to 128, default 32. This is a bounded search.
+- Use `romdevtools replay batch suite.json results` with `{"jobs":2,"plans":[...]}`. Batch, compare and rollback default to serial execution. The CLI caps jobs at four, available CPUs and one per 2 GiB of free client memory after a 1 GiB reserve. Server host limits still apply. Choose lower concurrency for GPU memory or a remote server.
+- Seed defaults to 1. Set `stepMs` for a custom fixed clock. The CLI requires the deterministic ABI unless you explicitly choose `allowUnseeded:true` for exploratory comparisons. Results include `seeded`.
+- Set `profile:true` for Cartwheel's update and render CPU averages over the profiler window. The final profile query consumes a separate frame so retained sessions skip it. For other carts supply `trace.timingFields` mapping `simulationMs` and `renderMs` to numeric millisecond fields. `trace.syncGpu:true` (enabled by profile) adds a per-frame fence. Step time includes waits and WebGPU readback. Capture includes profiled WebGPU readbacks, region hashing and scheduled screenshots. Transport and queue time is the remaining sequence round trip including serialization. These measurements overlap and instrumentation affects throughput.
+
+### Headless Cartwheel simulation
+
+Use a trusted Cartwheel source tree and its simulation-enabled native build. The local CLI delegates to the engine's CPU simulator and accepts its input scripts, seed ranges, assertions and reference comparisons. It needs no GPU or server. Native executable selection stays local to the CLI.
+
+```sh
+romdevtools replay cpu /src/cartwheel-engine /src/cartwheel-engine/build/native/samples/hex_board --frames 600 --count 4 --jobs 2 --seed-key HEX_BOARD_SEED --fields cw.tick,input.hash --repeat
+```

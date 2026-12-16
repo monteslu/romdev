@@ -326,7 +326,7 @@ export class WasmcartHost {
    * in-memory cart zip. Mirrors LibretroHost.loadMedia's post-conditions:
    * status.loaded + a first framebuffer so screenshot works immediately.
    */
-  async loadMedia({ platform, path: mediaPath, bytes, glBackend, deterministic, presentWindow, gpuPower, wgpu, wgpuFeatureLevel, gpuTiming, preferredSize, firstCommand, beforeSettle } = {}) {
+  async loadMedia({ platform, path: mediaPath, bytes, glBackend, isolatedSave = false, deterministic, presentWindow, gpuPower, wgpu, wgpuFeatureLevel, gpuTiming, preferredSize, firstCommand, beforeSettle } = {}) {
     const source = bytes ?? mediaPath;
     if (!source) throw new Error("WasmcartHost.loadMedia: provide `path` or `bytes`.");
     // The load options that shape the run, so frame({op:'video', seed}) can reload the same cart
@@ -482,7 +482,8 @@ export class WasmcartHost {
     // a cart's save data could never be observed surviving a reload even
     // though the bytes it writes mid-session are real and readable. See
     // _sramCache's comment for why this is a memory cache, not a `<path>.sav`.
-    const cacheKey = typeof mediaPath === "string" && mediaPath ? path.resolve(mediaPath) : null;
+    this.isolatedSave = isolatedSave;
+    const cacheKey = !isolatedSave && typeof mediaPath === "string" && mediaPath ? path.resolve(mediaPath) : null;
     const savedData = cacheKey ? (WasmcartHost._sramCache.get(cacheKey) ?? WasmcartHost._readSramSpill(cacheKey)) : undefined;
     // said in the load result, so a gate that restarts a cart sees whether its save came back
     this.status.saveRestored = !!savedData;
@@ -751,6 +752,21 @@ export class WasmcartHost {
     this.status.paused = false;
   }
 
+  // Trace-only fence. WebGPU needs it before readback to avoid charging
+  // queue completion to pixel capture. Normal playback never adds a fence.
+  async profileStep(timing) {
+    this._traceTiming = timing;
+    try {
+      const count = await this.stepFrames(1);
+      if (this.cart.usesGL && !this.cart.usesWgpu && this._gl?.finish) {
+        const start = performance.now();
+        this._gl.finish();
+        timing.gpuSyncMs = (timing.gpuSyncMs ?? 0) + performance.now()-start;
+      }
+      return count;
+    } finally { this._traceTiming = null; }
+  }
+
   stepFrames(n) {
     if (!this.cart) throw new Error("no cart loaded - loadMedia first");
     if (this.status.paused) return 0;
@@ -926,6 +942,19 @@ export class WasmcartHost {
     if (r) this.state.lastAudio = r.audio || null;
     const round = (x) => Math.round(x * 10) / 10;
     this.lastBurst = { frames: b.frames, wallMs: round(performance.now() - b.t0), inFramesMs: round(b.inFramesMs), gpuWaitMs: round(b.gpuWaitMs), turnWaitMs: round(b.turnWaitMs) };
+    const timing = this._traceTiming;
+    if (timing) {
+      const device = this.cart.getGpuDevice?.();
+      if (device) {
+        const start = performance.now();
+        await device.queue.onSubmittedWorkDone();
+        timing.gpuSyncMs = (timing.gpuSyncMs ?? 0) + performance.now()-start;
+      }
+      const start = performance.now();
+      const ran = await this._wgpuReadback(n);
+      timing.captureMs += performance.now()-start;
+      return ran;
+    }
     return this._wgpuReadback(n);
   }
 
@@ -1289,6 +1318,7 @@ export class WasmcartHost {
   /** Cache key for the currently loaded cart, or null with nothing to key by
    *  (loaded from bytes - no path to distinguish one cart from another). */
   _sramCacheKey() {
+    if (this.isolatedSave) return null;
     const p = this.status.mediaPath;
     return typeof p === "string" && p ? path.resolve(p) : null;
   }

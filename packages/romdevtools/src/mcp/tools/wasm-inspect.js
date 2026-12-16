@@ -1,3 +1,4 @@
+import { debugSnapshot } from "./cart-trace.js";
 // wasm-inspect - the `wasm` tool: introspection for native-runtime hosts whose
 // artifact is a real WebAssembly instance (wasmcart today). This is the axis a
 // libretro emulator can't offer - the cart runs in V8, so we can validate its
@@ -97,6 +98,8 @@ export function registerWasmInspectTools(server, z, sessionKey) {
     {
       op: z.enum(["conformance", "info", "exports", "debugState", "events", "read", "write", "save", "command"])
         .describe("conformance = spec-validation verdict; info = running WCInfo; exports = module export list; debugState = the cart's opt-in named debug fields; events = drain the frame-stamped wc_log/wc_debug_mark trace; read/write = a named debug field (`name`) OR the raw heap (`offset`); save = declared save-data bytes; command = send `text` over the cart's debug channel and return its reply."),
+      fields: z.array(z.string().min(1)).min(1).max(256).optional().describe("debugState compact values by exact name or trailing wildcard, e.g. ['cw.tick','player.*']."),
+      changedOnly: z.boolean().optional().describe("debugState: only changes since previous compact snapshot of the same selection. First call returns all."),
       text: z.string().optional().describe("op=command: the request, e.g. 'tree', 'get /root/Level/Player position', 'set /root/Level/Player position vec3(0, 2, 0)', 'help'."),
       texts: z.array(z.string()).min(1).max(1000).optional().describe("op=command: SEVERAL requests in ONE call, in order, each answered before the next (a frame or so each, counted): ['pause', 'hud', 'hud labels 0', 'resume']. Returns replies[{text, reply, framesRun}] and the total framesRun. Stops at the first reply that is an error ({error}) and fails naming that text and the replies before it. Screenshots or reads between commands at chosen frames: the looks option of frame({op:'step'}) / input({op:'sequence'}) / input({op:'policy'})."),
       maxFrames: z.number().int().min(1).max(600).default(8).describe("op=command: frames to step at most while waiting for the reply."),
@@ -108,7 +111,7 @@ export function registerWasmInspectTools(server, z, sessionKey) {
       base64: z.string().optional().describe("op=write: bytes as base64 (alternative to hex) - raw-offset write."),
       inline: z.boolean().default(false).describe(`op=read: for reads >${INLINE_HEX_LIMIT}B, return hex in the response anyway.`),
     },
-    safeTool(async ({ op, name, value, offset, length, hex, base64, inline, text, texts, maxFrames }) => {
+    safeTool(async ({ op, fields: selectors, changedOnly, name, value, offset, length, hex, base64, inline, text, texts, maxFrames }) => {
       const host = requireWasmHost(sessionKey);
 
       if (op === "command" && texts != null) {
@@ -157,6 +160,7 @@ export function registerWasmInspectTools(server, z, sessionKey) {
             note: "this cart exposes no named debug state (it didn't set WC_FLAG_DEBUG / export wc_debug_state, or the wasmcart build predates the debug ABI). Use wasm({op:'read', offset}) for raw heap access.",
           });
         }
+        if (selectors || changedOnly) return jsonContent(debugSnapshot(host,selectors ?? ["*"],changedOnly));
         // Decode each field's current value for a one-call snapshot.
         const values = fields.map((f) => {
           try { return { ...f, ...decodeName(host, f.name) }; }
