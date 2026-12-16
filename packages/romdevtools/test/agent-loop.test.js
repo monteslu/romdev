@@ -397,3 +397,14 @@ test("recovery shares proven startup timing instead of sending an untouched fork
   assert.equal(recoveryPrompt(report,{edits:1}),null);
   assert.doesNotMatch(recoveryPrompt({...report,reason:"No export"},{edits:0}),/already verified/);
 });
+
+test("failed playthrough recovery reloads the same project before input",async()=>{
+  const {recoveryPrompt}=await import("../src/cli/agent-verify.mjs");
+  const report={system:"gbc",project:"/game/demo",gameplay:{passed:false},reason:"Mismatch at frame 272"};
+  const message=recoveryPrompt(report,{edits:1});
+  assert.match(message,/Verification closed the session/);
+  assert.match(message,/first failed objective/);
+  assert.match(message,/frame 272/);
+  const build=JSON.parse(message.split("\n").find(line=>line.includes("use build with ")).split("use build with ")[1]);
+  assert.deepEqual(build,{platform:"gbc",path:report.project,output:"run"});
+});

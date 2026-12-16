@@ -13,9 +13,10 @@
     "api": 1,
     "coreName": "dosbox",
     "cpuState": "dos-x86",
+    "disassembler": "ndisasm",
     "pkg": "romdev-plugin-dos",
-    "version": "0.3.4",
-    "integrity": "sha512-htaCC3vXpTBsIx/VglksTQvaCoZP+l8RgPxp40m9CTHeh+0HbMni5tz/pi3jq/GIim166jPxgOZFAQZujBzdGw==",
+    "version": "0.4.0",
+    "integrity": "sha512-m7bcU/LeNllDyQw0VPund/8BsrKNgI2YmhF14EszQkvUdHCtynKGbFK58MixlUx3xtJP/WMqL+NyT8qLT9OH4w==",
     "extension": ".com",
     "language": "asm",
     "toolchain": "smallerc-nasm",
@@ -43,6 +44,82 @@
           {
             "src": "lib/platformer-art.h",
             "dst": "art.h"
+          }
+        ]
+      },
+      "shmup": {
+        "main": "shmup.c",
+        "describe": "Night Orchard • clear four drone waves with Space and arrows.",
+        "language": "c",
+        "runtime": [
+          {
+            "src": "lib/dos.h",
+            "dst": "dos.h"
+          },
+          {
+            "src": "lib/arcade.h",
+            "dst": "arcade.h"
+          },
+          {
+            "src": "lib/music.h",
+            "dst": "music.h"
+          }
+        ]
+      },
+      "racing": {
+        "main": "racing.c",
+        "describe": "Causeway 84 • weave through traffic. Space brakes.",
+        "language": "c",
+        "runtime": [
+          {
+            "src": "lib/dos.h",
+            "dst": "dos.h"
+          },
+          {
+            "src": "lib/arcade.h",
+            "dst": "arcade.h"
+          },
+          {
+            "src": "lib/music.h",
+            "dst": "music.h"
+          }
+        ]
+      },
+      "puzzle": {
+        "main": "puzzle.c",
+        "describe": "Lantern Logic • solve five boards with arrows and Space.",
+        "language": "c",
+        "runtime": [
+          {
+            "src": "lib/dos.h",
+            "dst": "dos.h"
+          },
+          {
+            "src": "lib/arcade.h",
+            "dst": "arcade.h"
+          },
+          {
+            "src": "lib/music.h",
+            "dst": "music.h"
+          }
+        ]
+      },
+      "sports": {
+        "main": "sports.c",
+        "describe": "Solar Rally • serve with Space and aim with Up and Down.",
+        "language": "c",
+        "runtime": [
+          {
+            "src": "lib/dos.h",
+            "dst": "dos.h"
+          },
+          {
+            "src": "lib/arcade.h",
+            "dst": "arcade.h"
+          },
+          {
+            "src": "lib/music.h",
+            "dst": "music.h"
           }
         ]
       },
@@ -77,9 +154,9 @@
     "platform": "psp",
     "displayName": "Sony PSP (experimental)",
     "pkg": "romdev-platform-psp",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "api": 1,
-    "integrity": "sha512-9yXeArmHdN6imLuP8TUg2YfR56V25trwS+W6kOwpyEDy8pY9rqgZao37vh56C/oIoBHgdS0+ptr6Al5uWMvkWA==",
+    "integrity": "sha512-GdbwijryWvWPlFtoIXUwPNs/tgVPSEz5ukVk+q8Ye9mR6+d7RsSkP+UnTxQRjqgqcF5C7rzv4NqDGHaBRl/Y6g==",
     "coreName": "ppsspp",
     "proxied": true,
     "hwRender": true,
@@ -92,6 +169,46 @@
     "language": "c",
     "toolchain": "psp-allegrex",
     "templates": {
+      "platformer": {
+        "main": "platformer.c",
+        "describe": "Ember Ascent, climb floating platforms and light five lanterns before nightfall",
+        "runtime": [
+          {
+            "src": "arcade.h",
+            "dst": "arcade.h"
+          }
+        ]
+      },
+      "shmup": {
+        "main": "shmup.c",
+        "describe": "Abyss Patrol, collect waves of neon jellyfish with sonar, streaks and burst power",
+        "runtime": [
+          {
+            "src": "arcade.h",
+            "dst": "arcade.h"
+          }
+        ]
+      },
+      "sports": {
+        "main": "sports.c",
+        "describe": "Coral Cup, beach volleyball against a computer opponent with jumps and spikes",
+        "runtime": [
+          {
+            "src": "arcade.h",
+            "dst": "arcade.h"
+          }
+        ]
+      },
+      "puzzle": {
+        "main": "puzzle.c",
+        "describe": "Orbit Lock, solve six cross-toggle constellations with undo",
+        "runtime": [
+          {
+            "src": "arcade.h",
+            "dst": "arcade.h"
+          }
+        ]
+      },
       "racing": {
         "main": "ridge.c",
         "describe": "Azure Ridge, textured PSP GE racing with clean-pass boost refills and time trials"
@@ -107,8 +224,8 @@
     "platform": "ps2",
     "displayName": "PS2 experimental GS and SPU2",
     "pkg": "romdev-plugin-ps2",
-    "version": "0.3.3",
-    "integrity": "sha512-ftDmAabMEUNwyiCFRgJmHTK/buttOk1IvN0wKI0vKpYUjvwrXqd9/jAaNDDJgNvKF+2cpNBvXTo4iq5lBlrklw==",
+    "version": "0.4.0",
+    "integrity": "sha512-6DTR3Od/2qiomgYkjmEG3UVOpZNETVdYC7+DsHQAAhVrO8pHiaIKnQ3uREcDL7zxXdlTRcjyyHjUvndqJTmrLQ==",
     "coreName": "playprobe",
     "language": "c",
     "extension": ".elf",
@@ -117,6 +234,56 @@
       "default": {
         "main": "orbit.c",
         "describe": "Orbit Run. Dodge rocks and chain gold pickups with stereo SPU2 cues."
+      },
+      "platformer": {
+        "main": "platformer.c",
+        "describe": "Ember Peak. Leap across floating islands, collect five sparks and return to your flag.",
+        "runtime": [
+          {
+            "src": "lib/arcade.h",
+            "dst": "arcade.h"
+          }
+        ]
+      },
+      "shmup": {
+        "main": "shmup.c",
+        "describe": "Comet Patrol. Intercept twelve comets before the colony loses all three shields.",
+        "runtime": [
+          {
+            "src": "lib/arcade.h",
+            "dst": "arcade.h"
+          }
+        ]
+      },
+      "racing": {
+        "main": "racing.c",
+        "describe": "Amber Sprint. Race the cyan ghost down a twisting coastal road.",
+        "runtime": [
+          {
+            "src": "lib/arcade.h",
+            "dst": "arcade.h"
+          }
+        ]
+      },
+      "sports": {
+        "main": "sports.c",
+        "describe": "Frost Rally. Play table hockey to five points with timed power returns.",
+        "runtime": [
+          {
+            "src": "lib/arcade.h",
+            "dst": "arcade.h"
+          }
+        ]
+      },
+      "puzzle": {
+        "main": "puzzle.c",
+        "describe": "Ion Garden. Flip neighboring lights to clear three boards within the move limit.",
+        "runtime": [
+          {
+            "src": "lib/arcade.h",
+            "dst": "arcade.h"
+          }
+        ]
       },
       "prism": {
         "main": "prism.c",
@@ -128,9 +295,9 @@
     "platform": "nds",
     "displayName": "Nintendo DS (experimental)",
     "pkg": "romdev-plugin-nds",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "api": 1,
-    "integrity": "sha512-emE6B+yfoPMO9YypSrTvrkRtZBIrThtPTL7mJydenZ5PPIrpNV28md5pPYG5WNKeLpaKcv1b7AB611ZXuSKUlA==",
+    "integrity": "sha512-i8NU6WJ6QRaAMB+W51e5HUbFELFKctEfPCXWDV5C00ZvGVC66G6cQKaD1EavQ2pqmAuL1nmnEuWq/Fb/GoErtw==",
     "coreName": "melonds",
     "extension": ".nds",
     "language": "c",
@@ -143,6 +310,56 @@
       "default": {
         "main": "main.c",
         "describe": "Starfall • steer or touch across two displays. Chain four catches to repair a shield."
+      },
+      "platformer": {
+        "main": "platformer.c",
+        "describe": "Cloudbound • jump across sky islands, collect five gems and reach the gate.",
+        "runtime": [
+          {
+            "src": "lib/arcade.h",
+            "dst": "arcade.h"
+          }
+        ]
+      },
+      "shmup": {
+        "main": "shmup.c",
+        "describe": "Nova Wasp • intercept twelve diving fighters across two screens.",
+        "runtime": [
+          {
+            "src": "lib/arcade.h",
+            "dst": "arcade.h"
+          }
+        ]
+      },
+      "racing": {
+        "main": "racing.c",
+        "describe": "Jet Mile • change lanes with the stylus and pass ten rivals.",
+        "runtime": [
+          {
+            "src": "lib/arcade.h",
+            "dst": "arcade.h"
+          }
+        ]
+      },
+      "sports": {
+        "main": "sports.c",
+        "describe": "Reef Rally • angle your shots past a paddle opponent. Score five goals.",
+        "runtime": [
+          {
+            "src": "lib/arcade.h",
+            "dst": "arcade.h"
+          }
+        ]
+      },
+      "puzzle": {
+        "main": "puzzle.c",
+        "describe": "Halo Grid • flip adjacent lenses to clear four logic boards.",
+        "runtime": [
+          {
+            "src": "lib/arcade.h",
+            "dst": "arcade.h"
+          }
+        ]
       }
     }
   }

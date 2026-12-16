@@ -1,6 +1,19 @@
 # romdev-platform-psp
 
-Run fixed-address homebrew ELF files with PPSSPP and the MIPS tools provided by romdevtools. Check status with `platform({op:"list",platform:"psp",slim:true})`. Fork either starter to install automatically, or prefetch with `platform({op:"resolve",platform:"psp"})`. A first install needs access to the pinned archive. Subsequent runs reuse the cache offline. No external compiler or separate PSP emulator is needed.
+Run fixed-address homebrew ELF files with PPSSPP and the MIPS tools provided by romdevtools. Check status with `platform({op:"list",platform:"psp",slim:true})`. Fork a starter to install automatically, or prefetch with `platform({op:"resolve",platform:"psp"})`. A first install needs access to the pinned archive. Subsequent runs reuse the cache offline. No external compiler or separate PSP emulator is needed.
+
+## Four arcade starters
+
+All four use a shared `arcade.h` for font rendering, clipped drawing, vblank, music, effects and input. Edit the game rules in `main.c`. Start restarts a round. Cross (romdev B) retries after winning or losing. Circle maps to romdev A.
+
+| Example | Goal | Controls |
+| --- | --- | --- |
+| `psp/platformer` Ember Ascent | Light five lanterns and reach the upper bell within 35 seconds. Falling costs two seconds. | Move left or right, press Cross to jump. Jump near each edge and change direction at the right tower. |
+| `psp/shmup` Abyss Patrol | Intercept 24 jellyfish over three waves. Five misses end the dive. | Use the D-pad, hold Cross for sonar pulses, press Circle for a burst once the meter fills. |
+| `psp/sports` Coral Cup | Win five rallies against the computer. | Move left or right. Press Cross to serve or jump. Touch Circle in midair to spike. Offset the contact to steer returns. |
+| `psp/puzzle` Orbit Lock | Darken all nodes in each of six locks within 40 moves per lock. | Use the D-pad to select a node. Cross flips that node and its neighbors in four directions. Circle undoes one move. |
+
+Run `node scripts/psp/arcade-test.mjs platformer /absolute/path/game.elf /absolute/path/captures` on a GPU worker using romdevtools with an approved PSP release. Substitute the corresponding example ID suffix for each exported ELF. This checks movement, sound, framebuffer size and captures three frames.
 
 ## Play Sunset Rush
 
@@ -39,7 +52,7 @@ timeout 45 node scripts/psp/probe.mjs plain "$PWD/build/psp-preview/plain.png"
 timeout 45 node scripts/psp/probe.mjs ir "$PWD/build/psp-preview/ir.png"
 ```
 
-To refresh the starter code without rebuilding the core, pass an unpacked trusted preview’s `package/` directory to `pack.mjs` as its first argument. Keep the `wasm/` and `assets/` subdirectories intact. Packing requires the matching pinned checkout with initialized submodules for source distribution.
+To refresh the starter code without rebuilding the core, pass an unpacked trusted preview’s `package/` directory to `pack.mjs` as its first argument. Keep the `wasm/` and `assets/` subdirectories intact. The packer reuses the matching source archive from the released 0.1.0 core. For a fresh build, keep the matching pinned checkout with initialized submodules for source distribution.
 
 The build uses a dedicated checkout under `$ROMDEV_BUILD_DIR/ppsspp` (default `build/ppsspp`) and applies source overlays there. Set `ROMDEV_PSP_INCREMENTAL=1` to reuse existing objects from the same revision and SDK. After relocating an archive, update its absolute path in the catalog. The probe installs into a fresh temporary cache, runs offline, and tears down its own host. A server started with the same catalog can use the usual platform, examples and build tools.
 

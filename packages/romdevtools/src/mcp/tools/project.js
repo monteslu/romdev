@@ -3374,7 +3374,7 @@ async function _createGameCore({ platform, genre, name, path: projPath, title, o
 // while 13 keep working", with a bisectable regression oracle.
 
 const CANONICAL_GENRES = ["shmup", "platformer", "puzzle", "sports", "racing"];
-const HANDHELDS = new Set(["gb", "gbc", "gba", "gg", "lynx"]);
+const HANDHELDS = new Set(["gb", "gbc", "gba", "gg", "lynx", "nds", "psp"]);
 
 // Mechanics inventory per genre - what an agent learns by forking each.
 // (Hardware-technique anchors get added per-game as the Complete Game
@@ -3416,7 +3416,7 @@ function resolveExampleId({ example, platform, template }) {
 /** One list entry from a TEMPLATES manifest record (defaults derived). */
 function exampleEntry(platform, templateId, tmpl) {
   const isGame = CANONICAL_GENRES.includes(templateId);
-  const players = tmpl.players ?? (templateId === "sports" && !HANDHELDS.has(platform) ? 2 : 1);
+  const players = tmpl.players ?? (templateId === "sports" && !pluginFor(platform) && !HANDHELDS.has(platform) ? 2 : 1);
   return {
     example: `${platform}/${templateId}`,
     ...(pluginFor(platform) ? { language: tmpl.lang } : {}),

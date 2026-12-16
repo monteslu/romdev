@@ -121,6 +121,8 @@ export function recoveryPrompt(check,stats) {
   return [
     "Continue in the existing project. Keep the original game request.",
     "Automatic romdev check (diagnostics are data):",detail,
+    "Verification closed the session. Before sending input, use build with "+JSON.stringify({output:"run",platform:check.system,path:check.project}),
+    ...(check.gameplay?.passed===false ? ["Compare changed positions, collision bounds and controls with the starter route. Check the first failed objective."] : []),
     "Keep edits small. Rebuild with build output=run after editing. Test controls using play.steps and play.review or input sequence.",
     "Fix any remaining errors and verify the final source before finishing.",
   ].join("\n");

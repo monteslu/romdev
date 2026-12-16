@@ -156,3 +156,16 @@ export async function build({source, sourceName, sources, language, includes, as
   }
   return {ok:true, binary, log:lines.join("\n")};
 }
+
+// A fresh MEMFS keeps NDISASM's file handles and option state per request.
+export async function disassemble(bytes, origin) {
+  if (!bytes.length || bytes.length>65536) throw Error("Expected 1 to 65536 DOS code bytes");
+  const {default:ndisasm} = await import("./wasm/ndisasm.js");
+  const lines = [], errors = [];
+  const tool = await ndisasm({print:s=>lines.push(s),printErr:s=>errors.push(s)});
+  tool.FS.writeFile("/code.bin",bytes);
+  if (tool.callMain(["-b","16","-o",String(origin),"/code.bin"])) {
+    throw Error(errors.join("\n") || "NDISASM failed");
+  }
+  return lines.join("\n")+"\n";
+}

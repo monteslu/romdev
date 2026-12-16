@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Rebuild the three runtime payloads with emsdk 4.0.18. No native DOS tools.
+# Rebuild the four runtime payloads with emsdk 4.0.18. No native DOS tools.
 set -euo pipefail
 BASE="$(cd "$(dirname "$0")/.." && pwd)"
 ROOT="$(cd "$BASE/../.." && pwd)"
@@ -42,18 +42,21 @@ fetch https://www.nasm.us/pub/nasm/releasebuilds/2.16.03/nasm-2.16.03.tar.xz \
   1412a1c760bbd05db026b6c0d1657affd6631cd0a63cddb6f73cc6d4aa616148 "$WORK/nasm"
 cd "$WORK/nasm"
 emconfigure ./configure --host=wasm32-unknown-emscripten
-emmake make -j"$EMCC_CORES" asm/nasm.o libnasm.a CFLAGS=-O1
+emmake make -j"$EMCC_CORES" asm/nasm.o disasm/ndisasm.o libnasm.a CFLAGS=-O1
 bash "$BASE/scripts/link-nasm.sh"
 
-# Ship only the compiler translation unit and license, excluding upstream executables.
-if [[ ! -f "$BASE/source/smallerc/v0100/smlrc.c" ]]; then
+# Ship the compiler sources and license, excluding upstream executables.
+if [[ ! -f "$BASE/source/smallerc/v0100/smlrc.c" || ! -f "$BASE/source/smallerc/v0100/fp.c" || ! -f "$BASE/source/smallerc/v0100/cgx86.c" || ! -f "$BASE/source/smallerc/v0100/cgmips.c" ]]; then
   fetch https://codeload.github.com/alexfru/SmallerC/tar.gz/1865d79ce7a5ad3f8a9515a571437cee084b8b1d \
   b5df9bad7fdb2de917efd1053f5488741021292a7c9cbde4ec02afc377d4a374 "$WORK/smallerc"
   mkdir -p "$BASE/source/smallerc/v0100"
-  cp "$WORK/smallerc/v0100/smlrc.c" "$BASE/source/smallerc/v0100/"
+  cp "$WORK/smallerc/v0100/"{smlrc,cgx86,cgmips,fp}.c "$BASE/source/smallerc/v0100/"
   cp "$WORK/smallerc/license.txt" "$BASE/source/smallerc/"
 fi
 cd "$BASE/source/smallerc"
 echo "3a027b1142c676b1fce61b53fc11fde2ebe289ab83420d9cf17a30d6c9f3a493  v0100/smlrc.c" | sha256sum --check -
 echo "70af8982cfc782514faecd85c55792c2eb90c208c5e1e6bff06bc0844f458ba8  license.txt" | sha256sum --check -
+echo "4cd6ea3b061b280df9ea4ae47c3d5550e1324a1109e3ea9b7892df7b82b49780  v0100/fp.c" | sha256sum --check
+echo "b65430341635b15516c7199eae92980939831e01f81c6272dee90d368a936a0a  v0100/cgx86.c" | sha256sum --check
+echo "15835f60211d12c9fece89cecc53f356014d7a63c542ea1503dab8e3d3ea02a5  v0100/cgmips.c" | sha256sum --check
 bash "$BASE/scripts/link-smallerc.sh"

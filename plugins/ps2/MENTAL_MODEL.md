@@ -1,12 +1,28 @@
 # Experimental PlayStation 2 homebrew
 
-Forking either starter installs the pinned plugin automatically. The romdev host supplies its MIPS compiler and linker. Build with the returned `build` arguments and export with `exportRom`.
+Forking a starter installs the pinned plugin automatically. The romdev host supplies its MIPS compiler and linker. Build with the returned `build` arguments and export with `exportRom`.
 
 Fork `ps2/prism` to start with Prism Relay. Use Left and Right to fly through twelve gold hoops. The cyan bar counts successful passes. Three misses end the flight. Press Cross (libretro B) to restart from either outcome.
 
 Fork `ps2/default` for Orbit Run. Steer with Left and Right. Consecutive gold pickups award 10, 20, 30 and then 40 points each. The four lamps record the chain. A missed pickup or hull damage resets it. Rocks cost one shield. Press Cross (libretro B) after losing three shields to replay the same opening wave.
 
 Use romdev's build, input and frame tools. This plugin builds freestanding C translation units for Play!'s R5900 CPU with little-endian EABI, 64-bit registers, 32-bit long and single precision. Startup sets the stack and calls main. There is no libc or PS2SDK startup. Only load trusted test ELFs built for this setup. Use a fresh load to clear memory.
+
+## Five arcade templates
+
+Use `ps2/platformer` to jump between islands and gather five sparks, `ps2/shmup` to defend a colony from falling comets, `ps2/racing` to race a ghost car, `ps2/sports` for table hockey, and `ps2/puzzle` for a three-board light puzzle. Move with the D-pad. Cross (romdev `b`) jumps, shoots, accelerates, serves or flips tiles respectively. Release and tap Cross after an ending to restart.
+
+In these games, start with the small `main.c`. Change one rule or table at a time, rebuild and play. The shared `arcade.h` calls `reset`, `update` and `paint`. It owns PADMAN, GS sprites and shaded triangles, the 3×5 font, four SPU2 voices and vblank. Use `cue(1,x)` for a reward or `cue(0,x)` for damage.
+
+Read little-endian 32-bit words from system RAM at 0x200000. Word 0 counts frames, word 4 reports play (0), victory (1) or defeat (0xffffffff), and word 5 counts active frames since first input. Words 1, 2, 3 and 6 are game-specific.
+
+| Game | Word 1 | Word 2 | Word 3 | Word 6 |
+| --- | --- | --- | --- | --- |
+| Ember Peak | X | sparks | lives | foot Y |
+| Comet Patrol | X | comets stopped | shields | cooldown |
+| Amber Sprint | X | distance | speed | bend + 256 |
+| Frost Rally | X | points | rival points | puck Y |
+| Ion Garden | cell index | boards cleared | moves left | lit cell bits |
 
 ## Project files
 
@@ -22,7 +38,7 @@ Use context 1, solid sprites or independent triangles. Triangles support flat or
 
 ## Input and state
 
-The bridge opens PADMAN port 0 at EE address 0x200100. Read the active-low digital bytes at 0x20014a and 0x20014b. Both starters expose their frame tick and player X at 0x200000 and 0x200004. Orbit reports score, hull and chain at 0x200008, 0x20000c and 0x200010. Prism adds 32 to X and exposes its score and shields at 0x200008 and 0x20000c.
+The bridge opens PADMAN port 0 at EE address 0x200100. Read the active-low digital bytes at 0x20014a and 0x20014b. Orbit and Prism expose their frame tick and player X at 0x200000 and 0x200004. Orbit reports score, hull and chain at 0x200008, 0x20000c and 0x200010. Prism adds 32 to X and exposes its score and shields at 0x200008 and 0x20000c.
 
 ## Sound
 

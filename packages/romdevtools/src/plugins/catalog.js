@@ -21,6 +21,7 @@ const plugin = release.extend({
   displayName: z.string().min(1).max(100),
   extension: z.string().regex(/^\.[a-z0-9]+$/),
   language: stem, toolchain: stem, additionalLanguages: z.array(stem).optional(),
+  disassembler: z.literal("ndisasm").optional(),
   cpuState: z.literal("dos-x86").optional(),
   hwRender: z.boolean().optional(), noderawfs: z.boolean().optional(),
   proxied: z.boolean().optional(),
@@ -48,6 +49,7 @@ function register(rows, official) {
       continue;
     }
     const row = plugin.parse(data);
+    if (row.disassembler && row.platform !== "dos") throw Error("NDISASM requires DOS");
     if (row.cpuState && row.platform !== "dos") throw new Error("dos-x86 requires DOS");
     const languages = new Set([row.language, ...(row.additionalLanguages ?? [])]);
     for (const t of Object.values(row.templates)) {

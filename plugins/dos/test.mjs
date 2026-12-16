@@ -87,9 +87,22 @@ test("cold install, ASM and C examples, keyboard, mouse, registers and companion
     return response.result;
   };
   try {
-    const project = path.join(root,"project");
     const status = () => call("platform",{op:"list",platform,slim:true});
     assert.equal((await status()).plugin.installed,false);
+    for (const id of ["shmup","sports","racing","puzzle"]) {
+      const dir = path.join(root,id);
+      const fork = await call("examples",{op:"fork",example:"dos/"+id,name:"Trial",path:dir});
+      await call("build",fork.build);
+      const h = getHost(key);
+      const before = Buffer.from(h.screenshotRgba().rgba);
+      h.state.audioRing.length=0;
+      await call("input",{op:"sequence",steps:[{keys:["space","right","up"],frames:16},{keys:[],frames:16}]});
+      assert.ok(!before.equals(h.screenshotRgba().rgba),id+" frozen");
+      assert.ok(h.state.audioRing.some(chunk=>chunk.some(v=>Math.abs(v)>100)),id+" silent");
+      if (process.env.DOS_SHOTS) await call("frame",{op:"screenshot",path:path.resolve(process.env.DOS_SHOTS,id+".png")});
+    }
+    const project = path.join(root,"project");
+
     await call("examples",{op:"fork",example:"dos/default",name:"Skywire",path:project});
     assert.equal((await status()).plugin.installed,true);
     assert.match(await readFile(path.join(project,"main.asm"),"utf8"),/SKYWIRE/);
@@ -143,6 +156,20 @@ test("cold install, ASM and C examples, keyboard, mouse, registers and companion
     assert.equal(fresh.readMemory("system_ram",0,128).length,128);
     // Check clipping through the actual 16-bit COM, down to the last pixel.
     const dosHeader = await readFile(path.join(import.meta.dirname,"src/platforms/dos/lib/dos.h"),"utf8");
+    const musicHeader = await readFile(path.join(import.meta.dirname,"src/platforms/dos/lib/music.h"),"utf8");
+    // Exercise each sound device in isolation so an audible FM track cannot
+    // mask a missing Sound Blaster effect or vice versa.
+    for (const cue of ["note(0,514,4);","effect(1);"]) {
+      const isolated = await build({language:"c",includes:{"dos.h":dosHeader,"music.h":musicHeader},
+        source:'#include "dos.h"\n#include "music.h"\nint main(void){video(19);music_start(); for(;;){wait_vga();'+cue+'}}'});
+      assert.ok(isolated.ok,isolated.log);
+      await call("loadMedia",{platform,base64:Buffer.from(isolated.binary).toString("base64")});
+      const synth = getHost(key);
+      synth.stepFrames(40);
+      synth.state.audioRing.length=0;
+      synth.stepFrames(24);
+      assert.ok(synth.state.audioRing.some(chunk=>chunk.some(v=>Math.abs(v)>100)),cue+" silent");
+    }
     const clip = await build({language:"c",includes:{"dos.h":dosHeader},source:`
 #include "dos.h"
 int main(void) {
@@ -207,6 +234,32 @@ int main(void) {
     const state = await call("cpu",{op:"read"});
     assert.equal(state.pc,state.registers.CS_BASE + state.registers.EIP);
     assert.equal(typeof state.flags.IF,"boolean");
+    const listing = target => ({target,platform,inline:true,length:24});
+    const live = await call("disasm",listing("range"));
+    assert.equal(live.linear,state.pc);
+    assert.equal(live.origin,state.registers.EIP);
+    assert.ok(live.asm.length>10);
+    await assert.rejects(call("disasm",{...listing("rom"),path:path.join(root,"exit.com")}),/ENOENT/);
+    const exit = Buffer.from([0xb8,0,0x4c,0xcd,0x21]);
+    const exitFile = path.join(root,"exit.com");
+    await writeFile(exitFile,exit);
+    const flat = await call("disasm",{...listing("rom"),path:exitFile});
+    assert.equal(flat.origin,256);
+    assert.match(flat.asm,/00000100 +B8004C +mov ax,0x4c00/);
+    assert.match(flat.asm,/int 0x21/);
+    const raw = await call("disasm",{...listing("bytes"),base64:exit.toString("base64"),startAddress:32768});
+    assert.match(raw.asm,/00008000 +B8004C/);
+    const mz = Buffer.alloc(53);
+    mz.write("MZ"); mz[2]=53; mz[4]=1; mz[8]=2; mz[22]=1;
+    exit.copy(mz,48);
+    await writeFile(exitFile,mz);
+    const exe = await call("disasm",{...listing("rom"),path:exitFile});
+    assert.equal(exe.fileOffset,48);
+    assert.equal(exe.origin,0);
+    assert.match(exe.asm,/int 0x21/);
+    await writeFile(exitFile,mz.subarray(0,20));
+    await assert.rejects(call("disasm",{...listing("rom"),path:exitFile}),/Truncated DOS/);
+    await assert.rejects(call("disasm",{target:"decompile",platform,path:exitFile}),/DOS supports/);
     await call("input",{op:"sequence",steps:[{keys:["d"],frames:4},{keys:[],frames:4}]});
     assert.ok(wing()>start);
     const stoppedX = wing();

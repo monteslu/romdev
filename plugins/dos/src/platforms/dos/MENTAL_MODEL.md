@@ -66,3 +66,19 @@ In Comet, press and hold A/D or Left/Right. Let go to stop. Opposite directions 
 For C games call `keys_start()` once, poll `held(KEY_LEFT)` or similar every game update, and call `keys_stop()` on every exit path. Pass PC set 1 make codes to held. The helper folds extended arrows and keypad directions together. It is designed for common game keys and does not decode special multi-byte sequences like Pause. While the handler owns IRQ1, the BIOS keyboard queue receives no typing. For a one-shot action, save the previous frame's value and trigger on a transition from 0 to 1. See the Space latch in Comet.
 
 Use BIOS interrupt 16h for text menus. For continuous movement Skywire replaces interrupt 9, tracks make and break codes and restores the vector on exit. The IRQ handler preserves registers and acknowledges the PIC. Conventional RAM uses linear address segment*16+offset. Use frame captures for VGA output.
+
+## Arcade starters and sound
+
+Fork `dos/shmup`, `dos/racing`, `dos/puzzle` or `dos/sports`. Each is a C game with three headers. Edit the melody and tempo above the include in main.c. In arcade.h, setup selects VGA mode 13h. begin draws the static scene and saves it at CS+1000h. Each prepare copies this scene to a second buffer at CS+2000h. Draw with fill and star before the next playing call presents it at retrace. The COM program needs three available 64 KiB segments. Use label only for static text or result screens because BIOS text goes directly to VGA.
+
+music.h demonstrates AdLib FM on two OPL2 channels. note(channel, fNumber, octave) releases and retriggers the selected voice. The operator pairs are 0/3 and 1/4. effect(1) and effect(0) send short unsigned PCM hits to the Sound Blaster DSP at base 220h. The direct DAC loop uses CPU time and its pitch depends on DOSBox cycles. Use it for cues, not continuous streamed samples. The older games use the independent PC speaker. Shut down sound and restore the keyboard and text mode before exiting.
+
+## Inspect a DOS program
+
+```js
+disasm({platform:"dos",target:"rom",path:"/absolute/demo.com",inline:true,length:64})
+cpu({op:"read"})
+disasm({platform:"dos",target:"range",inline:true,length:32})
+```
+
+The first call lists 16-bit code from the COM origin (100h) or an MZ program's initial CS:IP before relocation. Use fileOffset for a different file position and startAddress for its display origin. Use target bytes for raw code. Without a path, range reads conventional RAM at the current PC and labels instructions with IP. Supply startAddress for an explicit linear RAM address. Read linear, cs and ip alongside the assembly. A ROM or BIOS call may leave the CPU outside conventional RAM. Step frames and try again. This linear listing does not follow branches, identify data, unpack code or decompile protected-mode applications.

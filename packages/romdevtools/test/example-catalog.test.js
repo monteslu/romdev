@@ -8,9 +8,10 @@ import path from "node:path";
 import { z } from "zod";
 import { portInputToMask } from "romdev-core-host/types.js";
 import { getInputLayoutCore } from "../src/mcp/tools/input-layout.js";
-import { registerProjectTools } from "../src/mcp/tools/project.js";
+import { starterArchives } from "./helpers/starter-archives.js";
 
 const platforms = [
+  "dos", "psp", "ps2", "nds",
   "atari2600", "atari7800", "c64", "dreamcast", "gametank", "gb", "gba",
   "gbc", "genesis", "gg", "lynx", "msx", "n64", "nes", "pce", "pico8",
   "ps1", "sms", "snes", "sync32",
@@ -18,6 +19,12 @@ const platforms = [
 const genres = ["shmup", "sports", "platformer", "puzzle", "racing"];
 
 test("five games per machine and every listed example forks with its guides", {timeout:120000}, async t => {
+  const fixtures = await mkdtemp(path.join(tmpdir(),"romdev-starters-"));
+  t.after(() => rm(fixtures,{recursive:true,force:true}));
+  process.env.ROMDEV_PLUGIN_CATALOG ||= await starterArchives(fixtures);
+  process.env.ROMDEV_PLUGIN_DIR = path.join(fixtures,"cache");
+  process.env.ROMDEV_PLUGIN_OFFLINE = "1";
+  const { registerProjectTools } = await import("../src/mcp/tools/project.js");
   let examples;
   registerProjectTools({
     tool(name, description, schema, handler) {

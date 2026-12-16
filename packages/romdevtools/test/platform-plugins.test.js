@@ -88,6 +88,12 @@ test("approved platform packages install lazily and work on the original tool su
       assert.equal(entry.plugin.source,"official",id);
       assert.equal(entry.plugin.status,"offline",id);
       assert.equal(entry.plugin.installed,false,id);
+      const {examples} = await call("examples",{op:"list",platform:id});
+      for (const genre of ["platformer","shmup","puzzle","sports","racing"]) {
+        const game = examples.find(item=>item.example===id+"/"+genre);
+        assert.equal(game?.genre,genre,id+"/"+genre);
+        assert.equal(game.players,1);
+      }
     }
     assert.equal(all.platforms.find(p => p.platform === platform).plugin.starters,undefined);
     assert.equal((await call("platform",{op:"list",platform:"dos"})).plugin.package,"romdev-plugin-dos");

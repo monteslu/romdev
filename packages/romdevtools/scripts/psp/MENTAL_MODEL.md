@@ -9,6 +9,17 @@ Fork Sunset Rush with `examples({op:"fork",example:"psp/default",path:"/absolute
 - The ELF loads at 0x08804000. Sunset Rush uses 32-bit ABGR in uncached VRAM at 0x44000000. The visible area is 480 by 272 and rows have 512 pixels. Wait for vblank before each update. Restore covered areas from the background instead of redrawing everything.
 - The button mask is the second word of a 16-byte controller record. PCM samples are signed 16-bit mono at 44.1 kHz. The example reserves separate channels for music and effects.
 
+## Four arcade starters
+
+All four use a shared `arcade.h` for font rendering, clipped drawing, vblank, music, effects and input. Edit the game rules in `main.c`. Start restarts a round. Cross (romdev B) retries after winning or losing. Circle maps to romdev A.
+
+| Example | Goal | Controls |
+| --- | --- | --- |
+| `psp/platformer` Ember Ascent | Light five lanterns and reach the upper bell within 35 seconds. Falling costs two seconds. | Move left or right, press Cross to jump. Jump near each edge and change direction at the right tower. |
+| `psp/shmup` Abyss Patrol | Intercept 24 jellyfish over three waves. Five misses end the dive. | Use the D-pad, hold Cross for sonar pulses, press Circle for a burst once the meter fills. |
+| `psp/sports` Coral Cup | Win five rallies against the computer. | Move left or right. Press Cross to serve or jump. Touch Circle in midair to spike. Offset the contact to steer returns. |
+| `psp/puzzle` Orbit Lock | Darken all nodes in each of six locks within 40 moves per lock. | Use the D-pad to select a node. Cross flips that node and its neighbors in four directions. Circle undoes one move. |
+
 ## Azure Ridge
 
 Fork `psp/racing` for a 3D time trial. Hold Cross (romdev B) to launch and accelerate. Steer with Left and Right, brake with Down, and hold Circle (romdev A) with Cross to spend a limited boost. Pass traffic cleanly at 140 km/h or more to earn 30 boost ticks per pass. Follow the roadside arrows. A crash cuts speed. Beat the 13-second clock and release then press Cross to retry.

@@ -1,6 +1,7 @@
+import { starters } from "./starters.mjs";
 import { stageSources } from "./sources.mjs";
 import { execFileSync } from "node:child_process";
-import { copyFile, readFile, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { cp, copyFile, readFile, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 
@@ -8,8 +9,8 @@ if (process.argv.length !== 3) throw Error("Usage: node plugins/ps2/pack.mjs PLA
 const work = path.resolve(process.argv[2]);
 const here = fileURLToPath(new URL(".", import.meta.url));
 const stage = await mkdtemp(path.join(work, "stage-"));
-const pkg = { name: "romdev-plugin-ps2", version: "0.3.3", type: "module",
-  description: "Experimental PlayStation 2 homebrew for romdev with Play! and two C games",
+const pkg = { name: "romdev-plugin-ps2", version: "0.4.0", type: "module",
+  description: "Experimental PlayStation 2 homebrew for romdev with Play! and seven C games",
   license: "SEE LICENSE IN LICENSE",
   repository: { type: "git", url: "git+https://github.com/monteslu/romdev.git", directory: "plugins/ps2" },
   publishConfig: { access: "public" },
@@ -25,11 +26,24 @@ try {
   await copy(path.join(here, "prism.c"), "examples/ps2/prism.c");
   await copy(path.join(here, "orbit.c"), "examples/ps2/orbit.c");
   await copy(path.join(here, "MENTAL_MODEL.md"), "src/platforms/ps2/MENTAL_MODEL.md");
+  await copy(path.join(here, "TROUBLESHOOTING.md"), "src/platforms/ps2/TROUBLESHOOTING.md");
   await copy(path.join(here, "README.md"), "README.md");
-  await stageSources(work, stage, here, copy);
+  const games = {};
+  await copy(path.join(here, "arcade.h"), "src/platforms/ps2/lib/arcade.h");
+  for (const [id, describe] of Object.entries(starters)) {
+    await copy(path.join(here, id + ".c"), "examples/ps2/" + id + ".c");
+    games[id] = { main: id + ".c", describe, runtime: [{ src: "lib/arcade.h", dst: "arcade.h" }] };
+  }
+  const previous = process.env.PS2_RUNTIME_DIR;
+  if (previous) {
+    await cp(path.join(previous, "source"), path.join(stage, "source"), { recursive: true });
+    await copy(path.join(previous, "LICENSE"), "LICENSE");
+  } else {
+    await stageSources(work, stage, here, copy);
+  }
   for (const ext of ["js", "wasm"]) {
     const f = "playprobe_libretro." + ext;
-    await copy(path.join(work, "build/Source/ui_js", f), "wasm/" + f);
+    await copy(previous ? path.join(previous, "wasm", f) : path.join(work, "build/Source/ui_js", f), "wasm/" + f);
   }
   if (!WebAssembly.validate(await readFile(path.join(stage, "wasm/playprobe_libretro.wasm")))) {
     throw Error("Invalid Play! WebAssembly payload");
@@ -42,6 +56,7 @@ try {
     toolchain: "ee-probe",
     templates: {
       default: { main: "orbit.c", describe: "Orbit Run. Dodge rocks and chain gold pickups with stereo SPU2 cues." },
+      ...games,
       prism: { main: "prism.c", describe: "Prism Relay. Pilot a 3D racer through twelve rotating hoops with GS textures and SPU2 music." },
     },
   };

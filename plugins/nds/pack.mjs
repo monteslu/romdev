@@ -12,7 +12,7 @@ const core = path.resolve(process.argv[2]);
 const out = path.resolve(process.argv[3]);
 const here = import.meta.dirname;
 const name = "romdev-plugin-nds";
-const version = "0.1.0";
+const version = "0.2.0";
 const archive = path.join(out, name + "-" + version + ".tgz");
 await mkdir(out, { recursive:true });
 const stage = await mkdtemp(path.join(out, ".stage-"));
@@ -22,7 +22,7 @@ try {
   await mkdir(pkg);
   await writeFile(path.join(pkg, "package.json"), JSON.stringify({
     name, version, type:"module",
-    description:"Nintendo DS homebrew for romdev with melonDS, ARM7 support and Starfall",
+    description:"Nintendo DS homebrew for romdev with melonDS, ARM7 support and six playable C starters",
     repository:{ type:"git", url:"git+https://github.com/monteslu/romdev.git", directory:"plugins/nds" },
     license:"(GPL-3.0-or-later AND MIT)", romdev:{ api:1, platform:"nds" },
   }));
@@ -62,15 +62,29 @@ try {
   const wasm = path.join(pkg, "wasm/melonds_libretro.wasm");
   if (!WebAssembly.validate(await readFile(wasm))) throw Error("Invalid DS payload melonds_libretro.wasm");
   for (const file of ["arm7.c","build.mjs"]) await copy(path.join(here,file), file);
+  const templates = { default:{ main:"main.c", describe:"Starfall • steer or touch across two displays. Chain four catches to repair a shield." } };
   await copy(path.join(here,"main.c"), "examples/nds/main.c");
+  await copy(path.join(here,"arcade.h"), "src/platforms/nds/lib/arcade.h");
+  for (const [id,describe] of Object.entries({
+    platformer:"Cloudbound • jump across sky islands, collect five gems and reach the gate.",
+    shmup:"Nova Wasp • intercept twelve diving fighters across two screens.",
+    racing:"Jet Mile • change lanes with the stylus and pass ten rivals.",
+    sports:"Reef Rally • angle your shots past a paddle opponent. Score five goals.",
+    puzzle:"Halo Grid • flip adjacent lenses to clear four logic boards.",
+  })) {
+    const main = id+".c";
+    templates[id] = {main,describe,runtime:[{src:"lib/arcade.h",dst:"arcade.h"}]};
+    await copy(path.join(here,main), "examples/nds/"+main);
+  }
   await copy(path.join(here,"MENTAL_MODEL.md"), "src/platforms/nds/MENTAL_MODEL.md");
+  await copy(path.join(here,"TROUBLESHOOTING.md"), "src/platforms/nds/TROUBLESHOOTING.md");
   await c({ cwd:stage, file:archive, gzip:true, portable:true, noMtime:true }, ["package"]);
   const integrity = "sha512-" + createHash("sha512").update(await readFile(archive)).digest("base64");
   const catalog = [{
     platform:"nds", displayName:"Nintendo DS (experimental)", pkg:name, version, api:1, archive, integrity,
     coreName:"melonds", extension:".nds", language:"c", toolchain:"nds-gcc",
     coreOptions:{ melonds_touch_mode:"Touch", melonds_screen_layout:"Top/Bottom" },
-    templates:{ default:{ main:"main.c", describe:"Starfall • steer or touch across two displays. Chain four catches to repair a shield." } },
+    templates,
   }];
   await writeFile(path.join(out,"catalog.json"),JSON.stringify(catalog,null,2));
   console.log(archive, integrity);

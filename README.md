@@ -83,14 +83,14 @@ For example IDs and offline cache settings see the [plugin guide](packages/romde
 
 | On-demand system | Starter | Current scope |
 | --- | --- | --- |
-| [DOS](plugins/dos/README.md) | Skywire, Star Ferry, Comet Run, Aurora | C and NASM, includes and binary assets, VGA, PC speaker and held keys |
-| [PSP](packages/romdevtools/scripts/psp/README.md) | Sunset Rush, Azure Ridge | Freestanding MIPS II C, fixed-address ELF, GLES presentation, input and PCM |
-| [PS2](plugins/ps2/README.md) | Orbit Run, Prism Relay | Freestanding C ELF, software 3D on the EE, fixed GS framebuffer and PADMAN input |
-| [Nintendo DS](plugins/nds/README.md) | Starfall | Freestanding C, dual displays, stylus and D-pad |
+| [DOS](plugins/dos/README.md) | Skywire, Star Ferry, Comet Run, Aurora, Night Orchard, Causeway 84, Lantern Logic, Solar Rally | C and NASM, includes and binary assets, VGA, PC speaker, AdLib, Sound Blaster, held keys and 16-bit disassembly |
+| [PSP](packages/romdevtools/scripts/psp/README.md) | Sunset Rush, Azure Ridge, Ember Ascent, Abyss Patrol, Coral Cup, Orbit Lock | Freestanding MIPS II C, fixed-address ELF, GLES presentation, input and PCM |
+| [PS2](plugins/ps2/README.md) | Orbit Run, Prism Relay, Ember Peak, Comet Patrol, Amber Sprint, Frost Rally, Ion Garden | Freestanding C ELF, software 3D on the EE, fixed GS framebuffer and PADMAN input |
+| [Nintendo DS](plugins/nds/README.md) | Starfall, Cloudbound, Nova Wasp, Jet Mile, Reef Rally, Halo Grid | Freestanding C, dual displays, stylus and D-pad |
 
 ## Examples, sound and docs per platform
 
-All 20 base platforms have five playable examples covering shooters, platformers, puzzles, sports and racing. Fork a game with `examples({op:'fork', example:'nes/platformer', name, path})` and build that directory with `build({output:'run', platform:'nes', path})`. Use `platform({op:'doc', platform, name:'mental_model'})` for machine-specific guidance and `name:'troubleshooting'` for common pitfalls.
+All 24 game platforms have five playable examples covering shooters, platformers, puzzles, sports and racing. Fork a game with `examples({op:'fork', example:'nes/platformer', name, path})` and build that directory with `build({output:'run', platform:'nes', path})`. Use `platform({op:'doc', platform, name:'mental_model'})` for machine-specific guidance and `name:'troubleshooting'` for common pitfalls.
 
 | Platform | Core | Compiler / SDK | Music engine |
 |---|---|---|---|
@@ -112,7 +112,7 @@ All 20 base platforms have five playable examples covering shooters, platformers
 | PlayStation | Beetle PSX HW (GPU) | mips gcc | SPU sample playback |
 | Dreamcast | Flycast (GPU) | sh gcc | AICA PCM |
 | PICO-8 | FAKE-08 | Lua | built in |
-| DOS | DOSBox-SVN | Smaller C, NASM | PC speaker |
+| DOS | DOSBox-SVN | Smaller C, NASM | PC speaker, AdLib, Sound Blaster |
 | PSP | PPSSPP | MIPS C | PCM |
 | PS2 | Play! | MIPS C | SPU2 |
 | Nintendo DS | melonDS | ARM C | dual screen and touch |

@@ -603,7 +603,7 @@ On-demand platform packages
 The server retrieves these separately pinned packages on first use. See each
 package for its source, build instructions and third-party notices.
 
-  romdev-plugin-dos    DOSBox-SVN, NASM and Smaller C
+  romdev-plugin-dos    DOSBox-SVN, NASM (including NDISASM) and Smaller C
   romdev-platform-psp  PPSSPP
   romdev-plugin-ps2    Play!
   romdev-plugin-nds    melonDS and FreeBIOS
