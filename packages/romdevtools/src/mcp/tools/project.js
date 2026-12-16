@@ -3291,7 +3291,7 @@ Replace the example path with an absolute output path. For debugger and asset to
     snippetsCopied: withSnippets ? snippetFiles : null,
     sourceFile: path.join(projPath, mainFilename),
     toolchain: lang,
-    nextStep: `Build the scaffold AS-IS in one call: build({output:"project", platform:"${platform}", path:"${projPath}", outputPath:"${path.join(projPath, name + pickRomExt(platform))}"}) - it infers the toolchain/crt0/linker from the directory, no sourcesPaths/includePaths/linkerConfig needed. Then edit ${mainFilename} and re-run the same call. (build({output:"run", ...}) with a hand-specified sourcesPaths manifest is the alternative when you're compiling edited loose source instead of a project dir.)`,
+    nextStep: `Make small edits in ${mainFilename}. Keep working hardware setup intact and avoid rewriting the whole file in one response. Test the project with build(${JSON.stringify({output:"run",platform,path:projPath})}). After your last edit, repeat the test and export with build(${JSON.stringify({output:"project",platform,path:projPath,outputPath:path.join(projPath,name+pickRomExt(platform))})}).`,
   };
 }
 

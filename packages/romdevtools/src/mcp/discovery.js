@@ -66,7 +66,7 @@ export const firstSteps = [
   "Record an MP4 with game sound using " + nextActions.video + " (8 seconds at 60 Hz). recordSession samples images and memory.",
   supportedSystems(),
   'Read only the selected system’s guide before coding. Use slim:true for headings, offset and limit for excerpts. For NES use platform({"op":"doc","platform":"nes","name":"mental_model","slim":true}). Check installed support via platform({"op":"list","platform":"nes","slim":true}). A missing core does not mean the system is unsupported.',
-  'Start with examples({"op":"list","platform":"nes"}), fork one, then build({"output":"run","platform":"nes","path":"/absolute/project"}). This returns a screenshot. Use screenshotPath to save it.',
+  'Start with examples({"op":"list","platform":"nes"}), fork one, make small targeted edits, then build({"output":"run","platform":"nes","path":"/absolute/project"}). This returns a screenshot. Use screenshotPath to save it.',
   'Debug with cpu({"op":"read"}) and memory({"op":"regions"}). Convert PNG graphics with encodeArt, music with encodeAudio. Check fps with frame({"op":"timing","frames":120}).',
   'Test with input({"op":"sequence","steps":[{"input":{"ports":[{"right":true}]},"frames":20}],"review":{"expect":["changed"],"inline":true}}). Inspect the sheet. Pixel changes alone do not prove control. For movement set review.track to a unique player pixel {x,y} and expect ["right"]. Rebuild and recheck after the last edit. Try encodeArt({"stage":"pixel","intent":"homebrew","preset":"comet","inline":true}) or encodeAudio({"target":"gbc","preset":"glide"}).',
   'Drive input with ' + nextActions.play + '. Open playtest({}) for a human. Use host({"op":"play","seconds":60}) for live playback.',

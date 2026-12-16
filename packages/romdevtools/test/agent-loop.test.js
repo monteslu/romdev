@@ -83,6 +83,9 @@ test("doc sections allow lossless paging and ignore fenced headings",async t=>{
   const doc=await call("platform",args);
   const first=await call("platform",{...args,slim:true,limit:800});
   assert.ok(first.headings.length);
+  assert.deepEqual(await call("platform",{...args,name:first.file,offset:first.nextOffset}),
+    await call("platform",{...args,offset:first.nextOffset}));
+  await assert.rejects(call("platform",{...args,name:"../MENTAL_MODEL.md"}),/unknown doc/);
   assert.ok(first.contents.length<=800);
   const section=await call("platform",{...args,offset:first.headings[1].offset});
   assert.ok(section.contents.startsWith("## "));
@@ -179,4 +182,31 @@ test("instruments produce distinct, deterministic native sample data",async()=>{
   }
   await assert.rejects(call("encodeAudio",{target:"gb",instrument:"bell"}),/needs/);
   await assert.rejects(call("encodeAudio",{target:"brr",instrument:"bell",loop:true}),/one-shot/);
+});
+
+test("a GBC fork supplied as sourcePath reaches the project recipe",async t=>{
+  const {mkdtemp,rm}=await import("node:fs/promises");
+  const {join}=await import("node:path");
+  const {tmpdir}=await import("node:os");
+  const dir=await mkdtemp(join(tmpdir(),"agent-gbc-"));
+  t.after(async()=>{clearHost(key);await rm(dir,{force:true,recursive:true});});
+  const sourcePath=join(dir,"LightJump");
+  const fork=await call("examples",{op:"fork",example:"gbc/platformer",name:"LightJump",path:sourcePath});
+  assert.ok(fork.nextStep.includes(JSON.stringify({output:"run",platform:"gbc",path:sourcePath})));
+  assert.match(fork.nextStep,/small edits/);
+  for(const output of ["project","rom","run"]){
+    const result=await call("build",{platform:"gbc",sourcePath,output,outputPath:join(dir,output+".gbc"),screenshotPath:join(dir,"check.png")});
+    assert.equal(result.ok,true,output);
+    assert.ok(result.binaryBytes>=32768);
+  }
+  const start=await call("input",{op:"press",button:"start",frames:3});
+  assert.equal(start.framesStepped,5);
+  assert.match(start.nextStep,/stepAndShot/);
+  const file=join(dir,"preview.png");
+  const preview=await call("frame",{op:"screenshot",inline:true,path:file});
+  const {readFile}=await import("node:fs/promises");
+  assert.equal((await readFile(file)).toString("base64"),preview.content.find(c=>c.type==="image").data);
+  await assert.rejects(call("build",{platform:"gbc",output:"run",screenshotPath:file}),/pass path/);
+  await assert.rejects(call("build",{platform:"gbc",sourcePath:join(sourcePath,"main.c"),output:"project"}),/project directory/);
+  await assert.rejects(call("build",{platform:"gbc",sourcePath,source:"",output:"project"}),/project directory/);
 });

@@ -549,15 +549,20 @@ export function registerFrameTools(server, z, sessionKey) {
       json._observerImages = [{ kind: "image", mimeType: "image/png", base64: pngBase64 }];
       return json;
     }
-    // inline:true - ALSO write the PNG to a temp file so a follow-up crop/convert
-    // (ImageMagick etc.) has a real path instead of ENOENT-ing on a base64 blob.
+    // Preserve the requested filename when the caller also needs an inline preview.
     // Path is stable per frame so repeated shots of the same frame don't pile up.
-    const tempPath = path.join(tmpdir(), `romdev-shot-${host.status.platform ?? "rom"}-f${host.status.frameCount ?? 0}.png`);
-    try { await writeFile(tempPath, Buffer.from(pngBase64, "base64")); } catch { /* best-effort; inline image is still returned */ }
+    const tempPath = outPath || path.join(tmpdir(), `romdev-shot-${host.status.platform ?? "rom"}-f${host.status.frameCount ?? 0}.png`);
+    let saved = "";
+    try {
+      await writeFile(tempPath, Buffer.from(pngBase64, "base64"));
+      saved = ` - also written to ${tempPath}`;
+    } catch (error) {
+      if (outPath) throw error;
+    }
     return {
       content: [
         imageContent(pngBase64),
-        { type: "text", text: `${bezel ? `[${frameSource}] ` : ""}framebuffer ${shot.width}x${shot.height}${cropped ? ` (cropped to ${cropW}x${cropH} at ${crop.x ?? 0},${crop.y ?? 0})` : ""}${scaled ? ` (scaled ${scale}x to ${width}x${height})` : ""}${overlayInfo ? ` (overlay: ${overlayInfo.spritesDrawn} sprites)` : ""} - also written to ${tempPath} (use this path for ImageMagick/crops; pass outputPath for a permanent location).` },
+        { type: "text", text: `${bezel ? `[${frameSource}] ` : ""}framebuffer ${shot.width}x${shot.height}${cropped ? ` (cropped to ${cropW}x${cropH} at ${crop.x ?? 0},${crop.y ?? 0})` : ""}${scaled ? ` (scaled ${scale}x to ${width}x${height})` : ""}${overlayInfo ? ` (overlay: ${overlayInfo.spritesDrawn} sprites)` : ""}${saved}. Use frame crop or scale for details.` },
       ],
     };
   }
@@ -612,6 +617,7 @@ export function registerFrameTools(server, z, sessionKey) {
       // beautiful map of a room the game isn't in, and only the two pictures
       // side by side (plus the region trace) show it.
       if (source === "both") {
+        if (inline) throw new Error("source:both needs path with inline:false to save the two PNGs.");
         const host = getHost(sessionKey);
         if (!getActiveBezel(sessionKey)) {
           throw new Error("frame({op:'screenshot', source:'both'}) needs an Active Bezel loaded - without one there is only the core picture. Load with loadMedia({useActiveBezel:true}).");
@@ -1127,7 +1133,7 @@ export function registerFrameTools(server, z, sessionKey) {
     "`input` presses kept in every script, e.g. the Start that leaves the title) and report the first frame each seed TRAPS " +
     "at (its romdev.recompile probe.trapped) with the probe block there (trappc). A trap is invisible from outside - the host keeps " +
     "presenting the last picture - and the verified schedule only covers the code it reaches.\n" +
-    "IMAGE CONTRACT (screenshot/stepAndShot): the image goes to `path` (default, returns {path}) OR inline:true - " +
+    "IMAGE CONTRACT (screenshot/stepAndShot): pass `path` to save a PNG, inline:true to return one, or both for a single image. " +
     "you MUST pass one. Keeps PNGs out of context unless asked.",
     {
       op: z.enum(["step", "screenshot", "stepAndShot", "sideBySide", "compareRam", "findDiverge", "compareRender", "portStatus", "stepInstruction", "stepInstructions", "traceInstructions", "verify", "verifyRecompile", "fuzzRecompile", "cycles", "timing", "flash", "record", "video"]).describe("video = an mp4 (H.264 + AAC) of a RANGE of frames in ONE call, picture and game audio from the same run in exact sync, frames streamed into ffmpeg through a pipe (no image files), at the host's native size and fixed rate; optional seed (reload the cart fresh as a deterministic replay) or startState (a savestate); writes a sidecar JSON of each frame's hash, tracked targets' screen boxes and tutorial marks; see the op description. flash = the photosensitive flash check (WCAG 2.3.1 / Harding: at most 3 general and 3 red flashes a second over a sixth of the screen, small lights switching together, no regular flicker above 3 Hz) over a RANGE of frames in ONE call: steps frames on the fixed clock (after commands and a warmup, on an input schedule), box-filters every frame down in linear light (downscale, default the integer factor nearest a 240-wide picture: 1920x1080 -> 240x135) and analyses it as it comes, with the CONTROL (the same frames with an 8 Hz full-screen strobe, which must fail); returns the verdict, problems, the worst second and its numbers; path also keeps the frames as a CW_FRAME_DUMP file. record = the same ranged capture written to path as one CW_FRAME_DUMP file (\"CWFD\", u32 width, u32 height, u32 0, then RGB bytes a frame), no analysis. Both work on any host (wasmcart GL and WebGPU, libretro cores); never step frame by frame for these. timing = per-frame WALL, CPU and GPU time over a span of frames in ONE call (min/mean/p50/p95/p99/max, N-frame windows, the worst frame), with a warmup, an input schedule, setup debug commands (e.g. 'quality low'), cart counters (debugFields) and the cart's own pass timers (passTimers) read over the same frames, A/B variants interleaved over rounds; reports the GPU it ran on (pinned PCI device, adapter/renderer, per-device GPU work measured by the kernel, clock) and contention (no other session's call runs between its frames; other sessions' GPU use is measured); wasmcart GL and WebGPU carts get GPU time (load a WebGPU cart with gpuTiming:true), other hosts wall + CPU with GPU 'unavailable' and the reason; cycles = sync32 only: CPU cycles per frame over a frame span on an input schedule (min/mean/p95/max, frames over the 2.5M ABI floor and the 252/315 MHz budgets, worst frames), with profile:true a pc-sampling profile that sums to the same cycles (vblank wait excluded) attributed per function/object/group from the build's linker map; fuzzRecompile = seeded random play on a recompiled cart, first trap per seed; traceInstructions = the free-running instruction stream over N frames; step frames; capture a screenshot; step+capture in one call; capture both hosts side-by-side (A|B); compareRam = diff slot-A vs slot-B work-RAM (the logic-port oracle); findDiverge = find the first frame+byte where the two slots split (root-cause finder; with `cart` it runs the recompile per-frame state differ); compareRender = diff the decoded rendering state of the two slots (the presentation oracle); portStatus = ONE fused 'state of your port' verdict + next action (the capstone); single-step one CPU instruction; stepInstructions = bulk single-step N instructions into one ordered trace; verify the game is actually rendering/alive (no vision needed); verifyRecompile = verify a recompiled wasmcart against its reference core (scores, state compare, controls, verdict)."),
@@ -1242,7 +1248,7 @@ export function registerFrameTools(server, z, sessionKey) {
       source: z.enum(["composite", "core", "both"]).optional().describe("op=screenshot/stepAndShot, with an Active Bezel loaded: which picture to capture. 'composite' (default when a bezel is active) = the final scene the package rendered, which is what the human sees. 'core' = the RAW emulator framebuffer, ignoring the bezel. 'both' returns the two together - the comparison that shows whether the package's interpretation actually matches the game. Without a bezel, every value returns the core frame."),
       path: z.string().optional().describe("op=screenshot/stepAndShot/traceInstructions/record/flash/video: absolute path to write to (record: required, the CW_FRAME_DUMP file; video: required, the .mp4; flash: optional, keeps the checked frames there) (required unless inline:true). `outputPath` is accepted as an alias - memory({op:'read'}) spells it that way, and one name failing on the other tool cost round trips."),
       outputPath: z.string().optional().describe("Alias for `path` (op=screenshot/stepAndShot), so the spelling memory({op:'read'}) uses works here too."),
-      inline: z.boolean().default(false).describe("op=screenshot/stepAndShot: return the image in the response instead of writing to disk."),
+      inline: z.boolean().default(false).describe("op=screenshot/stepAndShot: return an inline PNG. Also saves it when path is supplied."),
       overlayBoxes: z.boolean().default(false).describe("op=screenshot/stepAndShot png: draw a colored bounding box per visible sprite (SNES+NES only)."),
       crop: z.object({ x: z.number().int().min(0).optional(), y: z.number().int().min(0).optional(), w: z.number().int().min(1).optional(), h: z.number().int().min(1).optional() }).optional().describe("op=screenshot/stepAndShot png: crop to a framebuffer-pixel rect BEFORE any scale (clamped to the frame). THE HUD-verification token-saver: a native-res strip of the counter/bar is legible AND a fraction of the image tokens of the full frame (poke a value → crop-read the HUD in one call, no external image tools). Compose with integer scale for an enlarged detail view."),
       scale: z.number().gt(0).max(16).refine((s) => s <= 1 || Number.isInteger(s), { message: "scale must be 0<scale≤1 (downscale) or an integer ≥2 (upscale)" }).optional().describe("op=screenshot/stepAndShot png: nearest-neighbor resample factor. DEFAULT (unset/1) = NATIVE resolution - perfect pixels, the accurate representation; use this. 0<scale<1 DOWNscales (0.5 ≈ 75% fewer image tokens - useful for cheap 'did it change?' checks; NOT for READING text/counters - an 8px HUD font is illegible below native; use native res, ideally with `crop`). integer scale≥2 UPscales by pixel-duplication (e.g. scale:4 → GB 160x144 → 640x576): it adds NO information (same pixels enlarged), costs MORE image tokens, and since VLM encoders resize to their own fixed resolution it may not change what the model sees and can slightly degrade it. Only for clients that render tiny images too small to use and can't zoom."),

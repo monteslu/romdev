@@ -124,7 +124,9 @@ export async function listPlatformDocsCore({ platform }) {
 /** platform({op:'doc'}) - full markdown of one platform doc. Returns jsonContent. */
 export async function getPlatformDocCore({ platform, name, ...options }) {
       const respond = doc => jsonContent(docWindow(doc, options));
-      const lower = name.toLowerCase();
+      // A paged response includes the display filename. Accept that spelling
+      // for the four bundled Markdown manuals, still using the fixed paths below.
+      const lower = name.toLowerCase().replace(/^(mental_model|troubleshooting|upstream_sources|decomp)\.md$/, "$1");
       // Cross-platform guide lookup.
       if (GUIDES[platform]) {
         const rel = GUIDES[platform][lower];
