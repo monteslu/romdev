@@ -181,8 +181,12 @@ test("benchmark CLI keeps runs separate and refuses mismatched prompts",{skip:pr
     assert.notEqual(run("run",system,"orchard","here/local",folders[i]).status,0);
   }
   assert.equal(JSON.parse(run("compare",...folders).stdout).length,2);
+  const summary=JSON.parse(run("summary",...folders).stdout);
+  assert.deepEqual(summary.map(group=>[group.system,group.trials,group.passed]),[["nes",1,0],["gbc",1,0]]);
+  assert.match(run("summary",folders[0],folders[0]).stderr,/Duplicate benchmark/);
   await writeFile(join(folders[0],"prompt"),"changed");
   assert.match(run("compare",...folders).stderr,/Prompt differs/);
+  assert.match(run("summary",...folders).stderr,/Prompt differs/);
 });
 
 test("instruments produce distinct, deterministic native sample data",async()=>{
