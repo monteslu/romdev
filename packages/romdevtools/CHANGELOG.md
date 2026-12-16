@@ -4,7 +4,10 @@ All notable changes to `romdevtools`. Dates are release dates.
 (Published as `romdev-mcp` through 0.11.0; renamed to `romdevtools` in 0.13.0 -
 the `romdev-mcp` bin is kept as an alias.)
 
-## Unreleased
+## 0.165.0 - 2026-12-16
+
+- Dreamcast downloads SuperH GCC on first build and Flycast on first run. Use `platform({op:"resolve",platform:"dreamcast"})` to cache both before going offline. Starters and guides remain available locally.
+- Plugins can share version-pinned, integrity-checked packages. The experimental Saturn plugin and Neon Pass demo are available separately in the repository as an operator preview.
 
 - Small-context MCP sessions page starter source and platform guides. Short example lists preserve all IDs. Catalog help accepts a platform filter.
 - Automated playthroughs report pickup counts where supported and supply the commands to replay a failed checkpoint. The benchmark summary groups comparable trials and retains failures.
