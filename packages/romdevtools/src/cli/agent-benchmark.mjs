@@ -48,18 +48,21 @@ export function score(trace,system) {
       if(tool!=="romdev_examples") stats.edits++;
       stats.latestEditBuilt=stats.latestEditRun=stats.latestEditChecked=false;
     }
-    if(tool==="romdev_build" && result?.ok===true && (result.platform??args.platform)===system){
+    const build=tool==="romdev_build" && result?.ok===true && (result.platform??args.platform)===system;
+    // Replacing the live game invalidates its evidence. Exporting the ROM
+    // without changing the source does not replace it.
+    if(tool==="romdev_loadMedia" || (tool==="romdev_build" && args.output==="run"))
+      stats.latestEditRun=stats.latestEditChecked=false;
+    if(build){
       stats.builds++;
-      stats.latestEditChecked=stats.latestEditRun=false;
       stats.latestEditBuilt=stats.edits>0;
       if(args.output==="run"){
         stats.ran=true;
         stats.latestEditRun=stats.edits>0;
-        stats.latestEditChecked=false;
       }
     }
-    if(tool==="romdev_loadMedia") stats.latestEditRun=stats.latestEditChecked=false;
-    if(tool==="romdev_input" && args.op==="sequence" && result?.review){
+    if(((tool==="romdev_input" && args.op==="sequence") ||
+        (build && args.output==="run")) && result?.review){
       stats.reviewed++;
       stats.failedChecks+=result.review.failures?.length??0;
       stats.latestEditChecked=stats.latestEditRun && result.review.passed===true;
@@ -98,7 +101,7 @@ function main([op,...args]){
   mkdirSync(game);
   const save=(name,data)=>writeFileSync(join(dir,name),data);
   save("prompt",spec.prompt);
-  const permission={"*":"deny",read:"allow",edit:"allow",external_directory:"deny"};
+  const permission={"*":"deny",glob:"allow",read:"allow",edit:"allow",external_directory:"deny"};
   for(const tool of ["catalog","platform","examples","build","frame","input","loadMedia","encodeArt","encodeAudio","memory","cpu"])
     permission["romdev_"+tool]="allow";
   const config={share:"disabled",autoupdate:false,permission,agent:{build:{steps:14}},

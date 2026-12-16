@@ -3291,7 +3291,7 @@ Replace the example path with an absolute output path. For debugger and asset to
     snippetsCopied: withSnippets ? snippetFiles : null,
     sourceFile: path.join(projPath, mainFilename),
     toolchain: lang,
-    nextStep: `Make small edits in ${mainFilename}. Keep working hardware setup intact and avoid rewriting the whole file in one response. Test the project with build(${JSON.stringify({output:"run",platform,path:projPath})}). After your last edit, repeat the test and export with build(${JSON.stringify({output:"project",platform,path:projPath,outputPath:path.join(projPath,name+pickRomExt(platform))})}).`,
+    nextStep: `Make small edits in ${mainFilename}. Keep setup and identifiers intact. Build after each playable change with build(${JSON.stringify({output:"run",platform,path:projPath})}). Fix compiler errors before more edits. After the last edit, rerun with play:{steps,review} to check gameplay, then export with build(${JSON.stringify({output:"project",platform,path:projPath,outputPath:path.join(projPath,name+pickRomExt(platform))})}).`,
   };
 }
 

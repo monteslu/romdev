@@ -3,23 +3,30 @@ import { writeFile } from "node:fs/promises";
 import path from "node:path";
 import { imageContent } from "../util.js";
 
-// Keep only the preceding native frame plus a bounded, chronological contact sheet.
-export function sequenceReview(host, steps, options) {
-  if (!options) return null;
-  const { inline, path: file, region } = options;
+// Validate the replay before a build replaces the current host.
+export function validateReview(steps, options = {}) {
+  const file = options.path;
   if (file && !path.isAbsolute(file)) throw new Error("review.path needs an absolute PNG path.");
-  if (steps.length > 11 || steps.some(s => !Number.isInteger(s?.frames) || s.frames < 1) ||
+  if (!steps.length || steps.length > 11 || steps.some(s => !Number.isInteger(s?.frames) || s.frames < 1) ||
       steps.reduce((n,s) => n+s.frames,0) > 3600)
     throw new Error("review needs 1–11 positive steps totaling at most 3600 frames.");
   const expectations = options.expect ?? [];
   if (expectations.length && expectations.length !== steps.length)
     throw new Error("review.expect needs one check per step (use 'any' to skip).");
+  if (expectations.some(e=>["left","right","up","down"].includes(e)) && !options.track)
+    throw new Error("Direction checks require review.track (a unique #RRGGBB or {x,y} on the player).");
+}
+
+// Keep only the preceding native frame plus a bounded, chronological contact sheet.
+export function sequenceReview(host, steps, options) {
+  if (!options) return null;
+  const { inline, path: file, region } = options;
+  validateReview(steps, options);
+  const expectations = options.expect ?? [];
   let first = host.screenshotRgba();
   const { width, height } = first;
   const { x=0, y=0, w=width, h=height } = region ?? {};
   if (!width || !height || x+w>width || y+h>height) throw new Error("review region outside frame. Step through boot first.");
-  if (expectations.some(e=>["left","right","up","down"].includes(e)) && !options.track)
-    throw new Error("Direction checks require review.track (a unique #RRGGBB or {x,y} on the player).");
   const target = options.track;
   let color;
   if (typeof target === "string") color = parseInt(target.slice(1),16);

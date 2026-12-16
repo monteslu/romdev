@@ -141,9 +141,22 @@ test("benchmark uses fixed prompts and invalidates proof after the final edit",a
   call("romdev_build",{platform:"gbc",output:"run"},{ok:false});
   assert.equal(report().errors,1);
   assert.equal(report().builds,1);
+  const replay = {platform:"gbc",output:"run",play:{steps:[{frames:1}]}};
+  call("romdev_build",replay,{ok:true,review:{passed:false,failures:[1]}});
+  assert.equal(report().failedChecks,1);
+  assert.equal(report().latestEditChecked,false);
+  call("romdev_build",replay,{ok:true,review:{passed:true,failures:[]}});
+  assert.equal(report().latestEditChecked,true);
+  call("romdev_build",{output:"project",platform:"gbc"},{ok:true});
+  assert.equal(report().latestEditChecked,true);
+  call("romdev_build",{output:"run",platform:"nes"},{ok:true});
+  call("romdev_input",{op:"sequence"},{review:{passed:true}});
+  assert.equal(report().latestEditChecked,false);
+  call("edit",{},{});
+  assert.equal(report().latestEditChecked,false);
 });
 test("benchmark CLI keeps runs separate and refuses mismatched prompts",{skip:process.platform==="win32"},async t=>{
-  const {mkdtemp,rm,writeFile,mkdir}=await import("node:fs/promises");
+  const {mkdtemp,rm,writeFile,mkdir,readFile}=await import("node:fs/promises");
   const {join}=await import("node:path");
   const {tmpdir}=await import("node:os");
   const {spawnSync}=await import("node:child_process");
@@ -160,6 +173,9 @@ test("benchmark CLI keeps runs separate and refuses mismatched prompts",{skip:pr
     const result=run("run",system,"orchard","here/local",folders[i]);
     assert.equal(result.status,0,result.stderr);
     assert.equal(JSON.parse(result.stdout).peakContext,200);
+    const config=JSON.parse(await readFile(join(folders[i],"opencode.json"),"utf8"));
+    assert.equal(config.permission.glob,"allow");
+    assert.equal(config.permission.external_directory,"deny");
     assert.notEqual(run("run",system,"orchard","here/local",folders[i]).status,0);
   }
   assert.equal(JSON.parse(run("compare",...folders).stdout).length,2);
@@ -199,12 +215,40 @@ test("a GBC fork supplied as sourcePath reaches the project recipe",async t=>{
     assert.equal(result.ok,true,output);
     assert.ok(result.binaryBytes>=32768);
   }
+  // Wait out the title transition before following the white player detail.
+  const play={
+    steps:[{frames:3,input:{ports:[{start:true}]}},{frames:64},
+      {frames:12,input:{ports:[{right:true}]}},{frames:12,input:{ports:[{left:true}]}},
+      {frames:10,input:{ports:[{a:true}]}}],
+    review:{region:{x:0,y:45,w:100,h:60},track:"#fffbff",expect:["any","any","right","left","up"]},
+  };
+  const args={platform:"gbc",path:sourcePath,output:"run",play};
+  const checked=await call("build",args);
+  assert.equal(checked.ok,true);
+  assert.equal(checked.playFrames,101);
+  assert.equal(checked.review.passed,true);
+  assert.deepEqual(checked.review.samples.map(s=>s.frame),[0,3,67,79,91,101]);
+  assert.equal(checked.preview.mimeType,"image/png");
+  const mismatch=await call("build",{...args,screenshotPath:join(dir,"title.png"),
+    play:{...play,review:{...play.review,expect:["any","any","right","right","up"],path:join(dir,"check.png")}}});
+  assert.equal(mismatch.ok,true);
+  assert.equal(mismatch.review.passed,false);
+  assert.deepEqual(mismatch.review.failures,[4]);
+  assert.equal(mismatch.preview,undefined);
+  const {readFile}=await import("node:fs/promises");
+  const boot=PNG.sync.read(await readFile(join(dir,"title.png")));
+  const sheet=PNG.sync.read(await readFile(join(dir,"check.png")));
+  assert.equal(sheet.width,boot.width*3);
+  assert.equal(sheet.height,boot.height*2);
+  await assert.rejects(call("build",{...args,play:{steps:[{frames:3601}]}}),/3600/);
+  await assert.rejects(call("build",{...args,screenshotPath:join(dir,"title.png"),play:{...play,review:{path:join(dir,"title.png")}}}),/separate paths/);
+  await assert.rejects(call("build",{...args,output:"project"}),/requires output/);
+  await assert.rejects(call("build",{...args,play:{steps:play.steps,review:{expect:["changed"]}}}),/per step/);
   const start=await call("input",{op:"press",button:"start",frames:3});
   assert.equal(start.framesStepped,5);
   assert.match(start.nextStep,/stepAndShot/);
   const file=join(dir,"preview.png");
   const preview=await call("frame",{op:"screenshot",inline:true,path:file});
-  const {readFile}=await import("node:fs/promises");
   assert.equal((await readFile(file)).toString("base64"),preview.content.find(c=>c.type==="image").data);
   await assert.rejects(call("build",{platform:"gbc",output:"run",screenshotPath:file}),/pass path/);
   await assert.rejects(call("build",{platform:"gbc",sourcePath:join(sourcePath,"main.c"),output:"project"}),/project directory/);
