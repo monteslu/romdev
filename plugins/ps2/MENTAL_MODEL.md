@@ -2,7 +2,7 @@
 
 Fork `ps2/prism` to start with Prism Relay. Use Left and Right to fly through twelve gold hoops. The cyan bar counts successful passes. Three misses end the flight. Press Cross (libretro B) to restart from either outcome.
 
-Fork `ps2/default` for the simpler, silent Orbit Run. Steer with Left and Right, collect gold, dodge rocks and press Cross after losing three lives.
+Fork `ps2/default` for Orbit Run. Steer with Left and Right. Consecutive gold pickups award 10, 20, 30 and then 40 points each. The four lamps record the chain. A missed pickup or hull damage resets it. Rocks cost one shield. Press Cross (libretro B) after losing three shields to replay the same opening wave.
 
 Use romdev's build, input and frame tools. This plugin builds freestanding C translation units for Play!'s R5900 CPU with little-endian EABI, 64-bit registers, 32-bit long and single precision. Startup sets the stack and calls main. There is no libc or PS2SDK startup. Only load trusted test ELFs built for this setup. Use a fresh load to clear memory.
 
@@ -20,11 +20,11 @@ Use context 1, solid sprites or independent triangles. Triangles support flat or
 
 ## Input and state
 
-The bridge opens PADMAN port 0 at EE address 0x200100. Read the active-low digital bytes at 0x20014a and 0x20014b. Both starters expose their frame tick and player X at 0x200000 and 0x200004. Prism adds 32 to X and exposes its score and shields at 0x200008 and 0x20000c.
+The bridge opens PADMAN port 0 at EE address 0x200100. Read the active-low digital bytes at 0x20014a and 0x20014b. Both starters expose their frame tick and player X at 0x200000 and 0x200004. Orbit reports score, hull and chain at 0x200008, 0x20000c and 0x200010. Prism adds 32 to X and exposes its score and shields at 0x200008 and 0x20000c.
 
 ## Sound
 
-Prism Relay controls four voices through a plugin-specific high-level IOP service. Play!'s SPU2 decodes ADPCM, changes pitch, applies ADSR and mixes stereo. The bridge checks a volatile array of 32-bit EE words at 0x200200 once per vertical blank.
+Orbit Run uses two voices for bass and melody and a third for panned pickups and damage. Prism Relay controls four voices through a plugin-specific high-level IOP service. Play!'s SPU2 decodes ADPCM, changes pitch, applies ADSR and mixes stereo. The bridge checks a volatile array of 32-bit EE words at 0x200200 once per vertical blank.
 
 - Initialize words 20–35 with one 16-byte ADPCM block per voice. Each block loops its 28 samples. The service copies these blocks once per load and forces the loop flags.
 - For voice i from 0 to 3, start at word 4 + 4i. Write 14-bit pitch, packed volume (14-bit left in the low half and right in the high half), packed ADSR1 and ADSR2, then a reserved word.

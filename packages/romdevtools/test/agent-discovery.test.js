@@ -104,7 +104,7 @@ async function modernList(compact) {
   const handler = createMcpHandler(() => {
     const s = new Modern(info,{capabilities:{tools:{}}});
     registerTools(withV1ToolApi(s,{sessionParam:true}),z,"modern-discovery");
-    if (compact) compactListing(s,z,{modern:true});
+    if (compact) compactListing(s,z,{modern:true,small:compact==="small"});
     return s;
   },{legacy:"reject"});
   const protocol = "2026-07-28";
@@ -120,7 +120,7 @@ async function modernList(compact) {
 async function legacyList(compact) {
   const s = new McpServer(info,{capabilities:{tools:{}}});
   registerTools(s,z,"legacy-discovery");
-  if (compact) compactListing(s,z);
+  if (compact) compactListing(s,z,{small:compact==="small"});
   const [a,b] = InMemoryTransport.createLinkedPair();
   const client = new Client(info);
   await Promise.all([s.connect(b),client.connect(a)]);
@@ -139,6 +139,16 @@ for (const list of [legacyList, modernList]) {
     assert.ok(size(brief) < size(full) * 0.45);
     const contract = tools => JSON.parse(JSON.stringify(tools,(k,v) => k === "description" && typeof v === "string" ? undefined : v));
     assert.deepEqual(contract(brief),contract(full));
+    const small = await list("small");
+    t.diagnostic("Small listing " + size(small) + " characters");
+    const fields = tools => tools.map(t=>[t.name, Object.keys(t.inputSchema.properties), t.inputSchema.required]);
+    assert.deepEqual(fields(small),fields(full));
+    assert.ok(size(small)<size(brief)*0.72);
+    for (const name of ["build","input","examples","platform"]) {
+      const schema = tools => tools.find(t=>t.name===name).inputSchema.properties;
+      for (const key of ["op","output","play","review"])
+        assert.deepEqual(schema(small)[key],schema(brief)[key]);
+    }
   });
 }
 

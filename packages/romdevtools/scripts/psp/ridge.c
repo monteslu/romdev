@@ -73,7 +73,7 @@ static void end(void){
 #define LIMIT 780
 typedef U Color;
 static int speed,car,distance,timer,damage,bend,started,boost,fuel;
-static int rivals[3];
+static int rivals[3],passFlash,passes;
 static short engine[2048] ALIGNED;
 static int channel;
 
@@ -146,7 +146,13 @@ static void sky(void){
     int x=i*68-bend,y=72+(i*i*13%27);
     triangle(x-64,114,x,y,x+68,114,RGB(29,88,122));
   }
+  // A glacial lake fills the far end of the valley.
   gradient(0,106,480,166,RGB(130,218,163),RGB(26,130,107));
+  gradient(0,106,480,14,RGB(46,145,197),RGB(114,226,221));
+  for(int i=0;i<14;i++){
+    int x=sun+wave(i*71)/2;
+    rect(x,107+i%12,4+i,1,i&1?WHITE:RGB(255,229,148));
+  }
 }
 static void asphalt(void){
   U seed=73;
@@ -223,6 +229,18 @@ static void scene(int steer){
       int x=center(p)+side*219;
       panel(x,FLOOR,p,5,38,WHITE);panel(x,-141,p,5,10,RED);
       if(((z/200+side)&3)==0)pine(x+side*120,p);
+      // Keep the chevrons fixed to world-space posts as the road scrolls.
+      int turn=wave((distance+p)/48+64);
+      if(((distance+p)/200)%3==0 && side*turn < -28){
+        int sign=x+side*38;
+        panel(sign,FLOOR,p,4,72,NAVY);
+        panel(sign,-110,p,32,45,NAVY);
+        panel(sign,-107,p,29,39,GOLD);
+        for(int j=-2;j<=2;j++){
+          int offset=(j<0?-j:j)*8-8;
+          panel(sign+side*offset,-91+j*7,p,8,7,NAVY);
+        }
+      }
     }
     for(int i=0;i<3;i++){
       int depth=rivals[i];
@@ -231,6 +249,11 @@ static void scene(int steer){
     }
   }
   coupe(car/2,300,(damage&4)?WHITE:RED,steer*9);
+  if(boost)for(int side=-1;side<=1;side+=2)for(int i=0;i<7;i++){
+    int d=117+(timer*9+i*49)%115;
+    int y=102+d*(i+1)/13;
+    triangle(240+side*d,y,240+side*(d+31),y+(i+1)*2,240+side*d,y+2,i&1?MINT:WHITE);
+  }
   int cx=240+car*2/5;
   for(int side=-1;side<=1;side+=2){
     int x=cx+side*23;
@@ -253,6 +276,15 @@ static void hud(void){
   text(174,16,"NOS",2,boost?GOLD:MINT);
   rect(215,17,90,12,RGB(58,72,105));rect(215,17,fuel/2,12,boost?GOLD:MINT);
   rect(12,253,456,9,NAVY);rect(15,256,distance*450/LENGTH,3,MINT);
+  if(started){
+    rect(10,40,96,15,NAVY);
+    text(16,44,"CLEAN PASS",1,passFlash?GOLD:MINT);
+    number(85,44,passes,2,1,WHITE);
+    if(passFlash && timer<LIMIT && distance<LENGTH){
+      rect(183,42,114,15,NAVY);
+      text(192,46,"BOOST RECHARGED",1,GOLD);
+    }
+  }
   if(!started||distance>=LENGTH||timer>=LIMIT){
     rect(120,54,240,64,NAVY);
     rect(120,114,240,4,MINT);
@@ -287,7 +319,7 @@ static void motor(void){
 }
 static void reset(void){
   rivals[0]=1560;rivals[1]=2700;rivals[2]=930;
-  boost=0;fuel=180;
+  boost=0;fuel=180;passes=passFlash=0;
   timer=car=damage=speed=distance=0;
 }
 void _start(void){
@@ -305,6 +337,7 @@ void _start(void){
       timer++;
       steer=!!(keys&32)-!!(keys&128);
       if(damage)damage--;
+      if(passFlash)passFlash--;
       boost=go&&(keys&8192)&&!(keys&64)&&fuel&&!damage;
       if(boost){
         fuel--;
@@ -329,7 +362,14 @@ void _start(void){
         if(!damage&&rivals[i]<403&&rivals[i]>200&&car-lane(i)<81&&lane(i)-car<81){
           damage=24;speed=18;rivals[i]=0;
         }
-        if(rivals[i]<198)rivals[i]=4200+i*430;
+        if(rivals[i]<198){
+          // A clean pass at racing speed returns half a second of nitro.
+          if(!damage && speed>=70){
+            passes++;
+            if(fuel<180){fuel=fuel>150?180:fuel+30;passFlash=32;}
+          }
+          rivals[i]=4200+i*430;
+        }
       }
     }
     prev=go;bend=wave(distance/48+64);

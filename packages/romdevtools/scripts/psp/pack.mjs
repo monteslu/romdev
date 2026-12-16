@@ -1,5 +1,5 @@
 // Prepare a private offline npm-format archive and its operator catalog.
-import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { cp, stat, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
@@ -12,8 +12,16 @@ const here = import.meta.dirname;
 const tools = path.resolve(here, "../../src/toolchains");
 const mips = path.join(path.dirname(fileURLToPath(import.meta.resolve("romdev-toolchain-mips-gcc"))), "wasm");
 const name = "romdev-platform-psp";
-const version = "0.0.1-preview.4";
+const version = "0.0.1-preview.5";
 const archive = path.join(out, name + "-" + version + ".tgz");
+// The unpacked preview keeps its core under wasm/. This also lets an
+// operator update the examples without rebuilding PPSSPP.
+const isFile = file => stat(file).then(info => info.isFile(), () => false);
+const coreDir = await isFile(path.join(core, "ppsspp_libretro.js")) ? core : path.join(core, "wasm");
+for (const file of ["ppsspp_libretro.js", "ppsspp_libretro.wasm"]) {
+  if (!await isFile(path.join(coreDir, file))) throw Error("Missing " + file + ". Supply the PSP core output or an unpacked PSP package directory.");
+}
+if (!await isFile(path.join(core, "assets/PPSSPP/compat.ini"))) throw Error("Missing assets/PPSSPP/compat.ini in the PSP core directory.");
 await mkdir(out, { recursive:true });
 const stage = await mkdtemp(path.join(out, ".stage-"));
 const pkg = path.join(stage, "package");
@@ -25,7 +33,7 @@ try {
   }));
   for (const ext of ["js", "wasm"]) {
     const file = "ppsspp_libretro." + ext;
-    await copy(path.join(core, file), "wasm/" + file);
+    await copy(path.join(coreDir, file), "wasm/" + file);
   }
   await copy(path.join(core, "assets/PPSSPP"), "assets/PPSSPP");
   for (const file of ["common/gcc-toolchain.js", "common/io.js", "common/wasm-tool.js", "_worker", "mips-elf-gcc/gcc.js"]) {
@@ -35,6 +43,7 @@ try {
     const file = (tool === "cc1" ? "" : "mips-elf-") + tool + "." + ext;
     await copy(path.join(mips, file), "toolchains/mips-elf-gcc/wasm/" + file);
   }
+  await copy(path.join(here, "README.md"), "README.md");
   await copy(path.join(here, "build.mjs"), "build.mjs");
   await copy(path.join(here, "imports.s"), "imports.s");
   await copy(path.join(here, "sunset.c"), "examples/psp/sunset.c");
@@ -48,7 +57,7 @@ try {
     coreName:"ppsspp", proxied:true, hwRender:true, systemDir:"assets",
     coreOptions:{ ppsspp_cpu_core:"IR Interpreter", ppsspp_cropto16x9:"disabled" },
     extension:".elf", language:"c", toolchain:"psp-allegrex",
-    templates:{ racing:{ main:"ridge.c", describe:"Azure Ridge, textured PSP GE racing with traffic and time trials" }, default:{ main:"sunset.c", describe:"Sunset Rush, a neon brick breaker with paddle spin, combos and sound" } },
+    templates:{ racing:{ main:"ridge.c", describe:"Azure Ridge, textured PSP GE racing with clean-pass boost refills and time trials" }, default:{ main:"sunset.c", describe:"Sunset Rush, a neon brick breaker with paddle spin, energy wings and combos" } },
   }];
   const file = path.join(out, "psp-catalog.json");
   await writeFile(file, JSON.stringify(catalog, null, 2) + "\n");

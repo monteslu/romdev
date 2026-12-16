@@ -36,3 +36,25 @@ void colors(void);
 asm("_colors:\n push si\n mov dx,3c8h\n xor al,al\n out dx,al\n inc dx\n mov si,_rgb\n mov cx,48\n rep outsb\n pop si\n ret");
 asm("_rgb: db 2,2,9, 6,6,21, 16,10,30, 24,18,42, 38,14,47, 29,6,40, 53,19,4, 44,43,59");
 asm("db 15,16,36, 12,20,58, 13,60,39, 2,59,63, 63,14,7, 61,20,55, 63,53,12, 63,63,63");
+
+/* Install once after the video mode switch. Read held keys by PC set 1
+   make code. The keypad and extended arrows share their direction codes.
+   Restore the BIOS handler before returning to DOS or calling key(). */
+#define KEY_ESC 1
+#define KEY_A 30
+#define KEY_D 32
+#define KEY_SPACE 57
+#define KEY_LEFT 75
+#define KEY_RIGHT 77
+#define KEY_F1 59
+void keys_start(void);
+void keys_stop(void);
+int held(int scan);
+asm("_keys_start:\n push es\n push di\n pushf\n cli\n push cs\n pop es\n mov di,_down\n xor ax,ax\n mov cx,128\n cld\n rep stosb\n mov es,ax\n mov eax,[es:36]\n mov [cs:_saved9],eax\n mov word [es:36],_irq1\n mov [es:38],cs\n popf\n pop di\n pop es\n ret");
+asm("_irq1:\n push ax\n push bx\n in al,60h\n cmp al,0e0h\n jae .ack\n mov bl,al\n and bx,127\n shr al,7\n xor al,1\n mov [cs:_down+bx],al\n.ack: mov al,20h\n out 20h,al\n pop bx\n pop ax\n iret");
+asm("_keys_stop:\n push es\n pushf\n cli\n xor ax,ax\n mov es,ax\n mov eax,[cs:_saved9]\n mov [es:36],eax\n popf\n pop es\n ret");
+asm("_held:\n push bp\n mov bp,sp\n mov bx,[bp+4]\n xor ax,ax\n cmp bx,127\n ja .done\n mov al,[cs:_down+bx]\n.done: pop bp\n ret\n_saved9: dd 0\n_down: times 128 db 0");
+
+/* BIOS mode 13h text in 8x8 cells. Use for infrequent labels or menus. */
+void label(int col, int row, int color, char *text);
+asm("_label:\n push bp\n mov bp,sp\n push es\n push si\n push di\n push ds\n pop es\n mov dl,[bp+4]\n mov dh,[bp+6]\n xor bx,bx\n mov bl,[bp+8]\n mov si,[bp+10]\n mov bp,si\n xor cx,cx\n.len: cmp byte [si],0\n je .print\n inc cx\n inc si\n jmp .len\n.print: mov ax,1300h\n int 10h\n pop di\n pop si\n pop es\n pop bp\n ret");

@@ -6,6 +6,15 @@ the `romdev-mcp` bin is kept as an alias.)
 
 ## Unreleased
 
+- Small-context clients can opt into a shorter MCP listing per connection.
+  The benchmark now rebuilds, compares gameplay with idle input and gives
+  OpenCode one recovery turn with diagnostics. Build runs accept play steps.
+- Cartwheel keyboard replays can start at tick one. Per-frame assertions report
+  expected and actual values. WASI workers deliver results before exit.
+- Approved plugin previews add DOS keyboard chords, sound and debugging,
+  PSP racing and flight upgrades, PS2 stereo cues and DS shield repairs.
+  Platform discovery reports whether a plugin can be installed offline.
+
 - WASM cart replays now support compact debug snapshots, per-frame assertions,
   event stops, verified branches, renderer comparisons and rollback tests.
   Use `romdevtools replay --help` for commands and the wasmcart guide for examples.

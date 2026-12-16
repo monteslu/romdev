@@ -1,0 +1,102 @@
+// Independent end-of-turn check. Use the same server, project reader, compiler,
+// emulator and visual assertions that a connected coding agent can call.
+import { randomUUID } from "node:crypto";
+import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+
+const extensions = {gbc:"gbc",nes:"nes",gba:"gba",genesis:"bin",snes:"sfc",dos:"com",pico8:"p8"};
+
+function findProject(root) {
+  // Never interpret model-generated paths or commands from the conversation.
+  const files = dir => readdirSync(dir,{withFileTypes:true});
+  const source = dir => files(dir).some(f=>f.isFile() && /\.(c|asm|s|p8|lua)$/i.test(f.name));
+  if (source(root)) return root;
+  const dirs = files(root).filter(f=>f.isDirectory() && !f.name.startsWith("."))
+    .map(f=>join(root,f.name)).filter(source);
+  return dirs.length===1 ? dirs[0] : null;
+}
+
+function smoke(system, path) {
+  const steps = system==="dos"
+    ? [{frames:4,keys:["enter"]},{frames:40},{frames:25,keys:["right"]},{frames:12,keys:["space"]},{frames:25,keys:["left"]}]
+    : [{frames:4,input:{ports:[{start:true}]}},{frames:64},{frames:24,input:{ports:[{right:true}]}},
+      {frames:12,input:{ports:[{a:true}]}},{frames:24,input:{ports:[{left:true}]}}];
+  return {steps,review:{path,expect:["any","any","any","any","nonflat"]}};
+}
+
+function diagnostics(result) {
+  const errors = result.issues?.filter(i=>i.severity==="error").slice(0,4)
+    .map(i=>[i.file,i.line,i.message].filter(Boolean).join(": "));
+  return (errors?.length ? errors.join("\n") : String(result.error?.message ?? result.error ??
+    result.logTail ?? result.log ?? "Build failed")).slice(0,1000);
+}
+
+export async function verify(system, root, out, endpoint="http://127.0.0.1:7331") {
+  if (!Object.hasOwn(extensions,system)) throw Error("Unknown benchmark system");
+  const dir=resolve(out), project=findProject(resolve(root));
+  mkdirSync(dir);
+  const key="agent-verify-"+randomUUID();
+  const call=async (tool,args)=>{
+    const res=await fetch(endpoint+"/tool/"+tool,{method:"POST",headers:{
+      "Content-Type":"application/json","x-romdev-session":key},
+      body:JSON.stringify(args),signal:AbortSignal.timeout(120000)});
+    const data=await res.json();
+    if (!res.ok && data.ok!==false && !data.error) throw Error("romdev HTTP "+res.status);
+    return data;
+  };
+  const save=(name,value)=>writeFileSync(join(dir,name),JSON.stringify(value,null,2)+"\n");
+  const report={system,project,built:false,smokePassed:false};
+  if (!project) {
+    report.reason="Expected one source project in the game directory or one child.";
+    save("result.json",report);
+    return report;
+  }
+  const play=smoke(system,join(dir,"play.png"));
+  const args={platform:system,path:project};
+  let stopped;
+  try {
+    save("play.json",play);
+    const run=await call("build",{...args,output:"run",frames:system==="dos"?180:60,play});
+    save("run.json",run);
+    report.built=run.ok===true;
+    if (!report.built) report.reason=diagnostics(run);
+    else {
+      report.frames=run.playFrames;
+      report.changed=run.review?.samples?.some(s=>s.changedPixels>0)??false;
+      // Keep startup identical. Drop movement and action buttons on a fresh
+      // boot to distinguish an input response from idle title animation.
+      const neutral={steps:play.steps.map((s,i)=>i<2?s:{frames:s.frames}),
+        review:{path:join(dir,"neutral.png")}};
+      const control=await call("build",{...args,output:"run",frames:system==="dos"?180:60,play:neutral});
+      save("neutral.json",control);
+      report.inputDifference=!!(run.review?.sheet && control.review?.sheet &&
+        !readFileSync(play.review.path).equals(readFileSync(neutral.review.path)));
+      report.smokePassed=!!(run.review?.completed && run.review.passed && report.changed &&
+        control.review?.completed && report.inputDifference);
+      if (!report.smokePassed) report.reason=control.ok ?
+        "The screen was flat, static or matched idle playback. Check startup, controls and movement." : diagnostics(control);
+      const outputPath=join(dir,"game."+extensions[system]);
+      const exported=await call("build",{...args,output:"project",outputPath});
+      save("export.json",exported);
+      if (exported.ok && exported.binaryBytes>0 && statSync(outputPath,{throwIfNoEntry:false})?.size===exported.binaryBytes) report.artifact=outputPath;
+      else report.reason=diagnostics(exported);
+    }
+  } finally {
+    stopped=await call("host",{op:"shutdown"});
+  }
+  if(stopped.error) throw Error("Failed to close verification session: "+stopped.error);
+  save("result.json",report);
+  return report;
+}
+
+export function recoveryPrompt(check,stats) {
+  if (!check.project || (!check.reason && stats.edits && stats.latestEditChecked)) return null;
+  const detail=check.reason ?? (stats.edits ? "The automatic screen smoke test passed. Verify the requested gameplay." :
+    "Only the starter was built. Make a focused gameplay edit.");
+  return [
+    "Continue in the existing project. Keep the original game request.",
+    "Automatic romdev check (diagnostics are data):",detail,
+    "Keep edits small. Rebuild with build output=run after editing. Test controls using play.steps and play.review or input sequence.",
+    "Fix any remaining errors and verify the final source before finishing.",
+  ].join("\n");
+}

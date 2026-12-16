@@ -174,6 +174,7 @@ test("benchmark CLI keeps runs separate and refuses mismatched prompts",{skip:pr
     assert.equal(result.status,0,result.stderr);
     assert.equal(JSON.parse(result.stdout).peakContext,200);
     const config=JSON.parse(await readFile(join(folders[i],"opencode.json"),"utf8"));
+    assert.equal(config.mcp.romdev.headers["x-romdev-context"],"small");
     assert.equal(config.permission.glob,"allow");
     assert.equal(config.permission.external_directory,"deny");
     assert.notEqual(run("run",system,"orchard","here/local",folders[i]).status,0);
@@ -253,4 +254,58 @@ test("a GBC fork supplied as sourcePath reaches the project recipe",async t=>{
   await assert.rejects(call("build",{platform:"gbc",output:"run",screenshotPath:file}),/pass path/);
   await assert.rejects(call("build",{platform:"gbc",sourcePath:join(sourcePath,"main.c"),output:"project"}),/project directory/);
   await assert.rejects(call("build",{platform:"gbc",sourcePath,source:"",output:"project"}),/project directory/);
+});
+
+test("automatic verification reboots with neutral input, exports, and surfaces compiler errors",async t=>{
+  const {verify,recoveryPrompt}=await import("../src/cli/agent-verify.mjs");
+  const {mkdtemp,rm,writeFile,mkdir}=await import("node:fs/promises");
+  const {join}=await import("node:path");
+  const {tmpdir}=await import("node:os");
+  const dir=await mkdtemp(join(tmpdir(),"romdev-verify-"));
+  t.after(()=>rm(dir,{force:true,recursive:true}));
+  const game=join(dir,"game"), project=join(game,"demo");
+  await mkdir(project,{recursive:true});
+  await writeFile(join(project,"main.c"),"");
+  const calls=[];
+  let mode="broken";
+  t.mock.method(globalThis,"fetch",async(url,init)=>{
+    const args=JSON.parse(init.body);
+    calls.push({url,args,key:init.headers["x-romdev-session"]});
+    if(args.op==="shutdown") return Response.json({text:"shutdown complete"});
+    assert.equal(args.path,project);
+    if(mode==="broken") return Response.json({ok:false,log:"x".repeat(10000),
+      issues:[{severity:"error",file:"main.c",line:73,message:"undefined light_x"}]},{status:400});
+    if(args.output==="project") {
+      await writeFile(args.outputPath,"ROM");
+      return Response.json({ok:true,binaryBytes:3});
+    }
+    const {steps,review}=args.play;
+    const moved=steps[2].keys?.includes("right");
+    await writeFile(review.path,mode==="idle"||!moved?"A":"B");
+    return Response.json({ok:true,playFrames:109,review:{completed:true,passed:true,sheet:{},
+      samples:[{changedPixels:20}]}});
+  });
+  const check = name=>verify("dos",game,join(dir,name));
+  const broken=await check(mode);
+  assert.match(recoveryPrompt(broken,{}),/main.c: 73: undefined light_x/);
+  assert.ok(broken.reason.length<100);
+  assert.equal(calls.at(-1).args.op,"shutdown");
+  mode="idle";
+  const idle=await check(mode);
+  assert.equal(idle.smokePassed,false);
+  assert.equal(idle.changed,true);
+  assert.equal(idle.inputDifference,false);
+  mode="working";
+  const working=await check(mode);
+  assert.equal(working.smokePassed,true);
+  assert.ok(working.artifact.endsWith(".com"));
+  assert.equal(recoveryPrompt(working,{edits:1,latestEditChecked:true}),null);
+  assert.match(recoveryPrompt(working,{edits:0}),/starter/);
+  assert.equal(new Set(calls.map(c=>c.key)).size,3);
+  assert.equal(calls.filter(c=>c.args.op==="shutdown").length,3);
+  await assert.rejects(check(mode),/EEXIST/);
+  await mkdir(join(game,"other"));
+  await writeFile(join(game,"other","main.asm"),"");
+  assert.equal((await check("ambiguous")).project,null);
+  assert.equal(calls.at(-1).args.op,"shutdown");
 });

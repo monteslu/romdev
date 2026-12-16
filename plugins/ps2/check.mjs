@@ -64,7 +64,20 @@ try {
   assert.notDeepEqual(frame.rgba, before.rgba);
   await call("frame", { op: "screenshot", path: path.join(work, game + ".png") });
   if (game === "prism") playPrism(host);
-  else checkAudio(host, true);
+  else {
+    checkAudio(host);
+    assert.equal(word(12), 3);
+    // Move to the two opening gems and avoid the rocks at 11 and 35.
+    await call("input", { op:"press", button:"left", frames:13 });
+    host.stepFrames(150-word(0));
+    assert.deepEqual([word(4),word(8),word(16)], [38,10,1]);
+    await call("input", { op:"press", button:"right", frames:11 });
+    host.stepFrames(237-word(0));
+    await call("input", { op:"press", button:"left", frames:26 });
+    host.stepFrames(10);
+    assert.deepEqual([word(4),word(8),word(12),word(16)], [8,30,3,2]);
+    checkAudio(host);
+  }
   console.log({ elfBytes: elf.length, tick, left, right, elapsedMs: performance.now() - start,
     lastTick: word(0), peakMiB: process.resourceUsage().maxRSS / 1024 });
 } finally {

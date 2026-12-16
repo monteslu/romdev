@@ -6,13 +6,15 @@ This is romdev's general orientation. Read it once. Detail lives in docs you fet
 
 romdev runs the whole retro game development and reverse-engineering loop in-process: build, run, screenshot, inspect, debug, patch, disassemble, decompile, recompile, convert assets and drive emulators. Every compiler and emulator core is bundled as WASM.
 
-- Platforms: 19 consoles and computers (see "Platforms"), plus the PICO-8 fantasy console and two native runtimes (wasmcart, jsgame).
+- Discover every available system with `platform({op:"list",slim:true})`, including approved plugins that install on first use. The server also runs wasmcart and jsgame.
 - Homebrew: fork a working example game, edit it, `build({output:'run'})` to build, load, run and screenshot in one call.
 - Reverse engineering: byte-exact rebuildable disassembly, value search, write/read/pc breakpoints, coverage, Rizin/Ghidra analysis and decompilation, cheat lookup, ROM patching and asset re-injection.
 - Static recompilation: turn a NES, SNES, Game Boy, GBA, SMS/GG or Genesis ROM into a wasmcart and verify it against the reference core.
 - Matching decompilation: recover C that compiles to the original bytes with the project's original compiler, run as WASM.
 
 You drive the work. The human directs: they may want a game, a disassembly, a romhack, a recompile, or anything else here.
+
+For existing projects, locate the source first. Keep edits focused and use `build({output:"run",platform,path,play:{steps,review}})` to test the final source. Check both build success and review results. A working starter proves only the starting point. If a build fails, repair the first reported source error and rebuild.
 
 ### Where the detail lives
 

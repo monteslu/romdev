@@ -10,7 +10,7 @@ const core = path.resolve(process.argv[2]);
 const out = path.resolve(process.argv[3]);
 const here = import.meta.dirname;
 const name = "romdev-plugin-nds";
-const version = "0.0.1-preview.2";
+const version = "0.0.1-preview.3";
 const archive = path.join(out, name + "-" + version + ".tgz");
 await mkdir(out, { recursive:true });
 const stage = await mkdtemp(path.join(out, ".stage-"));
@@ -25,6 +25,8 @@ try {
     const file = "melonds_libretro." + ext;
     await copy(path.join(core, file), "wasm/" + file);
   }
+  const wasm = path.join(pkg, "wasm/melonds_libretro.wasm");
+  if (!WebAssembly.validate(await readFile(wasm))) throw Error("Invalid DS payload melonds_libretro.wasm");
   for (const file of ["arm7.c","build.mjs"]) await copy(path.join(here,file), file);
   await copy(path.join(here,"main.c"), "examples/nds/main.c");
   await copy(path.join(here,"MENTAL_MODEL.md"), "src/platforms/nds/MENTAL_MODEL.md");
@@ -34,7 +36,8 @@ try {
     platform:"nds", displayName:"Nintendo DS (experimental)", pkg:name, version, api:1, archive, integrity,
     coreName:"melonds", extension:".nds", language:"c", toolchain:"nds-gcc",
     coreOptions:{ melonds_touch_mode:"Touch", melonds_screen_layout:"Top/Bottom" },
-    templates:{ default:{ main:"main.c", describe:"Starfall • catch falling stars across both displays with the D-pad or stylus." } },
+    templates:{ default:{ main:"main.c", describe:"Starfall • steer or touch across two displays. Chain four catches to repair a shield." } },
   }];
   await writeFile(path.join(out,"nds.json"),JSON.stringify(catalog,null,2));
+  console.log(archive, integrity);
 } finally { await rm(stage,{recursive:true,force:true}); }

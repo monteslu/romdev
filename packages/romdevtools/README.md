@@ -10,6 +10,9 @@ The server listens on `http://127.0.0.1:7331` (`PORT` and `HOST` override it). N
 
 ## Short coding sessions
 
+For a small context window, add `"headers":{"x-romdev-context":"small"}` to the HTTP MCP client configuration. Reconnect to apply it. This per-client option lists all tools and top-level parameters, keeps common selectors, and defers most nested details. Call `catalog({op:"help",tool:"build",fields:["play"]})` for an individual field or add `detail:true` for the full schema. The original validators still run. Other clients on the same server keep their own settings.
+
+
 Read a guide with `platform({op:"doc",platform:"gbc",name:"mental_model",slim:true})`. Use a heading's `offset` and a character `limit` to read a section, or continue with `nextOffset`. Omit these options for the entire guide.
 
 Once the game is on screen, use a distinctive pixel on the player as the tracking point. This example assumes the player starts at (64,96).
@@ -70,9 +73,14 @@ node src/cli/agent-benchmark.mjs run gbc orchard here/local-coder /tmp/gbc-trial
 node src/cli/agent-benchmark.mjs run nes orchard here/local-coder /tmp/nes-trial-1
 node src/cli/agent-benchmark.mjs compare /tmp/gbc-trial-1 /tmp/nes-trial-1
 node src/cli/agent-benchmark.mjs score gbc /tmp/gbc-trial-1/trace.jsonl
+node src/cli/agent-benchmark.mjs verify gbc /tmp/gbc-trial-1/game /tmp/gbc-check
 ```
 
-Only `run` invokes OpenCode. Each trial needs a fresh directory. It stores the exact prompt, model ID, configuration, project and trace. Use the same task and vary the model ID or system. Keep the context window, model settings, server version and hardware fixed for comparisons. Run one trial at a time under your machine's resource limits. The client permits project-local glob, read and edit while denying access to external directories through those editor tools. The 14-step budget and 25-minute timeout bound the agent run. The runner leaves the model and shared romdev services under your control.
+Only `run` invokes OpenCode. Each trial needs a fresh directory. It stores the exact prompt, model ID, configuration, project and trace. Use the same task and vary the model ID or system. Keep the context window, model settings, server version and hardware fixed for comparisons. Run one trial at a time under your machine's resource limits. The client permits project-local glob, read and edit while denying access to external directories through those editor tools. The runner allows 14 steps for creation and at most one 14-step recovery in the same OpenCode session. Both phases share a 25-minute agent budget. The runner leaves the model and shared romdev services under your control.
+
+After each turn the runner independently rebuilds the saved project on the local server at port 7331. It compares two contact sheets with identical startup input. The first uses movement and action buttons, the second waits. DOS uses keyboard input. The report separates compiler success, input differences, artifact export and the agent's own verification. The smoke check detects a flat screen or unchanged playback. Random animation can still differ and a game with other controls may need a tailored sequence. Verify objectives separately.
+
+The runner sends bounded diagnostics back for one recovery when the first check fails or the agent did not verify its edits. See `initial/` and `repair/` for independent results. The standalone `verify` command accepts a project directory or its parent with one source project. It uses a fresh output directory and exits nonzero on a failed check. Pass a trace as the last argument to also generate a recovery prompt when needed.
 
 The report measures observed tool outcomes. A successful build followed by another edit loses credit for final verification. A passed review is evidence for the requested pixel checks only. Inspect playability, audio and visual quality separately. Time spans the first to last trace event. Token counts come from OpenCode step reports.
 

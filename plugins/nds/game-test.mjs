@@ -36,8 +36,19 @@ try {
   host.setInput({ ports:[{left:true}] });
   host.stepFrames(8);
   check("release",20);
+  host.stepFrames(16);
   assert.ok(host.state.audioRing.some(chunk=>chunk.some(n=>n)), "missing miss cue");
-  console.log("PASS dual displays, D-pad, touch, release, PCM");
+  const fullShields = () => host.screenshotRgba().rgba[(10*256+242)*4+1] > 220;
+  assert.equal(fullShields(), false, "missing the centre star should cost one shield");
+  // Follow the seeded route for four consecutive catches. Speed 3 takes
+  // 107 frames per star until the first repair advances the difficulty.
+  for (const x of [76,136,24,108]) {
+    host.setInput({ pointer:{ x, y:110, left:true } });
+    host.stepFrames(107);
+    assert.equal(fullShields(), x === 108, "shield repair at catch four");
+  }
+  if (out) writeFileSync(path.join(out,"combo.png"),Buffer.from(host.screenshot().pngBase64,"base64"));
+  console.log("PASS dual displays, D-pad, touch, release, PCM, four-catch shield repair");
 } finally {
   host.dispose();
 }
