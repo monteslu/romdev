@@ -177,3 +177,54 @@ test("a short example name with a separate platform selects the same donor", asy
     assert.equal(result.ok, false);
   }
 });
+
+test("small MCP sessions keep every starter and page sources without affecting other clients", async t => {
+  const server = new McpServer(info,{capabilities:{tools:{}}});
+  registerTools(server,z,"small-pages",{small:true});
+  compactListing(server,z,{small:true});
+  const [a,b] = InMemoryTransport.createLinkedPair();
+  const client = new Client(info);
+  await Promise.all([server.connect(b),client.connect(a)]);
+  t.after(async()=>{await client.close(); await server.close();});
+  const request = async (name,args) => {
+    const result = await client.callTool({name,arguments:args});
+    assert.ok(!result.isError,result.content[0].text.slice(0,150));
+    return JSON.parse(result.content[0].text);
+  };
+  for (const platform of [undefined,"nes","nds"]) {
+    const spec = {op:"list",platform};
+    const short = await request("examples",spec);
+    const full = await call("examples",spec);
+    const size = x=>JSON.stringify(x).length;
+    t.diagnostic((platform ?? "all")+" examples "+size(full)+" to "+size(short)+" characters");
+    assert.deepEqual(short.examples.map(x=>x.example),full.examples.map(x=>x.example));
+    assert.deepEqual(short.fork,full.fork);
+    assert.ok(size(short)<size(full)*0.65);
+    assert.deepEqual(await request("examples",{...spec,slim:false}),full);
+  }
+  const spec = {op:"show",example:"nes/platformer"};
+  const original = await call("examples",spec);
+  let page = await request("examples",spec);
+  assert.ok(page.nextOffset && page.source.length<=2400);
+  let text = page.source;
+  while (page.nextOffset!=null) {
+    page = await request("examples",{...spec,offset:page.nextOffset});
+    assert.ok(page.source.length>0);
+    text+=page.source;
+  }
+  assert.equal(text,original.source);
+  assert.deepEqual(await request("examples",{...spec,slim:false}),original);
+  const doc = {op:"doc",platform:"nes",name:"mental_model"};
+  assert.deepEqual(await request("platform",doc),await call("platform",{...doc,slim:true}));
+  assert.deepEqual(await request("platform",{...doc,slim:false}),await call("platform",doc));
+});
+
+test("platform-specific help suggests calls for the requested target",async()=>{
+  const help=(tool,platform)=>call("catalog",{op:"help",tool,platform});
+  assert.equal((await help("build","Game Boy Color")).examples[0].platform,"gbc");
+  const dos = await help("disasm","dos");
+  assert.deepEqual(dos.examples,[{platform:"dos",target:"rom",path:"/absolute/game.com",length:32,inline:true}]);
+  assert.deepEqual((await help("examples","wasmcart")).examples,[]);
+  assert.deepEqual((await help("encodeAudio","gbc")).examples,[{target:"gbc",preset:"glide"}]);
+  assert.equal((await help("build")).examples[0].platform,"nes");
+});

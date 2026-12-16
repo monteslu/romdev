@@ -140,7 +140,7 @@ function buildMcpServer(instructions, sessionKey, small) {
   // catches every registration.
   installObserverMiddleware(server, sessionKey);
   if (pool) installHostForwarding(server, sessionKey, pool);
-  registerTools(server, z, sessionKey);
+  registerTools(server, z, sessionKey, {small});
   // The modern era sets this in withV1ToolApi; the legacy SDK's .tool() takes
   // no _meta, so mark the core tools here.
   markAlwaysLoad(server);
@@ -404,7 +404,7 @@ async function main() {
       const wrapped = withV1ToolApi(server, { sessionParam: true, sessionNote });
       installObserverMiddleware(wrapped, sessionKey);
       if (pool) installHostForwarding(wrapped, sessionKey, pool);
-      registerTools(wrapped, z, sessionKey);
+      registerTools(wrapped, z, sessionKey, {small});
       if (compact || small) compactListing(server, z, {modern:true, small});
       return server;
     },

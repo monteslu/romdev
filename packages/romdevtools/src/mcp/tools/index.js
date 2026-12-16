@@ -208,7 +208,7 @@ const CATEGORIES = [
     name: "platforms",
     description: "Discover supported platforms, their cores, toolchains, and language matrices.",
     useWhen: ["before forking an example for a new game", "checking which platforms are available", "looking up a platform's default language"],
-    register: (s, z, k) => registerPlatformTools(s, z, k), // platform({op})
+    register: (s, z, k, opts) => registerPlatformTools(s, z, k, opts), // platform({op})
   },
   {
     name: "run",
@@ -261,7 +261,7 @@ const CATEGORIES = [
     name: "project",
     description: "The example-game library (examples({op:'fork'|'list'|'show'})) + starter snippets per platform + platform docs.",
     useWhen: ["starting a new game (ALWAYS fork the nearest example - never a blank file)", "looking up canonical patterns like NMI handler, OAM DMA, joypad read"],
-    register: (s, z, k) => { registerProjectTools(s, z, k); registerSnippetTools(s, z, k); registerPlatformDocsTools(s, z); },
+    register: (s, z, k, opts) => { registerProjectTools(s, z, k, opts); registerSnippetTools(s, z, k); registerPlatformDocsTools(s, z); },
   },
   {
     name: "show",
@@ -356,7 +356,7 @@ function gpuMemoryAll(pids) {
  *   pointed at the same server can't clobber each other's loaded ROM /
  *   screenshots / memory reads.
  */
-export function registerTools(server, z, sessionKey) {
+export function registerTools(server, z, sessionKey, options = {}) {
   // Tests and other in-process callers may omit sessionKey - mint one so
   // host state is still isolated per registerTools() call.
   if (!sessionKey) sessionKey = randomUUID();
@@ -367,7 +367,7 @@ export function registerTools(server, z, sessionKey) {
   // the error (paid only on a bad call), not in every agent's initial context.
   server = withClearToolErrors(server, z);
   // ---- entry-tier disclosure manager ----
-  const disclosure = createDisclosure(server, z, CATEGORIES, sessionKey);
+  const disclosure = createDisclosure(server, z, CATEGORIES, sessionKey, options);
   // Share with tool handlers outside this module (toolchain.js etc.) so
   // they can emit one-shot session hints (e.g. nudge to playtest after
   // the first successful build).
@@ -383,7 +383,7 @@ export function registerTools(server, z, sessionKey) {
     {
       op: z.enum(["categories", "status", "search", "help"]).default("categories"),
       query: z.string().trim().min(1).max(256).optional().describe("Task, e.g. take a screenshot"),
-      platform: z.string().optional().describe("Optional system ID for search"),
+      platform: z.string().optional().describe("Optional system ID for search and help examples"),
       tool: z.string().optional().describe("Tool name for help"),
       fields: z.array(z.string()).max(8).optional().describe("Only explain these parameters"),
       detail: z.boolean().optional().describe("Full tool manual and schema"),
@@ -393,7 +393,7 @@ export function registerTools(server, z, sessionKey) {
         if (!query?.trim()) throw new Error("Provide a task in query, e.g. 'save a PNG'.");
         return jsonContent(searchTasks(query,platform));
       }
-      if (op === "help") return jsonContent(toolHelp(server,z,tool,fields,detail));
+      if (op === "help") return jsonContent(toolHelp(server,z,tool,fields,detail,platform));
       if (op === "status") {
         const cats = disclosure.listCategories();
         // The host-scoped half comes from wherever the session's host runs.

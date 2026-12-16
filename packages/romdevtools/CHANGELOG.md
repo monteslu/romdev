@@ -4,6 +4,13 @@ All notable changes to `romdevtools`. Dates are release dates.
 (Published as `romdev-mcp` through 0.11.0; renamed to `romdevtools` in 0.13.0 -
 the `romdev-mcp` bin is kept as an alias.)
 
+## Unreleased
+
+- Small-context MCP sessions page starter source and platform guides. Short example lists preserve all IDs. Catalog help accepts a platform filter.
+- Automated playthroughs report pickup counts where supported and supply the commands to replay a failed checkpoint. The benchmark summary groups comparable trials and retains failures.
+- DOS disassembly maps file offsets to runtime addresses and can apply MZ relocations to a temporary copy. Original bytes remain available for guarded edits.
+- SNES Ember Circuit shows the track while sound loads. GameTank Rally adds a serve countdown, a clearer court, a CPU reaction delay and direct restart after match point.
+
 ## 0.164.0 - 2026-12-16
 
 - The agent benchmark now tells agents to reload their project after verification closes the session.
