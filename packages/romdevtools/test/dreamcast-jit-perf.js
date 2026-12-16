@@ -29,7 +29,7 @@ import crypto from "node:crypto";
 import path from "node:path";
 import { existsSync, readdirSync, statSync } from "node:fs";
 import { LibretroHost } from "romdev-core-host/index.js";
-import { resolveCore } from "../src/cores/registry.js";
+import { ensureCore } from "../src/cores/registry.js";
 
 /** Hash the current framebuffer - the cheapest "did anything actually change?" probe. */
 function fbSignature(host) {
@@ -104,7 +104,7 @@ function readProf(mod) {
 
 async function measure(label, path) {
   console.log(`\n=== ${label} ===`);
-  const resolved = resolveCore("dreamcast");
+  const resolved = await ensureCore("dreamcast");
   if (!resolved) throw new Error("no dreamcast core resolved");
 
   const host = new LibretroHost();

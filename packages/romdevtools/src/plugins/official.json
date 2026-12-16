@@ -8,6 +8,36 @@
     "integrity": "sha512-zAPCm22/0Im5DaaaK+HuvFb3WEPKT1XmUE4kqBJ8THTa3WKeAS6Kkra9YFpf9xmypQlEi1E1MhvFOmTUXigcwQ=="
   },
   {
+    "kind": "shared",
+    "pkg": "romdev-toolchain-sh-gcc",
+    "version": "0.1.3",
+    "integrity": "sha512-n046zrOO1RE+69Rit2ZinncfFr83myB+32hS+T1WgtvtCopLjaqEfSvRUjpJMJ/DOuRzx27xIHcYqe91ee+KxQ==",
+    "files": [
+      "wasm/cc1.mjs",
+      "wasm/cc1.wasm",
+      "wasm/sh-elf-as.mjs",
+      "wasm/sh-elf-as.wasm",
+      "wasm/sh-elf-ld.mjs",
+      "wasm/sh-elf-ld.wasm",
+      "wasm/sh-elf-objcopy.mjs",
+      "wasm/sh-elf-objcopy.wasm",
+      "wasm/sh-elf-objdump.mjs",
+      "wasm/sh-elf-objdump.wasm"
+    ]
+  },
+  {
+    "kind": "core",
+    "platform": "dreamcast",
+    "onDemand": true,
+    "coreName": "flycast",
+    "pkg": "romdev-core-flycast",
+    "version": "0.4.2",
+    "integrity": "sha512-SntB+hFs+HmBg85jztR/E/Pb3ETVSFBWqrQocxcbxnBaMzjR0lfxvGNDCZH+KLES9HKllAKlWC55DIcZuKrthQ==",
+    "requires": [
+      "romdev-toolchain-sh-gcc"
+    ]
+  },
+  {
     "platform": "dos",
     "displayName": "DOS (DOSBox-SVN)",
     "api": 1,

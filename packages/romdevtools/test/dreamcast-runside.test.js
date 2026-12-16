@@ -7,7 +7,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 
 import { buildForPlatform } from "../src/toolchains/index.js";
-import { resolveCore } from "../src/cores/registry.js";
+import { ensureCore } from "../src/cores/registry.js";
 import { LibretroHost } from "romdev-core-host/LibretroHost.js";
 import { glStackAvailable } from "romdev-core-host/glOptionalDep.js";
 
@@ -37,7 +37,7 @@ test("dreamcast: a C homebrew builds (sh-elf-gcc) + boots on Flycast reios + ren
     // run - only if the GL stack (native-gles + webgl-node) is installed; flycast is a
     // HW-render core and can't present without it.
     if (!(await glStackAvailable())) { console.log("GL stack unavailable; skipping run"); return; }
-    const core = resolveCore("dreamcast");
+    const core = await ensureCore("dreamcast");
     if (!core) { console.log("no dreamcast core staged; skipping run"); return; }
 
     const host = new LibretroHost();
@@ -72,7 +72,7 @@ test("dreamcast: cpuState (SH-4 regs) + audioDebug (AICA) read from the rebuilt 
       source: `#include "dc.h"\nvoid main(void){ dc_video_init(); dc_clear(dc_rgb(0,0,32)); for(;;){} }` });
     assert.ok(built.ok, `homebrew builds: ${(built.log || "").slice(-200)}`);
     if (!(await glStackAvailable())) { console.log("GL stack unavailable; skipping"); return; }
-    const core = resolveCore("dreamcast");
+    const core = await ensureCore("dreamcast");
     if (!core) return;
     const { getCPUState } = await import("romdev-core-host/cpu-state.js");
     const { decodeAica } = await import("romdev-core-host/dc-aica-state.js");
@@ -105,7 +105,7 @@ test("dreamcast: five games start, render at 640x480 and play audio", { timeout:
   const { readFile } = await import("node:fs/promises");
   const path = await import("node:path");
   const exDir = path.join(path.dirname(new URL(import.meta.url).pathname), "..", "examples", "dreamcast");
-  const core = resolveCore("dreamcast");
+  const core = await ensureCore("dreamcast");
   const haveGl = await glStackAvailable();
   for (const ex of ["shmup", "platformer", "puzzle", "racing", "sports"]) {
     const src = await readFile(path.join(exDir, ex, "main.c"), "utf8");

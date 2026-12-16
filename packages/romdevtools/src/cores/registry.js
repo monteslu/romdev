@@ -163,12 +163,17 @@ export function resolveCore(platform, core) {
       coreOptions: plugin.coreOptions,
     };
   }
+  const record = fallbackFor(platform);
+  // A migrated system retains its built-in SDK and debugging support. Always
+  // use its pinned payload, even if another app installed an older core.
+  if (record?.onDemand && info === CORES[platform]) {
+    return installed(record) ? { ...info, ...coreFiles(record) } : null;
+  }
   const fromPkg = resolveCoreFromPackage(info.pkg, info.coreName);
   if (fromPkg) return { ...info, ...fromPkg };
   const jsPath = path.join(CORES_DIR, `${info.coreName}_libretro.js`);
   const wasmPath = path.join(CORES_DIR, `${info.coreName}_libretro.wasm`);
   if (!existsSync(jsPath) || !existsSync(wasmPath)) {
-    const record = fallbackFor(platform);
     return record && installed(record) ? { ...info, ...coreFiles(record) } : null;
   }
   return { ...info, jsPath, wasmPath };

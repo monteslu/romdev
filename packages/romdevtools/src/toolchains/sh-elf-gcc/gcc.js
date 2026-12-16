@@ -14,23 +14,26 @@
 // default lives in the sh-c builder, not here (this wrapper passes options through).
 //
 // WASM glue ships in romdev-toolchain-sh-gcc; resolution is lazy + memoized.
-import { fileURLToPath } from "node:url";
 import path from "node:path";
-
 import { makeGccToolchain } from "../common/gcc-toolchain.js";
+import { sharedPackage } from "../../plugins/catalog.js";
+import { ensureInstalled } from "../../plugins/install.js";
+import { runIsolated } from "../_worker/run.js";
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
+export function makeShGccTools({cc1Flags,asFlags,ldFlags,ldScriptName,outputName}) {
+  const pkg = "romdev-toolchain-sh-gcc";
+  return makeGccToolchain({
+    pkg, label:"sh-elf-gcc", cc1Flags, asFlags, ldFlags, ldScriptName, outputName,
+    glue:{cc1:"cc1.mjs",as:"sh-elf-as.mjs",ld:"sh-elf-ld.mjs",objcopy:"sh-elf-objcopy.mjs"},
+  }, {
+    async runTool({glueFile,argv,inputFiles,outputFiles}) {
+      const dir = await ensureInstalled(sharedPackage(pkg));
+      return runIsolated({gluePath:path.join(dir,"wasm",glueFile),argv,inputFiles,outputFiles});
+    },
+  });
+}
 
-const { runCc1, runAs, runLd, runObjcopy } = makeGccToolchain({
-  pkg: "romdev-toolchain-sh-gcc",
-  localDir: __dirname,
-  label: "sh-elf-gcc",
-  glue: {
-    cc1: "cc1.mjs",
-    as: "sh-elf-as.mjs",
-    ld: "sh-elf-ld.mjs",
-    objcopy: "sh-elf-objcopy.mjs",
-  },
+const { runCc1, runAs, runLd, runObjcopy } = makeShGccTools({
   cc1Flags: ["-ml", "-m4-single-only"],
   asFlags: ["-little", "--isa=sh4"],
   ldFlags: ["-EL"],
