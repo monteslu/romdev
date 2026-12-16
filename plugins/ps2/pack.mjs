@@ -9,7 +9,7 @@ const here = fileURLToPath(new URL(".", import.meta.url));
 const packages = path.resolve(here, "../../packages");
 const compiler = path.dirname(fileURLToPath(import.meta.resolve("romdev-toolchain-mips-gcc")));
 const stage = await mkdtemp(path.join(work, "stage-"));
-const pkg = { name: "romdev-ps2-probe", version: "0.3.0", type: "module", private: true,
+const pkg = { name: "romdev-ps2-probe", version: "0.3.1", type: "module", private: true,
   romdev: { api: 1, platform: "ps2" } };
 async function copy(src, dest) {
   const target = path.join(stage, dest);

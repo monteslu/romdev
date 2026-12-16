@@ -4,7 +4,11 @@ Fork `ps2/prism` to start with Prism Relay. Use Left and Right to fly through tw
 
 Fork `ps2/default` for the simpler, silent Orbit Run. Steer with Left and Right, collect gold, dodge rocks and press Cross after losing three lives.
 
-Use romdev's build, input and frame tools. This plugin builds one freestanding C translation unit for Play!'s R5900 CPU with little-endian EABI, 64-bit registers, 32-bit long and single precision. Startup sets the stack and calls main. There is no libc or PS2SDK startup. Only load trusted test ELFs built for this setup. Use a fresh load to clear memory.
+Use romdev's build, input and frame tools. This plugin builds freestanding C translation units for Play!'s R5900 CPU with little-endian EABI, 64-bit registers, 32-bit long and single precision. Startup sets the stack and calls main. There is no libc or PS2SDK startup. Only load trusted test ELFs built for this setup. Use a fresh load to clear memory.
+
+## Project files
+
+Keep `main.c` at the root. Put helper functions in sibling C files, with declarations in headers such as `#include "flight.h"`. Use `build({output:"project", platform:"ps2", path:"/absolute/game", outputPath:"/absolute/game.elf"})`. The plugin compiles each top-level C file separately and links one ELF with one startup routine. Define `main` once. A test file with another entry point can be omitted with `exclude:["test.c"]`. For in-memory builds use `sources` for C files and `includes` for headers. The linked code, data and BSS must fit between 0x100000 and the reserved region at 0x200000.
 
 ## Video
 

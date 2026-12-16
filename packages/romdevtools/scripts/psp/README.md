@@ -44,3 +44,7 @@ The assembly probe checks each backend separately. Each backend assembles and li
 - The app thread owns GLES and submission. It must drain present and sync requests before waiting for the next frame fence.
 - The presentation shaders must agree on the precision of shared uniforms. A failed link can leave valid pixel data in guest VRAM with a blank output.
 - Both CPU settings use interpreters in this build. Keep commercial games, the browser frontend, PSPSDK ABI compatibility, general C library support, general 3D performance, save states and long play sessions outside the validated scope.
+
+## Multiple source files
+
+Keep a starter's entry point and move reusable game logic into `src/*.c`, assembly into `src/*.s` and declarations into project-relative headers. The [PSP guide](MENTAL_MODEL.md#split-a-game-across-files) describes the file layout, exclusions and binary includes. Use `node --test scripts/psp/build.test.mjs` from the romdevtools package to exercise directory loading, ELF linking, asset embedding and error reporting with romdev's CPU-only tools.

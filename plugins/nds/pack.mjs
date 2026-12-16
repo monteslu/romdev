@@ -10,7 +10,7 @@ const core = path.resolve(process.argv[2]);
 const out = path.resolve(process.argv[3]);
 const here = import.meta.dirname;
 const name = "romdev-plugin-nds";
-const version = "0.0.1-preview.1";
+const version = "0.0.1-preview.2";
 const archive = path.join(out, name + "-" + version + ".tgz");
 await mkdir(out, { recursive:true });
 const stage = await mkdtemp(path.join(out, ".stage-"));

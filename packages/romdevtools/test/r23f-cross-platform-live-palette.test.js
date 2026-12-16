@@ -86,7 +86,7 @@ test("R23f crossPlatformSpriteImport propagates live source palette under intent
           platform: "gbc",
           outputPng: outPng,
           intent: "homebrew",
-          paletteIndex: 1,  // BG palette 1 - the example writes a non-grayscale (blue) palette here
+          paletteIndex: 0,  // BG palette 0 - the example writes a non-grayscale (blue) palette here
         },
       });
       assert.equal(res.isError, undefined, "composite tool errored: " + JSON.stringify(res));

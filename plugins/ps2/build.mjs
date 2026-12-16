@@ -33,19 +33,27 @@ _start:
 .set reorder
 .text
 `;
-export async function build({ source, includes }) {
-  if (typeof source !== "string") return { ok: false, log: "Provide a single main.c file for the EE probe." };
+export async function build({ source, sources, includes }) {
+  const units = Object.entries(source == null ? sources ?? {} : { "main.c": source });
+  if (!units.length) return { ok: false, log: "Provide a C source defining main for the EE probe." };
   const logs = [];
   function result(stage, r, field) {
-    if (r.log) logs.push(r.log);
+    if (r.log) logs.push(stage + ": " + r.log);
     if (r.exitCode || !r[field]) throw Error(stage + " failed");
     return r[field];
   }
   try {
-    const asm = result("cc1", await tools.runCc1({ source, headers: includes,
-      options: ["-mel", ...abi, "-mlong32", "-O2", "-quiet", "-ffreestanding"] }), "asmSource");
-    const obj = result("as", await tools.runAs({ source: startup + asm, options: ["-EL", ...abi] }), "object");
-    const binary = result("ld", await tools.runLd({ objects: { "main.o": obj }, linkScript, options: ["-EL"] }), "elf");
+    const objects = {};
+    for (const [i, [name, code]] of units.entries()) {
+      if (!/\.c$/i.test(name)) throw Error(name + ": expected a C translation unit");
+      const asm = result(name + " cc1", await tools.runCc1({ source: code, headers: includes,
+        options: ["-mel", ...abi, "-mlong32", "-O2", "-quiet", "-ffreestanding"] }), "asmSource");
+      // One entry point for the entire ELF, even if main lives in another unit.
+      objects["unit" + i + ".o"] = result(name + " as", await tools.runAs({
+        source: (i === 0 ? startup : "") + asm, options: ["-EL", ...abi]
+      }), "object");
+    }
+    const binary = result("ld", await tools.runLd({ objects, linkScript, options: ["-EL"] }), "elf");
     return { ok: true, binary, log: logs.join("\n") };
   } catch (e) {
     return { ok: false, log: [...logs, e.message].join("\n") };

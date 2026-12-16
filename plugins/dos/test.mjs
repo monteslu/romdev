@@ -38,6 +38,10 @@ test("project bounds, explicit entry, ignore rules and symlink isolation", async
   await symlink(path.join(root,"src"),path.join(root,"alias"),"junction");
   const data = await readProject(root,{entry,exclude:["skip.*"]});
   assert.deepEqual(Object.keys(data.sources),[entry]);
+  assert.deepEqual([...(await build(data)).binary],[1]);
+  await writeFile(path.join(root,"src/game.c"),"int main(void) { return 0; }");
+  const compiled = await build(await readProject(root,{entry:"src/game.c"}));
+  assert.ok(compiled.ok,compiled.log);
   assert.deepEqual(Object.keys(data.asmIncludes),[]);
   await assert.rejects(readProject(root),/entry.*missing/);
   await assert.rejects(readProject(root,{entry:"../out.asm"}),/Invalid DOS project/);
@@ -118,6 +122,35 @@ test("cold install, ASM and C examples, keyboard, mouse, registers and companion
     fresh.stepFrames(120);
     assert.ok(fresh.state.audioRing.some(chunk => chunk.some(v => Math.abs(v)>100)));
     assert.equal(fresh.readMemory("system_ram",0,128).length,128);
+    // Check clipping through the actual 16-bit COM, down to the last pixel.
+    const dosHeader = await readFile(path.join(import.meta.dirname,"src/platforms/dos/lib/dos.h"),"utf8");
+    const clip = await build({language:"c",includes:{"dos.h":dosHeader},source:`
+#include "dos.h"
+int main(void) {
+  video(19);
+  fill(0,0,320,200,0);
+  fill(-2,-3,3,4,4);
+  fill(319,199,32767,32767,1);
+  fill(0,1,100,0,4);
+  fill(7,7,-5,9,4);
+  fill(-40,-40,39,40,4);
+  fill(320,0,5,8,4);
+  for (;;) {}
+}`});
+    assert.ok(clip.ok,clip.log);
+    await call("loadMedia",{platform,base64:Buffer.from(clip.binary).toString("base64")});
+    const clipped = getHost(key);
+    clipped.stepFrames(30);
+    const frame = clipped.screenshotRgba();
+    const pixel = (x,y) => {
+      const offset = 4*(Math.floor(y*frame.height/200)*frame.width + Math.floor(x*frame.width/320));
+      return [...frame.rgba.slice(offset,offset+3)];
+    };
+    assert.deepEqual(pixel(0,0),[170,0,0]);
+    assert.deepEqual(pixel(1,0),[0,0,0]);
+    assert.deepEqual(pixel(0,1),[0,0,0]);
+    assert.deepEqual(pixel(7,7),[0,0,0]);
+    assert.deepEqual(pixel(319,199),[0,0,170]);
     const plasma = path.join(root,"plasma");
     await call("examples",{op:"fork",example:"dos/plasma",name:"Aurora",path:plasma});
     await call("build",{output:"run",platform,path:plasma,frames:90});

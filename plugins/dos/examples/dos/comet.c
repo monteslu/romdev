@@ -50,10 +50,14 @@ void ship(int x) {
 }
 
 int main(void) {
-    int x=150, speed=0, count=0, hp=3, tone=0;
+    int x, speed, count, hp, tone;
     int i,k,m,y[4],lane[4],type[4];
     video(19);
     asm("xor ax,ax\n int 33h");
+restart:
+    seed=1729;
+    hp=3; count=0; speed=0; x=150; tone=0;
+    sound(0);
     skyline();
     for (i=0;i<4;i++) {
         lane[i]=dice(290)+10;
@@ -67,10 +71,7 @@ int main(void) {
         if (tone && --tone==0) sound(0);
         if (!hp || count>=20) {
             fill(88,91,144,8,hp ? 10 : 12);
-            if ((k&255)==32) {
-                hp=3; count=0; speed=0; x=150;
-                skyline();
-            }
+            if ((k&255)==32) goto restart;
             continue;
         }
         if ((k&255)=='a' || (k>>8)==75) speed=-3;

@@ -16,7 +16,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const TMP = path.join(HERE, "..", "build", "test-tmp", `decomp-wasm-${process.pid}`);
 fs.mkdirSync(TMP, { recursive: true });
 
-const { idoCompile, binutils, toolName } = await import("../src/decomp/toolchain.js");
+const { idoDir, idoCompile, binutils, toolName } = await import("../src/decomp/toolchain.js");
 const { asmProcessorBuild, pyFloatRepr, pyPath, parseBuildArgs, Encoding } = await import("../src/decomp/asm-processor.js");
 const { Makefile } = await import("../src/decomp/makefile.js");
 const { parseShell, runRecipeLine, classifyCommand } = await import("../src/decomp/recipe.js");
@@ -51,10 +51,31 @@ function readElf(buf) {
   return { secs, syms, e_flags: buf.readUInt32BE(36), section: (n) => { const s = secs.find((x) => x.nameStr === n); return s ? buf.subarray(s.offset, s.offset + s.size) : null; } };
 }
 
-test("IDO 5.3 and 7.1 compile a TU as WASM, deterministically", async () => {
-  const d = dir("ido");
-  fs.writeFileSync(path.join(d, "t.c"), "int g;\nint scale(int a) { return a * 3 + g; }\nfloat half(float x) { return x * 0.5f; }\n");
-  for (const version of ["5.3", "7.1"]) {
+// Only IDO is a private, opt-in toolchain. If a driver exists but one
+// of its passes is absent or broken, the real compile must still fail.
+function idoOptions(version) {
+  try { idoDir(version); return {}; }
+  catch (error) {
+    if (error.code !== "TOOLCHAIN_MISSING" || process.env.ROMDEV_IDO_DIR) throw error;
+    return { skip: "private IDO " + version + " unavailable (build-ido.sh or ROMDEV_IDO_DIR)" };
+  }
+}
+
+test("IDO reports an absent driver without falling back to a host compiler", () => {
+  const saved = process.env.ROMDEV_IDO_DIR;
+  try {
+    process.env.ROMDEV_IDO_DIR = dir("empty-ido");
+    assert.throws(() => idoDir("5.3"), { code: "TOOLCHAIN_MISSING" });
+  } finally {
+    if (saved === undefined) delete process.env.ROMDEV_IDO_DIR;
+    else process.env.ROMDEV_IDO_DIR = saved;
+  }
+});
+
+for (const version of ["5.3", "7.1"]) {
+  test(`IDO ${version} compiles a TU as WASM, deterministically`, idoOptions(version), async () => {
+    const d = dir("ido");
+    fs.writeFileSync(path.join(d, "t.c"), "int g;\nint scale(int a) { return a * 3 + g; }\nfloat half(float x) { return x * 0.5f; }\n");
     const outs = [];
     for (let i = 0; i < 2; i++) {
       const o = `t-${version}-${i}.o`;
@@ -66,10 +87,10 @@ test("IDO 5.3 and 7.1 compile a TU as WASM, deterministically", async () => {
     const elf = readElf(outs[0]);
     assert.ok(elf.syms.some((s) => s.name === "scale" && (s.info & 0xf) === 2), `IDO ${version}: no function symbol 'scale'`);
     assert.ok(elf.section(".text").length >= 8);
-  }
-});
+  });
+}
 
-test("IDO's cc runs its passes (cfe, uopt, ugen, as1) as sibling modules", async () => {
+test("IDO's cc runs its passes (cfe, uopt, ugen, as1) as sibling modules", idoOptions("5.3"), async () => {
   const d = dir("passes");
   fs.writeFileSync(path.join(d, "t.c"), "int f(int x) { return x + 1; }\n");
   const r = await idoCompile({ version: "5.3", argv: ["cc", ...IDO_FLAGS, "-o", "t.o", "t.c"], cwd: d, tmpRoot: dir("passes-tmp"), trace: true });
@@ -77,7 +98,7 @@ test("IDO's cc runs its passes (cfe, uopt, ugen, as1) as sibling modules", async
   assert.deepEqual(r.trace.map((a) => path.basename(a[0])), ["cc", "cfe", "uopt", "ugen", "as1"]);
 });
 
-test("an IDO error is reported with its exit status (no host fallback)", async () => {
+test("an IDO error is reported with its exit status (no host fallback)", idoOptions("5.3"), async () => {
   const d = dir("ido-err");
   fs.writeFileSync(path.join(d, "bad.c"), "int f(void) { return undefined_symbol_q; }\n");
   const r = await idoCompile({ version: "5.3", argv: ["cc", ...IDO_FLAGS, "-o", "bad.o", "bad.c"], cwd: d, tmpRoot: dir("ido-err-tmp") });
@@ -99,7 +120,7 @@ test("mips-linux-gnu as writes traditional-MIPS objects (no section names in .st
   assert.deepEqual([...elf.section(".text").subarray(0, 12)], [0x24, 0x82, 0x00, 0x01, 0x03, 0xe0, 0x00, 0x08, 0, 0, 0, 0]);
 });
 
-test("asm-processor (JS) splices GLOBAL_ASM into the IDO object", async () => {
+test("asm-processor (JS) splices GLOBAL_ASM into the IDO object", idoOptions("5.3"), async () => {
   const d = dir("asmproc");
   fs.mkdirSync(path.join(d, "asm"), { recursive: true });
   fs.writeFileSync(path.join(d, "asm", "asm_fn.s"), [
@@ -267,7 +288,7 @@ test("the WASM preprocessor mounts exactly the reachable headers", async () => {
   assert.match(comp.output.toString(), /int c = 7;/);
 });
 
-test("build.js builds a synthetic project from its Makefile entirely as WASM", async () => {
+test("build.js builds a synthetic project from its Makefile entirely as WASM", idoOptions("5.3"), async () => {
   const d = dir("proj");
   fs.mkdirSync(path.join(d, "src"), { recursive: true });
   fs.writeFileSync(path.join(d, "src", "main.c"), "extern int helper(int);\nint entry(void) { return helper(41); }\n");
@@ -356,7 +377,7 @@ test("asset container port encodes ia8/rgba16/rgba32 PNG sheets and raw ranges e
   await assert.rejects(encodeTexture(path.join(d, "bad.png"), "ia8"), /multiples of 17/);
 });
 
-test("runArgv threads ido overrides (cwd, env) into the IDO compile", async () => {
+test("runArgv threads ido overrides (cwd, env) into the IDO compile", idoOptions("5.3"), async () => {
   const { runArgv } = await import("../src/decomp/recipe.js");
   const d = dir("idocwd"), other = dir("idocwd-other");
   fs.writeFileSync(path.join(d, "t.c"), "int f(int x) { return x; }\n");

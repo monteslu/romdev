@@ -4,6 +4,20 @@ All notable changes to `romdevtools`. Dates are release dates.
 (Published as `romdev-mcp` through 0.11.0; renamed to `romdevtools` in 0.13.0 -
 the `romdev-mcp` bin is kept as an alias.)
 
+## Unreleased
+
+- WASM cart replays now support compact debug snapshots, per-frame assertions,
+  event stops, verified branches, renderer comparisons and rollback tests.
+  Use `romdevtools replay --help` for commands and the wasmcart guide for examples.
+- Coding agents can request shorter guide sections, review movement in a region,
+  and use built-in sprites, musical cues and sample instruments. The benchmark
+  CLI records tool use and distinguishes building a starter from editing it.
+- The operator-installed previews support nested DOS entries, multi-file PSP,
+  PS2 and DS projects, and a custom DS ARM7 program. Preview packages require
+  their own approved catalog. They are excluded from public npm release.
+- CI propagates failing test exits, checks independent groups in parallel,
+  and distinguishes missing GPU and private toolchain coverage.
+
 ## 0.162.2 - 2026-12-15
 
 - **Fix: a wasmcart GL cart that changes its resolution while it runs is

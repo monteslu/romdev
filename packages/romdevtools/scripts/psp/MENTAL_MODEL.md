@@ -14,3 +14,9 @@ Fork `psp/racing` for a 3D time trial. Hold Cross (romdev B) to launch and accel
 - Edit `asphalt` to change the 64×64 ABGR road texture. `strip` emits two triangles. Coordinates are signed 16-bit, +Y is up and +Z points away. The PSP Graphics Engine (GE) performs projection, shading and perspective texture sampling.
 - Keep the display list, vertices and texture aligned and live through `ge_sync(0)`. The code writes GE commands into RAM, calls `ge_submit` and waits before reusing RAM. It draws from back to front with depth testing disabled. Use a new batch before changing texture state.
 - This preview covers CPU framebuffer presentation and an emulated GE triangle pipeline. General SDK compatibility, physical PSP cache coherency, VFPU support, PRX, UMD and commercial games remain unverified.
+
+## Split a game across files
+
+Keep the entry in `main.c`. Put extra C and assembly files under `src/` and shared declarations in `lib/game.h`. Include headers with project-root paths such as `#include "lib/game.h"`. Use `.incbin "art/ship.bin"` from assembly to embed a raw asset. Each helper is compiled separately and linked after the entry, so declare shared globals with `extern` in the header and define them in exactly one source file.
+
+When reading a project directory, the builder selects `main.c`, falling back to `main.s`. To use another entry, set `entry:"demo/start.c"`. All other `.c` and `.s` files under `src/` join the build in sorted order. Leave standalone demos outside that directory or exclude them with `exclude:["src/experimental/**"]`. Use lowercase suffixes. The builder collects `.h`, `.inc`, `.bin`, `.dat`, `.pal` and `.raw` from the project tree, skipping dotfiles, symlinks and directories named build, dist or node_modules. Keep inputs within 256 files and 8 MiB.

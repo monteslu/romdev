@@ -243,14 +243,13 @@ test("resetHostB fully tears the old comparison core down", async () => {
 });
 
 test("dispose() skips retro_deinit on a proxied core -- that deinit belongs to the app thread", async () => {
-  // Proxied cores (the 3D consoles) run retro_deinit on their app thread;
-  // calling the main-thread export from here would race the worker. The skip
-  // is a one-line branch that no core in the unproxied sweep exercises, so it
-  // is asserted directly on a stub module rather than left to inspection.
+  // A dead app thread cannot service a synchronous unload. Disposing
+  // a proxied core must stop its worker pool without either retro call.
   const { LibretroHost: Host } = await import("romdev-core-host/index.js");
 
   const calls = [];
   const stubMod = {
+    PThread: { terminateAllThreads: () => calls.push("terminate") },
     _retro_unload_game: () => calls.push("unload"),
     _retro_deinit: () => calls.push("deinit"),
   };
@@ -260,7 +259,7 @@ test("dispose() skips retro_deinit on a proxied core -- that deinit belongs to t
   proxied._proxied = true;
   proxied.status.loaded = true;
   proxied.dispose();
-  assert.deepEqual(calls, ["unload"], "a proxied core is unloaded but NOT deinit'd here");
+  assert.deepEqual(calls, ["terminate"], "proxied disposal only stops the worker pool");
   assert.equal(proxied.mod, null, "the module is still dropped either way");
 
   calls.length = 0;
