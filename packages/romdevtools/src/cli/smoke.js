@@ -22,7 +22,7 @@ import { parseArgs } from "node:util";
 import yauzl from "yauzl";
 import { LibretroHost } from "romdev-core-host/index.js";
 import { framebufferToPng } from "romdev-core-host/framebuffer-png.js";
-import { resolveCore } from "../cores/registry.js";
+import { ensureCore } from "../cores/registry.js";
 
 // Extension → platform mapping. Drives auto-detection when --platform isn't
 // passed. Keep this in sync with cores/registry.js platform IDs.
@@ -124,7 +124,7 @@ async function playCommand(romPath, opts) {
     );
   }
 
-  const core = resolveCore(platform);
+  const core = await ensureCore(platform);
   if (!core) {
     throw new Error(`no bundled core for platform '${platform}'`);
   }

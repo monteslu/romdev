@@ -1,5 +1,5 @@
 import { installationStatus, installed } from "../../plugins/install.js";
-import { pluginFor, fallbackFor } from "../../plugins/catalog.js";
+import { pluginFor, fallbackFor, requirements } from "../../plugins/catalog.js";
 import { CORES, listAvailableCores, resolveCore, ensureCore } from "../../cores/registry.js";
 import { TOOLCHAINS } from "../../toolchains/registry.js";
 import { getLanguageOptions } from "../../toolchains/index.js";
@@ -102,6 +102,13 @@ function pluginDetails(record, selected) {
     source: record.official ? "official" : "operator",
     installOnUse: !blocked,
   };
+  if (selected && record.requires?.length) {
+    details.dependencies = requirements(record).map(pin=>({
+      package:pin.pkg, version:pin.version, status:installationStatus(pin),
+    }));
+  }
+  // Hybrid platforms ship examples locally even if prefetch is blocked.
+  if (selected && record.onDemand) details.examples = {op:"list",platform:record.platform};
   if (blocked) {
     details.remedy = status === "offline"
       ? "The pinned release is absent from the offline cache. Have the operator prefetch it."
@@ -166,6 +173,8 @@ export function listPlatformsCore({ platform, slim } = {}) {
 
 /** op:'resolve' - resolved core paths + the toolchain summary for a platform. */
 export function resolvePlatformCore({ platform }) {
+      const plugin = pluginFor(platform);
+      const release = plugin ?? fallbackFor(platform);
       const r = resolveCore(platform);
       if (!r) throw new Error(`no core available for platform '${platform}'`);
       // Also surface the toolchain(s) - resolve used to report only the emulator
@@ -179,7 +188,7 @@ export function resolvePlatformCore({ platform }) {
         .map((t) => ({ id: t.id, displayName: t.displayName, tier: t.tier }));
       return {
         ...r,
-        ...(pluginFor(platform) ? { plugin:pluginDetails(pluginFor(platform), true) } : {}),
+        ...(plugin || release?.onDemand ? { plugin:pluginDetails(release, true) } : {}),
         toolchains,
         toolchainNote:
           "Build via the `build` tool (it compiles a source set into one ROM). The toolchain " +

@@ -1,4 +1,4 @@
-import { pluginFor } from "../../plugins/catalog.js";
+import { pluginFor, sharedPackage } from "../../plugins/catalog.js";
 import { installed, pluginBuilder } from "../../plugins/install.js";
 import { pico8BootIssue } from "../../platforms/pico8/boot.js";
 import { validateReview } from "./sequence-review.js";
@@ -262,7 +262,10 @@ function describeRomLayout(platform, bin) {
   return null;
 }
 
-/** platform({op:'toolchains'}) without an id - list bundled toolchains. */
+function pluginToolchainInstalled(t) {
+  return installed(pluginFor(t.platforms[0]) ?? sharedPackage(t.source));
+}
+
 export function listToolchainsCore() {
   return {
     toolchains: Object.values(TOOLCHAINS).map((t) => ({
@@ -270,7 +273,7 @@ export function listToolchainsCore() {
       displayName: t.displayName,
       platforms: t.platforms,
       tier: t.tier,
-      installed: t.tier === "plugin" ? installed(pluginFor(t.platforms[0])) : t.tier === 1,
+      installed: t.tier === "plugin" ? pluginToolchainInstalled(t) : t.tier === 1,
     })),
   };
 }
@@ -278,7 +281,7 @@ export function listToolchainsCore() {
 /** platform({op:'toolchains', id}) - confirm one toolchain's install status (no-op in v1). */
 export function installToolchainCore({ id }) {
   const t = TOOLCHAINS[id];
-  if (t?.tier === "plugin") return { id, installed: installed(pluginFor(t.platforms[0])) };
+  if (t?.tier === "plugin") return { id, installed: pluginToolchainInstalled(t) };
   if (!t) throw new Error(`unknown toolchain '${id}'. Use platform({op:'toolchains'}) to see available ids.`);
   if (t.tier === 1) return { id, installed: true, note: `toolchain '${id}' is bundled - nothing to install` };
   throw new Error(`toolchain '${id}' is tier-2 and not yet implemented in v1`);

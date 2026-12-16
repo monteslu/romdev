@@ -16,6 +16,10 @@ import { plugins } from "../plugins/catalog.js";
 
 /** @type {Record<string, ToolchainInfo>} */
 export const TOOLCHAINS = {
+  "sh-elf-gcc": {
+    id:"sh-elf-gcc", displayName:"SuperH GCC (SH-4)", tier:"plugin",
+    platforms:["dreamcast"], source:"romdev-toolchain-sh-gcc",
+  },
   cc65: {
     id: "cc65",
     displayName: "cc65 (6502 C compiler)",

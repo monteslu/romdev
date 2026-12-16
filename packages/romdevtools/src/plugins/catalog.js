@@ -9,12 +9,18 @@ const id = z.string().regex(/^[a-z][a-z0-9]*$/).refine(s => !(s in Object.protot
 const stem = z.string().regex(/^[a-zA-Z0-9_-]+$/).refine(s => !(s in Object.prototype));
 const file = z.string().regex(/^[a-zA-Z0-9_-][a-zA-Z0-9_./-]*$/)
   .refine(s => s.split("/").every(part => part && part !== "." && part !== ".."));
-const release = z.strictObject({
-  platform: id, coreName: stem,
+const artifact = z.strictObject({
   pkg: z.string().regex(/^(?:@[a-z0-9_-]+\/)?[a-z0-9][a-z0-9_-]*$/),
   version: z.string().regex(/^\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?$/),
   integrity: z.string().regex(/^sha512-[A-Za-z0-9+/]{86}==$/),
   archive: z.string().refine(s => path.isAbsolute(s)).optional(),
+});
+const shared = artifact.extend({
+  kind: z.literal("shared"), files: z.array(file).min(1).max(128),
+});
+const release = artifact.extend({
+  platform: id, coreName: stem,
+  requires: z.array(artifact.shape.pkg).max(16).optional(),
 });
 const plugin = release.extend({
   api: z.literal(1),
@@ -38,17 +44,42 @@ if (!path.isAbsolute(pluginHome)) throw new Error("ROMDEV_PLUGIN_DIR must be abs
 
 // A core-only release fills a missing binary for an existing platform.
 // Full plugin releases add a new platform, builder, templates and guides.
+// Dependencies are leaves. Only catalog pins can select a package, never
+// package.json dependencies, npm lifecycle scripts or request parameters.
+const packages = new Map();
+export function sharedPackage(name) {
+  const pin = packages.get(name);
+  if (!pin) throw Error("Unknown shared package: " + name);
+  return pin;
+}
+export const requirements = record => (record.requires ?? []).map(sharedPackage);
 const fallbacks = new Map();
 export const fallbackFor = platform => fallbacks.get(platform);
 const catalog = new Map();
 function register(rows, official) {
   for (const data of z.array(z.unknown()).parse(rows)) {
+    if (data?.kind !== "shared") continue;
+    const pin = shared.parse(data);
+    if (official && pin.archive) throw Error("Local archive in official shared package");
+    const prev = packages.get(pin.pkg);
+    if (prev) {
+      if (!prev.official || official || !pin.archive || prev.integrity !== pin.integrity || prev.version !== pin.version)
+        throw Error("Conflicting shared package: " + pin.pkg);
+      pin.files = prev.files;
+    }
+    packages.set(pin.pkg,{...pin,official});
+  }
+  for (const data of rows) {
+    if (data?.kind === "shared") continue;
     if (official && data?.kind === "core") {
-      const record = release.extend({ kind: z.literal("core") }).parse(data);
-      fallbacks.set(record.platform, record);
+      const record = release.extend({ kind: z.literal("core"), onDemand: z.boolean().optional() }).parse(data);
+      requirements(record);
+      if (fallbacks.has(record.platform)) throw Error("Duplicate core: " + record.platform);
+      fallbacks.set(record.platform, { ...record, official });
       continue;
     }
     const row = plugin.parse(data);
+    requirements(row);
     if (row.disassembler && row.platform !== "dos") throw Error("NDISASM requires DOS");
     if (row.cpuState && row.platform !== "dos") throw new Error("dos-x86 requires DOS");
     const languages = new Set([row.language, ...(row.additionalLanguages ?? [])]);
@@ -77,5 +108,8 @@ export const plugins = [...catalog.values()];
 export const pluginFor = platform => catalog.get(platform);
 export function packageDir(record) {
   const digest = Buffer.from(record.integrity.slice(7), "base64").toString("base64url");
+  if (record.kind === "shared") {
+    return path.join(pluginHome, "_shared",record.pkg,record.version,digest);
+  }
   return path.join(pluginHome, record.platform, record.version, digest);
 }

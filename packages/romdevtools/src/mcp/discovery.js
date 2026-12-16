@@ -65,7 +65,7 @@ export const firstSteps = [
   "Once loaded, take a PNG with " + nextActions.screenshot + ' or frame({"op":"stepAndShot","frames":60,"path":"/absolute/game.png"}).',
   "Record an MP4 with game sound using " + nextActions.video + " (8 seconds at 60 Hz). recordSession samples images and memory.",
   supportedSystems(),
-  'On demand: dos, psp, ps2, nds. Check starters and install status with platform({"op":"list","platform":"dos","slim":true}). Use fork results build and exportRom. Edit game.h first if present.',
+  'On demand: dreamcast, dos, psp, ps2, nds. Check starters and install status with platform({"op":"list","platform":"dos","slim":true}). Use fork results build and exportRom. Edit game.h first if present.',
   'Read just the target guide, e.g. platform({"op":"doc","platform":"nes","name":"mental_model","slim":true}). Use offset and limit for sections.',
   'Existing project? Read and run it first. New game? Use examples({"op":"list","platform":"nes"}) and fork one. Keep identifiers. After small edits use build({"output":"run","platform":"nes","path":"/absolute/project"}) for a screenshot. Fix errors first.',
   'To replay controls during build, add "play":{"steps":[{"frames":20,"input":{"ports":[{"right":true}]}}],"review":{"expect":["changed"]}}. Check review.passed and inspect the sheet.',

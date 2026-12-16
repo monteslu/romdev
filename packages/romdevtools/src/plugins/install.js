@@ -1,4 +1,4 @@
-// Install self-contained npm artifacts without invoking npm lifecycle scripts,
+// Install approved npm artifacts without invoking npm lifecycle scripts,
 // resolving a second dependency tree, or changing the user's project.
 import { createHash } from "node:crypto";
 import { createReadStream, createWriteStream, existsSync, readFileSync, statSync } from "node:fs";
@@ -8,7 +8,7 @@ import { createGunzip } from "node:zlib";
 import { pipeline } from "node:stream/promises";
 import { setTimeout as delay } from "node:timers/promises";
 import { pathToFileURL } from "node:url";
-import { packageDir, pluginFor } from "./catalog.js";
+import { packageDir, pluginFor, requirements } from "./catalog.js";
 
 // Bound bytes on both sides of decompression, before tar can allocate
 // metadata or create files. Limits apply equally to local and npm archives.
@@ -36,7 +36,7 @@ function validate(record, dir) {
   if (statSync(manifest).size > MiB) throw new Error("Oversized plugin package.json");
   const pkg = JSON.parse(readFileSync(manifest, "utf8"));
   if (pkg.name !== record.pkg || pkg.version !== record.version) throw new Error("package name or version mismatch");
-  const files = Object.values(coreFiles(record, dir));
+  const files = record.kind === "shared" ? record.files.map(file=>path.join(dir,file)) : Object.values(coreFiles(record, dir));
   if (record.api) {
     if (pkg.romdev?.api !== record.api || pkg.romdev?.platform !== record.platform) {
       throw new Error("incompatible romdev plugin API or platform");
@@ -56,6 +56,9 @@ function validate(record, dir) {
   }
 }
 export function installed(record) {
+  return cached(record) && requirements(record).every(cached);
+}
+function cached(record) {
   const dir = packageDir(record);
   if (!existsSync(path.join(dir, marker))) return false;
   try {
@@ -66,7 +69,11 @@ export function installed(record) {
 
 // Inspect without fetching, extracting or creating a cache directory.
 export function installationStatus(record) {
-  if (installed(record)) return "ready";
+  const states = [record,...requirements(record)].map(cacheStatus);
+  return ["archive-unavailable","offline","registry","local","ready"].find(state=>states.includes(state));
+}
+function cacheStatus(record) {
+  if (cached(record)) return "ready";
   if (record.archive) {
     try { if (statSync(record.archive).isFile()) return "local"; } catch { /* absent or inaccessible */ }
     return "archive-unavailable";
@@ -124,7 +131,7 @@ async function unpack(record, stage) {
 
 async function install(record) {
   const dir = packageDir(record);
-  if (installed(record)) return dir;
+  if (cached(record)) return dir;
   if (process.env.ROMDEV_PLUGIN_OFFLINE === "1" && !record.archive) {
     throw new Error("not cached and ROMDEV_PLUGIN_OFFLINE=1");
   }
@@ -140,7 +147,7 @@ async function install(record) {
   try {
     await writeFile(owner, String(process.pid));
     while (!held) {
-      if (installed(record)) return dir;
+      if (cached(record)) return dir;
       try { await link(owner, lock); held = true; }
       catch (error) {
         if (error.code !== "EEXIST") throw error;
@@ -150,7 +157,7 @@ async function install(record) {
         await delay(100);
       }
     }
-    if (installed(record)) return dir;
+    if (cached(record)) return dir;
     const payload = await unpack(record, stage);
     if (existsSync(dir)) await rename(dir, path.join(stage, "damaged"));
     await rename(payload, dir);
@@ -161,19 +168,30 @@ async function install(record) {
   }
 }
 
-export function ensureInstalled(record) {
+export async function ensureInstalled(record) {
+  for (const pin of requirements(record)) await installOne(pin);
+  return installOne(record);
+}
+function installOne(record) {
   const key = packageDir(record);
   if (!inflight.has(key)) inflight.set(key, install(record)
-    .catch(error => { throw new Error(`Cannot install ${record.platform} (${record.pkg}@${record.version}): ${error.message}`, { cause: error }); })
+    .catch(error => { throw new Error(`Cannot install ${record.platform ?? "shared package"} (${record.pkg}@${record.version}): ${error.message}`, { cause: error }); })
     .finally(() => inflight.delete(key)));
   return inflight.get(key);
 }
 
 export async function pluginBuilder(platform) {
-  const dir = await ensureInstalled(pluginFor(platform));
+  const record = pluginFor(platform);
+  const dir = await ensureInstalled(record);
   const mod = await import(pathToFileURL(path.join(dir, "build.mjs")).href);
   if (typeof mod.build !== "function") throw new Error(`${platform} plugin must export build(args)`);
   const { makeArmGccTools } = await import("../toolchains/arm-none-eabi-gcc/gcc.js");
   const mips = await import("../toolchains/mips-elf-gcc/gcc.js");
-  return { ...mod, build: args => mod.build(args, { makeArmGccTools, mips }) };
+  const dependencies = Object.fromEntries(requirements(record).map(pin=>[pin.pkg,packageDir(pin)]));
+  const tools = { makeArmGccTools, mips, dependencies };
+  if (record.requires?.includes("romdev-toolchain-sh-gcc")) {
+    const { makeShGccTools } = await import("../toolchains/sh-elf-gcc/gcc.js");
+    tools.makeShGccTools = makeShGccTools;
+  }
+  return { ...mod, build: args => mod.build(args, tools) };
 }
