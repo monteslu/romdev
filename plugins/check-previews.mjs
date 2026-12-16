@@ -28,16 +28,22 @@ try {
   if (values["play-nds"]) assert.ok(previews.some(p => p.platform === "nds"), "Missing DS preview");
   for (const { platform, extension, templates } of previews) {
     const installed = async () => (await call("platform",{ op:"list", platform, slim:true })).plugin.installed;
-    const list = await call("examples",{ op:"list", platform });
+    const {plugin} = await call("platform",{ op:"list", platform, slim:true });
+    assert.equal(plugin.status,"local",platform);
+    const list = await call("examples",plugin.examples);
     assert.equal(await installed(),false, "Discovery installed " + platform);
     for (const id of Object.keys(templates)) {
       const example = platform + "/" + id;
-      assert.ok(JSON.stringify(list).includes(example), "Undiscoverable starter: " + example);
+      const starter = plugin.starters.find(t => t.example === example);
+      assert.ok(starter, "Undiscoverable starter: " + example);
+      assert.equal(list.examples.find(t => t.example === example)?.language,starter.language);
       const project = path.join(root,platform+"-"+id);
-      await call("examples",{ op:"fork", example, name:"Demo", path:project });
+      const fork = await call("examples",{ ...list.fork, example, name:"Demo", path:project });
+      assert.deepEqual(fork.build,{ output:"run", platform, path:project, frames:60 });
       assert.equal(await installed(),true);
-      const outputPath = project + extension;
-      const built = await call("build",{ output:"rom", platform, path:project, outputPath });
+      const { outputPath } = fork.exportRom;
+      assert.equal(path.extname(outputPath), extension);
+      const built = await call("build",fork.exportRom);
       assert.ok(built.ok,built.log);
       const { size } = await stat(outputPath);
       assert.ok(size > 0);

@@ -6,6 +6,21 @@ The first build, media load, guide read or example fork for a plugin installs th
 
 Check `plugin.status` from `platform({op:"list",platform:"tiny8"})` before prefetching. The values `ready`, `local` and `registry` indicate a cached release, a local archive or a registry download. For `offline` or `archive-unavailable`, follow the returned remedy and retry. Discovery never downloads an archive.
 
+## From discovery to a game
+
+A broad list separates `unconfiguredPreviews` from usable platforms. These preview names are informational only. An agent cannot approve a package. With an approved catalog, a single-platform query gives the starter IDs and languages before downloading anything. Pick the closest starter and use the returned arguments directly. For example, on a server with the DOS preview enabled, a C project can start with Comet Run.
+
+```js
+const {plugin} = await platform({op:"list", platform:"dos", slim:true});
+if (!plugin.installOnUse) throw Error(plugin.remedy);
+const list = await examples(plugin.examples);
+const game = await examples({...list.fork, example:"dos/comet", name:"Orbit", path:"/absolute/path/to/Orbit"});
+await build(game.build);      // Compile, run and capture.
+await build(game.exportRom);  // Write romdev-export.com in the project.
+```
+
+The same calls work with the IDs returned for PSP, PS2 and DS. For a hardware-rendered game, run on a server with the appropriate GPU resources. Use `exportRom` alone to compile without opening the emulator. The plugin fields returned by `platform({op:"resolve",platform})` include the same starter list after installation.
+
 ## Server configuration
 
 - The server reads `official.json` and an optional absolute `ROMDEV_PLUGIN_CATALOG` JSON file at startup. Restart after changing the catalog. Installing a listed release needs no restart.

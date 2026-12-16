@@ -94,11 +94,45 @@ const PLATFORM_QUIRKS = {
   },
 };
 
+// Documentation only. These IDs never register a core or authorize a download.
+const previews = ["dos", "psp", "ps2", "nds"];
+function requirePreviewCatalog(platform) {
+  if (!CORES[platform] && previews.includes(platform)) {
+    throw new Error(`${platform} is an opt-in preview. The server operator must approve its pinned release in ROMDEV_PLUGIN_CATALOG and restart romdev. No external compiler or emulator is needed.`);
+  }
+}
+
+function pluginDetails(record, selected) {
+  const status = installationStatus(record);
+  const blocked = status === "archive-unavailable" || status === "offline";
+  const details = {
+    package: record.pkg, version: record.version, installed: status === "ready", status,
+    source: record.official ? "official" : "operator",
+    installOnUse: !blocked,
+  };
+  if (blocked) {
+    details.remedy = status === "offline"
+      ? "The pinned release is absent from the offline cache. Have the operator prefetch it."
+      : "Restore the approved archive on the server, then retry.";
+  } else if (selected) {
+    const { platform, templates } = record;
+    if (!details.installed) details.prefetch = { op:"resolve", platform };
+    if (templates && Object.keys(templates).length) {
+      details.starters = Object.entries(templates).map(([id, t]) => ({
+        example: platform + "/" + id, language: t.language ?? record.language,
+      }));
+      details.examples = { op:"list", platform };
+    }
+  }
+  return details;
+}
+
 /** op:'list' - every platform with core/toolchains/languages/quirks. */
 export function listPlatformsCore({ platform, slim } = {}) {
       const available = new Set(listAvailableCores());
       let ids = Object.keys(CORES);
       if (platform) {
+        requirePreviewCatalog(platform);
         if (!CORES[platform]) {
           throw new Error(`platform({op:'list'}): unknown platform '${platform}'. Known: ${ids.join(", ")}.`);
         }
@@ -119,17 +153,7 @@ export function listPlatformsCore({ platform, slim } = {}) {
         const plugin = pluginFor(id);
         const release = plugin ?? fallbackFor(id);
         if (release && (plugin || !entry.coreAvailable || installed(release))) {
-          const status = installationStatus(release);
-          const blocked = status === "archive-unavailable" || status === "offline";
-          entry.plugin = {
-            package: release.pkg, version: release.version, installed: status === "ready", status,
-            source: release.official ? "official" : "operator",
-            installOnUse: !blocked,
-            ...(blocked ? {remedy:status === "offline"
-              ? "The pinned release is absent from the offline cache. Have the operator prefetch it."
-              : "Restore the approved archive on the server, then retry."} : {}),
-            ...(platform && !blocked && status !== "ready" ? {prefetch:{op:"resolve",platform:id}} : {}),
-          };
+          entry.plugin = pluginDetails(release, !!platform);
         }
         const langs = getLanguageOptions(id);
         if (langs) {
@@ -145,11 +169,14 @@ export function listPlatformsCore({ platform, slim } = {}) {
         return entry;
       });
       // A single-platform query returns just that row (not wrapped in `platforms[]`).
-      return platform ? platforms[0] : { platforms };
+      if (platform) return platforms[0];
+      const unconfiguredPreviews = previews.filter(id => !CORES[id]);
+      return unconfiguredPreviews.length ? { platforms, unconfiguredPreviews } : { platforms };
 }
 
 /** op:'resolve' - resolved core paths + the toolchain summary for a platform. */
 export function resolvePlatformCore({ platform }) {
+      requirePreviewCatalog(platform);
       const r = resolveCore(platform);
       if (!r) throw new Error(`no core available for platform '${platform}'`);
       // Also surface the toolchain(s) - resolve used to report only the emulator
@@ -163,6 +190,7 @@ export function resolvePlatformCore({ platform }) {
         .map((t) => ({ id: t.id, displayName: t.displayName, tier: t.tier }));
       return {
         ...r,
+        ...(pluginFor(platform) ? { plugin:pluginDetails(pluginFor(platform), true) } : {}),
         toolchains,
         toolchainNote:
           "Build via the `build` tool (it compiles a source set into one ROM). The toolchain " +

@@ -1,3 +1,5 @@
+/* Start in game.h for title, pickup goal, placement and movement.
+ * Edit art.h for graphics and arcade.h for the PSG player. */
 /* ── platformer.c - Genesis side-scrolling platformer (complete example game) ─
  *
  * CINDER SPRINT - a COMPLETE, working game: title screen, 1P mode and 2P
@@ -23,7 +25,7 @@
  *     DECLARES the cartridge SRAM that hiscore_load/save below depend on
  *     (see the SRAM idiom). The build assembles it automatically.
  *
- * The level: a 512-px-wide COLUMN MAP (ground height + one-way slabs + pits)
+ * Endless mode: a 512-px-wide COLUMN MAP (ground height + one-way slabs + pits)
  * painted once into plane A. The plane is exactly 512 px (64 cells) wide and
  * the VDP scroll WRAPS within the plane, so a forever-incrementing camera
  * loops the level seamlessly - an endless run of pits, slabs, coins and
@@ -31,7 +33,7 @@
  * rewriting tilemaps in the loop is the #1 "choppy movement" bug).
  *
  * Frame budget (NTSC, 60 fps): player physics + a two-column ground probe +
- * (3 coins + 2 spikes) of AABB + 56 hscroll words + 6 SAT entries queued for
+ * (up to 5 coins + 2 spikes) of AABB + 56 hscroll words + up to 8 SAT entries queued for
  * vblank DMA - a tiny fraction of the 68000's frame. The vblank DMA budget
  * (~7 KB/frame in H40) is the real ceiling on Genesis; we use < 200 bytes.
  */
@@ -39,10 +41,7 @@
 #include <genesis.h>
 #include "arcade.h"
 
-/* The title screen renders this - examples({op:'fork'}) stamps your game's
- * name here automatically. Keep it ≤16 chars of A-Z 0-9 space dash. */
-#define GAME_TITLE "CINDER SPRINT"
-
+#include "game.h"
 /* ── HARDWARE IDIOM (load-bearing - reshape gameplay around this; see TROUBLESHOOTING) ──
  * CONTROLLER MAPPING - two layers, both bite:
  *
@@ -58,84 +57,7 @@
  */
 #define BTN_JUMP (BUTTON_A | BUTTON_C)
 
-/* ── GAME LOGIC (clay - reshape freely) ──────────────────────────────────────
- * Tile art. Genesis tiles are 4bpp: each u32 row = 8 pixels, one hex nibble
- * per pixel = a colour index into the tile's palette line (0 = transparent).
- * Sprites use PAL0, plane A (world) PAL1, plane B (backdrop) PAL2. */
-#define T_GRASS   (TILE_USER_INDEX + 0)   /* plane A: ground surface       */
-#define T_DIRT    (TILE_USER_INDEX + 1)   /* plane A: ground body          */
-#define T_SLAB    (TILE_USER_INDEX + 2)   /* plane A: one-way platform     */
-#define T_SKY     (TILE_USER_INDEX + 3)   /* plane B: dusk sky             */
-#define T_CLOUD   (TILE_USER_INDEX + 4)   /* plane B: drifting cloud       */
-#define T_PEAK    (TILE_USER_INDEX + 5)   /* plane B: mountain ridge tip   */
-#define T_MOUNT   (TILE_USER_INDEX + 6)   /* plane B: mountain body        */
-#define T_HUDBAND (TILE_USER_INDEX + 7)   /* plane B: flat band behind HUD */
-#define T_PLAYER  (TILE_USER_INDEX + 12)   /* sprite: idle                  */
-#define T_JUMP    (TILE_USER_INDEX + 16)   /* sprite: airborne              */
-#define T_COIN    (TILE_USER_INDEX + 10)  /* sprite: pickup                */
-#define T_SPIKE   (TILE_USER_INDEX + 11)  /* sprite: hazard                */
-
-static const u32 tile_grass[8] = {
-    0x77777777, 0x11111111, 0x11161161, 0x16661666,
-    0x63666626, 0x33363223, 0x22232322, 0x22322222,
-};
-static const u32 tile_dirt[8] = {
-    0x22232222, 0x22322223, 0x23222233, 0x33333333,
-    0x22232222, 0x22322222, 0x23222232, 0x33333333,
-};
-static const u32 tile_slab[8] = {
-    0x77777777, 0x55555555, 0x45554554, 0x64444446,
-    0x03666330, 0x00300300, 0x00000000, 0x00000000,
-};
-static const u32 tile_sky[8] = {
-    0x11111111, 0x11111111, 0x11111111, 0x11111111,
-    0x11111111, 0x11111111, 0x11111111, 0x11111111,
-};
-static const u32 tile_cloud[8] = {
-    0x11111111, 0x11222111, 0x12222221, 0x22222222,
-    0x12222221, 0x11111111, 0x11111111, 0x11111111,
-};
-static const u32 tile_peak[8] = {
-    0x11114111, 0x11144111, 0x11444311, 0x14444331,
-    0x14443331, 0x44443333, 0x44344333, 0x43333333,
-};
-static const u32 tile_mount[8] = {
-    0x33333333, 0x33333333, 0x33333333, 0x33333333,
-    0x33333333, 0x33333333, 0x33333333, 0x33333333,
-};
-static const u32 tile_hudband[8] = {
-    0x55555555, 0x55555555, 0x55555555, 0x55555555,
-    0x55555555, 0x55555555, 0x55555555, 0x55555555,
-};
-static const u32 tile_player[32] = {
-    0x00000002, 0x00000022, 0x00020442, 0x00022444,
-    0x00244477, 0x00244222, 0x02442288, 0x05228887,
-    0x05228887, 0x00522888, 0x00522222, 0x00554444,
-    0x00052222, 0x00085555, 0x00088225, 0x00088888,
-    0x20000000, 0x22000000, 0x24402000, 0x44422000,
-    0x77444200, 0x22244200, 0x88224420, 0x78882250,
-    0x78882250, 0x88822500, 0x22222500, 0x44445500,
-    0x22225000, 0x55558000, 0x52288000, 0x88888000,
-};
-static const u32 tile_jump[32] = {
-    0x00000002, 0x00000022, 0x00020442, 0x00022444,
-    0x00244477, 0x00244222, 0x02442288, 0x75228887,
-    0x45228887, 0x02522888, 0x00522222, 0x00554444,
-    0x00052222, 0x00822555, 0x00888888, 0x00000000,
-    0x20000000, 0x22000000, 0x24402000, 0x44422000,
-    0x77444200, 0x22244200, 0x88224420, 0x78882257,
-    0x78882254, 0x88822520, 0x22222500, 0x44445500,
-    0x22225000, 0x55522800, 0x88888800, 0x00000000,
-};
-static const u32 tile_coin[8] = {
-    0x00444400, 0x04744550, 0x47455455, 0x47454545,
-    0x47454545, 0x04545550, 0x00444450, 0x00055500,
-};
-static const u32 tile_spike[8] = {
-    0x00077000, 0x00076000, 0x00776000, 0x00776600,
-    0x07766660, 0x07666660, 0x76688668, 0x88888888,
-};
-
+#include "art.h"
 /* ── GAME LOGIC (clay - reshape freely) ──────────────────────────────────────
  * The level - a 64-column map; world x = (screen x + camera) mod 512.
  *   ground_row[c] - plane row of the grass top, 0xFF = pit.
@@ -171,22 +93,8 @@ static const u8 ridge_top[16] = {
     13, 12, 11, 10, 10, 11, 12, 13, 14, 13, 11, 10, 11, 12, 13, 14,
 };
 
-/* ── GAME LOGIC (clay) - physics + tuning (Q4.4 fixed point: 16 = 1 px) ── */
-#define GRAVITY_Q44    1     /* +1/16 px per frame per frame               */
-#define JUMP_VEL_Q44 (-40)   /* launch vy → ~50 px apex (~6 tile rows)     */
-#define MAX_VY_Q44    80     /* terminal 5 px/frame - MUST stay under 6:   *
-                              * the landing probe's 6-px window can't      *
-                              * catch a faster fall (tunnelling)           */
-#define MOVE_SPEED     2     /* px/frame walk + scroll speed               */
-#define SCROLL_WALL  144     /* px: past this the world scrolls, not you   */
-#define GROUND_TOP   192     /* GROUND_R * 8                               */
-#define SPIKE_Y      184     /* spikes stand on the ground                 */
-#define SCREEN_W     320     /* H40 mode                                   */
-#define NUM_COINS      3
-#define NUM_SPIKES     2
-#define START_LIVES    3
-#define HUD_ROWS       2     /* window rows reserved for the HUD          */
 
+static u16 remaining, won;
 static s16  px;              /* player screen x                            */
 static u16  py_q44;          /* player y, Q4.4 - gravity adds <1 px/frame  *
                               * near the apex; integer y would stick       */
@@ -367,6 +275,14 @@ static void draw_hud(void) {
     VDP_drawTextBG(WINDOW, b, 1, 0);
     b[0] = 'x'; b[1] = '0' + p_lives[cur_player]; b[2] = 0;
     VDP_drawTextBG(WINDOW, b, 4, 0);
+    if (PICKUP_GOAL) {
+        VDP_drawTextBG(WINDOW, PICKUP_NAME, 28, 0);
+        b[0] = '0' + PICKUP_GOAL - remaining;
+        b[1] = '/';
+        b[2] = '0' + PICKUP_GOAL;
+        b[3] = 0;
+        VDP_drawTextBG(WINDOW, b, 35, 0);
+    }
     VDP_drawTextBG(WINDOW, "SC", 8, 0);
     draw_u16(WINDOW, p_score[cur_player], 11, 0);
     VDP_drawTextBG(WINDOW, "HI", 18, 0);
@@ -424,23 +340,23 @@ static void paint_title(void) {
     marquee(BG_A, GAME_TITLE, 4, 0xAEE, 0x2AE, 0x22C);
     VDP_drawTextBG(BG_A, "1P START - A", 14, 14);
     VDP_drawTextBG(BG_A, "2P TURNS - B", 14, 16);
-    VDP_drawTextBG(BG_A, "JUMP THE PITS - GRAB THE COINS", 5, 21);
+    VDP_drawTextBG(BG_A, PICKUP_GOAL ? (RETURN_HOME ? "COLLECT ALL AND RETURN LEFT" : "COLLECT EVERY PICKUP") : "JUMP THE PITS - GRAB THE COINS", 5, 21);
     draw_hud_title();
 }
 
 /* ── GAME LOGIC (clay) - the game-over results screen ── */
 static void paint_over(void) {
     VDP_clearPlane(BG_A, TRUE);
-    VDP_drawTextBG(BG_A, "GAME OVER", 15, 8);
-    VDP_drawTextBG(BG_A, "P1", 13, 12);
-    draw_u16(BG_A, p_score[0], 17, 12);
+    VDP_drawTextBG(BG_A, won ? "YOU WIN" : "GAME OVER", 15, 14);
+    VDP_drawTextBG(BG_A, "P1", 13, 16);
+    draw_u16(BG_A, p_score[0], 17, 16);
     if (two_player) {
-        VDP_drawTextBG(BG_A, "P2", 13, 14);
-        draw_u16(BG_A, p_score[1], 17, 14);
+        VDP_drawTextBG(BG_A, "P2", 13, 18);
+        draw_u16(BG_A, p_score[1], 17, 18);
     }
-    VDP_drawTextBG(BG_A, "HI", 13, 17);
-    draw_u16(BG_A, hiscore, 17, 17);
-    VDP_drawTextBG(BG_A, "START - TITLE", 13, 21);
+    VDP_drawTextBG(BG_A, "HI", 13, 20);
+    draw_u16(BG_A, hiscore, 17, 20);
+    VDP_drawTextBG(BG_A, "START - TITLE", 13, 23);
 }
 
 /* ── GAME LOGIC (clay) - coins + spikes (sprite objects in the world) ── */
@@ -471,12 +387,23 @@ static void begin_turn(void) {
     jump_buffer = grace = 0;
     cam = 0;
     dist_sub = 0;
-    coin_x[0] = 120; coin_y[0] = 168;
-    coin_x[1] = 200; coin_y[1] = 144;
-    coin_x[2] = 280; coin_y[2] = 120;
+    remaining = PICKUP_GOAL;
+    won = 0;
+    if (PICKUP_GOAL) {
+        for (i = 0; i < NUM_COINS; i++) {
+            coin_x[i] = goal_x[i];
+            coin_y[i] = goal_y[i];
+        }
+    } else {
+        coin_x[0] = 120; coin_y[0] = 168;
+        coin_x[1] = 200; coin_y[1] = 144;
+        coin_x[2] = 280; coin_y[2] = 120;
+    }
     for (i = 0; i < NUM_SPIKES; i++) spike_active[i] = 0;
-    spike_x[0] = 232; spike_active[0] = 1;   /* runway columns - always    */
-    spike_x[1] = 304; spike_active[1] = 1;   /* ground at cam 0            */
+    if (!PICKUP_GOAL) {
+        spike_x[0] = 232; spike_active[0] = 1;   /* runway columns - always    */
+        spike_x[1] = 304; spike_active[1] = 1;   /* ground at cam 0            */
+    }
     turn_pause = 48;                         /* "P1/P2 ready" breather     */
     prev_pad = 0xFFFF;                       /* swallow held buttons across*
                                               * the turn change            */
@@ -550,7 +477,7 @@ static s16 land_top(u16 c, s16 feet) {
 }
 
 /* ── GAME LOGIC (clay) - stage this frame's sprites ─────────────────────────
- * Fixed SAT slots: 0 = player, 1-3 = coins, 4-5 = spikes. Hidden sprites
+ * Fixed SAT slots: 0 = player, coins, then spikes. Hidden sprites
  * park at y = -16 (above the screen). NEVER hide with x = -128..0 - a SAT
  * x of 0 is the VDP's sprite-masking trigger and silently blanks every
  * lower-priority sprite on those scanlines. */
@@ -575,16 +502,16 @@ static void stage_sprites(void) {
     }
     for (i = 0; i < NUM_SPIKES; i++) {
         u8 vis = (state == ST_PLAY) && spike_active[i] && spike_x[i] < SCREEN_W;
-        VDP_setSprite(4 + i, spike_x[i], vis ? (s16)SPIKE_Y : (s16)HIDE_Y,
+        VDP_setSprite(1 + NUM_COINS + i, spike_x[i], vis ? (s16)SPIKE_Y : (s16)HIDE_Y,
                       SPRITE_SIZE(1, 1), TILE_ATTR_FULL(PAL0, 1, 0, 0, T_SPIKE));
     }
     /* ── HARDWARE IDIOM (load-bearing) - CHAIN the sprite list before
      * uploading. VDP_setSprite does NOT set the SAT link byte, and link 0
      * means "end of list": skip this and the VDP draws sprite 0 only.
-     * VDP_linkSprites(0, 6) links slots 0..5; the queued DMA flushes the
-     * 6 SAT entries during vblank. ── */
-    VDP_linkSprites(0, 6);
-    VDP_updateSprites(6, DMA_QUEUE);
+     * VDP_linkSprites chains all slots; the queued DMA flushes
+     * up to 8 SAT entries during vblank. ── */
+    VDP_linkSprites(0, 1 + NUM_COINS + NUM_SPIKES);
+    VDP_updateSprites(1 + NUM_COINS + NUM_SPIKES, DMA_QUEUE);
 }
 
 int main(bool hard) {
@@ -653,7 +580,7 @@ int main(bool hard) {
     VDP_loadTileData(tile_spike,   T_SPIKE,   1, DMA);
 
     paint_backdrop();          /* plane B: painted once, scrolled forever */
-    music_start(8, "10302050300020506050503020102030");                /* PSG: sfx channels + background melody   */
+    music_start(8, MELODY);
 
     state = ST_TITLE;
     cam = 0;
@@ -721,7 +648,9 @@ int main(bool hard) {
         pad = JOY_readJoypad(cur_player ? JOY_2 : JOY_1);
         delta = 0;
         if (pad & BUTTON_RIGHT) {
-            if (px < SCROLL_WALL) px += MOVE_SPEED;
+            if (PICKUP_GOAL) {
+                if (px < 310) px += MOVE_SPEED;
+            } else if (px < SCROLL_WALL) px += MOVE_SPEED;
             else { cam += MOVE_SPEED; delta = MOVE_SPEED; }
         }
         if ((pad & BUTTON_LEFT) && px > 8) px -= MOVE_SPEED;
@@ -758,7 +687,7 @@ int main(bool hard) {
             }
         }
         for (i = 0; i < NUM_SPIKES; i++)
-            if (!spike_active[i]) try_spawn_spike(i);
+            if (!PICKUP_GOAL && !spike_active[i]) try_spawn_spike(i);
 
         /* Physics: gravity + sub-pixel y. */
         if (vy_q44 < MAX_VY_Q44) vy_q44 += GRAVITY_Q44;
@@ -796,9 +725,16 @@ int main(bool hard) {
                 coin_y[i] < y + 8 && coin_y[i] + 8 > y) {
                 p_score[cur_player] += 10;
                 chime(1047, 6);                    /* coin ping      */
+                if (PICKUP_GOAL) {
+                    coin_x[i] = SCREEN_W;
+                    --remaining;
+                } else respawn_coin(i);
                 draw_hud();
-                respawn_coin(i);
             }
+        }
+        if (PICKUP_GOAL && !remaining && (!RETURN_HOME || (on_ground && px <= 24))) {
+            won = 1;
+            game_over();
         }
         for (i = 0; i < NUM_SPIKES; i++) {
             if (!spike_active[i]) continue;

@@ -385,6 +385,11 @@ const TEMPLATES = {
     },
     platformer: {
       main: "templates/platformer.c",
+      extraSources: [
+        { src: "templates/platformer-game.h", dst: "game.h" },
+        { src: "templates/platformer-art.h", dst: "art.h" },
+        { src: "templates/platformer-audio.h", dst: "audio.h" },
+      ],
       runtime: [
         { src: "lib/c/nes_runtime.h", dst: "nes_runtime.h" },
         { src: "lib/c/nes_runtime.c", dst: "nes_runtime.c" },
@@ -393,7 +398,7 @@ const TEMPLATES = {
       linkerConfig: { presetSrc: "presets/nes/chr-ram-runtime.cfg", dst: "chr-ram-runtime.cfg" },
       lang: "C (cc65)",
       ext: ".nes",
-      describe: "LEDGE LEAPER - side-scrolling platformer: gravity + Q4.4 sub-pixel jump physics, one-way platforms, pits and spikes, coins + distance scoring, battery hi-score. 2P is classic alternating turns (P2 on controller 2) with per-player score and lives. Sprite-0-hit split: fixed HUD over a seamlessly looping scrolling level.",
+      describe: "LEDGE LEAPER - jump, collect and return home. Edit game.h for PICKUP_NAME and PICKUP_GOAL (1-5). Set 0 for the side-scrolling platformer: gravity + Q4.4 sub-pixel jump physics, one-way platforms, pits and spikes, coins + distance scoring, battery hi-score. 2P is classic alternating turns (P2 on controller 2) with per-player score and lives. Sprite-0-hit split: fixed HUD over a seamlessly looping scrolling level.",
       players: "1-2 (alternating turns; P2 on controller 2)",
       sram: "battery hi-score (hiscore_load/save)",
       mechanics: ["gravity-jump physics (Q4.4 fixed point)", "one-way platform collision via column map", "horizontal scrolling with camera wall", "pits + spike hazards", "coin pickup + distance scoring", "alternating 2P turns with per-player lives"],
@@ -1065,8 +1070,13 @@ TEMPLATES.gbc = {
   },
   platformer: {
     main: "templates/platformer.c", runtime: GBC_RUNTIME,
+    extraSources: [
+      { src: "templates/platformer-game.h", dst: "game.h" },
+      { src: "templates/platformer-art.h", dst: "art.h" },
+      { src: "templates/platformer-audio.h", dst: "audio.h" },
+    ],
     lang: GBC_LANG, ext: ".gbc",
-    describe: "SPECTRA BOUND - Game Boy Color side-scrolling platformer to the full contract: the GB runner core (Q4.4 sub-pixel gravity/jump, one-way platforms, lethal pits, drifting spikes, coins + distance scoring, one-way scroll-wall camera, seamlessly looping SCX 256-px column-map level, window-layer fixed HUD, divide-free math) with the GBC SIGNATURE on top - TRUE per-tile color: sky/grass/dirt/platform/HUD are 5 real CGB palettes (BCPS/BCPD) assigned per BG cell through the VRAM bank-1 attribute map, plus colorful player/coin/spike OBJ palettes (OCPS) - not colorized mono. Press-start title, persistent battery hi-score (MBC1+RAM+BATTERY SRAM, magic+checksum, verified across power cycles), GB APU music + SFX. KEY GOTCHA: HUD/text commits write bank-0 tiles only and stage text out of the vblank slice - per-cell VBK toggles or in-vblank char_tile overrun mode 3 and drop writes. Statics need dataLoc 0xC200. 1P by design (link-cable 2P not emulatable single-instance).",
+    describe: "SPECTRA BOUND - jump, collect and return home. Edit game.h for PICKUP_NAME and PICKUP_GOAL (1-5). Set 0 for the Game Boy Color side-scrolling platformer to the full contract: the GB runner core (Q4.4 sub-pixel gravity/jump, one-way platforms, lethal pits, drifting spikes, coins + distance scoring, one-way scroll-wall camera, seamlessly looping SCX 256-px column-map level, window-layer fixed HUD, divide-free math) with the GBC SIGNATURE on top - TRUE per-tile color: sky/grass/dirt/platform/HUD are 5 real CGB palettes (BCPS/BCPD) assigned per BG cell through the VRAM bank-1 attribute map, plus colorful player/coin/spike OBJ palettes (OCPS) - not colorized mono. Press-start title, persistent battery hi-score (MBC1+RAM+BATTERY SRAM, magic+checksum, verified across power cycles), GB APU music + SFX. KEY GOTCHA: HUD/text commits write bank-0 tiles only and stage text out of the vblank slice - per-cell VBK toggles or in-vblank char_tile overrun mode 3 and drop writes. Statics need dataLoc 0xC200. 1P by design (link-cable 2P not emulatable single-instance).",
     players: "1 (handheld - link-cable 2P not emulatable single-instance)",
     sram: "MBC1+RAM+BATTERY, 8KB at $A000 ($0A-gated, magic+checksum), verified across hardReset",
     mechanics: ["gravity + Q4.4 jump physics", "one-way platforms (6-px landing window)", "pits + spikes + coins", "distance + coin scoring", "one-way scroll-wall camera", "lives + respawn breather", "battery-persistent hi-score"],
@@ -1917,12 +1927,16 @@ TEMPLATES.genesis = {
   },
   platformer: {
     main: "templates/platformer.c",
-    extraSources: [{ src: "templates/arcade.h", dst: "arcade.h" }],
+    extraSources: [
+      { src: "templates/platformer-game.h", dst: "game.h" },
+      { src: "templates/platformer-art.h", dst: "art.h" },
+      { src: "templates/arcade.h", dst: "arcade.h" },
+    ],
     runtime: SGDK_RUNTIME,
     runtimeDirs: SGDK_RUNTIME_DIRS,
     lang: SGDK_LANG,
     ext: ".bin",
-    describe: "CINDER SPRINT - complete side-scrolling platformer: title/1P/2P-alternating-turns shell, coins + distance scoring, SRAM hi-score, PSG music + SFX, and the Genesis signature dual-plane parallax (HSCROLL_TILE strip bands: plane A 1:1, plane B sky 1/8 + mountains 1/2) under a hardware-fixed WINDOW-plane HUD. Endless 512-px looping world, zero per-frame tilemap writes.",
+    describe: "CINDER SPRINT - jump, collect and return home. Edit game.h for PICKUP_NAME and PICKUP_GOAL (1-5). Set 0 for the complete side-scrolling platformer: title/1P/2P-alternating-turns shell, coins + distance scoring, SRAM hi-score, PSG music + SFX, and the Genesis signature dual-plane parallax (HSCROLL_TILE strip bands: plane A 1:1, plane B sky 1/8 + mountains 1/2) under a hardware-fixed WINDOW-plane HUD. Endless 512-px looping world, zero per-frame tilemap writes.",
     players: "1-2 (alternating turns; P2 on controller 2)",
     sram: "header-declared cartridge SRAM at $200000 odd bytes (hi-score magic+checksum record)",
     mechanics: ["scrolling camera", "gravity + one-way platform collision", "coin pickups + hazards", "distance scoring", "2P alternating turns", "SRAM hi-score save"],
@@ -3290,8 +3304,12 @@ Replace the example path with an absolute output path. For debugger and asset to
     ...(verbose ? { allFiles: writtenFiles } : {}),
     snippetsCopied: withSnippets ? snippetFiles : null,
     sourceFile: path.join(projPath, mainFilename),
+    ...(plugin ? {
+      build: { output:"run", platform, path:projPath, frames:60 },
+      exportRom: { output:"rom", platform, path:projPath, outputPath:path.join(projPath, "romdev-export" + romExt) },
+    } : {}),
     toolchain: lang,
-    nextStep: `Make small edits in ${mainFilename}. Keep setup and identifiers intact. Build after each playable change with build(${JSON.stringify({output:"run",platform,path:projPath})}). Fix compiler errors before more edits. After the last edit, rerun with play:{steps,review} to check gameplay, then export with build(${JSON.stringify({output:"project",platform,path:projPath,outputPath:path.join(projPath,name+pickRomExt(platform))})}).`,
+    nextStep: `Make small edits in ${ownedFiles.includes("game.h") ? "game.h first. Change labels and settings there without renaming internal symbols" : mainFilename}. Keep setup and identifiers intact. Build after each playable change with build(${JSON.stringify({output:"run",platform,path:projPath})}). Fix compiler errors before more edits. After the last edit, rerun with play:{steps,review} to check gameplay, then export with build(${JSON.stringify({output:"project",platform,path:projPath,outputPath:path.join(projPath,name+pickRomExt(platform))})}).`,
   };
 }
 
@@ -3401,6 +3419,7 @@ function exampleEntry(platform, templateId, tmpl) {
   const players = tmpl.players ?? (templateId === "sports" && !HANDHELDS.has(platform) ? 2 : 1);
   return {
     example: `${platform}/${templateId}`,
+    ...(pluginFor(platform) ? { language: tmpl.lang } : {}),
     kind: tmpl.kind ?? (isGame ? "game" : "reference"),
     ...(isGame ? { genre: templateId } : {}),
     description: tmpl.describe ?? "",

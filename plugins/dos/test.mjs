@@ -233,6 +233,29 @@ int main(void) {
     assert.ok(wing()<start);
     await call("input",{op:"pointer",x:100,y:330});
     await assert.rejects(call("input",{op:"set",ports:[{}],keys:["f24"]}),/scancode/);
+    // Verify actual gameplay from the packed C platformer, including
+    // release before Space to retry. Check the panel and its disappearance.
+    const ferry = path.join(root,"ferry");
+    await call("examples",{op:"fork",example:"dos/platformer",name:"Ferry",path:ferry});
+    assert.match(await readFile(path.join(ferry,"game.h"),"utf8"), /GAME_TITLE "FERRY"/);
+    await call("build",{output:"run",platform,path:ferry,frames:180});
+    const panel = () => {
+      const {width,height,rgba} = getHost(key).screenshotRgba();
+      const i = 4*(Math.floor(height*72/200)*width+Math.floor(width/4));
+      return [...rgba.slice(i,i+3)];
+    };
+    const play = (...steps) => call("input",{op:"sequence",
+      steps:steps.map(([frames,...keys]) => ({frames,keys}))});
+    const sky = panel();
+    await play([105,"right","space"],[15],[120,"left","space"],[32]);
+    assert.deepEqual(panel(),[52,243,158]);
+    await play([5,"space"],[50]);
+    assert.deepEqual(panel(),sky);
+    await play([120,"right"],[32]);
+    assert.deepEqual(panel(),[255,56,28]);
+    await play([5,"space"],[50]);
+    assert.deepEqual(panel(),sky);
+
     // Open a companion file through DOS, paint the screen with its byte
     // and leave the result on screen until the next cold boot.
     const payload = await build({source:`bits 16

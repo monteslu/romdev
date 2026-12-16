@@ -1,3 +1,5 @@
+/* Edit game.h for title, goal, pickup locations and motion. Art and sound
+ * are in art.h and audio.h. Both win and loss use the same result loop. */
 /* ── platformer.c - NES side-scrolling platformer (complete example game) ────
  *
  * LEDGE LEAPER - a COMPLETE, working game: title screen, 1P mode and 2P
@@ -33,94 +35,9 @@
 
 #include "nes_runtime.h"
 
-/* The title screen renders this - examples({op:'fork'}) stamps your game's
- * name here automatically. Keep it ≤16 chars of A-Z 0-9 space dash. */
-#define GAME_TITLE "LEDGE LEAPER"
-
-/* ── GAME LOGIC (clay - reshape freely) ──────────────────────────────────────
- * Tile art. Each 8x8 tile = 16 bytes: 8 plane-0 rows then 8 plane-1 rows
- * (2bpp - plane0-only pixels use colour 1, both planes = colour 3). */
-
-/* Two phrases of eighth notes. NTSC timer periods, 0 = rest.
- * Pulse 2 plays a short plucked lead over a triangle bass. Pulse 1
- * and noise are reserved for effects. The runtime sets length-halt,
- * so count frames here and silence each channel explicitly. */
-static const uint8_t lead[32] = {
-  106,0,84,71,0,84,106,0,119,94,80,0,94,119,0,0,
-  126,106,84,0,71,0,63,0,71,84,94,106,119,0,142,0
-};
-static const uint16_t bass[8] = { 426, 285, 478, 319, 507, 338, 568, 319 };
-static uint8_t beat, phase, tone_left, noise_left;
-static void cue(uint16_t period, uint8_t volume, uint8_t frames) {
-  sound_play_tone(0, period, volume, frames);
-  tone_left = frames;
-}
-static void impact(uint8_t period, uint8_t volume, uint8_t frames) {
-  sound_play_noise(period, volume, frames);
-  noise_left = frames;
-}
-static void audio_tick(void) {
-  if (tone_left && !--tone_left) *(volatile uint8_t*)0x4000 = 0xB0;
-  if (noise_left && !--noise_left) *(volatile uint8_t*)0x400C = 0x30;
-  if (!phase) {
-    if (lead[beat]) sound_play_tone(1, lead[beat], 5, 4);
-    if (!(beat & 3)) sound_play_tone(2, bass[beat >> 2], 0, 12);
-    if ((beat & 1) && !noise_left) impact((beat & 2) ? 4 : 1, 2, 2);
-    beat = (beat + 1) & 31;
-  }
-  if (phase == 3) *(volatile uint8_t*)0x4004 = 0x72;
-  if (phase == 7) *(volatile uint8_t*)0x4004 = 0x70;
-  if (++phase == 11) phase = 0;
-}
-
-static const uint8_t tile_blank[16] = { 0 };
-static const uint8_t tile_player_idle[] = {
-  0x7C,0xFF,0xFA,0x7A,0x7E,0x0C,0x8E,0x00,0x7C,0xFF,0xC4,0x44,0x60,0x7C,0xFE,0x6C,
-};
-static const uint8_t tile_player_jump[] = {
-  0x7C,0xFF,0xFA,0x7A,0x7E,0x8F,0x00,0x00,0x7C,0xFF,0xC4,0x44,0x60,0x7E,0x3C,0x66,
-};
-static const uint8_t tile_coin[] = {
-  0x3C,0x7C,0xEE,0xEE,0xEE,0xEE,0x7C,0x00,0x00,0x32,0x51,0x51,0x11,0x11,0x02,0x3C,
-};
-static const uint8_t tile_spike[] = {
-  0x10,0x18,0x18,0x1C,0x1C,0x3E,0x3E,0x00,0x00,0x10,0x30,0x30,0x70,0x70,0xF1,0xFF,
-};
-/* Sprite 0's marker block - fully OPAQUE (the sprite-0 hit fires on
- * opaque-sprite-over-opaque-BG, colour is irrelevant). Its palette below
- * makes it the same brown as the HUD bar, so it's invisible in the bar. */
-static const uint8_t tile_mark[16] = {
-  0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF,
-  0,    0,    0,    0,    0,    0,    0,    0,
-};
-
-/* BG tiles (BACKGROUND pattern table $1000 - separate from the sprite
- * table at $0000; the runtime's PPUCTRL setup makes that split). */
-static const uint8_t bg_tile_cloud[] = {
-  0x00,0x00,0x1C,0x3E,0x7F,0xFF,0xFF,0xFF,0x00,0x00,0x00,0x00,0x00,0x00,0x00,0xFF,
-};
-static const uint8_t bg_tile_dirt[] = {
-  0x00,0x00,0x20,0x00,0x00,0x02,0x00,0x00,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,
-};
-static const uint8_t bg_tile_grass[] = {
-  0xFF,0xFF,0xFF,0xEE,0x48,0x00,0x00,0xFF,0x00,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,0xFF,
-};
-/* A solid tile for the HUD bar - sprite 0 must overlap an OPAQUE BG pixel
- * for the sprite-0 hit to fire (see the split idiom below). */
-static const uint8_t bg_tile_hudbar[] = {
-  0x00,0x00,0x00,0x00,0xFF,0x00,0x00,0x00,0xFF,0xFF,0xFF,0xFF,0xFF,0x00,0x00,0x00,
-};
-#define BG_CLOUD  1
-#define BG_DIRT   2
-#define BG_GRASS  3   /* also used for floating platforms (grass slabs) */
-#define BG_HUDBAR 4
-
-static const uint8_t palette[32] = {
-  0x21, 0x30, 0x01, 0x2C, 0x21, 0x30, 0x17, 0x2A,
-  0x21, 0x30, 0x19, 0x29, 0x21, 0x30, 0x11, 0x31,
-  0x21, 0x37, 0x01, 0x16, 0x21, 0x01, 0x01, 0x01,
-  0x21, 0x16, 0x06, 0x30, 0x21, 0x28, 0x17, 0x30,
-};
+#include "game.h"
+#include "art.h"
+#include "audio.h"
 
 /* ── GAME LOGIC (clay - reshape freely) ──────────────────────────────────────
  * The level - a 32-column map; world x = (screen x + scroll) mod 256.
@@ -166,19 +83,15 @@ static const uint8_t plat_row[32] = {
  * The HUD strip always renders with scroll (0,0) from nametable 0, so HUD
  * text lives ONLY in nametable 0 - it can never scroll into view twice. */
 #define HUD_ROWS    3
-#define START_LIVES 3
-
-/* ── GAME LOGIC (clay) - physics + tuning ── */
-#define GRAVITY_Q44    1    /* +1/16 px per frame per frame                */
-#define JUMP_VEL_Q44 (-40)  /* launch vy (Q4.4) → ~50 px / ~6 tile apex    */
-#define MAX_VY_Q44    80    /* terminal velocity, 5 px/frame - MUST stay   *
-                             * under 6: the landing probe's 6-px window    *
-                             * can't catch a faster fall (tunnelling)      */
-#define MOVE_SPEED     2    /* px/frame walk + scroll speed                */
 #define SCROLL_WALL  112    /* px: past this the world scrolls, not you    */
 #define GROUND_TOP   208    /* ground_row 26 * 8                           */
 #define SPIKE_Y      200    /* spikes stand on the ground                  */
-#define NUM_COINS      3
+#if PICKUP_GOAL
+#define NUM_COINS PICKUP_GOAL
+#else
+#define NUM_COINS 3
+#endif
+static uint8_t won, collected;
 #define NUM_SPIKES     2
 
 static uint8_t  px;                 /* player screen x                     */
@@ -347,7 +260,7 @@ static void paint_title(void) {
     for (x = 0; x < 32; ++x) {
       t = 0;
       if (x < 3 || x > 28 || y < 3 || y > 26) t = 33;
-      else if (y == 11 || y == 19) t = 32;
+      else if (y == 12 || y == 19) t = 32;
       else if (x >= 14 && x < 18 && y >= 4 && y < 8)
         t = 16 + (y - 4) * 4 + x - 14;
       vram_unsafe_set(addr++, t);
@@ -356,6 +269,14 @@ static void paint_title(void) {
   for (x = 0; x < 64; ++x)
     vram_unsafe_set(addr++, (x / 8 == 2 || x / 8 == 5) ? 0x55 : 0);
   text_draw_unsafe(0x2000 + 9 * 32 + ((33 - sizeof(GAME_TITLE)) / 2), GAME_TITLE);
+#if PICKUP_GOAL
+  text_draw_unsafe(0x2000 + 11 * 32 + 5, "GET");
+  vram_unsafe_set(0x2000 + 11 * 32 + 9, 0x40 + PICKUP_GOAL);
+  text_draw_unsafe(0x2000 + 11 * 32 + 11, PICKUP_NAME);
+#if RETURN_HOME
+  text_draw_unsafe(0x2000 + 11 * 32 + 18, "THEN HOME");
+#endif
+#endif
   text_draw_unsafe(0x2000 + 14 * 32 + 9, "A  1 PLAYER");
   text_draw_unsafe(0x2000 + 16 * 32 + 9, "B  2P TURNS");
   text_draw_unsafe(0x2000 + 21 * 32 + 10, "BEST");
@@ -424,7 +345,9 @@ static void paint_over(void) {
   uint16_t i;
   ppu_off();
   for (i = 0; i < 960; i++) { vram_unsafe_set(a, 0); ++a; }
-  text_draw_unsafe(0x2000 +  8 * 32 + 11, "GAME OVER");
+  vram_unsafe_set(0x3F00, won ? 0x0A : 0x06);
+  if (won) text_draw_unsafe(0x2000 + 8 * 32 + 12, "YOU WIN");
+  else text_draw_unsafe(0x2000 + 8 * 32 + 11, "GAME OVER");
   text_draw_unsafe(0x2000 + 12 * 32 +  9, "P1");
   digits_unsafe(0x2000 + 12 * 32 + 13, p_score[0]);
   if (two_player) {
@@ -446,6 +369,7 @@ static void respawn_coin(uint8_t i) {
   coin_y[i] = coin_heights[random8() & 3];
 }
 
+#if !PICKUP_GOAL
 static void try_spawn_spike(uint8_t i) {
   /* Anchor only over ground: an inactive spike rolls a low per-frame
    * chance, and only spawns if the level column entering at the right
@@ -456,6 +380,7 @@ static void try_spawn_spike(uint8_t i) {
   spike_x[i] = 248;
   spike_active[i] = 1;
 }
+#endif
 
 /* ── GAME LOGIC (clay) - start a turn / a run ── */
 static void begin_turn(void) {
@@ -466,11 +391,23 @@ static void begin_turn(void) {
   on_ground = 1;
   scroll_x = 0;
   dist_sub = 0;
+  won = collected = 0;
+#if PICKUP_GOAL
+  {
+    uint8_t i;
+    for (i = 0; i < NUM_COINS; ++i) {
+      coin_x[i] = route_x[i];
+      coin_y[i] = route_y[i];
+    }
+  }
+  spike_active[0] = spike_active[1] = 0;
+#else
   coin_x[0] =  88; coin_y[0] = 184;
   coin_x[1] = 152; coin_y[1] = 160;
   coin_x[2] = 216; coin_y[2] = 128;
   spike_x[0] = 136; spike_active[0] = 1;   /* both anchored on ground at  */
   spike_x[1] = 224; spike_active[1] = 1;   /* scroll 0 - see ground_row   */
+#endif
   turn_pause = 18;                         /* "P1/P2 ready" breather      */
   prev_pad = 0xFF;                         /* swallow held buttons across *
                                             * the turn change             */
@@ -616,10 +553,13 @@ void main(void) {
       oam_spr(px, player_y,
               on_ground ? TILE_PLAYER_IDLE : TILE_PLAYER_JUMP, PLAYER_PAL);
     for (i = 0; i < NUM_COINS; i++)
-      oam_spr(coin_x[i], coin_y[i], TILE_COIN, COIN_PAL);
+      if (coin_y[i]) oam_spr(coin_x[i], coin_y[i], TILE_COIN, COIN_PAL);
     for (i = 0; i < NUM_SPIKES; i++)
       if (spike_active[i]) oam_spr(spike_x[i], SPIKE_Y, TILE_SPIKE, SPIKE_PAL);
 
+#if PICKUP_GOAL && RETURN_HOME
+    oam_spr(16, 200, TILE_MARK, COIN_PAL);
+#endif
     ppu_wait_nmi();
     split_after_hud();          /* the sprite-0 split - every frame */
     audio_tick();
@@ -636,8 +576,12 @@ void main(void) {
     pad = pad_poll(cur_player);
     delta = 0;
     if (pad & PAD_RIGHT) {
+#if PICKUP_GOAL
+      if (px < 248) px += MOVE_SPEED;
+#else
       if (px < SCROLL_WALL) px += MOVE_SPEED;
       else { scroll_x += MOVE_SPEED; delta = MOVE_SPEED; }
+#endif
     }
     if ((pad & PAD_LEFT) && px > 8) px -= MOVE_SPEED;
     /* Buffer presses before landing, and forgive late ledge jumps. */
@@ -672,8 +616,10 @@ void main(void) {
         else spike_x[i] -= delta;
       }
     }
+#if !PICKUP_GOAL
     for (i = 0; i < NUM_SPIKES; i++)
       if (!spike_active[i]) try_spawn_spike(i);
+#endif
 
     /* Physics: gravity + sub-pixel Y. */
     if (vy_q44 < MAX_VY_Q44) vy_q44 += GRAVITY_Q44;
@@ -705,13 +651,26 @@ void main(void) {
 
     /* Coins (collect) + spikes (death). */
     for (i = 0; i < NUM_COINS; i++) {
-      if (dist8(coin_x[i], px) < 8 && dist8(coin_y[i], y8) < 8) {
+      if (coin_y[i] && dist8(coin_x[i], px) < 8 && dist8(coin_y[i], y8) < 8) {
         p_score[cur_player] += 10;
         cue(0x0D6, 8, 5);                 /* coin ping     */
         draw_hud();
+#if PICKUP_GOAL
+        coin_y[i] = 0;
+        ++collected;
+#else
         respawn_coin(i);
+#endif
       }
     }
+#if PICKUP_GOAL
+    if (collected == PICKUP_GOAL && (!RETURN_HOME || (px <= 28 && on_ground))) {
+      won = 1;
+      cue(0xA9, 10, 24);
+      game_over();
+      continue;
+    }
+#endif
     killed = 0;
     for (i = 0; i < NUM_SPIKES; i++) {
       if (!spike_active[i]) continue;
