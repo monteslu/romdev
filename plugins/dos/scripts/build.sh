@@ -8,10 +8,18 @@ trap 'rm -rf "$WORK"' EXIT
 export EMCC_CORES="${JOBS:-2}" BINARYEN_CORES="${JOBS:-2}"
 fetch() {
   local url="$1" sha="$2" dst="$3"
-  curl --fail --location --retry 2 "$url" -o "$WORK/source"
-  echo "$sha  $WORK/source" | sha256sum --check -
+  local name="${dst##*/}.tar.gz"
+  if [[ $url == *.tar.xz ]]; then name="${dst##*/}.tar.xz"; fi
+  local file="$BASE/source/$name"
+  mkdir -p "$BASE/source"
+  if [[ ! -f "$file" ]]; then
+    curl --fail --location --retry 2 "$url" -o "$WORK/source"
+    echo "$sha  $WORK/source" | sha256sum --check -
+    mv "$WORK/source" "$file"
+  fi
+  echo "$sha  $file" | sha256sum --check -
   mkdir -p "$dst"
-  tar xf "$WORK/source" --strip-components=1 -C "$dst"
+  tar xf "$file" --strip-components=1 -C "$dst"
 }
 
 # Smaller fake-SDL adapter with libco, conventional RAM and no native threads.
@@ -20,7 +28,10 @@ fetch https://codeload.github.com/libretro/dosbox-svn/tar.gz/46a3164fc0f1e808ae5
 fetch https://codeload.github.com/libretro/libretro-common/tar.gz/fa8a1b572a444fcb552007019f8caf68281108aa \
   6803ff96bada0ba968cd5d9f417a217ebeca527a0e8b849145a2183ad779faff "$WORK/dosbox/libretro/deps/common"
 cd "$WORK/dosbox/libretro"
-cp "$ROOT/packages/romdevtools/scripts/patches/libco-wasm/libco-wasm.c" deps/common/libco/libco.c
+if [[ -f "$ROOT/packages/romdevtools/scripts/patches/libco-wasm/libco-wasm.c" ]]; then
+  cp "$ROOT/packages/romdevtools/scripts/patches/libco-wasm/libco-wasm.c" "$BASE/source/"
+fi
+cp "$BASE/source/libco-wasm.c" deps/common/libco/libco.c
 cp "$BASE/scripts/patches/romdev-dos.h" .
 patch -p1 < "$BASE/scripts/patches/romdev.patch"
 EMCC_CFLAGS="-O1 -sDISABLE_EXCEPTION_CATCHING=1 -Wno-register -Wno-narrowing" \
@@ -34,7 +45,15 @@ emconfigure ./configure --host=wasm32-unknown-emscripten
 emmake make -j"$EMCC_CORES" asm/nasm.o libnasm.a CFLAGS=-O1
 bash "$BASE/scripts/link-nasm.sh"
 
-fetch https://codeload.github.com/alexfru/SmallerC/tar.gz/1865d79ce7a5ad3f8a9515a571437cee084b8b1d \
+# Ship only the compiler translation unit and license, excluding upstream executables.
+if [[ ! -f "$BASE/source/smallerc/v0100/smlrc.c" ]]; then
+  fetch https://codeload.github.com/alexfru/SmallerC/tar.gz/1865d79ce7a5ad3f8a9515a571437cee084b8b1d \
   b5df9bad7fdb2de917efd1053f5488741021292a7c9cbde4ec02afc377d4a374 "$WORK/smallerc"
-cd "$WORK/smallerc"
+  mkdir -p "$BASE/source/smallerc/v0100"
+  cp "$WORK/smallerc/v0100/smlrc.c" "$BASE/source/smallerc/v0100/"
+  cp "$WORK/smallerc/license.txt" "$BASE/source/smallerc/"
+fi
+cd "$BASE/source/smallerc"
+echo "3a027b1142c676b1fce61b53fc11fde2ebe289ab83420d9cf17a30d6c9f3a493  v0100/smlrc.c" | sha256sum --check -
+echo "70af8982cfc782514faecd85c55792c2eb90c208c5e1e6bff06bc0844f458ba8  license.txt" | sha256sum --check -
 bash "$BASE/scripts/link-smallerc.sh"

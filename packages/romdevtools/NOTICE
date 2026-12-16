@@ -596,3 +596,14 @@ Where the licence texts and sources are
     https://github.com/monteslu/romdev, under packages/romdevtools/scripts/
     (BUILD_MAP.md maps each recipe to the package it builds; versions.json
     holds every upstream URL, commit and licence).
+
+On-demand platform packages
+---------------------------
+
+The server retrieves these separately pinned packages on first use. See each
+package for its source, build instructions and third-party notices.
+
+  romdev-plugin-dos    DOSBox-SVN, NASM and Smaller C
+  romdev-platform-psp  PPSSPP
+  romdev-plugin-ps2    Play!
+  romdev-plugin-nds    melonDS and FreeBIOS

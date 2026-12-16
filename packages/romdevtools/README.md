@@ -1,12 +1,26 @@
 # romdevtools
 
-romdevtools is the romdev tool server. It lets a coding agent (or you) build, run, debug, reverse-engineer and recompile retro console games: NES, SNES, Game Boy and Game Boy Color, GBA, Genesis, Master System, Game Gear, Atari 2600, 7800 and Lynx, C64, PC Engine, MSX, GameTank, sync32, and the 3D consoles N64, PlayStation and Dreamcast, plus PICO-8 and the wasmcart and jsgame runtimes. Every compiler, emulator core and analysis engine is bundled as WebAssembly.
+romdevtools is the romdev tool server. It lets a coding agent (or you) build, run, debug, reverse-engineer and recompile retro console games: NES, SNES, Game Boy and Game Boy Color, GBA, Genesis, Master System, Game Gear, Atari 2600, 7800 and Lynx, C64, PC Engine, MSX, GameTank, sync32, and the 3D consoles N64, PlayStation and Dreamcast, plus PICO-8 and the wasmcart and jsgame runtimes. romdev provides the compilers, emulators and analysis tools through npm.
 
 ```bash
 npx romdevtools
 ```
 
 The server listens on `http://127.0.0.1:7331` (`PORT` and `HOST` override it). Node 24 or newer. `ROMDEV_GPU=<PCI address>` (or one line in `$XDG_CONFIG_HOME/romdev/gpu`) keeps every GPU library on one GPU on a machine with two; `ROMDEV_HOST_WORKERS=0` runs every session's host in the server process instead of a process per session.
+
+## On-demand systems
+
+romdev includes 20 platforms in the base installation. DOS (`dos`), PSP (`psp`), PlayStation 2 (`ps2`) and Nintendo DS (`nds`) are public on-demand plugins. They appear in discovery immediately. The first fork, build, guide read or media load downloads and verifies the pinned package. Use `platform({op:"resolve",platform:"dos"})` to prefetch for offline work. No separate compiler, emulator or debugger installation is needed.
+
+Start with `platform({op:"list",platform:"dos",slim:true})`. For a new game, list examples for that system and fork the closest match. The fork result includes arguments for `build` to play and `exportRom` to write a file. Use romdev's `input` for controls and `frame` for screenshots and video. Keep one session from build through inspection.
+
+```js
+const game = await examples({op:"fork", example:"dos/platformer", name:"Beacon", path:"/absolute/Beacon"})
+await build(game.build)
+await build(game.exportRom)
+```
+
+For example IDs and offline cache settings see the [plugin guide](src/plugins/README.md). These experimental targets support a narrower range of homebrew and debugging operations than the classic consoles. Check `platform({op:"capabilities",platform})` for the selected target.
 
 ## Short coding sessions
 
@@ -96,7 +110,7 @@ The report measures observed tool outcomes. A successful build followed by anoth
 - **Build.** cc65, SDCC, RGBDS, asar, dasm, gcc and binutils for m68k, ARM, MIPS and SH, with SGDK, PVSnesLib, libtonc/libgba and other SDKs. Fork an example game with `examples({op:'fork'})`; `build({output:'run'})` builds, loads, runs and screenshots in one call. ROMs come out with the headers and checksums real hardware checks.
 - **Run, see, drive.** libretro cores as WebAssembly: step frames, screenshots, controller input, save states. The 3D consoles render on the GPU through [native-gles](https://github.com/monteslu/native-gles) (headless OpenGL ES): N64 through parallel-n64's glide64, PlayStation through Beetle PSX HW with OpenBIOS embedded, Dreamcast through Flycast with its reios HLE BIOS and an SH-4 recompiler. Dreamcast support is experimental.
 - **Inspect and romhack.** CPU, video and save RAM; value search; write, read and execution breakpoints; single-step; coverage; a bundled cheat database used as a labeled RAM map; mapper-aware disassembly; `disasm({target:'project'})` plus `build({output:'reassemble'})` for a byte-identical rebuild on the 15 classic platforms; ROM patching with re-injection of compressed assets; custom-font text tools.
-- **Analysis.** Rizin and Ghidra compiled to WebAssembly on 18 platforms (all but sync32), including the 3D consoles' MIPS and SH-4: functions, control-flow graphs, cross-references, reachable blocks, a structural map and C pseudocode (`disasm({target:'functions'|'cfg'|'xrefs'|'reachable'|'decompile'})`, `symbols({op:'analyze'})`). `breakpoint({on:'jumptable'})` resolves computed-jump dispatchers by running the game.
+- **Analysis.** Rizin and Ghidra compiled to WebAssembly on 18 base platforms, including the 3D consoles' MIPS and SH-4: functions, control-flow graphs, cross-references, reachable blocks, a structural map and C pseudocode (`disasm({target:'functions'|'cfg'|'xrefs'|'reachable'|'decompile'})`, `symbols({op:'analyze'})`). `breakpoint({on:'jumptable'})` resolves computed-jump dispatchers by running the game.
 - **Static recompilation.** `disasm({target:'recompile', emit:'wasmcart'})` recompiles a whole NES, SNES (with its coprocessors), Game Boy, Game Boy Color, GBA, Master System, Game Gear or Genesis ROM into a playable wasmcart. `frame({op:'verifyRecompile'})` checks it against the reference core (pixels, memory, audio, must-fail controls; `auto:true` picks the input itself), and `findDiverge` (down to `level:'instruction'`), `fuzzRecompile`, `traceInstructions` and `cycles` find and measure differences. A Genesis ROM can also be built as a native sync32 cart (`emit:'sync32'`). `emit:'ir'` exports decoded instructions for your own tools.
 - **Matching decompilation.** `decomp({op})` runs the generate, compile, compare, search and integrate loop on a splat-based N64 or PlayStation project, using the project's own compiler as WebAssembly with the flags its Makefile chooses: IDO 5.3/7.1, KMC gcc 2.7.2, EGCS 1.1.2, PS1 gcc 2.6.3 with maspsx, mips-linux-gnu gcc 14, with armips and the mips-linux-gnu binutils. `setup` runs a fresh checkout's extraction in process. m2c, decomp-permuter, splat and spimdisasm run as JavaScript ports. No Python, make or host compiler is used. Project state lives in `~/.romdev/decomp/<project>/`. IDO is SGI's proprietary compiler and is not distributed: build it from a romdev source checkout with `scripts/build-ido.sh`, or set `ROMDEV_IDO_DIR` to your build. Start with `platform({op:'doc', platform:'n64', name:'decomp'})`.
 - **Assets.** PNG to tiles, tilemaps and palettes (`encodeArt`), Aseprite/LibreSprite, Tiled, GIF and TexturePacker import (`importArt`), multi-sprite character capture (`sprites({op:'capture'})`), and audio for each platform (`encodeAudio`: SNES BRR and SPC driver data, Genesis XGM2 music and PCM, GBA maxmod soundbanks, NES FamiTone2, note tables for the other sound chips, sync32 synth and PCM).
@@ -127,6 +141,8 @@ romdev runs on the same machine as your agent. Path arguments (`path`, `outputPa
 This package contains no emulator or compiler WebAssembly. Those ship in the `romdev-*` packages below, and each platform's binaries load the first time you use that platform.
 
 ## Dependencies
+
+The optional `romdev-plugin-dos`, `romdev-platform-psp`, `romdev-plugin-ps2` and `romdev-plugin-nds` packages are pinned in the [official catalog](src/plugins/official.json). Each supplies its own notices and build sources.
 
 Exact-pinned, so one install is a matched set:
 

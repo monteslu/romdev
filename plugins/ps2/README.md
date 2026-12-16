@@ -1,16 +1,27 @@
-# PS2 experimental plugin
+# romdev-plugin-ps2
 
-This local experiment tests [Play!](https://github.com/jpd002/Play-) in the synchronous romdev host. It boots freestanding EE homebrew, runs to vertical blank, routes the libretro joypad to PADMAN, delivers SPU batches and exposes EE RAM. Orbit Run draws its own scene into a 128×96 framebuffer and uploads it with GIF image transfers. Prism Relay projects 3D geometry on the EE and draws a 320×240 racing scene using GS sprites, shaded triangles and a textured road. Four SPU2 voices play music and gate cues. See [the guest notes](MENTAL_MODEL.md) for the supported layout.
+This experimental homebrew plugin runs [Play!](https://github.com/jpd002/Play-) in the synchronous romdev host. It boots freestanding EE homebrew, runs to vertical blank, routes the libretro joypad to PADMAN, delivers SPU batches and exposes EE RAM. Orbit Run draws its own scene into a 128×96 framebuffer and uploads it with GIF image transfers. Prism Relay projects 3D geometry on the EE and draws a 320×240 racing scene using GS sprites, shaded triangles and a textured road. Four SPU2 voices play music and gate cues. See [the guest notes](https://github.com/monteslu/romdev/blob/main/plugins/ps2/MENTAL_MODEL.md) for the supported layout.
 
-## Using an approved archive
+## Start a game
 
-The operator catalog for this preview is `ps2-catalog.json` version `0.3.2`. Keep the archive at the absolute path recorded in the catalog. Point `ROMDEV_PLUGIN_CATALOG` at the catalog before starting romdev. If several previews are approved, combine their entries into one JSON array.
+Use a romdev release that lists `romdev-plugin-ps2` version `0.3.3`. Forking a game installs the verified plugin automatically. The romdev host supplies the MIPS compiler and linker. No separate emulator, BIOS or PS2SDK is required.
 
-Use `platform({op:"list",platform:"ps2",slim:true})` to check the active version and installation status. A first fork of `ps2/default` installs the preview. To install before forking, use `platform({op:"resolve",platform:"ps2"})`. The bundled compiler and emulator need no separate SDK. For an offline check from the checkout root, run `ROMDEV_PLUGIN_CATALOG=/absolute/path/ps2-catalog.json node plugins/check-previews.mjs`. If the integrity check fails, restore the matching archive and catalog pair.
+```js
+const info = await platform({op:"list", platform:"ps2", slim:true});
+const game = await examples({op:"fork", example:"ps2/prism", name:"Skyline", path:"/absolute/path/to/Skyline"});
+await build(game.build);
+await build(game.exportRom);
+```
+
+Use `ps2/default` for Orbit Run. Both games use Left and Right to steer and Cross to restart. To prefetch the plugin without making a project, call `platform({op:"resolve", platform:"ps2"})`.
+
+## Runtime sources and notices
+
+The npm archive includes the romdev bridge and build scripts in `source/`, the Play! files used by the compiler in `source/Play/` and third-party notices in `LICENSE`. The script `source/build-core.sh` fetches the complete upstream trees at pinned revisions, replaces Framework's reference inverse transform with the included MIT implementation and applies the synchronous host changes in `prepare.mjs`. Run the script with an empty working directory outside the package. The Emscripten runtime and ports come from [emsdk 4.0.18](https://github.com/emscripten-core/emscripten/releases/tag/4.0.18). GCC and binutils are provided separately by romdev.
 
 ## Reproduce
 
-From a romdev checkout with dependencies and the built romdev-toolchain-mips-gcc package, use a fresh directory outside the checkout. Building the emulator itself uses Emscripten 4.0.18, CMake, Ninja, curl and tar. The installed archive carries its game compiler and core.
+From a romdev checkout with dependencies and the built romdev-toolchain-mips-gcc package, use a fresh directory outside the checkout. Building the emulator itself uses an activated Emscripten 4.0.18 SDK with its default cache, CMake, Ninja, curl and tar.
 
 ```sh
 work="$HOME/.romdev-build/ps2"
@@ -20,11 +31,11 @@ ROM_DEV_WASM_POOL_SIZE=1 node --experimental-vm-modules plugins/ps2/check.mjs "$
 ROM_DEV_WASM_POOL_SIZE=1 node --experimental-vm-modules plugins/ps2/check.mjs "$work" prism
 ```
 
-Each check uses an isolated offline plugin cache. It forks a starter, builds and runs it, exports and reloads the ELF, then checks input, EE RAM, pixel values and frame stepping. Both games must deliver unclipped stereo PCM. Orbit must collect two gold pickups without losing a shield and report 30 points. Prism also exercises shaded geometry and texture modulation. The Prism check also misses three gates, restarts and flies a perfect run. The ELF and PNG files remain in the work directory. The archive and ps2-catalog.json are local development outputs. To opt in, set ROMDEV_PLUGIN_CATALOG to the absolute catalog path before launching romdev.
+Each check uses an isolated offline plugin cache. It forks a starter, builds and runs it, exports and reloads the ELF, then checks input, EE RAM, pixel values and frame stepping. Both games must deliver unclipped stereo PCM. Orbit must collect two gold pickups without losing a shield and report 30 points. Prism also exercises shaded geometry and texture modulation. The Prism check also misses three gates, restarts and flies a perfect run. The ELF and PNG files remain in the work directory. The archive and `catalog.json` are local build outputs. The checks use that catalog to verify the archive without publishing it.
 
 ## Limits
 
-The bridge uses Play!'s WASM code generator and high-level BIOS. It runs the EE, IOP and software GS backend on the calling thread without a browser canvas or GPU. The renderer implements a small PSMCT32 subset with affine UV mapping and no depth buffer. The guest controls Play!'s SPU2 through a plugin-specific IOP mailbox. General rendering, PS2SDK ABI comparison, hardware audio drivers, save states and disc support remain open. This archive is private and intended for local testing. Review licenses and corresponding-source requirements for Play!, its dependencies and the GNU compiler before distribution.
+The bridge uses Play!'s WASM code generator and high-level BIOS. It runs the EE, IOP and software GS backend on the calling thread without a browser canvas or GPU. The renderer implements a small PSMCT32 subset with affine UV mapping and no depth buffer. The guest controls Play!'s SPU2 through a plugin-specific IOP mailbox. General rendering, PS2SDK ABI comparison, hardware audio drivers, save states and disc support remain open.
 
 ## Compiler regression tests
 

@@ -1,11 +1,11 @@
 {
   "name": "romdev-plugin-dos",
-  "version": "0.3.3",
+  "version": "0.3.4",
   "type": "module",
   "description": "Experimental DOSBox-SVN with NASM and Smaller C platform for romdev",
   "license": "GPL-2.0-or-later",
   "romdev": {"api":1,"platform":"dos"},
-  "files": ["build.mjs", "wasm/", "examples/", "src/", "LICENSE", "README.md"],
+  "files": ["build.mjs", "wasm/", "scripts/", "source/dosbox.tar.gz", "source/common.tar.gz", "source/nasm.tar.xz", "source/smallerc/", "source/libco-wasm.c", "examples/", "src/", "LICENSE", "README.md"],
   "scripts": {
     "build": "bash scripts/build.sh",
     "test": "node --experimental-vm-modules --test scripts/check-locals.test.mjs test.mjs"

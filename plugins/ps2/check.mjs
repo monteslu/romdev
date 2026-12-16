@@ -11,12 +11,12 @@ assert.ok(["orbit", "prism"].includes(game), "Use orbit or prism");
 const width = game === "orbit" ? 128 : 320;
 const center = game === "orbit" ? 64 : 32;
 const temp = await mkdtemp(path.join(work, "smoke-"));
-process.env.ROMDEV_PLUGIN_CATALOG = path.join(work, "ps2-catalog.json");
+process.env.ROMDEV_PLUGIN_CATALOG = path.join(work, "catalog.json");
 process.env.ROMDEV_PLUGIN_DIR = path.join(temp, "plugins");
 process.env.ROMDEV_PLUGIN_OFFLINE = "1";
 const { buildToolRegistry, runTool } = await import("../../packages/romdevtools/src/http/tool-registry.js");
 const { clearHost, getHost } = await import("../../packages/romdevtools/src/mcp/state.js");
-const key = "ps2-probe";
+const key = "ps2-check";
 const registry = buildToolRegistry(key);
 async function call(name, args) {
   const r = await runTool(registry.get(name), args, key);

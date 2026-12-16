@@ -10,8 +10,9 @@ test("PSP project links helper C and assembly units with headers and binary data
   const root = await mkdtemp(path.join(tmpdir(), "psp-build-"));
   t.after(() => rm(root, {recursive:true, force:true}));
   for (const file of ["build.mjs", "imports.s"]) await copyFile(path.join(import.meta.dirname,file), path.join(root,file));
-  await symlink(path.resolve(import.meta.dirname,"../../src/toolchains"),path.join(root,"toolchains"),"junction");
-  const {readProject,build} = await import(pathToFileURL(path.join(root,"build.mjs")));
+  const mips = await import("../../src/toolchains/mips-elf-gcc/gcc.js");
+  const {readProject,build:compile} = await import(pathToFileURL(path.join(root,"build.mjs")));
+  const build = args => compile(args,{mips});
   for (const sourceName of ["sunset.c", "ridge.c", "display.s"]) {
     const source = await readFile(path.join(import.meta.dirname,sourceName),"utf8");
     const starter = await build({sourceName,source});
@@ -64,5 +65,5 @@ test("PSP pack preflight names missing files before writing a preview", async t 
   assert.throws(pack,/Missing ppsspp_libretro.wasm/);
   await writeFile(path.join(root,"wasm/ppsspp_libretro.wasm"),"");
   assert.throws(pack,/Missing assets\/PPSSPP\/compat.ini/);
-  await assert.rejects(readFile(path.join(out,"psp-catalog.json")),{code:"ENOENT"});
+  await assert.rejects(readFile(path.join(out,"catalog.json")),{code:"ENOENT"});
 });

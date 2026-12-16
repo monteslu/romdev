@@ -8,7 +8,9 @@ Check `plugin.status` from `platform({op:"list",platform:"tiny8"})` before prefe
 
 ## From discovery to a game
 
-A broad list separates `unconfiguredPreviews` from usable platforms. These preview names are informational only. An agent cannot approve a package. With an approved catalog, a single-platform query gives the starter IDs and languages before downloading anything. Pick the closest starter and use the returned arguments directly. For example, on a server with the DOS preview enabled, a C project can start with Comet Run.
+romdev includes 20 platforms in the base installation. DOS (`dos`), PSP (`psp`), PlayStation 2 (`ps2`) and Nintendo DS (`nds`) are public on-demand plugins. They appear in discovery immediately. The first fork, build, guide read or media load downloads and verifies the pinned package. Use `platform({op:"resolve",platform:"dos"})` to prefetch for offline work. No separate compiler, emulator or debugger installation is needed.
+
+A single-platform query gives the starter IDs and languages before downloading anything. Pick the closest starter and use the returned arguments directly. A DOS C project can start with Comet Run.
 
 ```js
 const {plugin} = await platform({op:"list", platform:"dos", slim:true});
@@ -23,7 +25,7 @@ The same calls work with the IDs returned for PSP, PS2 and DS. For a hardware-re
 
 ## Server configuration
 
-- The server reads `official.json` and an optional absolute `ROMDEV_PLUGIN_CATALOG` JSON file at startup. Restart after changing the catalog. Installing a listed release needs no restart.
+- The server reads `official.json` and an optional absolute `ROMDEV_PLUGIN_CATALOG` JSON file at startup. Restart after changing the catalog. Installing a listed release needs no restart. An explicit local archive can override an official platform for testing. Remove that row to return to the public pin. Duplicate operator entries are rejected.
 - The cache defaults to `~/.romdev/plugins`. Set `ROMDEV_PLUGIN_DIR` to an absolute directory to relocate it. Keep the cache and catalog writable only by trusted users.
 - Set `ROMDEV_PLUGIN_OFFLINE=1` to disable registry downloads. Cached releases and explicitly configured local archives still work.
 - Treat approval as permission to run code with the server's access. Builders and core loaders run as Node modules without sandboxing. Review packages before approving them. Tool arguments cannot supply package names, versions or URLs.
@@ -61,7 +63,7 @@ export function build({ source }) {
 
 A plugin can declare `additionalLanguages` alongside its default `language`. A starter may select one with its own `language` field. DOS plugins exposing the register snapshot ABI can declare `cpuState:"dos-x86"`.
 
-A builder can be async. Handle `sources` for multiple input files and return a nonempty Uint8Array on success. Omit `readProject(dir, options)` to use the standard project reader. The fork operation renames the entry point to main with its source extension. Optional template `runtime` entries such as `{"src":"lib/data.dat","dst":"assets/data.dat"}` copy files from the platform guide directory into the project.
+PSP and PS2 use the `mips` compiler helpers passed to the builder by romdevtools. A builder can be async. Handle `sources` for multiple input files and return a nonempty Uint8Array on success. Omit `readProject(dir, options)` to use the standard project reader. The fork operation renames the entry point to main with its source extension. Optional template `runtime` entries such as `{"src":"lib/data.dat","dst":"assets/data.dat"}` copy files from the platform guide directory into the project.
 
 Run `npm pack --ignore-scripts --json` in the package directory. Put the resulting absolute archive path and integrity value into a trusted catalog like this one. Match the package name and version exactly. Omit `archive` to fetch the pinned release from the public npm registry.
 
@@ -95,10 +97,10 @@ Downloads are capped at 512 MiB compressed, 1 GiB expanded and 32,768 archive en
 
 The server supervises plugin host runners from the first request, with a default RSS threshold of 1,536 MiB. Set `ROMDEV_PLUGIN_MAX_RSS_MB` to tune it. The general worker and combined pool thresholds still apply. This is sampled process monitoring. It can overshoot between samples and excludes compiler subprocesses. Use a separate OS memory limit for unverified builds or direct host tests.
 
-## Checking preview packages
+## Checking local builds
 
-Set `ROMDEV_PLUGIN_CATALOG` to the absolute path of an approved local catalog with archive paths. From the repository root run `node plugins/check-previews.mjs`. The check uses a temporary cache, disables registry downloads, lists starters before installation, and forks and builds each one through the tool registry. On a worker with the DS preview, add `--play-nds` to verify bottom-screen touch and D-pad control after release.
+Set `ROMDEV_PLUGIN_CATALOG` to the absolute path of an approved local catalog with archive paths. From the repository root run `node plugins/check-previews.mjs`. The check uses a temporary cache, disables registry downloads, lists starters before installation, and forks and builds each one through the tool registry. On a worker with the DS package, add `--play-nds` to verify bottom-screen touch and D-pad control after release.
 
-The builder receives an optional second argument with `makeArmGccTools(env, cpu)` for reusing the installed ARM compiler. The DS preview uses it for ARM7TDMI and ARM946E-S builds.
+The builder receives an optional second argument with `makeArmGccTools(env, cpu)` for reusing the installed ARM compiler. The DS plugin uses it for ARM7TDMI and ARM946E-S builds.
 
 If your operator catalog changes, refresh saved skills from the restarted server. The skill status check compares the live system list even when the version stays the same.

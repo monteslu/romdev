@@ -4,8 +4,7 @@
 # The PSP GE renders on the REAL GPU through native-gles: PPSSPP's GLES2 backend draws to
 # WebGL2 (the same renderer it uses on Android), the host owns the EGL pbuffer via
 # native-gles, and we glReadPixels the frame back - the same GPU path as glide64-N64 /
-# beetle-PS1 / flycast-DC. PPSSPP is full HLE: NO Sony firmware (it bundles its own open
-# Roboto font replacement). Interpreter-only under WASM (no native JIT), which is fine for
+# beetle-PS1 / flycast-DC. PPSSPP is full HLE: no Sony firmware or fonts. Interpreter-only under WASM (no native JIT), which is fine for
 # build/boot/screenshot/inspect.
 #
 # PPSSPP is a large C++ codebase with many git submodules and was written assuming a native
@@ -27,24 +26,31 @@ OUT="$(cd "$OUT" && pwd)"
 mkdir -p "$SRC"
 SRC="$(cd "$SRC" && pwd)"
 
-if [ ! -d "$SRC/.git" ]; then
-  git init -q "$SRC"
-  git -C "$SRC" remote add origin "$REPO"
-  git -C "$SRC" fetch --depth 1 origin "$REV"
-  git -C "$SRC" checkout --detach FETCH_HEAD
-fi
-cd "$SRC"
-[[ "$(git rev-parse HEAD)" = "$REV" ]] || { echo "Expected PPSSPP revision $REV in $SRC" >&2; exit 1; }
-
-# Submodules the libretro emscripten build actually compiles from (NOT ffmpeg/pspautotests/
-# SDL/MoltenVK/freetype/nanosvg/etc. - those aren't in the emscripten source set).
-for sub in libretro/libretro-common ext/armips ext/glslang ext/SPIRV-Cross ext/rapidjson \
-           ext/zstd ext/cpu_features ext/snappy ext/discord-rpc ext/miniupnp ext/lua \
-           ext/libchdr ext/rcheevos ext/OpenXR-SDK ext/aemu_postoffice; do
-  if [ ! "$(ls -A "$SRC/$sub" 2>/dev/null)" ]; then
-    git submodule update --init --recursive "$sub"
+if [[ -f "$SRC/SOURCE-REVISIONS" ]]; then
+  grep -Fxq "$REV ." "$SRC/SOURCE-REVISIONS" || { echo "Wrong PPSSPP source archive" >&2; exit 1; }
+  cd "$SRC"
+  # The archive omits Git metadata, so embed the same revision explicitly.
+  sed -i 's/^GIT_VERSION := .*/GIT_VERSION := 26c20c1/' libretro/Makefile.common
+else
+  if [ ! -d "$SRC/.git" ]; then
+    git init -q "$SRC"
+    git -C "$SRC" remote add origin "$REPO"
+    git -C "$SRC" fetch --depth 1 origin "$REV"
+    git -C "$SRC" checkout --detach FETCH_HEAD
   fi
-done
+  cd "$SRC"
+  [[ "$(git rev-parse HEAD)" = "$REV" ]] || { echo "Expected PPSSPP revision $REV in $SRC" >&2; exit 1; }
+
+  # Submodules the libretro emscripten build actually compiles from (NOT ffmpeg/pspautotests/
+  # SDL/MoltenVK/freetype/nanosvg/etc. - those aren't in the emscripten source set).
+  for sub in libretro/libretro-common ext/armips ext/glslang ext/SPIRV-Cross ext/rapidjson \
+             ext/zstd ext/cpu_features ext/snappy ext/discord-rpc ext/miniupnp ext/lua \
+             ext/libchdr ext/rcheevos ext/OpenXR-SDK ext/aemu_postoffice; do
+    if [ ! "$(ls -A "$SRC/$sub" 2>/dev/null)" ]; then
+      git submodule update --init --recursive "$sub"
+    fi
+  done
+fi
 
 # Copy the reviewed PPSSPP overlay, including the pthread proxy. Preserve
 # mtimes for unchanged files to make incremental rebuilds cheap.
@@ -131,7 +137,6 @@ for name in _romdev_proxy_init _romdev_proxied_run_start _romdev_using_ir; do
 done
 # The core uses these files in its virtual /system/PPSSPP directory.
 ASSETS="$OUT/assets/PPSSPP"
-mkdir -p "$ASSETS/flash0/font"
-cp "$SRC"/assets/{*atlas.*,compat.ini} "$ASSETS/"
-cp "$SRC/assets/flash0/font/ltn0.pgf" "$ASSETS/flash0/font/"
+mkdir -p "$ASSETS"
+cp "$SRC/assets/compat.ini" "$ASSETS/"
 echo "Built: $OUT/ppsspp_libretro.{js,wasm} (GLES2 HW / native-gles, HLE no-BIOS)"

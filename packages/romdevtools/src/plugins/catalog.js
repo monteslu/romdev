@@ -56,7 +56,10 @@ function register(rows, official) {
     if (row.proxied && (!row.hwRender || row.noderawfs)) {
       throw new Error("Proxied plugins require hardware rendering and MEMFS");
     }
-    if (catalog.has(row.platform) || ["wasmcart", "jsgame", "guide", "guides", "romhacking"].includes(row.platform)) {
+    // Operators can opt into a local build of a published system. Never let
+    // a second registry record shadow a pin, or accept two operator entries.
+    const localOverride = !official && row.archive && catalog.get(row.platform)?.official;
+    if ((catalog.has(row.platform) && !localOverride) || ["wasmcart", "jsgame", "guide", "guides", "romhacking"].includes(row.platform)) {
       throw new Error(`Duplicate or reserved plugin platform: ${row.platform}`);
     }
     catalog.set(row.platform, { ...row, official });

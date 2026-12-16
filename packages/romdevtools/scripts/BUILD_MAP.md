@@ -103,3 +103,14 @@ never a `build-*.sh`. Emscripten itself is pinned in `build-image/Dockerfile`
 (WASM isn't bit-reproducible across emcc versions, so an emsdk bump is deliberate).
 
 _This map is hand-maintained; if you add a core/toolchain recipe, add its row._
+
+## On-demand platform packages
+
+The release catalog in `src/plugins/official.json` pins the package version and SHA-512 digest. Each plugin ships separately. Build and test it with its own recipe before updating the catalog. Source inputs and notices accompany the published archives.
+
+| Target | Package | Recipe in the repository |
+| --- | --- | --- |
+| DOS | romdev-plugin-dos | plugins/dos/README.md |
+| PSP | romdev-platform-psp | packages/romdevtools/scripts/psp/README.md |
+| PS2 | romdev-plugin-ps2 | plugins/ps2/README.md |
+| Nintendo DS | romdev-plugin-nds | plugins/nds/README.md |

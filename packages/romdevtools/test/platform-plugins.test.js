@@ -83,10 +83,15 @@ test("approved platform packages install lazily and work on the original tool su
     const status = () => call("platform", {op:"list", platform, slim:true});
     assert.equal((await status()).plugin.installed, false);
     const all = await call("platform",{ op:"list", slim:true });
-    assert.deepEqual(all.unconfiguredPreviews,["dos","psp","ps2","nds"]);
+    for (const id of ["dos","psp","ps2","nds"]) {
+      const entry=all.platforms.find(p=>p.platform===id);
+      assert.equal(entry.plugin.source,"official",id);
+      assert.equal(entry.plugin.status,"offline",id);
+      assert.equal(entry.plugin.installed,false,id);
+    }
     assert.equal(all.platforms.find(p => p.platform === platform).plugin.starters,undefined);
-    await assert.rejects(call("platform",{op:"list",platform:"dos"}), /ROMDEV_PLUGIN_CATALOG/);
-    await assert.rejects(call("platform",{op:"resolve",platform:"nds"}), /ROMDEV_PLUGIN_CATALOG/);
+    assert.equal((await call("platform",{op:"list",platform:"dos"})).plugin.package,"romdev-plugin-dos");
+    await assert.rejects(call("platform",{op:"resolve",platform:"nds"}), /offline/i);
     const discovery = (await status()).plugin;
     assert.equal(discovery.status, "local");
     assert.deepEqual(discovery.starters,[{example:"tiny8/default",language:"lua"}]);

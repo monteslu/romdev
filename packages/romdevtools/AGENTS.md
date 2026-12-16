@@ -4,7 +4,7 @@ This is romdev's general orientation. Read it once. Detail lives in docs you fet
 
 ## What this server does
 
-romdev runs the whole retro game development and reverse-engineering loop in-process: build, run, screenshot, inspect, debug, patch, disassemble, decompile, recompile, convert assets and drive emulators. Every compiler and emulator core is bundled as WASM.
+romdev runs the whole retro game development and reverse-engineering loop in-process: build, run, screenshot, inspect, debug, patch, disassemble, decompile, recompile, convert assets and drive emulators. romdev supplies the WASM compilers and emulator cores, including first-use downloads.
 
 - Discover every available system with `platform({op:"list",slim:true})`, including approved plugins that install on first use. The server also runs wasmcart and jsgame.
 - Homebrew: fork a working example game, edit it, `build({output:'run'})` to build, load, run and screenshot in one call.
@@ -61,7 +61,7 @@ Matching decompilation also uses the original compiler as WASM. `decomp({op:'set
 
 ## The second rule: read your platform's docs before writing code for it
 
-This guide cannot hold 19 platforms of detail. Read `platform({op:'doc', platform, name:'mental_model'})` for every system you build for or reverse-engineer, before writing code. Most "why won't this work" dead ends are a documented footgun there (a C64 game that needs a key to start, an SDCC WRAM-layout trap, a render-enable order, a core that exposes `gb_vram` not `video_ram`). Read `troubleshooting` the moment something breaks, and the romhacking playbook first for any hack.
+Read `platform({op:'doc', platform, name:'mental_model'})` for every system you build for or reverse-engineer, before writing code. Most "why won't this work" dead ends are a documented footgun there (a C64 game that needs a key to start, an SDCC WRAM-layout trap, a render-enable order, a core that exposes `gb_vram` not `video_ram`). Read `troubleshooting` the moment something breaks, and the romhacking playbook first for any hack.
 
 ## Platforms
 
@@ -71,9 +71,14 @@ This guide cannot hold 19 platforms of detail. Read `platform({op:'doc', platfor
 | sync32 | an open RP2350-based console (Cortex-M33, `.s32`) | C carts against a function-pointer ABI, WASM toolchain, memory/cpu/palette inspection, five genre examples, cycle profiling. No PPU, OAM or tilemap. |
 | 3D consoles | Nintendo 64, PlayStation, Dreamcast | Build and run examples (GPU-rendered cores), disassembly, Rizin/Ghidra analysis, memory tools; N64 breakpoints and single-step; matching decompilation projects. |
 | Fantasy console | PICO-8 (FAKE-08) | `build` packages a `.p8` from Lua; `disasm({target:'source'})` reads the cart's Lua; `memory({region:'system_ram'})` is its 64 KB. CPU and tile inspectors do not apply. |
+| On demand | DOS (`dos`), PSP (`psp`), PlayStation 2 (`ps2`), Nintendo DS (`nds`) | Public npm plugins with C starters. DOS also supports NASM. PSP requires a GPU. Check capabilities for the selected target. |
 | Native runtimes | wasmcart, jsgame | Load, step, screenshot, input, `frame({op:'verify'})`, `frame({op:'timing'|'flash'|'record'})`, the `wasm` tool, `pack`. |
 
-Genre examples (`shmup`, `platformer`, `puzzle`, `sports`, `racing`) ship for every classic platform except the Atari 2600, which has four (no `puzzle`: the TIA has no tilemap for a match-3 board), and for sync32, GameTank, PICO-8, N64, PlayStation and Dreamcast. The platformer side-scrolls with a hardware camera everywhere except NES and the Atari 2600, which are single-screen. Classic platforms also ship a music demo (`music_demo`) on the de-facto engine (FamiTone2, hUGEDriver, an SPC700 driver, XGM2, maxmod, PSG trackers, a SID sequencer, `lynx_snd_play`, TIA; PC Engine and MSX as `music_sfx`, plus `sprite_move`/`catch_game` projects).
+The 20 base systems each have five genres. On-demand starters are `dos/default`, `dos/comet`, `dos/plasma`, `dos/platformer`, `psp/default`, `psp/racing`, `ps2/default`, `ps2/prism` and `nds/default`. A first fork installs the pinned package. Use the returned `build` and `exportRom` arguments with the build tool. To prefetch, use `platform({op:"resolve",platform:"nds"})`. If offline, inspect `plugin.status` and its remedy.
+
+For platformers on NES, GBC, Genesis and DOS, edit `game.h` first. Use `PICKUP_NAME`, `PICKUP_GOAL` and `RETURN_HOME` without renaming internal identifiers. Build after small edits. Verify controls, the objective, a stable ending, loss and restart with romdev's input and frame tools. Avoid forking a second project to diagnose a title transition.
+
+Classic platforms also ship a music demo (`music_demo`) on the de-facto engine (FamiTone2, hUGEDriver, an SPC700 driver, XGM2, maxmod, PSG trackers, a SID sequencer, `lynx_snd_play`, TIA; PC Engine and MSX as `music_sfx`, plus `sprite_move`/`catch_game` projects).
 
 `platform({op:'list'})` is the live matrix with language defaults and quirks (`platform` filters to one row, `slim:true` drops prose). C is the default wherever a C compiler is bundled; asm-only platforms default to asm; pass `language` to override. Platform-specific inspectors, regions and traps are in each mental model; the debugging guide has the coverage matrix.
 

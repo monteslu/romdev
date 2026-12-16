@@ -1,5 +1,7 @@
 # Experimental PlayStation 2 homebrew
 
+Forking either starter installs the pinned plugin automatically. The romdev host supplies its MIPS compiler and linker. Build with the returned `build` arguments and export with `exportRom`.
+
 Fork `ps2/prism` to start with Prism Relay. Use Left and Right to fly through twelve gold hoops. The cyan bar counts successful passes. Three misses end the flight. Press Cross (libretro B) to restart from either outcome.
 
 Fork `ps2/default` for Orbit Run. Steer with Left and Right. Consecutive gold pickups award 10, 20, 30 and then 40 points each. The four lamps record the chain. A missed pickup or hull damage resets it. Rocks cost one shield. Press Cross (libretro B) after losing three shields to replay the same opening wave.

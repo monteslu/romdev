@@ -1,29 +1,37 @@
-# Nintendo DS preview
+# romdev-plugin-nds
 
-Private operator plugin for direct-boot homebrew. Reuses the ARM tools already installed for GBA. The optional package adds melonDS and a small freestanding runtime.
+Nintendo DS direct-boot homebrew support for romdev. The plugin adds melonDS, a freestanding ARM7 service, and the Starfall example. It reuses romdev’s bundled ARM compiler. No additional SDK, firmware dump or external emulator is needed.
 
-## Using an approved archive
+## Making a game
 
-The operator catalog for this preview is `nds.json` version `0.0.1-preview.3`. Keep the archive at the absolute path recorded in the catalog. Point `ROMDEV_PLUGIN_CATALOG` at the catalog before starting romdev. If several previews are approved, combine their entries into one JSON array.
+Use `platform({op:"list",platform:"nds",slim:true})` to check the version and installation status. Forking the example installs the approved plugin on demand. To prefetch it, use `platform({op:"resolve",platform:"nds"})`.
 
-Use `platform({op:"list",platform:"nds",slim:true})` to check the active version and installation status. A first fork of `nds/default` installs the preview. To install before forking, use `platform({op:"resolve",platform:"nds"})`. The bundled compiler and emulator need no separate SDK. For an offline check from the checkout root, run `ROMDEV_PLUGIN_CATALOG=/absolute/path/nds.json node plugins/check-previews.mjs`. If the integrity check fails, restore the matching archive and catalog pair.
+```js
+examples({op:"fork",example:"nds/default",name:"Starfall",path:"/absolute/star"})
+build({output:"run",platform:"nds",path:"/absolute/star",frames:125})
+```
 
-## Rebuilding the emulator
+Steer with Left and Right or touch the lower screen. Chain four catches to restore a shield. See the starter guide with `platform({op:"doc",platform:"nds",name:"mental_model"})`. This experimental target uses software rendering with no JIT, threaded rendering or Wi-Fi. Physical hardware and other emulators are untested.
 
-Build with Emscripten 4.0.18 from the repository root.
+## Source and licensing
+
+The npm package contains the complete upstream [libretro/melonds source](https://github.com/libretro/melonds/tree/4081e8358e66f1ea11879560be6b813dfeaab75a) in `source/melonds-source.tar.gz`, including the replacement FreeBIOS assembly and upstream notices. The emulator is distributed under GPL version 3 or later. See `LICENSE` and `licenses/` in the package. Romdev's own plugin code, runtime and starter use the MIT license. The starter ROM does not contain melonDS.
+
+To rebuild the emulator from the unpacked npm package, use Emscripten 4.0.18, GNU Make, Git, Bash, gzip, GNU tar and sha256sum.
+
+```sh
+bash source/core.sh source/melonds-source.tar.gz /tmp/rd-nds/wasm
+```
+
+The build verifies the archive, extracts it into a clean temporary directory and sets the upstream revision explicitly. The upstream Makefile may print a Git lookup warning outside a checkout. To work on modified sources, unpack them separately and run the make and em++ commands in `core.sh` from that directory.
+
+## Packaging from the romdev repository
 
 ```sh
 git clone https://github.com/libretro/melonds.git /tmp/rd-melon
-git -C /tmp/rd-melon checkout 4081e8358e66f1ea11879560be6b813dfeaab75a
 bash plugins/nds/core.sh /tmp/rd-melon /tmp/rd-nds/wasm
 node plugins/nds/pack.mjs /tmp/rd-nds/wasm /tmp/rd-nds
-export ROMDEV_PLUGIN_CATALOG=/tmp/rd-nds/nds.json
+ROMDEV_PLUGIN_CATALOG=/tmp/rd-nds/catalog.json node plugins/check-previews.mjs --play-nds
 ```
 
-Start romdev with that environment, fork `nds/default`, build to `star.nds` and play. See [the starter guide](MENTAL_MODEL.md) for controls and limitations. To check the built game on a worker, run `node plugins/nds/game-test.mjs star.nds /tmp/rd-nds/wasm`. An optional final directory receives screenshots.
-
-The core uses its built-in FreeBIOS fallback. Keep this archive private pending review of upstream licensing and corresponding-source requirements. This probe targets the software renderer with no JIT, threaded rendering or Wi-Fi. Physical hardware and other emulators are untested.
-
-## Compiler regression tests
-
-Run `ROM_DEV_WASM_POOL_SIZE=1 node --test packages/romdevtools/test/plugin-c-units.test.js` from the checkout root. This exercises the bundled ARM and MIPS compilers, shared headers, cross-file calls, duplicate symbols, source diagnostics and the DS ARM7 override. The tests do not require emulator archives.
+Run `ROM_DEV_WASM_POOL_SIZE=1 node --test packages/romdevtools/test/plugin-c-units.test.js` to check the shared compiler pipeline and ARM7 override. To test a built Starfall ROM with the matching core, run `node plugins/nds/game-test.mjs star.nds /tmp/rd-nds/wasm`.

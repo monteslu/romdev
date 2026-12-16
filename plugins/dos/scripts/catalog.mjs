@@ -14,6 +14,9 @@ export async function pack(dir) {
   for (const file of ["dosbox_libretro.js","dosbox_libretro.wasm","nasm.js","nasm.wasm","NASM-LICENSE","smlrc.js","smlrc.wasm","SMALLERC-LICENSE"]) {
     if (!files.has("wasm/" + file)) throw new Error("Missing " + file + ". Run npm run build first.");
   }
+  for (const file of ["source/dosbox.tar.gz","source/common.tar.gz","source/nasm.tar.xz","source/smallerc/v0100/smlrc.c","source/smallerc/license.txt","source/libco-wasm.c","scripts/build.sh","scripts/patches/romdev.patch","scripts/patches/romdev-dos.h"]) {
+    if (!files.has(file)) throw new Error("Missing release source " + file + ". Run npm run build first.");
+  }
   await writeFile(catalog, JSON.stringify([{
     platform:"dos", displayName:"DOS (DOSBox-SVN)", api:1, coreName:"dosbox", cpuState:"dos-x86",
     pkg:release.name, version:release.version, integrity:release.integrity,

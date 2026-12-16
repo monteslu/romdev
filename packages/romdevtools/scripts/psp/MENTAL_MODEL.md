@@ -1,6 +1,6 @@
-# PSP homebrew preview
+# PSP homebrew
 
-Check the approved preview with `platform({op:"list",platform:"psp",slim:true})`. When a catalog entry is available, the first fork installs it automatically. Use `platform({op:"resolve",platform:"psp"})` to prefetch. If no entry is listed, ask the operator for the private catalog.
+Check the plugin with `platform({op:"list",platform:"psp",slim:true})`. When a catalog entry is available, the first fork installs it automatically. Use `platform({op:"resolve",platform:"psp"})` to prefetch.
 
 Fork Sunset Rush with `examples({op:"fork",example:"psp/default",path:"/absolute/project",name:"Sunset"})`. Edit main.c and run `build({platform:"psp",output:"run",path:"/absolute/project",frames:20})`. A first black frame during boot is normal. Use romdev input, screenshots and audio capture.
 

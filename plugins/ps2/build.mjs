@@ -1,12 +1,5 @@
 // Freestanding EE probe. No PS2SDK imports or ELF relocations.
-import { makeGccToolchain } from "./toolchains/common/gcc-toolchain.js";
-import { fileURLToPath } from "node:url";
-
-const tools = makeGccToolchain({
-  pkg: "romdev-toolchain-mips-gcc", label: "PS2 EE", ldScriptName: "link.ld",
-  localDir: fileURLToPath(new URL("./", import.meta.url)),
-  glue: { cc1: "cc1.mjs", as: "mips-elf-as.mjs", ld: "mips-elf-ld.mjs" },
-});
+// Use the host compiler so the plugin carries no second copy of GCC or binutils.
 const abi = ["-march=r5900", "-mabi=eabi", "-mgp64", "-msingle-float", "-G0"];
 const linkScript = `
 ENTRY(_start)
@@ -33,7 +26,7 @@ _start:
 .set reorder
 .text
 `;
-export async function build({ source, sources, includes }) {
+export async function build({ source, sources, includes }, { mips }) {
   const units = Object.entries(source == null ? sources ?? {} : { "main.c": source });
   if (!units.length) return { ok: false, log: "Provide a C source defining main for the EE probe." };
   const logs = [];
@@ -46,14 +39,14 @@ export async function build({ source, sources, includes }) {
     const objects = {};
     for (const [i, [name, code]] of units.entries()) {
       if (!/\.c$/i.test(name)) throw Error(name + ": expected a C translation unit");
-      const asm = result(name + " cc1", await tools.runCc1({ source: code, headers: includes,
-        options: ["-mel", ...abi, "-mlong32", "-O2", "-quiet", "-ffreestanding"] }), "asmSource");
+      const asm = result(name + " cc1", await mips.runCc1mips({ endian: "little", source: code, headers: includes,
+        options: [...abi, "-mlong32", "-O2", "-quiet", "-ffreestanding"] }), "asmSource");
       // One entry point for the entire ELF, even if main lives in another unit.
-      objects["unit" + i + ".o"] = result(name + " as", await tools.runAs({
-        source: (i === 0 ? startup : "") + asm, options: ["-EL", ...abi]
+      objects["unit" + i + ".o"] = result(name + " as", await mips.runMipsAs({ endian: "little",
+        source: (i === 0 ? startup : "") + asm, options: abi
       }), "object");
     }
-    const binary = result("ld", await tools.runLd({ objects, linkScript, options: ["-EL"] }), "elf");
+    const binary = result("ld", await mips.runMipsLd({ endian: "little", objects, linkScript }), "elf");
     return { ok: true, binary, log: logs.join("\n") };
   } catch (e) {
     return { ok: false, log: [...logs, e.message].join("\n") };

@@ -6,5 +6,144 @@
     "pkg": "romdev-core-fake08",
     "version": "0.1.1",
     "integrity": "sha512-zAPCm22/0Im5DaaaK+HuvFb3WEPKT1XmUE4kqBJ8THTa3WKeAS6Kkra9YFpf9xmypQlEi1E1MhvFOmTUXigcwQ=="
+  },
+  {
+    "platform": "dos",
+    "displayName": "DOS (DOSBox-SVN)",
+    "api": 1,
+    "coreName": "dosbox",
+    "cpuState": "dos-x86",
+    "pkg": "romdev-plugin-dos",
+    "version": "0.3.4",
+    "integrity": "sha512-htaCC3vXpTBsIx/VglksTQvaCoZP+l8RgPxp40m9CTHeh+0HbMni5tz/pi3jq/GIim166jPxgOZFAQZujBzdGw==",
+    "extension": ".com",
+    "language": "asm",
+    "toolchain": "smallerc-nasm",
+    "additionalLanguages": [
+      "c"
+    ],
+    "templates": {
+      "default": {
+        "main": "skywire.asm",
+        "describe": "Skywire • steer a hovercraft through falling plasma. Mode 13h, keyboard IRQs, PC speaker."
+      },
+      "platformer": {
+        "main": "platformer.c",
+        "language": "c",
+        "describe": "Star Ferry • jump between islands, collect stars and return home. Edit game.h for PICKUP_NAME and PICKUP_GOAL (1-5). Hold arrows and Space.",
+        "runtime": [
+          {
+            "src": "lib/dos.h",
+            "dst": "dos.h"
+          },
+          {
+            "src": "lib/platformer-game.h",
+            "dst": "game.h"
+          },
+          {
+            "src": "lib/platformer-art.h",
+            "dst": "art.h"
+          }
+        ]
+      },
+      "comet": {
+        "main": "comet.c",
+        "language": "c",
+        "describe": "Comet Run • chase 20 stars over a neon city. Held keys, mouse, PC speaker and F1 controls overlay in 16-bit C.",
+        "runtime": [
+          {
+            "src": "lib/dos.h",
+            "dst": "dos.h"
+          }
+        ]
+      },
+      "plasma": {
+        "main": "plasma.asm",
+        "describe": "Aurora • cycle the VGA palette with a reusable include and a binary cosine table.",
+        "runtime": [
+          {
+            "src": "lib/dac.inc",
+            "dst": "vga/dac.inc"
+          },
+          {
+            "src": "assets/wave.bin",
+            "dst": "assets/wave.bin"
+          }
+        ]
+      }
+    }
+  },
+  {
+    "platform": "psp",
+    "displayName": "Sony PSP (experimental)",
+    "pkg": "romdev-platform-psp",
+    "version": "0.1.0",
+    "api": 1,
+    "integrity": "sha512-9yXeArmHdN6imLuP8TUg2YfR56V25trwS+W6kOwpyEDy8pY9rqgZao37vh56C/oIoBHgdS0+ptr6Al5uWMvkWA==",
+    "coreName": "ppsspp",
+    "proxied": true,
+    "hwRender": true,
+    "systemDir": "assets",
+    "coreOptions": {
+      "ppsspp_cpu_core": "IR Interpreter",
+      "ppsspp_cropto16x9": "disabled"
+    },
+    "extension": ".elf",
+    "language": "c",
+    "toolchain": "psp-allegrex",
+    "templates": {
+      "racing": {
+        "main": "ridge.c",
+        "describe": "Azure Ridge, textured PSP GE racing with clean-pass boost refills and time trials"
+      },
+      "default": {
+        "main": "sunset.c",
+        "describe": "Sunset Rush, a neon brick breaker with paddle spin, energy wings and combos"
+      }
+    }
+  },
+  {
+    "api": 1,
+    "platform": "ps2",
+    "displayName": "PS2 experimental GS and SPU2",
+    "pkg": "romdev-plugin-ps2",
+    "version": "0.3.3",
+    "integrity": "sha512-ftDmAabMEUNwyiCFRgJmHTK/buttOk1IvN0wKI0vKpYUjvwrXqd9/jAaNDDJgNvKF+2cpNBvXTo4iq5lBlrklw==",
+    "coreName": "playprobe",
+    "language": "c",
+    "extension": ".elf",
+    "toolchain": "ee-probe",
+    "templates": {
+      "default": {
+        "main": "orbit.c",
+        "describe": "Orbit Run. Dodge rocks and chain gold pickups with stereo SPU2 cues."
+      },
+      "prism": {
+        "main": "prism.c",
+        "describe": "Prism Relay. Pilot a 3D racer through twelve rotating hoops with GS textures and SPU2 music."
+      }
+    }
+  },
+  {
+    "platform": "nds",
+    "displayName": "Nintendo DS (experimental)",
+    "pkg": "romdev-plugin-nds",
+    "version": "0.1.0",
+    "api": 1,
+    "integrity": "sha512-emE6B+yfoPMO9YypSrTvrkRtZBIrThtPTL7mJydenZ5PPIrpNV28md5pPYG5WNKeLpaKcv1b7AB611ZXuSKUlA==",
+    "coreName": "melonds",
+    "extension": ".nds",
+    "language": "c",
+    "toolchain": "nds-gcc",
+    "coreOptions": {
+      "melonds_touch_mode": "Touch",
+      "melonds_screen_layout": "Top/Bottom"
+    },
+    "templates": {
+      "default": {
+        "main": "main.c",
+        "describe": "Starfall • steer or touch across two displays. Chain four catches to repair a shield."
+      }
+    }
   }
 ]

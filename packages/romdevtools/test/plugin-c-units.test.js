@@ -1,9 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { copyFile, mkdtemp, readFile, rm, symlink } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import path from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { readFile } from "node:fs/promises";
+import { build as buildPS2 } from "../../../plugins/ps2/build.mjs";
+import * as mips from "../src/toolchains/mips-elf-gcc/gcc.js";
 import { build as buildDS } from "../../../plugins/nds/build.mjs";
 import { makeArmGccTools } from "../src/toolchains/arm-none-eabi-gcc/gcc.js";
 
@@ -45,14 +44,8 @@ test("DS links ARM9 C units and allows a project-specific ARM7 program", async (
   assert.equal(starter.ok, true, starter.log);
 });
 
-test("PS2 links multiple EE objects into one executable and preserves the single-source starter", async t => {
-  // Mirror the archive's module layout with the stock romdev toolchain.
-  const root = await mkdtemp(path.join(tmpdir(), "romdev-ee-test-"));
-  t.after(() => rm(root, { recursive: true, force: true }));
-  const entry = path.join(root, "build.mjs");
-  await copyFile(new URL("../../../plugins/ps2/build.mjs", import.meta.url), entry);
-  await symlink(fileURLToPath(new URL("../src/toolchains", import.meta.url)), path.join(root, "toolchains"), "junction");
-  const { build } = await import(pathToFileURL(entry));
+test("PS2 links multiple EE objects into one executable and preserves the single-source starter", async () => {
+  const build = args => buildPS2(args, { mips });
   const elf = await checkBuilder(build);
   assert.equal(elf.toString("ascii", 0, 4), "\x7fELF");
   assert.equal(elf.readUInt32LE(24), 0x100000);

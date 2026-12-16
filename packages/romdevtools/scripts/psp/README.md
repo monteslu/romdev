@@ -1,18 +1,12 @@
-# Experimental PSP plugin
+# romdev-platform-psp
 
-This private development archive targets fixed-address homebrew ELF files. It includes PPSSPP, a small set of PPSSPP assets, the romdev MIPS compiler, assembler and linker, two playable C starters and an assembly diagnostic. The official catalog does not list it. Review licensing and required source distribution before considering any release.
-
-## Use the approved preview
-
-If the operator has already configured the catalog, `platform({op:"list",platform:"psp",slim:true})` reports the preview version and whether it is installed. Use `platform({op:"resolve",platform:"psp"})` to install it explicitly or just fork either starter. No host compiler or separate PSP emulator is needed.
-
-If PSP is missing, configure `ROMDEV_PLUGIN_CATALOG` with the approved local catalog when starting romdev. Set `ROMDEV_PLUGIN_OFFLINE=1` to require local archives. If the server has other previews configured, keep their entries in the same catalog. Use `node plugins/check-previews.mjs` from the repository root to check first-use installation and starter builds before switching catalogs.
+Run fixed-address homebrew ELF files with PPSSPP and the MIPS tools provided by romdevtools. Check status with `platform({op:"list",platform:"psp",slim:true})`. Fork either starter to install automatically, or prefetch with `platform({op:"resolve",platform:"psp"})`. A first install needs access to the pinned archive. Subsequent runs reuse the cache offline. No external compiler or separate PSP emulator is needed.
 
 ## Play Sunset Rush
 
 Fork `psp/default` through examples and run the resulting project with build. Use the D-pad to move the paddle. Cross (romdev B) serves the ball, starts the next wave or retries after losing the third life. Moving into the ball adds spin. Consecutive hits before returning to the paddle raise the multiplier. Hold Circle (romdev A) to deploy energy wings that catch wide rebounds. Save charge for emergencies. A full meter lasts 120 ticks and each brick restores 24.
 
-The example uses freestanding MIPS II C with a small PSP import table for vblank, display setup, button input and two PCM channels. The builder links imports.s automatically for C projects. Keep the entry point named _start and use integer math. The installed preview also accepts the original main.s assembly projects.
+The example uses freestanding MIPS II C with a small PSP import table for vblank, display setup, button input and two PCM channels. The builder links imports.s automatically for C projects. Keep the entry point named _start and use integer math. The plugin also accepts the original main.s assembly projects.
 
 ## Race Azure Ridge
 
@@ -20,7 +14,17 @@ Fork `psp/racing` for a 13-second mountain time trial. Hold Cross (romdev B) to 
 
 This starter submits a PSP Graphics Engine (GE) command list via sceGeListEnQueue and waits with sceGeDrawSync. It uses 3D vertices, world/view/projection matrices, Gouraud shading and a generated 64×64 ABGR texture. The GE projects the road and cars. Sky, terrain, cars and HUD all use triangle batches. The code uses painter's order and a single framebuffer. Physical hardware cache handling and synchronization are outside this emulator test.
 
-## Reproduce
+## Rebuild the included PPSSPP core
+
+The npm package includes the pinned upstream source, submodule sources, notices and romdev changes. See NOTICE. The optional PPGE dialog and font atlases are omitted. The starters render their own text. To rebuild from the unpacked package on Linux with Emscripten 4.0.18, GNU Make, Perl and Bash, run the following in a clean directory containing the package files.
+
+```sh
+mkdir build
+tar xzf source/ppsspp.tar.gz -C build
+ROMDEV_BUILD_DIR="$PWD/build" ROMDEV_PSP_OUT="$PWD/output" JOBS=2 bash source/build-ppsspp.sh
+```
+
+## Reproduce from the romdev repository
 
 Run from the romdevtools package directory with its workspace dependencies installed. Building the emulator itself requires a pthread-capable Emscripten SDK. The retained build was tested with Emscripten 4.0.18 and Node 24 on Linux. Running the archive needs the same native GLES support as romdev's other hardware-rendered cores.
 
@@ -28,16 +32,16 @@ Run from the romdevtools package directory with its workspace dependencies insta
 export ROMDEV_PSP_OUT="$PWD/build/psp-core"
 JOBS=2 bash scripts/build-ppsspp.sh
 node scripts/psp/pack.mjs "$ROMDEV_PSP_OUT" "$PWD/build/psp-preview"
-export ROMDEV_PLUGIN_CATALOG="$PWD/build/psp-preview/psp-catalog.json"
+export ROMDEV_PLUGIN_CATALOG="$PWD/build/psp-preview/catalog.json"
 timeout 120 node scripts/psp/race-test.mjs "$PWD/build/psp-preview/race"
 timeout 90 node scripts/psp/game-test.mjs "$PWD/build/psp-preview/play"
 timeout 45 node scripts/psp/probe.mjs plain "$PWD/build/psp-preview/plain.png"
 timeout 45 node scripts/psp/probe.mjs ir "$PWD/build/psp-preview/ir.png"
 ```
 
-To refresh the starter code without rebuilding the core, pass an unpacked trusted preview’s `package/` directory to `pack.mjs` as its first argument. Keep the `wasm/` and `assets/` subdirectories intact.
+To refresh the starter code without rebuilding the core, pass an unpacked trusted preview’s `package/` directory to `pack.mjs` as its first argument. Keep the `wasm/` and `assets/` subdirectories intact. Packing requires the matching pinned checkout with initialized submodules for source distribution.
 
-The build uses a dedicated checkout under `$ROMDEV_BUILD_DIR/ppsspp` (default `build/ppsspp`) and applies source overlays there. Set `ROMDEV_PSP_INCREMENTAL=1` to reuse existing objects from the same revision and SDK. After relocating an archive, update its absolute path in the catalog. The probe installs into a fresh temporary cache, runs offline, and tears down its own host. A server started with the same catalog can use the usual platform, examples and build tools. Keep the preview opt-in.
+The build uses a dedicated checkout under `$ROMDEV_BUILD_DIR/ppsspp` (default `build/ppsspp`) and applies source overlays there. Set `ROMDEV_PSP_INCREMENTAL=1` to reuse existing objects from the same revision and SDK. After relocating an archive, update its absolute path in the catalog. The probe installs into a fresh temporary cache, runs offline, and tears down its own host. A server started with the same catalog can use the usual platform, examples and build tools.
 
 ## What the test covers
 

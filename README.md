@@ -1,6 +1,6 @@
 # romdev
 
-romdev is a tool server that lets a coding agent (or you) build, run, debug, reverse-engineer and recompile retro console games. It covers 19 consoles and computers from the Atari 2600 to the Dreamcast, plus PICO-8 and two native WebAssembly game runtimes. Every compiler, emulator core and analysis engine ships as WebAssembly through npm, so there is nothing else to install.
+romdev is a tool server that lets a coding agent (or you) build, run, debug, reverse-engineer and recompile retro console games. It supports 24 game platforms including PICO-8, plus the wasmcart and jsgame runtimes. Every compiler, emulator core and analysis engine ships as WebAssembly through npm, so there is nothing else to install.
 
 ```
 npx romdevtools
@@ -63,19 +63,25 @@ The tools work just as well called by hand or from scripts.
 | wasmcart | 2026 | Any language that targets WebAssembly | Easy | - | You bring the compiler; romdev runs, inspects and packs the cart. Carts need wasmcart ABI v4. |
 | jsgame | 2024 | JavaScript (canvas, WebGL2) | Easy | - | JavaScript games run like carts, with V8 introspection. |
 
-The Rizin/Ghidra analysis engine works on all 19 systems except sync32, whatever the Hack rating; the rating is about editing data, not analysing code. Decompiler output is most readable on ARM (GBA) and 68000 (Genesis), good on Z80 and the MIPS/SH-4 consoles, and rough on the 6502 family. Byte-exact rebuildable disassembly covers the 15 classic 2D systems.
+The Rizin/Ghidra analysis engine covers 18 of the base systems, whatever the Hack rating; the rating is about editing data, not analysing code. Decompiler output is most readable on ARM (GBA) and 68000 (Genesis), good on Z80 and the MIPS/SH-4 consoles, and rough on the 6502 family. Byte-exact rebuildable disassembly covers the 15 classic 2D systems.
 
 To ship something quickly, start with Game Boy, Game Boy Color, Master System, Game Gear, C64 or PICO-8. To modify an existing game, Genesis and Game Boy are the gentlest.
 
 ### On-demand platform plugins
 
-Approved plugins appear in the existing platform and example lists before installation. The first request that needs the package installs it and continues on the same server. Subsequent requests reuse the cached release offline. All existing systems stay bundled. The official catalog currently provides a fallback for a missing PICO-8 core.
+romdev includes 20 platforms in the base installation. DOS (`dos`), PSP (`psp`), PlayStation 2 (`ps2`) and Nintendo DS (`nds`) are public on-demand plugins. They appear in discovery immediately. The first fork, build, guide read or media load downloads and verifies the pinned package. Use `platform({op:"resolve",platform:"dos"})` to prefetch for offline work. No separate compiler, emulator or debugger installation is needed.
 
-See the [plugin guide](packages/romdevtools/src/plugins/README.md) for operator approval, offline use and the npm package format.
+Start with `platform({op:"list",platform:"dos",slim:true})`. For a new game, list examples for that system and fork the closest match. The fork result includes arguments for `build` to play and `exportRom` to write a file. Use romdev's `input` for controls and `frame` for screenshots and video. Keep one session from build through inspection.
 
-Four **local previews** have build recipes. Each produces a private archive and a catalog entry. To try several together, combine the JSON arrays in one operator catalog. These targets are experimental and require explicit opt-in.
+```js
+const game = await examples({op:"fork", example:"dos/platformer", name:"Beacon", path:"/absolute/Beacon"})
+await build(game.build)
+await build(game.exportRom)
+```
 
-| Preview | Starter | Current scope |
+For example IDs and offline cache settings see the [plugin guide](packages/romdevtools/src/plugins/README.md). These experimental targets support a narrower range of homebrew and debugging operations than the classic consoles. Check `platform({op:"capabilities",platform})` for the selected target.
+
+| On-demand system | Starter | Current scope |
 | --- | --- | --- |
 | [DOS](plugins/dos/README.md) | Skywire, Star Ferry, Comet Run, Aurora | C and NASM, includes and binary assets, VGA, PC speaker and held keys |
 | [PSP](packages/romdevtools/scripts/psp/README.md) | Sunset Rush, Azure Ridge | Freestanding MIPS II C, fixed-address ELF, GLES presentation, input and PCM |
@@ -84,7 +90,7 @@ Four **local previews** have build recipes. Each produces a private archive and 
 
 ## Examples, sound and docs per platform
 
-All 20 retro platforms have five playable examples covering shooters, platformers, puzzles, sports and racing. Fork a game with `examples({op:'fork', example:'nes/platformer', name, path})` and build that directory with `build({output:'run', platform:'nes', path})`. Use `platform({op:'doc', platform, name:'mental_model'})` for machine-specific guidance and `name:'troubleshooting'` for common pitfalls.
+All 20 base platforms have five playable examples covering shooters, platformers, puzzles, sports and racing. Fork a game with `examples({op:'fork', example:'nes/platformer', name, path})` and build that directory with `build({output:'run', platform:'nes', path})`. Use `platform({op:'doc', platform, name:'mental_model'})` for machine-specific guidance and `name:'troubleshooting'` for common pitfalls.
 
 | Platform | Core | Compiler / SDK | Music engine |
 |---|---|---|---|
@@ -106,10 +112,14 @@ All 20 retro platforms have five playable examples covering shooters, platformer
 | PlayStation | Beetle PSX HW (GPU) | mips gcc | SPU sample playback |
 | Dreamcast | Flycast (GPU) | sh gcc | AICA PCM |
 | PICO-8 | FAKE-08 | Lua | built in |
+| DOS | DOSBox-SVN | Smaller C, NASM | PC speaker |
+| PSP | PPSSPP | MIPS C | PCM |
+| PS2 | Play! | MIPS C | SPU2 |
+| Nintendo DS | melonDS | ARM C | dual screen and touch |
 | wasmcart | wasmcart host (no emulator) | your own | 48 kHz PCM ring |
 | jsgame | rungame (no emulator) | your own | WebAudio |
 
-The 3D consoles render on the GPU through [native-gles](https://github.com/monteslu/native-gles) (headless OpenGL ES, no browser).
+N64, PlayStation, Dreamcast and PSP render on the GPU through [native-gles](https://github.com/monteslu/native-gles) (headless OpenGL ES, no browser).
 
 ## Packages
 
@@ -119,6 +129,7 @@ The package you install is `romdevtools`. It depends on `romdev-*` packages that
 |---|---|
 | Server | [`romdevtools`](./packages/romdevtools): the tool server (MCP, HTTP, Agent Skill), examples, libraries, docs. Bins: `romdevtools`, `romdevtools-cli`, `romdev-mcp` (alias). |
 | Emulator cores (15) | `romdev-core-fceumm`, `-gambatte`, `-gpgx`, `-vice`, `-handy`, `-prosystem`, `-geargrafx`, `-bluemsx`, `-gametank`, `-bsnes`, `-fake08`, `-s32core`, `-parallel-n64`, `-beetle-psx-hw`, `-flycast` |
+| On-demand plugins (4) | `romdev-plugin-dos`, `romdev-platform-psp`, `romdev-plugin-ps2`, `romdev-plugin-nds` |
 | Core runtime (2) | [`romdev-core-host`](./packages/romdev-core-host) (the libretro host, usable without the server) and [`romdev-core-runner`](./packages/romdev-core-runner) (an SDL window over it) |
 | Platform bundles (4) | `romdev-platform-snes`, `-gba`, `-atari2600`, `-sync32`: a core and compiler used by no other platform |
 | Toolchains (7) | `romdev-toolchain-cc65`, `-sdcc`, `-rgbds`, `-m68k-gcc`, `-mips-gcc` (also armips and mips-linux-gnu binutils), `-sh-gcc`, `-decomp-gcc` (KMC, EGCS and PS1 gcc for decomp projects) |

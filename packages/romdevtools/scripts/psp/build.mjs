@@ -1,7 +1,7 @@
-// This file and the matching romdev MIPS wrappers are staged together by pack.mjs.
+// romdev injects the same MIPS tools it uses for PS1 and N64.
 import { lstat, opendir, readFile } from "node:fs/promises";
 import path from "node:path";
-import { runCc1mips, runMipsAs, runMipsLd } from "./toolchains/mips-elf-gcc/gcc.js";
+
 
 const linkScript = `ENTRY(_start)
 SECTIONS {
@@ -55,7 +55,9 @@ export async function readProject(dir, { entry, exclude = [] } = {}) {
   return { sources, includes, binaryIncludes };
 }
 
-export async function build({ source, sourceName, sources, includes, binaryIncludes }) {
+export async function build({ source, sourceName, sources, includes, binaryIncludes }, { mips } = {}) {
+  if (!mips) throw Error("PSP requires a romdev host with MIPS plugin helpers");
+  const { runCc1mips, runMipsAs, runMipsLd } = mips;
   const files = source == null ? sources : { [sourceName ?? (/^\s*\.set\s+noreorder/m.test(source) ? "main.s" : "main.c")]: source };
   const objects = {};
   let log = "";

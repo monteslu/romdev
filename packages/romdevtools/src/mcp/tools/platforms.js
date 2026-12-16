@@ -94,14 +94,6 @@ const PLATFORM_QUIRKS = {
   },
 };
 
-// Documentation only. These IDs never register a core or authorize a download.
-const previews = ["dos", "psp", "ps2", "nds"];
-function requirePreviewCatalog(platform) {
-  if (!CORES[platform] && previews.includes(platform)) {
-    throw new Error(`${platform} is an opt-in preview. The server operator must approve its pinned release in ROMDEV_PLUGIN_CATALOG and restart romdev. No external compiler or emulator is needed.`);
-  }
-}
-
 function pluginDetails(record, selected) {
   const status = installationStatus(record);
   const blocked = status === "archive-unavailable" || status === "offline";
@@ -132,7 +124,6 @@ export function listPlatformsCore({ platform, slim } = {}) {
       const available = new Set(listAvailableCores());
       let ids = Object.keys(CORES);
       if (platform) {
-        requirePreviewCatalog(platform);
         if (!CORES[platform]) {
           throw new Error(`platform({op:'list'}): unknown platform '${platform}'. Known: ${ids.join(", ")}.`);
         }
@@ -170,13 +161,11 @@ export function listPlatformsCore({ platform, slim } = {}) {
       });
       // A single-platform query returns just that row (not wrapped in `platforms[]`).
       if (platform) return platforms[0];
-      const unconfiguredPreviews = previews.filter(id => !CORES[id]);
-      return unconfiguredPreviews.length ? { platforms, unconfiguredPreviews } : { platforms };
+      return { platforms };
 }
 
 /** op:'resolve' - resolved core paths + the toolchain summary for a platform. */
 export function resolvePlatformCore({ platform }) {
-      requirePreviewCatalog(platform);
       const r = resolveCore(platform);
       if (!r) throw new Error(`no core available for platform '${platform}'`);
       // Also surface the toolchain(s) - resolve used to report only the emulator

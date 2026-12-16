@@ -4,21 +4,21 @@ All notable changes to `romdevtools`. Dates are release dates.
 (Published as `romdev-mcp` through 0.11.0; renamed to `romdevtools` in 0.13.0 -
 the `romdev-mcp` bin is kept as an alias.)
 
-## Unreleased
+## 0.163.0 - 2026-12-16
 
 - NES, GBC and Genesis platformers and the optional DOS Star Ferry starter
   put goals and labels in game.h. The OpenCode benchmark checks each edit
   and tests victory, defeat and restart for the beacon task.
 - Plugin discovery shows configured starters, build and export calls and
-  the setup needed for unavailable operator previews.
+  offline cache status for every on-demand platform.
 
 - Small-context clients can opt into a shorter MCP listing per connection.
   The benchmark now rebuilds, compares gameplay with idle input and gives
   OpenCode one recovery turn with diagnostics. Build runs accept play steps.
 - Cartwheel keyboard replays can start at tick one. Per-frame assertions report
   expected and actual values. WASI workers deliver results before exit.
-- Approved plugin previews add DOS keyboard chords, sound and debugging,
-  PSP racing and flight upgrades, PS2 stereo cues and DS shield repairs.
+- Public on-demand plugin packages add DOS keyboard chords, sound and debugging,
+  PSP racing and paddle game upgrades, PS2 stereo cues and DS shield repairs.
   Platform discovery reports whether a plugin can be installed offline.
 
 - WASM cart replays now support compact debug snapshots, per-frame assertions,
@@ -27,9 +27,9 @@ the `romdev-mcp` bin is kept as an alias.)
 - Coding agents can request shorter guide sections, review movement in a region,
   and use built-in sprites, musical cues and sample instruments. The benchmark
   CLI records tool use and distinguishes building a starter from editing it.
-- The operator-installed previews support nested DOS entries, multi-file PSP,
-  PS2 and DS projects, and a custom DS ARM7 program. Preview packages require
-  their own approved catalog. They are excluded from public npm release.
+- The four plugins install automatically from the public npm registry on first
+  use. They support nested DOS entries, multi-file PSP, PS2 and DS projects,
+  and a custom DS ARM7 program. No operator catalog is required.
 - CI propagates failing test exits, checks independent groups in parallel,
   and distinguishes missing GPU and private toolchain coverage.
 

@@ -1,0 +1,13 @@
+romdev-platform-psp 0.1.0
+
+PPSSPP (https://github.com/hrydgard/ppsspp) copyright 2012 onwards PPSSPP
+Project. GPL-2.0-or-later. See LICENSE.TXT for GPL and PSPSDK notices.
+The core uses PPSSPP revision 26c20c16135f63907f4ce7b4784520f334aca53f.
+romdev modifications as of December 2026 include Emscripten portability,
+a thread proxy, interpreter and memory fixes and GLES presentation changes.
+Corresponding sources and third-party notices are in source/ppsspp.tar.gz.
+The source build script applies the accompanying overlays and edits.
+See README.md for rebuild instructions. LICENSE.emscripten covers the
+Emscripten runtime. The romdev wrappers and original examples are MIT
+(LICENSE.romdev). romdevtools provides the MIPS compiler separately.
+No Sony firmware, font files or prebuilt user games are supplied.

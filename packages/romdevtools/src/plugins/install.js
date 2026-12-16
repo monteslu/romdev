@@ -174,5 +174,6 @@ export async function pluginBuilder(platform) {
   const mod = await import(pathToFileURL(path.join(dir, "build.mjs")).href);
   if (typeof mod.build !== "function") throw new Error(`${platform} plugin must export build(args)`);
   const { makeArmGccTools } = await import("../toolchains/arm-none-eabi-gcc/gcc.js");
-  return { ...mod, build: args => mod.build(args, { makeArmGccTools }) };
+  const mips = await import("../toolchains/mips-elf-gcc/gcc.js");
+  return { ...mod, build: args => mod.build(args, { makeArmGccTools, mips }) };
 }

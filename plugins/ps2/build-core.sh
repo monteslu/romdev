@@ -20,9 +20,11 @@ fetch Play/deps/Dependencies/ghc_filesystem gulrak/filesystem 2a8b380f8d4e77b389
 fetch Play/deps/Dependencies/xxHash Cyan4973/xxHash e626a72bc2321cd320e953a0ccf1584cad60f363
 fetch Play/deps/Dependencies/zlib madler/zlib 5a82f71ed1dfc0bec044d9702463dbdf84ea3b71
 fetch Play/deps/Dependencies/zstd facebook/zstd f8745da6ff1ad1e7bab384bd1f9d742439278e99
+cp "$here/InverseDct.cpp" Play/deps/Framework/src/idct/IEEE1180.cpp
 node "$here/prepare.mjs" Play
 cp "$here/Bridge.cpp" "$here/SoftwareGs.h" "$here/SpuMailbox.h" Play/Source/ui_js/
 export EMCC_CORES=${EMCC_CORES:-2}
+embuilder build zlib bzip2
 emcmake cmake -S Play -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
   -DCMAKE_CXX_FLAGS_RELEASE="-O1 -DNDEBUG" -DCMAKE_C_FLAGS_RELEASE="-O1 -DNDEBUG" \
   -DWITH_SYSTEM_ZLIB=ON -DBUILD_TESTS=OFF -DUSE_QT=OFF -DBUILD_PSFPLAYER=OFF

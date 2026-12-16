@@ -1,7 +1,7 @@
-// Prepare a private offline npm-format archive and its operator catalog.
+// Build the npm release and its offline verification catalog.
 import { cp, stat, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createHash } from "node:crypto";
-import { fileURLToPath } from "node:url";
+import { execFileSync } from "node:child_process";
 import path from "node:path";
 import { c } from "tar";
 
@@ -9,10 +9,9 @@ if (process.argv.length !== 4) throw new Error("usage: node pack.mjs CORE_OUTPUT
 const core = path.resolve(process.argv[2]);
 const out = path.resolve(process.argv[3]);
 const here = import.meta.dirname;
-const tools = path.resolve(here, "../../src/toolchains");
-const mips = path.join(path.dirname(fileURLToPath(import.meta.resolve("romdev-toolchain-mips-gcc"))), "wasm");
+const checkout = path.resolve(process.env.ROMDEV_BUILD_DIR ?? path.join(here,"../../build"),"ppsspp");
 const name = "romdev-platform-psp";
-const version = "0.0.1-preview.5";
+const version = "0.1.0";
 const archive = path.join(out, name + "-" + version + ".tgz");
 // The unpacked preview keeps its core under wasm/. This also lets an
 // operator update the examples without rebuilding PPSSPP.
@@ -29,20 +28,21 @@ const copy = (src, dest) => cp(src, path.join(pkg, dest), { recursive:true });
 try {
   await mkdir(pkg);
   await writeFile(path.join(pkg, "package.json"), JSON.stringify({
-    name, version, type:"module", private:true, romdev:{ api:1, platform:"psp" },
+    name, version, type:"module", license:"GPL-2.0-or-later",
+    description:"PSP homebrew for romdev with a PPSSPP WASM core and two C starters",
+    repository:{type:"git",url:"git+https://github.com/monteslu/romdev.git",directory:"packages/romdevtools/scripts/psp"}, romdev:{ api:1, platform:"psp" },
   }));
   for (const ext of ["js", "wasm"]) {
     const file = "ppsspp_libretro." + ext;
     await copy(path.join(coreDir, file), "wasm/" + file);
   }
-  await copy(path.join(core, "assets/PPSSPP"), "assets/PPSSPP");
-  for (const file of ["common/gcc-toolchain.js", "common/io.js", "common/wasm-tool.js", "_worker", "mips-elf-gcc/gcc.js"]) {
-    await copy(path.join(tools, file), "toolchains/" + file);
-  }
-  for (const tool of ["as","ld","cc1"]) for (const ext of ["mjs","wasm"]) {
-    const file = (tool === "cc1" ? "" : "mips-elf-") + tool + "." + ext;
-    await copy(path.join(mips, file), "toolchains/mips-elf-gcc/wasm/" + file);
-  }
+  await copy(path.join(core, "assets/PPSSPP/compat.ini"), "assets/PPSSPP/compat.ini");
+  await copy(path.join(here, "../../../../LICENSE"), "LICENSE.romdev");
+  for (const file of ["NOTICE", "LICENSE.emscripten"]) await copy(path.join(here,file),file);
+  await copy(path.join(here, "../build-ppsspp.sh"), "source/build-ppsspp.sh");
+  await copy(path.join(here, "../patches/ppsspp"), "source/patches/ppsspp");
+  await copy(path.join(checkout,"LICENSE.TXT"),"LICENSE.TXT");
+  execFileSync("bash",[path.join(here,"source.sh"), checkout, path.join(pkg,"source/ppsspp.tar.gz")],{stdio:"inherit"});
   await copy(path.join(here, "README.md"), "README.md");
   await copy(path.join(here, "build.mjs"), "build.mjs");
   await copy(path.join(here, "imports.s"), "imports.s");
@@ -59,7 +59,7 @@ try {
     extension:".elf", language:"c", toolchain:"psp-allegrex",
     templates:{ racing:{ main:"ridge.c", describe:"Azure Ridge, textured PSP GE racing with clean-pass boost refills and time trials" }, default:{ main:"sunset.c", describe:"Sunset Rush, a neon brick breaker with paddle spin, energy wings and combos" } },
   }];
-  const file = path.join(out, "psp-catalog.json");
+  const file = path.join(out, "catalog.json");
   await writeFile(file, JSON.stringify(catalog, null, 2) + "\n");
   console.log(file);
 } finally {

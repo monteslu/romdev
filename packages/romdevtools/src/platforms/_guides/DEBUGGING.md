@@ -6,6 +6,7 @@ How to find out what a running game is doing without guessing from screenshots: 
 
 - 15 classic platforms: NES, SNES, Game Boy, Game Boy Color, GBA, Genesis, SMS, Game Gear, Atari 2600, Atari 7800, Lynx, C64, PC Engine, MSX, GameTank.
 - sync32 (an open RP2350-based console; a native ARM cart, no PPU).
+- On-demand DOS, PSP, PS2 and Nintendo DS plugins support gameplay checks through input and frame. Check capabilities before CPU or breakpoint work. DOS also exposes x86 registers.
 - 3D consoles: N64, PlayStation, Dreamcast.
 - PICO-8 (FAKE-08, a Lua VM) and the native runtimes wasmcart and jsgame.
 
@@ -13,7 +14,7 @@ How to find out what a running game is doing without guessing from screenshots: 
 
 ## Coverage by tool
 
-- `cpu({op:'read'})`: 17 of the 19 platforms (MSX and PC Engine have no decoder yet). On ARM interpreters (sync32) there is no `execPc`; r15 is already the next instruction. GBA reports a pipeline-adjusted `execPc`. Core clocks appear under `coreInternal`.
+- `cpu({op:'read'})`: 17 of the original 19 hardware targets (MSX and PC Engine have no decoder yet). On ARM interpreters (sync32) there is no `execPc`; r15 is already the next instruction. GBA reports a pipeline-adjusted `execPc`. Core clocks appear under `coreInternal`.
 - `breakpoint({on:'write'|'read'|'pc'})`, `frame({op:'stepInstruction'|'stepInstructions'})`, `cpu({op:'setReg'|'call'|'decompress'})`, `watch({on:'range'|'pc'|'mem'})`: all 15 classic platforms; `breakpoint`, single-step and coverage also run on N64 (cached-interpreter CPU).
 - `watch({on:'copy'})` (every write into a VRAM window with the executing PC): the 15 classic platforms. `watch({on:'dma'})` (which ROM offset a VRAM graphic was DMA'd from): Genesis only.
 - `disasm({target:'bytes'|'rom'|'references'})` and the Rizin/Ghidra targets (`cfg`, `xrefs`, `functions`, `decompile`, `resolveJumptable`): 18 platforms (all but sync32), including the 3D consoles' MIPS and SH-4. `disasm({target:'project'})` byte-exact reassembly and `build({output:'reassemble'})`: the 15 classic platforms.
