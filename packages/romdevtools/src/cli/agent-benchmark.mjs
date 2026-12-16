@@ -1,0 +1,123 @@
+#!/usr/bin/env node
+// Compare OpenCode JSONL runs without making assumptions about an emulator's
+// frame rate or asking the model to grade itself. No provider is contacted by
+// plan, report or compare. The runner uses an already configured OpenCode.
+import { createHash } from "node:crypto";
+import { closeSync, mkdirSync, openSync, readFileSync, writeFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { resolve, join } from "node:path";
+import { pathToFileURL } from "node:url";
+
+const prompts = {
+  rescue:"where I fly a rescue helicopter, dodge lightning and pick up stranded hikers.",
+  orchard:"where I catch falling pears, avoid rocks and restart after losing three lives.",
+  beacon:"where I jump between platforms, collect five lights and return to the starting point.",
+};
+const systems = {nes:"NES",gbc:"Game Boy Color",genesis:"Genesis",snes:"SNES",gba:"Game Boy Advance",dos:"DOS",pico8:"PICO-8"};
+const hash = text=>createHash("sha256").update(text).digest("hex");
+export function plan(system,task) {
+  if (!Object.hasOwn(systems,system) || !Object.hasOwn(prompts,task)) throw Error("Unknown system or task. Use list.");
+  const language=system==="pico8"?"":" in C";
+  const prompt = "Make me a fun little "+systems[system]+" game"+language+" "+prompts[task];
+  return {system,task,prompt,promptHash:hash(prompt)};
+}
+
+export function score(trace,system) {
+  const stats={steps:0,peakContext:0,generated:0,toolCalls:0,errors:0,forked:false,edits:0,
+    builds:0,ran:false,reviewed:0,failedChecks:0,latestEditBuilt:false,latestEditRun:false,latestEditChecked:false};
+  let first,last;
+  for(const line of trace.split("\n")) {
+    if(!line.trim()) continue;
+    const {type,part,timestamp}=JSON.parse(line);
+    if(Number.isFinite(timestamp)){first??=timestamp;last=timestamp;}
+    if(type==="error") stats.errors++;
+    if(type==="step_finish"){
+      stats.steps++;
+      stats.peakContext=Math.max(stats.peakContext,part.tokens?.total??0);
+      stats.generated+=part.tokens?.output??0;
+      stats.finish=part.reason;
+    }
+    if(type!=="tool_use") continue;
+    stats.toolCalls++;
+    const {tool,state}=part, args=state.input??{};
+    let result;
+    try{result=JSON.parse(state.output);}catch{ /* editor messages are plain text */ }
+    if(state.status!=="completed" || result?.ok===false || result?.error){stats.errors++;continue;}
+    if(tool==="romdev_examples" && args.op==="fork") stats.forked=true;
+    if(["write","edit","apply_patch","multiedit"].includes(tool) || (tool==="romdev_examples" && args.op==="fork")){
+      if(tool!=="romdev_examples") stats.edits++;
+      stats.latestEditBuilt=stats.latestEditRun=stats.latestEditChecked=false;
+    }
+    if(tool==="romdev_build" && result?.ok===true && (result.platform??args.platform)===system){
+      stats.builds++;
+      stats.latestEditChecked=stats.latestEditRun=false;
+      stats.latestEditBuilt=stats.edits>0;
+      if(args.output==="run"){
+        stats.ran=true;
+        stats.latestEditRun=stats.edits>0;
+        stats.latestEditChecked=false;
+      }
+    }
+    if(tool==="romdev_loadMedia") stats.latestEditRun=stats.latestEditChecked=false;
+    if(tool==="romdev_input" && args.op==="sequence" && result?.review){
+      stats.reviewed++;
+      stats.failedChecks+=result.review.failures?.length??0;
+      stats.latestEditChecked=stats.latestEditRun && result.review.passed===true;
+    }
+  }
+  if(first!=null) stats.elapsedSeconds=(last-first)/1000;
+  return stats;
+}
+
+function report(dir){
+  const read=file=>readFileSync(join(dir,file),"utf8");
+  const meta=JSON.parse(read("benchmark.json"));
+  const spec=plan(meta.system,meta.task);
+  if(meta.promptHash!==spec.promptHash || hash(read("prompt").trim())!==spec.promptHash) throw Error("Prompt differs from benchmark.");
+  return {...meta,...score(read("trace.jsonl"),meta.system)};
+}
+function main([op,...args]){
+  if(op==="list") return {systems:Object.keys(systems),tasks:Object.keys(prompts)};
+  if(op==="plan") return plan(...args);
+  if(op==="score") {
+    const [system,trace]=args;
+    if(!Object.hasOwn(systems,system)) throw Error("Specify system and trace.jsonl");
+    return score(readFileSync(trace,"utf8"),system);
+  }
+  if(op==="compare" && args.length){
+    const rows=args.map(report);
+    if(new Set(rows.map(r=>r.task)).size!==1) throw Error("Compare the same task across runs.");
+    return rows;
+  }
+  if(op!=="run" || args.length!==4) throw Error("Use list, plan SYSTEM TASK, run SYSTEM TASK MODEL NEW_DIR, score SYSTEM TRACE, or compare DIR...");
+  const [system,task,model,folder]=args;
+  const spec=plan(system,task);
+  if(!/^[\w.-]+\/[\w./:-]+$/.test(model)) throw Error("Use provider/model");
+  const dir=resolve(folder), game=join(dir,"game");
+  mkdirSync(dir,{mode:0o700});
+  mkdirSync(game);
+  const save=(name,data)=>writeFileSync(join(dir,name),data);
+  save("prompt",spec.prompt);
+  const permission={"*":"deny",read:"allow",edit:"allow",external_directory:"deny"};
+  for(const tool of ["catalog","platform","examples","build","frame","input","loadMedia","encodeArt","encodeAudio","memory","cpu"])
+    permission["romdev_"+tool]="allow";
+  const config={share:"disabled",autoupdate:false,permission,agent:{build:{steps:14}},
+    mcp:{romdev:{type:"remote",url:"http://127.0.0.1:7331/mcp",enabled:true}}};
+  save("opencode.json",JSON.stringify(config,null,2));
+  const meta={...spec,model,configHash:hash(JSON.stringify(config)),started:new Date().toISOString(),version:JSON.parse(readFileSync(new URL("../../package.json",import.meta.url))).version};
+  save("benchmark.json",JSON.stringify(meta,null,2));
+  const out=openSync(join(dir,"trace.jsonl"),"wx"), err=openSync(join(dir,"stderr.log"),"wx");
+  let child;
+  try {
+    child=spawnSync("opencode",["run","--dir",game,"--format","json","-m",model,spec.prompt],
+      {cwd:game,stdio:["ignore",out,err],timeout:1500000,env:{...process.env,PWD:game,OPENCODE_CONFIG:join(dir,"opencode.json"),OPENCODE_DISABLE_AUTOUPDATE:"true"}});
+  } finally {closeSync(out);closeSync(err);}
+  save("benchmark.json",JSON.stringify({...meta,exitCode:child.status,signal:child.signal},null,2));
+  if(child.error) throw child.error;
+  if(child.status!==0) process.exitCode=1;
+  return report(dir);
+}
+if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href){
+  try{console.log(JSON.stringify(main(process.argv.slice(2)),null,2));}
+  catch(e){console.error(e.message);process.exitCode=1;}
+}

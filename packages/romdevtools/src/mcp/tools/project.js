@@ -3531,11 +3531,20 @@ export function registerProjectTools(server, z) {
           const { fileURLToPath } = await import("node:url");
           const baseDir = path.dirname(fileURLToPath(import.meta.url));
           const plugin = pluginFor(platform);
-          const exDir = plugin ? path.join(await ensureInstalled(plugin), "examples") : path.resolve(baseDir, "..", "..", "..", "examples");
+          const pkg = plugin && await ensureInstalled(plugin);
+          const exDir = pkg ? path.join(pkg, "examples") : path.resolve(baseDir, "..", "..", "..", "examples");
           // Default file = the template's `main` source (relative to
           // examples/<platform>/). An explicit `file` resolves the same way.
           const rel = args.file ?? tmpl.main;
           if (!rel) throw new Error(`examples({op:'show'}): example '${platform}/${template}' has no default source - pass the file arg.`);
+          // Only resolve exact catalog destinations. Never join a caller-supplied
+          // file path to the plugin runtime directory.
+          const header = pkg && args.file && /\.(h|inc)$/i.test(rel) &&
+            tmpl.runtime?.find(item => item.dst === rel);
+          if (header) {
+            const source = await fs.readFile(path.join(pkg, "src", "platforms", platform, header.src), "utf8");
+            return jsonContent({ example: `${platform}/${template}`, file:rel, source });
+          }
           const fp = path.resolve(exDir, platform, rel);
           if (!fp.startsWith(path.join(exDir, platform) + path.sep)) throw new Error("examples({op:'show'}): file path escapes the examples directory.");
           let text;
@@ -3559,7 +3568,9 @@ export function registerProjectTools(server, z) {
               note: "The block header states its DEPENDENCIES (interrupt hooks, memory regions, register modes) - satisfy those in your game before transplanting the code.",
             });
           }
-          return jsonContent({ example: `${platform}/${template}`, file: rel, source: text });
+          const headers = plugin && tmpl.runtime?.map(f => f.dst).filter(f => /\.(h|inc)$/i.test(f));
+          return jsonContent({ example: `${platform}/${template}`, file: rel, source: text,
+            ...(headers?.length ? { headers, hint:"Fork this example to include these headers. Use op=show with file to read one." } : {}) });
         }
         case "snippets":
           return await starterSnippetsCore({ ...args, name: args.snippetName });

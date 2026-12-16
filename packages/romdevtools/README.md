@@ -8,6 +8,48 @@ npx romdevtools
 
 The server listens on `http://127.0.0.1:7331` (`PORT` and `HOST` override it). Node 24 or newer. `ROMDEV_GPU=<PCI address>` (or one line in `$XDG_CONFIG_HOME/romdev/gpu`) keeps every GPU library on one GPU on a machine with two; `ROMDEV_HOST_WORKERS=0` runs every session's host in the server process instead of a process per session.
 
+## Short coding sessions
+
+Read a guide with `platform({op:"doc",platform:"gbc",name:"mental_model",slim:true})`. Use a heading's `offset` and a character `limit` to read a section, or continue with `nextOffset`. Omit these options for the entire guide.
+
+Once the game is on screen, use a distinctive pixel on the player as the tracking point. This example assumes the player starts at (64,96).
+
+```js
+input({
+  op:"sequence",
+  steps:[
+    {frames:28,input:{ports:[{right:true}]}},
+    {frames:56,input:{ports:[{left:true}]}},
+    {frames:1,input:{ports:[{}]}}
+  ],
+  review:{track:{x:64,y:96},expect:["right","left","any"],inline:true}
+})
+```
+
+Review samples the initial screen and each step endpoint. The optional PNG sheet follows that order across each row. Use `path` inside `review` for a file or omit both image options for numbers alone. Each check compares against the preceding sample. Directions use the center of all pixels matching the initial RGB value, or a supplied `track:"#29aeff"`. A missing color fails a direction check. Use `region:{x,y,w,h}` to exclude the HUD and unrelated sprites. Scrolling or reused colors can move that center even with broken controls. Confirm the outcome with a separate state or score check. Other expectations are `changed`, `unchanged`, `nonflat` and `any`. Failure indices start at one. Use up to 11 steps and 3,600 total frames. As with any input sequence, release held buttons explicitly.
+
+For original assets use `encodeArt({stage:"pixel",intent:"homebrew",preset:"gem",outputPath:"/absolute/gem.png"})`. Replace `preset` with `pixels:[[".1.","121",".1."]]` for your own frames. A dot selects palette entry zero, transparent by default. Use hex digits for up to 16 colors and an array of `#RRGGBB` or `#RRGGBBAA` strings for `colors`. Each frame can be up to 128 by 128 pixels, with up to 32 frames in one horizontal strip. Pass the PNG to stage `tiles` for hardware-specific output. Try `encodeAudio({target:"gbc",preset:"glide"})` for music or `pickup` and `setback` for cues. Presets support gb, gbc, sms, gg, spc, c64, lynx, atari7800 and sync32.
+
+The animated sprite presets are `scout`, `frog`, `moth`, `slime`, `pear`, `beacon`, `spring`, `ripple`, `gem` and `comet`. Music includes `glide`, `dusk` and `race`. Short cues include `jump`, `spring`, `pickup`, `setback`, `unlock` and `win`.
+
+Generate pitched and percussion samples with `encodeAudio({target:"brr",instrument:"bell",hz:660,durationMs:420,outputPath:"/absolute/bell.brr"})`. Choose bell, pluck, reed, kick, snare or hat. Use brr for SNES, xgm2pcm for Genesis or sync32pcm for sync32. The hat uses filtered noise and ignores pitch. These are one-shot samples. A game still needs to trigger them with its driver.
+
+### Compare coding agents
+
+From the romdevtools package directory, `node src/cli/agent-benchmark.mjs list` shows the seven systems and three tasks. The following example uses an already configured local OpenCode provider with a running romdev on port 7331.
+
+```sh
+node src/cli/agent-benchmark.mjs plan gbc orchard
+node src/cli/agent-benchmark.mjs run gbc orchard here/local-coder /tmp/gbc-trial-1
+node src/cli/agent-benchmark.mjs run nes orchard here/local-coder /tmp/nes-trial-1
+node src/cli/agent-benchmark.mjs compare /tmp/gbc-trial-1 /tmp/nes-trial-1
+node src/cli/agent-benchmark.mjs score gbc /tmp/gbc-trial-1/trace.jsonl
+```
+
+Only `run` invokes OpenCode. Each trial needs a fresh directory. It stores the exact prompt, model ID, configuration, project and trace. Use the same task and vary the model ID or system. Keep the context window, model settings, server version and hardware fixed for comparisons. Run one trial at a time under your machine's resource limits. The 14-step budget and 25-minute timeout bound the agent run. The runner leaves the model and shared romdev services under your control.
+
+The report measures observed tool outcomes. A successful build followed by another edit loses credit for final verification. A passed review is evidence for the requested pixel checks only. Inspect playability, audio and visual quality separately. Time spans the first to last trace event. Token counts come from OpenCode step reports.
+
 ## What you get
 
 38 tools, each a verb with an operation axis (`memory({op:'search'})`, `disasm({target:'cfg'})`, `build({output:'run'})`):

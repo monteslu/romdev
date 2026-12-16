@@ -36,6 +36,7 @@ test("approved platform packages install lazily and work on the original tool su
   `);
   await file("src/platforms/tiny8/MENTAL_MODEL.md", "Example system guide");
   await file("src/platforms/tiny8/lib/data.dat", Buffer.from([255,0,129]));
+  await file("src/platforms/tiny8/lib/pixel.h", "void pixel(void);");
   await file("examples/tiny8/start.p8", cart);
   const archive = path.join(root, "tiny.tgz");
   await c({ cwd:root, file:archive, gzip:true }, ["package"]);
@@ -44,7 +45,7 @@ test("approved platform packages install lazily and work on the original tool su
     integrity:digest(await readFile(archive)), displayName:"Tiny Eight", coreName:"fake08",
     systemDir:"assets", coreOptions:{tiny8_test:"enabled"},
     language:"lua", toolchain:"tiny-pack", extension:".p8",
-    templates:{ default:{ main:"start.p8", describe:"Paint the screen red", runtime:[{src:"lib/data.dat",dst:"assets/data.dat"}] } } };
+    templates:{ default:{ main:"start.p8", describe:"Paint the screen red", runtime:[{src:"lib/data.dat",dst:"assets/data.dat"},{src:"lib/pixel.h",dst:"include/pixel.h"}] } } };
   const catalog = path.join(root, "allowed.json");
   const home = path.join(root, "cache");
   process.env.ROMDEV_PLUGIN_CATALOG = catalog;
@@ -84,6 +85,11 @@ test("approved platform packages install lazily and work on the original tool su
     assert.equal((await call("platform",{op:"capabilities", platform})).ops.run,true);
     assert.equal((await call("examples",{op:"list",platform})).fork.example, "tiny8/default");
     assert.equal((await call("catalog",{op:"search",platform,query:"compile"})).matches[0].example.platform, platform);
+    const lookup = await call("catalog",{op:"search",query:"pixel.h header video fill sound source file"});
+    assert.deepEqual(lookup.matches[0].example,{op:"show",example:"tiny8/default",file:"include/pixel.h"});
+    assert.equal(lookup.matches[0].tool,"examples");
+    const other = await call("catalog",{op:"search",platform:"nes",query:"pixel.h header"});
+    assert.ok(!other.matches.some(match => match.example?.file === "include/pixel.h"));
     assert.equal(existsSync(home), false);
     await assert.rejects(ensureInstalled(fallbackFor("pico8")), /OFFLINE/);
     await assert.rejects(call("build",{output:"run",platform:"unlisted",source:cart}),/no core/);
@@ -121,7 +127,11 @@ test("approved platform packages install lazily and work on the original tool su
     assert.equal(resolved.coreOptions.tiny8_test, "enabled");
     await rm(archive);
     assert.equal((await call("platform",{op:"doc",platform,name:"mental_model"})).contents,"Example system guide");
-    assert.equal((await call("examples",{op:"show",example:"tiny8/default"})).source,cart);
+    const shown = await call("examples",{op:"show",example:"tiny8/default"});
+    assert.equal(shown.source,cart);
+    assert.deepEqual(shown.headers,["include/pixel.h"]);
+    assert.equal((await call("examples",lookup.matches[0].example)).source,"void pixel(void);");
+    await assert.rejects(call("examples",{op:"show",example:"tiny8/default",file:"lib/pixel.h"}), /can.t read/);
     await assert.rejects(call("examples",{op:"show",example:"tiny8/default",file:"../../package.json"}), /escapes/);
     const project = path.join(root, "project");
     await call("examples",{op:"fork", example:"tiny8/default",name:"Red",path:project});

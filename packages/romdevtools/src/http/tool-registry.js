@@ -232,6 +232,12 @@ async function runToolInner(tool, args, sessionKey, extra = {}) {
       emit({ ok: true, result: summarizeForLog(parsed), ...(images.length ? { images } : {}) });
       const flood = floodWarning(sessionKey, tool.name);
       if (flood && parsed && typeof parsed === "object" && !Array.isArray(parsed)) parsed.floodWarning = flood;
+      // These opt-in previews return both JSON and one inline MCP image.
+      // REST normally only returns the first text block. Keep the image out of logs.
+      if ((tool.name === "input" && a.review?.inline) || (tool.name === "encodeArt" && a.stage === "pixel" && a.inline)) {
+        const image = r.content.find(c => c.type === "image");
+        if (image) parsed.preview = image;
+      }
       return { ok: true, result: parsed };
     }
     // image / multi-part content: hand back the raw content array.
