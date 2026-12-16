@@ -67,7 +67,7 @@ test("two plugins install one verified shared artifact, repair it and reuse it o
   assert.equal(await readFile(join(dir,"wasm/tool"),"utf8"),"verified");
 });
 
-test("Dreamcast uses catalog pins for both payloads and remains discoverable offline",async()=>{
+test("Dreamcast and Saturn share one compiler pin and remain discoverable offline",async()=>{
   const manifest=JSON.parse(await readFile(new URL("../package.json",import.meta.url)));
   const {listPlatformsCore}=await import("../src/mcp/tools/platforms.js");
   const dc=listPlatformsCore({platform:"dreamcast",slim:true});
@@ -76,7 +76,11 @@ test("Dreamcast uses catalog pins for both payloads and remains discoverable off
   assert.ok(dc.toolchains.some(t=>t.id==="sh-elf-gcc" && t.tier==="plugin"));
   assert.equal(dc.plugin.package,"romdev-core-flycast");
   assert.equal(dc.plugin.dependencies[0].package,"romdev-toolchain-sh-gcc");
-  for(const name of [dc.plugin.package,dc.plugin.dependencies[0].package]) {
+  const saturn=listPlatformsCore({platform:"saturn",slim:true});
+  assert.equal(saturn.plugin.status,"offline");
+  assert.equal(saturn.plugin.package,"romdev-plugin-saturn");
+  assert.deepEqual(saturn.plugin.dependencies,dc.plugin.dependencies);
+  for(const name of [dc.plugin.package,saturn.plugin.package,dc.plugin.dependencies[0].package]) {
     assert.ok(!(name in manifest.dependencies));
   }
 });

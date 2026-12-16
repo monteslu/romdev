@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { disc } from "./build.mjs";
+import { build, disc } from "./build.mjs";
 
 test("Saturn IP and ISO root agree on the executable loaded by HLE", () => {
-  const program = Buffer.alloc(32123, 0x5a);
+  const program = Buffer.alloc(65537, 0x5a);
   program.writeUInt32BE(0x01234567, 0);
   program.writeUInt32BE(0x89abcdef, program.length - 4);
   const iso = disc(program);
@@ -34,4 +34,27 @@ test("Saturn IP and ISO root agree on the executable loaded by HLE", () => {
 test("Saturn disc rejects absent payloads and programs that would overwrite the stack", () => {
   assert.throws(()=>disc(Buffer.alloc(0)),/program size/);
   assert.throws(()=>disc(Buffer.alloc(0xec001)),/program size/);
+});
+
+test("Saturn retries a SuperH compiler trap once and preserves ordinary diagnostics", async () => {
+  for (const [diagnostic, expected] of [
+    ["Abort in WASM: null function or function signature mismatch", 2],
+    ["source.c:1: error: missing semicolon", 1],
+  ]) {
+    const attempts = [];
+    const result = await build({source:"int main(void) {}"}, {makeShGccTools:()=>({
+      runAs: async () => ({object:Buffer.from([1])}),
+      runCc1: async input => {
+        attempts.push(input);
+        return {exitCode:1, log:diagnostic};
+      },
+    })});
+    assert.equal(result.ok,false);
+    assert.ok(result.log.includes(diagnostic));
+    assert.equal(attempts.length,expected);
+    if (expected===2) {
+      assert.equal(attempts[1].source, attempts[0].source);
+      assert.deepEqual(attempts[1].options, [...attempts[0].options,"-fno-ident"]);
+    }
+  }
 });

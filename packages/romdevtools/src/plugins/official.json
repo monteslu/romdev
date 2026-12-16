@@ -392,5 +392,81 @@
         ]
       }
     }
+  },
+  {
+    "platform": "saturn",
+    "displayName": "Sega Saturn (Yabause)",
+    "cpuState": "saturn-sh2",
+    "api": 1,
+    "coreName": "yabause",
+    "pkg": "romdev-plugin-saturn",
+    "version": "0.1.0",
+    "integrity": "sha512-+Bdu3Pss2Y1dpOCJ4HSRRgIGcsLgdC0cyXa3I7KrHe86PUQAP8x7pCoKY6z0LzynSCjhzu/cfevdIo8u/Ivo5g==",
+    "extension": ".iso",
+    "language": "c",
+    "toolchain": "sh2-gcc",
+    "requires": [
+      "romdev-toolchain-sh-gcc"
+    ],
+    "coreOptions": {
+      "yabause_force_hle_bios": "enabled",
+      "yabause_frameskip": "disabled"
+    },
+    "templates": {
+      "default": {
+        "main": "main.c",
+        "describe": "Neon Pass • dodge red crystals and catch twelve gold gems on the skyway."
+      },
+      "platformer": {
+        "main": "platformer.c",
+        "describe": "Cloud Reef • jump between islands to collect five stars.",
+        "runtime": [
+          {
+            "src": "lib/arcade.h",
+            "dst": "arcade.h"
+          }
+        ]
+      },
+      "shmup": {
+        "main": "shmup.c",
+        "describe": "Aurora Wing • steer through incoming fire and destroy fifteen foes.",
+        "runtime": [
+          {
+            "src": "lib/arcade.h",
+            "dst": "arcade.h"
+          }
+        ]
+      },
+      "racing": {
+        "main": "racing.c",
+        "describe": "Sunline GP • steer and accelerate to beat the clock.",
+        "runtime": [
+          {
+            "src": "lib/arcade.h",
+            "dst": "arcade.h"
+          }
+        ]
+      },
+      "puzzle": {
+        "main": "puzzle.c",
+        "describe": "Prism Bloom • flip crosses of lights to solve three boards.",
+        "runtime": [
+          {
+            "src": "lib/arcade.h",
+            "dst": "arcade.h"
+          }
+        ]
+      },
+      "sports": {
+        "main": "sports.c",
+        "describe": "Polar Cup • time power shots and score five goals.",
+        "runtime": [
+          {
+            "src": "lib/arcade.h",
+            "dst": "arcade.h"
+          }
+        ]
+      }
+    }
   }
 ]

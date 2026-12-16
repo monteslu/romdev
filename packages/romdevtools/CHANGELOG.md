@@ -4,6 +4,11 @@ All notable changes to `romdevtools`. Dates are release dates.
 (Published as `romdev-mcp` through 0.11.0; renamed to `romdevtools` in 0.13.0 -
 the `romdev-mcp` bin is kept as an alias.)
 
+## 0.166.0 - 2026-12-16
+
+- Sega Saturn joins the official catalog with six playable C games. Fork `saturn/default` for Neon Pass or choose platformer, shmup, racing, puzzle or sports. All 25 game platforms now cover the five genres.
+- Saturn builds single-track ISO images with the same SuperH compiler package as Dreamcast. Yabause runs them with software rendering and built-in BIOS emulation. Inspect HighWram and both SH-2 register sets through romdev. Physical hardware boot remains unverified.
+
 ## 0.165.0 - 2026-12-16
 
 - Dreamcast downloads SuperH GCC on first build and Flycast on first run. Use `platform({op:"resolve",platform:"dreamcast"})` to cache both before going offline. Starters and guides remain available locally.

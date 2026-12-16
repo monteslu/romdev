@@ -80,10 +80,11 @@ test("approved platform packages install lazily and work on the original tool su
   const pool = createHostRunnerPool();
   try {
     assert.match(await liveSkillDoc(), /tiny8=Tiny Eight/);
+    assert.match(await liveSkillDoc(), /saturn=Sega Saturn/);
     const status = () => call("platform", {op:"list", platform, slim:true});
     assert.equal((await status()).plugin.installed, false);
     const all = await call("platform",{ op:"list", slim:true });
-    for (const id of ["dos","psp","ps2","nds"]) {
+    for (const id of ["dos","psp","ps2","nds","saturn"]) {
       const entry=all.platforms.find(p=>p.platform===id);
       assert.equal(entry.plugin.source,"official",id);
       assert.equal(entry.plugin.status,"offline",id);

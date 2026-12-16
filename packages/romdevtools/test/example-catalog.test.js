@@ -11,7 +11,7 @@ import { getInputLayoutCore } from "../src/mcp/tools/input-layout.js";
 import { starterArchives } from "./helpers/starter-archives.js";
 
 const platforms = [
-  "dos", "psp", "ps2", "nds",
+  "dos", "psp", "ps2", "nds", "saturn",
   "atari2600", "atari7800", "c64", "dreamcast", "gametank", "gb", "gba",
   "gbc", "genesis", "gg", "lynx", "msx", "n64", "nes", "pce", "pico8",
   "ps1", "sms", "snes", "sync32",
@@ -60,7 +60,7 @@ test("five games per machine and every listed example forks with its guides", {t
 
 test("3D example input layouts agree with RetroPad and the active-high pad helpers", () => {
   for (const [platform, primary, bit] of [
-    ["n64", "a", 0x8000], ["ps1", "cross", 0x4000], ["dreamcast", "a", 4],
+    ["n64", "a", 0x8000], ["ps1", "cross", 0x4000], ["dreamcast", "a", 4], ["saturn", "a", 64],
   ]) {
     const layout = getInputLayoutCore({platform});
     assert.equal(layout.hardwareBits[primary], bit);

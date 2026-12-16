@@ -6,7 +6,7 @@ How to find out what a running game is doing without guessing from screenshots: 
 
 - 15 classic platforms: NES, SNES, Game Boy, Game Boy Color, GBA, Genesis, SMS, Game Gear, Atari 2600, Atari 7800, Lynx, C64, PC Engine, MSX, GameTank.
 - sync32 (an open RP2350-based console; a native ARM cart, no PPU).
-- On-demand DOS, PSP, PS2 and Nintendo DS plugins support gameplay checks through input and frame. Check capabilities before CPU or breakpoint work. DOS also exposes x86 registers.
+- On-demand DOS, PSP, PS2, Nintendo DS and Sega Saturn plugins support gameplay checks through input and frame. Check capabilities before CPU or breakpoint work. DOS also exposes x86 registers. Read the Saturn master or slave SH-2 with `cpu({op:"read",cpu:"main"})` or `cpu({op:"read",cpu:"slave"})`. The slave may be stopped.
 - 3D consoles: N64, PlayStation, Dreamcast.
 - PICO-8 (FAKE-08, a Lua VM) and the native runtimes wasmcart and jsgame.
 

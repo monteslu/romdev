@@ -32,7 +32,7 @@ function requireImageTarget(outPath, inline, tool) {
     throw new Error(`${tool}: pass outputPath (write the image to disk, returns {imagePath}) or inline:true (return the image in the response).`);
   }
 }
-import { getCPUState } from "romdev-core-host/cpu-state.js";
+import { getCPUState } from "../../cores/cpu-state.js";
 import { getDspState } from "romdev-core-host/dsp-state.js";
 import { getNesApuState } from "romdev-core-host/nes-apu-state.js";
 import { decodeGenesisPSG, decodeGenesisYM2612 } from "romdev-core-host/gpgx-state.js";
