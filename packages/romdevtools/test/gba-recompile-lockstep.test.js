@@ -66,7 +66,7 @@ async function lockstep(rom, frames, press = null) {
     // mGBA registers its register filler with the game: arm the trace
     // after the load, before the settle frames
     await ref.loadMedia({ platform: "gba", path: romPath, beforeSettle: () => ref.setTrace({ capacity: 1 << 21, registers: true }) });
-    const cq = [], rq = [];
+    let cq = [], rq = [];
     let rgot = 0, n = 0, off0 = null;
     const pull = () => {
       const d = dv();
@@ -87,8 +87,11 @@ async function lockstep(rom, frames, press = null) {
         rq.push({ pc: tr.pc[k], clk: tr.clock[k], cpsr: tr.regs.cpsr[k], r });
       }
       rgot = tr.to;
-      while (cq.length && rq.length) {
-        const c = cq.shift(), e = rq.shift();
+      // A frame can have hundreds of thousands of instructions. Compare
+      // by index, then carry only the unmatched tail into the next pull.
+      const pairs = Math.min(cq.length, rq.length);
+      for (let i = 0; i < pairs; i++) {
+        const c = cq[i], e = rq[i];
         const dc = (c.clk - e.clk) | 0;
         if (off0 === null) off0 = dc;
         // mGBA's trace pc is gprs[PC]: exec + 8 in ARM, + 4 in Thumb
@@ -97,6 +100,8 @@ async function lockstep(rom, frames, press = null) {
         if (why) return { at: n, why, cart: [c.pc, c.cpsr, ...c.r].map((v) => (v >>> 0).toString(16)), ref: [e.pc, e.cpsr, ...e.r].map((v) => (v >>> 0).toString(16)) };
         n++;
       }
+      cq = cq.slice(pairs);
+      rq = rq.slice(pairs);
       return null;
     };
     render();
