@@ -2,9 +2,10 @@
 // Compare OpenCode JSONL runs without making assumptions about an emulator's
 // frame rate or asking the model to grade itself. No provider is contacted by
 // plan, report or compare. The runner uses an already configured OpenCode.
+import { routeFor } from "./agent-routes.mjs";
 import { verify, recoveryPrompt, benchmarkEndpoint } from "./agent-verify.mjs";
 import { createHash } from "node:crypto";
-import { closeSync, mkdirSync, openSync, readFileSync, writeFileSync } from "node:fs";
+import { closeSync, mkdirSync, openSync, realpathSync, readFileSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { resolve, join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -85,6 +86,42 @@ function report(dir){
   if(meta.promptHash!==spec.promptHash || hash(read("prompt").trim())!==spec.promptHash) throw Error("Prompt differs from benchmark.");
   return {...meta,...score(read("trace.jsonl"),meta.system)};
 }
+function passed(run,check) {
+  return !!(run.edits && check?.artifact && check.smokePassed && !check.reason &&
+    (check.gameplay ? check.gameplay.passed : !routeFor(run.system,run.task)));
+}
+
+// Preserve the full runs for inspection. Group only comparable trials, never
+// pool a cheaper smoke check with an actual game route or mix configurations.
+export function summarize(runs) {
+  const groups=new Map();
+  for(const run of runs) {
+    const {system,task,model,version,configHash,promptHash}=run;
+    const keys={system,task,model,version,configHash,promptHash};
+    const id=JSON.stringify(keys);
+    if(!groups.has(id)) groups.set(id,{...keys,trials:0,passed:0,repaired:0,smokePassed:0,
+      routesChecked:0,routesPassed:0,peakContext:0,generated:0,failures:[]});
+    const group=groups.get(id);
+    group.trials++;
+    group.peakContext=Math.max(group.peakContext,run.peakContext);
+    group.generated+=run.generated;
+    const last=run.attempts?.at(-1);
+    const check=last?.verification;
+    if(check?.smokePassed) group.smokePassed++;
+    if(check?.gameplay) group.routesChecked++;
+    if(check?.gameplay?.passed) group.routesPassed++;
+    if(passed(run,check)) {
+      group.passed++;
+      if(last.phase==="repair") group.repaired++;
+    } else {
+      group.failures.push({started:run.started,reason:check?.reason ??
+        (!check ? "Missing final verification" : !run.edits ? "No edits" : "Incomplete verification"),
+        firstFailure:check?.gameplay?.failure});
+    }
+  }
+  return [...groups.values()];
+}
+
 async function main([op,...args]){
   if(op==="verify" && args.length>=3 && args.length<=5) {
     const [system,root,out,trace,task]=args;
@@ -104,12 +141,17 @@ async function main([op,...args]){
     if(!Object.hasOwn(systems,system)) throw Error("Specify system and trace.jsonl");
     return score(readFileSync(trace,"utf8"),system);
   }
+  if(op==="summary" && args.length) {
+    const dirs=args.map(dir=>realpathSync(dir));
+    if(new Set(dirs).size!==dirs.length) throw Error("Duplicate benchmark directory.");
+    return summarize(dirs.map(report));
+  }
   if(op==="compare" && args.length){
     const rows=args.map(report);
     if(new Set(rows.map(r=>r.task)).size!==1) throw Error("Compare the same task across runs.");
     return rows;
   }
-  if(op!=="run" || args.length!==4) throw Error("Use list, plan SYSTEM TASK, run SYSTEM TASK MODEL NEW_DIR, score SYSTEM TRACE, verify SYSTEM GAME_DIR NEW_DIR [TRACE|-] [TASK], or compare DIR...");
+  if(op!=="run" || args.length!==4) throw Error("Use list, plan SYSTEM TASK, run SYSTEM TASK MODEL NEW_DIR, score SYSTEM TRACE, verify SYSTEM GAME_DIR NEW_DIR [TRACE|-] [TASK], compare DIR..., or summary DIR...");
   const [system,task,model,folder]=args;
   const spec=plan(system,task);
   if(!/^[\w.-]+\/[\w./:-]+$/.test(model)) throw Error("Use provider/model");
@@ -159,7 +201,7 @@ async function main([op,...args]){
   }
   const result=report(dir);
   const final=attempts.at(-1)?.verification;
-  if(!result.edits || !final?.artifact || !final.smokePassed || final.reason) process.exitCode=1;
+  if(!passed(result,final)) process.exitCode=1;
   return result;
 }
 if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href){

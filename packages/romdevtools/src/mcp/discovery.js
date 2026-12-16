@@ -14,7 +14,7 @@ export function supportedSystems(cores = CORES) {
 export const toolSummary = {
   catalog: "Search tasks, get tool help, recover session status",
   platform: "All supported systems, plugin status, toolchains and hardware guides. resolve installs an approved release.",
-  examples: "New project only. List by platform and fork with example, name and absolute path. For repairs read the existing project.",
+  examples: "New project only. List by platform and fork with example, name and absolute path. For repairs read the existing project. Continue show with offset=nextOffset. slim:false restores detail.",
   build: "Compile, assemble and link a ROM. After edits use output=run for a screenshot or add play:{steps,review} to replay and check controls.",
   loadMedia: "Load a ROM, disk, game or cart in the built-in emulator",
   frame: "Screenshot PNG or stepAndShot (inline:true or path), advance frames, record MP4 with audio, verify output or measure timing",
@@ -129,6 +129,35 @@ function systemFromQuery(terms) {
   }
 }
 
+function taskExample(tool,args,system,score) {
+  const native = system === "wasmcart" || system === "jsgame";
+  if (native && ["build","examples","disasm","encodeArt"].includes(tool)) return {score:0};
+  if (tool==="disasm" && system==="dos") {
+    return {score,tool,example:{platform:"dos",target:"rom",path:"/absolute/game.com",length:32,inline:true}};
+  }
+  const example = {...args};
+  if (system && "platform" in example && args.platform !== "guide") {
+    example.platform = system;
+    if (tool === "loadMedia" || tool === "disasm") example.path = "/absolute/game." + ({
+      snes:"sfc", genesis:"md", c64:"prg", n64:"z64", ps1:"exe", dreamcast:"elf", pico8:"p8",
+      gametank:"gtr", atari2600:"a26", atari7800:"a78", msx:"rom", lynx:"lnx", sync32:"s32", wasmcart:"wasc",
+    }[system] ?? pluginFor(system)?.extension.slice(1) ?? system);
+  }
+  // Avoid presenting a different machine's driver as a recipe for this one.
+  if (tool === "encodeAudio" && args.instrument) {
+    if (system) example.target = {snes:"brr",genesis:"xgm2pcm",sync32:"sync32pcm"}[system];
+    return example.target ? {score,tool,example} : {score:0};
+  }
+  if (tool === "encodeAudio" && args.preset) {
+    if (system) example.target = system==="snes" ? "spc" : system;
+    if (!["gb","gbc","sms","gg","c64","spc","atari7800","lynx","sync32"].includes(example.target)) return {score:0};
+    return {score,tool,example};
+  }
+  if (system && ((tool === "encodeAudio" && system !== (args.target === "brr" ? "snes" : "nes")) ||
+      (tool === "audioDebug" && args.chip && system !== args.chip))) return {score,tool};
+  return {score, tool, example};
+}
+
 export function searchTasks(query, platform) {
   const terms = words(query);
   const tokens = new Set(terms.filter(w => !ignore.has(w)));
@@ -172,28 +201,7 @@ export function searchTasks(query, platform) {
     if (tool === "encodeAudio" && args.target === "famitone" && tokens.has("music")) score += 2;
     if (tool === "audioDebug" && args.op === "record" && !video && audio &&
         (tokens.has("capture") || tokens.has("record"))) score += 5;
-    if (native && ["build","examples","disasm","encodeArt"].includes(tool)) return {score:0};
-    const example = {...args};
-    if (system && "platform" in example && args.platform !== "guide") {
-      example.platform = system;
-      if (tool === "loadMedia" || tool === "disasm") example.path = "/absolute/game." + ({
-        snes:"sfc", genesis:"md", c64:"prg", n64:"z64", ps1:"exe", dreamcast:"elf", pico8:"p8",
-        gametank:"gtr", atari2600:"a26", atari7800:"a78", msx:"rom", lynx:"lnx", sync32:"s32", wasmcart:"wasc",
-      }[system] ?? pluginFor(system)?.extension.slice(1) ?? system);
-    }
-    // Avoid presenting a different machine's driver as a recipe for this one.
-    if (tool === "encodeAudio" && args.instrument) {
-      if (system) example.target = {snes:"brr",genesis:"xgm2pcm",sync32:"sync32pcm"}[system];
-      return example.target ? {score,tool,example} : {score:0};
-    }
-    if (tool === "encodeAudio" && args.preset) {
-      if (system) example.target = system==="snes" ? "spc" : system;
-      if (!["gb","gbc","sms","gg","c64","spc","atari7800","lynx","sync32"].includes(example.target)) return {score:0};
-      return {score,tool,example};
-    }
-    if (system && ((tool === "encodeAudio" && system !== (args.target === "brr" ? "snes" : "nes")) ||
-        (tool === "audioDebug" && args.chip && system !== args.chip))) return {score,tool};
-    return {score, tool, example};
+    return taskExample(tool,args,system,score);
   });
   for (const [tool, description] of Object.entries(toolSummary)) {
     const score = [...tokens].filter(t => words(description).includes(t)).length;
@@ -243,7 +251,7 @@ export function compactListing(server, z, {modern = false, small = false} = {}) 
   }
 }
 
-export function toolHelp(server, z, name, fields, detail) {
+export function toolHelp(server, z, name, fields, detail, platform) {
   if (!name || !Object.hasOwn(server._registeredTools ?? {},name)) throw new Error("Choose a registered tool, e.g. catalog({op:'help',tool:'frame'}).");
   const entry = server._registeredTools[name];
   const original = originals.get(entry);
@@ -255,7 +263,14 @@ export function toolHelp(server, z, name, fields, detail) {
   for (const field of fields ?? []) {
     if (!Object.hasOwn(props,field)) throw new Error(`Unknown ${name} field '${field}'. Options: ${options.join(", ")}`);
   }
-  const examples = tasks.filter(([tool]) => tool === name).map(([, ,args]) => args);
+  const system = platform ? aliases.get(words(platform).join("")) : undefined;
+  if (platform && !system) throw new Error("Unknown system. See platform({op:'list',slim:true}).");
+  const examples = [];
+  for (const [tool,,args] of tasks) {
+    if (tool !== name) continue;
+    const example = system ? taskExample(tool,args,system,1).example : args;
+    if (example && !examples.some(item=>JSON.stringify(item)===JSON.stringify(example))) examples.push(example);
+  }
   const selectors = Object.fromEntries(["op","target","on","output","stage","view","intent","source"]
     .filter(key => props[key]?.enum).map(key => [key,props[key].enum]));
   return {tool:name, purpose:toolSummary[name], required:schema.required ?? [], selectors,

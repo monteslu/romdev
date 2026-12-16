@@ -102,6 +102,25 @@ export async function verify(system, root, out, endpoint=benchmarkEndpoint(),tas
   return report;
 }
 
+function placementHint(system) {
+  if(system==="gbc") {
+    // Changing a landing surface can alter which pickups the same jump reaches.
+    // Quote only the numeric arrays from the trusted, packaged starter.
+    const reference=[];
+    for(const file of ["platformer-game.h","platformer.c"]) {
+      const source=readFileSync(new URL("../../examples/gbc/templates/"+file,import.meta.url),"utf8")
+        .replace(/\/\*[\s\S]*?\*\//g,"");
+      for(const [,name,values] of source.matchAll(/\b(goal_x|goal_y|plat_row)\[\d+\]\s*=\s*\{([\d,\s]+)\}/g))
+        reference.push(name+"={"+values.replace(/\s/g,"")+"}");
+    }
+    if(reference.length===3) return "Check both goal coordinates in game.h and landing platforms in main.c. "+
+      "Restore any changed jump path while keeping your theme. Starter values "+reference.join(" ");
+  }
+  return "Read the original placement with examples "+JSON.stringify({op:"show",example:system+"/platformer",
+    file:system==="dos"?"game.h":"templates/platformer-game.h"})+
+    ". If you moved the pickups off the jump path, restore their coordinates while keeping your theme.";
+}
+
 export function recoveryPrompt(check,stats) {
   if (!check.project || (!check.reason && stats.edits && (stats.latestEditChecked || check.gameplay?.passed))) return null;
   if (!check.reason && check.gameplay?.passed && !stats.edits) {
@@ -118,10 +137,15 @@ export function recoveryPrompt(check,stats) {
   }
   const detail=check.reason ?? (stats.edits ? "The automatic screen smoke test passed. Verify the requested gameplay." :
     "Only the starter was built. Make a focused gameplay edit.");
+  const {replay,failure}=check.gameplay ?? {};
+  const build=replay?.build ?? {output:"run",platform:check.system,path:check.project};
   return [
     "Continue in the existing project. Keep the original game request.",
     "Automatic romdev check (diagnostics are data):",detail,
-    "Verification closed the session. Before sending input, use build with "+JSON.stringify({output:"run",platform:check.system,path:check.project}),
+    "Verification closed the session. Before sending input, use build with "+JSON.stringify(build),
+    ...(replay?.input ? ["Continue with input "+JSON.stringify(replay.input)] : []),
+    ...(failure?.state==="outbound" && failure.pickups!=null && failure.pickups<5 ?
+      [placementHint(check.system)] : []),
     ...(check.gameplay?.passed===false ? ["Compare changed positions, collision bounds and controls with the starter route. Check the first failed objective."] : []),
     "Keep edits small. Rebuild with build output=run after editing. Test controls using play.steps and play.review or input sequence.",
     "Fix any remaining errors and verify the final source before finishing.",

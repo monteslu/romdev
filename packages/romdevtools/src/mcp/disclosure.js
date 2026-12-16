@@ -21,7 +21,7 @@
  *   to each category's register fn so tool handlers can call
  *   getHost(sessionKey) and friends.
  */
-export function createDisclosure(server, z, categories, sessionKey) {
+export function createDisclosure(server, z, categories, sessionKey, options = {}) {
   const byName = new Map(categories.map((c) => [c.name, c]));
   const loaded = new Set();
   // Session-scoped one-shot flags used by tool handlers to nudge agents
@@ -129,7 +129,7 @@ export function createDisclosure(server, z, categories, sessionKey) {
       };
     }
     try {
-      cat.register(server, z, sessionKey);
+      cat.register(server, z, sessionKey, options);
     } finally {
       server.tool = orig;
       if (origRegister) server.registerTool = origRegister;

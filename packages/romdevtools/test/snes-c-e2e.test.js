@@ -56,3 +56,43 @@ test("buildSource({platform:'snes', language:'c'}) (default pvsneslib) → loada
   }));
   assert.ok(step.framesRun >= 4, "stepFrames returned " + JSON.stringify(step));
 });
+
+test("SNES racing presents the road while samples upload and starts a time trial", {timeout:60000}, async t => {
+  const { mkdtemp, rm } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const { buildToolRegistry, runTool } = await import("../src/http/tool-registry.js");
+  const { clearHost, getHost } = await import("../src/mcp/state.js");
+  const key = "snes-racing-boot";
+  const tools = buildToolRegistry(key);
+  const root = await mkdtemp(join(tmpdir(),"romdev-snes-racing-"));
+  t.after(async () => {
+    await clearHost(key);
+    await rm(root, {recursive:true,force:true});
+  });
+  const call = async (name, args) => {
+    const response = await runTool(tools.get(name),args,key);
+    assert.ok(response.ok, response.error || response.result?.log);
+    return response.result;
+  };
+  const path = join(root,"Ember");
+  await call("examples",{op:"fork",example:"snes/racing",path,name:"Ember"});
+  const start = {frames:5,input:{ports:[{start:true}]}};
+  const result = await call("build",{
+    output:"run", platform:"snes", path, frames:180,
+    play:{
+      steps:[{frames:40},{frames:180},start,{frames:15},start,{frames:80,input:{ports:[{a:true,right:true}]}}],
+      review:{path:join(root,"road.png"),expect:["nonflat","nonflat","any","nonflat","any","changed"]},
+    },
+  });
+  assert.ok(result.review?.passed, JSON.stringify(result.review || result.log));
+  // The Mode 7 title animates even without input. Check the cartridge's
+  // existing telemetry block in bank $7E to distinguish it from real play.
+  const ram = Buffer.from(getHost(key).readMemory("system_ram",0,65536));
+  const offset = ram.indexOf(Buffer.from([0x45,0x43,0xbd]));
+  assert.ok(offset >= 0, "missing Ember Circuit telemetry");
+  assert.equal(ram[offset+3],2,"expected ST_RACE");
+  assert.equal(ram[offset+4],1,"expected lap one");
+  assert.equal(ram[offset+6],0x80,"expected SPC running in single-player mode");
+  assert.ok(ram.readUInt16LE(offset+11)>0,"throttle did not move the car");
+});

@@ -200,6 +200,8 @@ Without MCP, every tool is an HTTP route: `POST /tool/{name}` with a JSON body a
 
 ### Small context windows
 
+For a smaller response on a single MCP connection, set the HTTP header `x-romdev-context: small`. Starter lists and source pages support `slim:false` for full detail. See [benchmark and replay instructions](packages/romdevtools/src/cli/agent-benchmark.md) and [DOS executable inspection](packages/romdevtools/src/mcp/tools/dos-listings.md).
+
 Start the server with `ROMDEV_COMPACT=1 npx romdevtools` to shorten MCP descriptions. All tool names, operations and validation rules stay available. Reconnect the client after changing modes. The default skill and connection instructions list supported systems even when a local core is missing. Check the selected system with `platform({op:"list",platform:"nes",slim:true})`.
 
 Use the built-in compiler, emulator, debugger and capture tools. Search before writing a helper.

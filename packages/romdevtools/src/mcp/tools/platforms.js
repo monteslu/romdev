@@ -199,7 +199,7 @@ export function resolvePlatformCore({ platform }) {
       };
 }
 
-export function registerPlatformTools(server, z) {
+export function registerPlatformTools(server, z, _sessionKey, {small = false} = {}) {
   server.tool(
     "platform",
     "Platform/toolchain/docs discovery - what romdev can run and how. `op`: 'list' | 'capabilities' | 'resolve' | " +
@@ -231,7 +231,7 @@ export function registerPlatformTools(server, z) {
     },
     safeTool(async (args) => {
       switch (args.op) {
-        case "list":    return jsonContent(listPlatformsCore({ platform: args.platform, slim: args.slim }));
+        case "list":    return jsonContent(listPlatformsCore({ platform: args.platform, slim: args.slim ?? small }));
         case "capabilities": {
           if (args.platform) {
             const cap = capabilitiesFor(args.platform);
@@ -262,7 +262,7 @@ export function registerPlatformTools(server, z) {
         }
         case "doc": {
           if (!args.platform || !args.name) throw new Error("platform({op:'doc'}): `platform` and `name` are required.");
-          return await getPlatformDocCore(args);
+          return await getPlatformDocCore({...args, slim:args.slim ?? small});
         }
         default: throw new Error(`platform: unknown op '${args.op}'`);
       }

@@ -6,7 +6,8 @@ import { PNG } from "pngjs";
 
 const profiles={
   gbc:{
-    five:{x:56,y:136,color:"fffbff",rows:"7c40780404443800"},
+    five:{x:56,y:136,color:"fffbff",rows:"7c40780404443800",
+      digits:["38444c5464443800","1030101010103800","3844040810207c00","7c08100804443800","081828487c080800"]},
     boot:90,points:{victory:[51,44],defeat:[89,43],restart:[29,99]},
     colors:{victory:"fffbff",defeat:"fffbff",restart:"fffbff"},
     start:[[4,"start"],[80]],
@@ -33,7 +34,8 @@ const profiles={
   },
   nes:{
     // Each NES pickup awards ten points. Read the tens digit of 00050.
-    five:{x:96,y:0,color:"ffffff",rows:"7e607c0606663c00"},
+    five:{x:96,y:0,color:"ffffff",rows:"7e607c0606663c00",
+      digits:["3c666e7666663c00","1838181818187e00","3c66060c18307e00","3c66061c06663c00","0c1c3c6c7e0c0c00"]},
     boot:60,point:[32,32],colors:{victory:"005100",defeat:"a60000",restart:"3cbeff"},
     start:[[4,"start"],[110]],
     victory:[[52,"right","a"],[30],[44,"right","a"],[72],[170,"left","a"],[50]],
@@ -58,19 +60,30 @@ export function matchScreen(image,point,expected) {
 
 // Compare the visible digit against the starter font, independently of
 // the editable game header. DOS draws one bright bar for each pickup.
-export function hasFive({data,width,height},{x,y,color,rows,bars}) {
+export function pickupCount({data,width,height},{x,y,color,rows,bars,digits=[]}) {
   function lit(col,row) {
     const i=4*(row*width+col);
     return col<width && row<height && data.subarray(i,i+3).toString("hex")===color;
   }
-  if (bars) return [0,1,2,3,4].every(i=>lit(490+28*i,22));
-  if(x+8>width || y+8>height) return false;
+  if (bars) {
+    if(width<=602 || height<=22) return null;
+    const count=[0,1,2,3,4].filter(i=>lit(490+28*i,22)).length;
+    return count || null; // cannot distinguish zero bars from a changed palette
+  }
+  if(x+8>width || y+8>height) return null;
+  let glyph="";
   for(let j=0;j<8;j++) {
     let bits=0;
     for(let i=0;i<8;i++) bits=bits*2+Number(lit(x+i,y+j));
-    if(bits!==parseInt(rows.slice(j*2,j*2+2),16)) return false;
+    glyph+=bits.toString(16).padStart(2,"0");
   }
-  return true;
+  if(glyph===rows) return 5;
+  const count=digits.indexOf(glyph);
+  return count===-1 ? null : count;
+}
+
+export function hasFive(image,spec) {
+  return pickupCount(image,spec)===5;
 }
 
 export async function verifyRoutes(call,args,dir,profile) {
@@ -99,7 +112,8 @@ export async function verifyRoutes(call,args,dir,profile) {
       const screen=PNG.sync.read(readFileSync(path));
       const match=matchScreen(screen,profile.points?.[expected]??profile.point,profile.colors[expected]);
       if (state==="outbound") {
-        match.fivePickups=hasFive(screen,profile.five);
+        match.pickups=pickupCount(screen,profile.five);
+        match.fivePickups=match.pickups===5;
         match.pass=match.fivePickups && !match.flat && match.actual!=="outside frame" && match.actual!==match.expected;
         match.expected="five pickups and a screen different from #"+match.expected;
       }
@@ -108,6 +122,21 @@ export async function verifyRoutes(call,args,dir,profile) {
     }
   }
   const failed=checks.find(c=>!c.pass);
-  return {passed:!failed,checks,...(failed ? {reason:
-    `Starter route mismatch on ${failed.objective} (${failed.state}) at frame ${failed.frame}. Expected ${failed.state==="outbound" ? "" : "#"}${failed.expected}, got #${failed.actual}${failed.flat?" on a blank screen":""}. Check the objective, controls, layout and restart.`} : {})};
+  if(!failed) return {passed:true,checks};
+  const {objective,state,frame,expected,actual,flat}=failed;
+  const failure={objective,state,frame,expected,actual};
+  let detail=`Expected #${expected}, got #${actual}.`;
+  if(state==="outbound") {
+    failure.pickups=failed.pickups;
+    detail=failed.pickups===null ? "Could not read the five-pickup HUD. Check its position, font and palette." :
+      failed.pickups<5 ? `HUD shows ${failed.pickups}/5 pickups. Check game.h positions against the platformer jump path.` :
+      "HUD shows 5/5 but the victory screen probe already matched. Check RETURN_HOME.";
+  }
+  // Reproduce the first failure from a fresh boot, discarding the other route.
+  // A late restart may exceed build.play's eleven-step contact sheet limit.
+  const steps=checks.filter(c=>c.objective===objective).flatMap(c=>c.steps);
+  const replay={build:{...args,output:"run",frames:profile.boot,play:{steps:steps.slice(0,11)}}};
+  if(steps.length>11) replay.input={op:"sequence",steps:steps.slice(11)};
+  return {passed:false,checks,failure,replay,
+    reason:`Starter route mismatch on ${objective} (${state}) at frame ${frame}. ${flat?"Blank screen. ":""}${detail}`};
 }

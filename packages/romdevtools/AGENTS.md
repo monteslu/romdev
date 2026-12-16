@@ -37,6 +37,8 @@ For existing projects, locate the source first. Keep edits focused and use `buil
 
 ## Small-context game development
 
+Keep `platform` in catalog searches, help calls and starter lists. Small-context clients receive a short example list. Use `slim:false` to see technique names and mechanics. Continue a source page from `examples({op:"show",example:"nes/platformer"})` by passing its `nextOffset` as `offset`. Fork to get complete files.
+
 Use `platform({op:"doc",platform:"nes",name:"mental_model",slim:true})` to see headings. Fetch a relevant section with its `offset` and a character `limit`. Follow `nextOffset` to continue. Keep the platform specific to the game.
 
 After boot, test an actual play action. For example, if the player has a unique color at (64,96), call `input({op:"sequence",steps:[{frames:20,input:{ports:[{right:true}]}},{frames:20,input:{ports:[{left:true}]}}],review:{track:{x:64,y:96},expect:["right","left"],inline:true}})`. The sheet starts with the initial screen and reads left to right, then down. Review failures use one-based step numbers. Restrict tracking with `region:{x,y,w,h}` when other sprites use the same color. Check a score or state transition independently. Rebuild and repeat after the final edit.

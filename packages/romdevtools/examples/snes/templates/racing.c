@@ -262,13 +262,17 @@ static void build_ring_tables(void) {
   u16 r;
   s16 dy;
   u32 dy2;
-  for (r = 0; r < 128; r++) {
+  /* Mirror around the centre between rows 63 and 64. Each pair has
+   * equal squared distance, so we only pay for the square roots once. */
+  for (r = 0; r < 64; r++) {
     dy = (s16)(r * 8 + 4) - MAP_C;
     dy2 = (u32)((s32)dy * dy);
     outer_px[r] = (dy2 >= (u32)R_OUT * R_OUT) ? 0
                 : isqrt32((u32)R_OUT * R_OUT - dy2);
     inner_px[r] = (dy2 >= (u32)R_IN * R_IN) ? 0
                 : isqrt32((u32)R_IN * R_IN - dy2);
+    outer_px[127-r] = outer_px[r];
+    inner_px[127-r] = inner_px[r];
   }
 }
 
@@ -310,7 +314,7 @@ static void upload_m7_vram(void) {
     if (out >= 8) {
       x0 = (u16)((508 - out + 7) >> 3);
       x1 = (u16)((508 + out) >> 3);
-      for (x = x0; x <= x1; x++) row[x] = T_ROAD;
+      memset(row + x0, T_ROAD, (u16)(x1 - x0 + 1));
       /* centre-line dash ring (radius R_MID), dashed every other row pair */
       if (dy2 < (u32)R_MID * R_MID && (r & 2)) {
         mid = isqrt32((u32)R_MID * R_MID - dy2);
@@ -520,12 +524,18 @@ static void place_at_grid(void) {
   accum = 0;
 }
 
-static void title_enter(void) {
+static void title_choices(void) {
+  consoleDrawText(6, 4, "A - 1P TIME TRIAL");
+  consoleDrawText(6, 5, "B - 2P RELAY DUEL");
+}
+
+static void title_enter(u8 loading) {
   clear_rows(0, 27);
   consoleDrawText(9, 1, GAME_TITLE);
   consoleDrawText(9, 2, "BEST"); draw_best(15, 2);
-  consoleDrawText(6, 4, "A - 1P TIME TRIAL");
-  consoleDrawText(6, 5, "B - 2P RELAY DUEL");
+  /* The SPC uploader blocks input. Only show choices when usable. */
+  if (loading) consoleDrawText(8, 4, "TUNING ENGINE");
+  else title_choices();
   place_at_grid();
   spd = 0;
   m7_stage();                        /* fill a table set before HDMA reads */
@@ -781,7 +791,18 @@ int main(void) {
    * is laid out for large sprites: quadrants at page tiles 0,1,16,17. */
   oamInitGfxSet(&tilsprite, 1024, &palsprite, 32, 0, 0x4000, OBJ_SIZE8_L16);
 
+  best = best_load();               /* battery SRAM - 0 on first boot */
+  prev_pad0 = prev_padR = 0;
+  backbuf = 0;
+  title_enter(1);
+
+  /* Present the first road and HUD during the SPC upload. The camera
+   * centre and scroll must be committed before the first visible frame. */
+  m7_commit();
+  oamUpdate();
   setScreenOn();
+  WaitForVBlank();
+  consoleVblank();
 
   /* ── HARDWARE IDIOM (load-bearing) - sfx_init AFTER setScreenOn, and CHECK
    * the return: a wedged SPC700 must not take the video down with it. ── */
@@ -795,11 +816,7 @@ int main(void) {
    * WaitForVBlank is thousands of SPC cycles - deterministic cure. ── */
   WaitForVBlank();
   if (sound_ok) sfx_music_play();
-
-  best = best_load();               /* battery SRAM - 0 on first boot */
-  prev_pad0 = prev_padR = 0;
-  backbuf = 0;
-  title_enter();
+  title_choices();
 
   while (1) {
     pad = padsCurrent(0);
@@ -822,7 +839,7 @@ int main(void) {
     } else if (state == ST_RACE) {
       race_update();
     } else { /* ST_RESULT */
-      if (pad & KEY_START && !(prev_pad0 & KEY_START)) title_enter();
+      if (pad & KEY_START && !(prev_pad0 & KEY_START)) title_enter(0);
     }
     prev_pad0 = pad;
     telem_update();

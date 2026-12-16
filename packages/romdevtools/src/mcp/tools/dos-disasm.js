@@ -5,7 +5,7 @@ import { getHost } from "../state.js";
 import { pluginBuilder } from "../../plugins/install.js";
 
 // For an MZ executable, the stored CS is relative to the load module.
-// The listing describes file bytes before DOS applies segment relocations.
+// Without a load segment the listing describes the original bytes on disk.
 export function dosEntry(header, fileSize) {
   if (header[0] !== 0x4d || header[1] !== 0x5a) {
     if (fileSize > 0xff00) throw Error("Not a DOS COM image. Use target:'bytes' for raw 16-bit code.");
@@ -20,14 +20,63 @@ export function dosEntry(header, fileSize) {
   return {format:"MZ", fileOffset, origin:word(20), relativeCS:word(22), end:size};
 }
 
+// Read just the requested range and the relocation table for static analysis.
+// A simulated load uses a private copy of the conventional-memory image so
+// even fixups straddling the requested range are applied in loader order.
+// See dos-listings.md for the segment conventions and guarded edits.
+export async function executableRange(read, size, args) {
+  const header = await read(0, Math.min(28,size));
+  const entry = dosEntry(header,size);
+  const mz = entry.format === "MZ";
+  const imageOffset = mz ? header.readUInt16LE(8)*16 : 0;
+  const {fileOffset=entry.fileOffset, length=128, loadSegment} = args;
+  if (fileOffset<imageOffset || fileOffset>=entry.end) throw Error("DOS offset outside the load image. Use target:'bytes' for headers or overlays.");
+  const count = Math.min(length,entry.end-fileOffset);
+  const relative = fileOffset-imageOffset;
+  const memoryOffset = relative + (mz ? 0 : 0x100);
+  const ip = entry.origin + fileOffset-entry.fileOffset;
+  const origin = args.startAddress ?? (ip>=0 && ip<=0xffff ? ip : memoryOffset);
+  const location = {...entry,fileOffset,origin,imageOffset,memoryOffset,entryOffset:entry.fileOffset};
+  const loaded = loadSegment != null;
+  if (loaded) {
+    const base = loadSegment*16;
+    if (base+entry.end-imageOffset+(mz ? 0 : 0x100)>0xa0000) throw Error("Load image must fit DOS conventional memory");
+    Object.assign(location,{loadSegment,linear:base+memoryOffset,entryCS:loadSegment+(entry.relativeCS ?? 0),entryIP:entry.origin});
+  }
+  const disk = await read(fileOffset,count);
+  location.diskHex = disk.subarray(0,64).toString("hex");
+  if (!mz) return {location,bytes:disk};
+
+  const total = header.readUInt16LE(6);
+  const tableOffset = header.readUInt16LE(24);
+  if (total && (tableOffset<28 || tableOffset+4*total>imageOffset)) throw Error("MZ relocation table outside header");
+  const table = total ? await read(tableOffset,total*4) : null;
+  const image = loaded && total ? await read(imageOffset,entry.end-imageOffset) : null;
+  const sites = [];
+  let hits = 0;
+  for (let i=0; i<total; i++) {
+    const offset = table.readUInt16LE(i*4)+16*table.readUInt16LE(i*4+2);
+    if (imageOffset+offset+2>entry.end) throw Error("MZ relocation word outside load image at index "+i);
+    if (image) image.writeUInt16LE((image.readUInt16LE(offset)+loadSegment)&0xffff,offset);
+    if (offset<relative+count && offset+2>relative) {
+      if (sites.length<32) sites.push(imageOffset+offset);
+      hits++;
+    }
+  }
+  location.relocations = {total,hits,fileOffsets:sites};
+  return {location,bytes:image ? image.subarray(relative,relative+count) : disk};
+}
+
 export async function dosListing(args, sessionKey) {
   const {path, base64, target, outputPath, inline, length=128} = args;
   if (!inline && !outputPath) throw Error("Use inline:true or supply outputPath for a DOS listing");
   if (args.endAddress != null) throw Error("Use length for a DOS listing");
   if (path && base64 != null) throw Error("Supply one of path or base64");
+  if (args.loadSegment!=null && (target==="bytes" || !path)) throw Error("loadSegment requires a DOS COM or MZ file");
   let bytes, location;
   if (!path && base64 == null) {
     if (target!=="range") throw Error("Supply a DOS executable path, or use target:'range' for live RAM");
+    if (args.fileOffset!=null) throw Error("Use startAddress for DOS RAM or provide a file path");
     const host = getHost(sessionKey);
     if (host?.status?.platform !== "dos") throw Error("Load a DOS game before inspecting RAM");
     const {pc, registers} = getCPUState(host,"dos");
@@ -53,14 +102,17 @@ export async function dosListing(args, sessionKey) {
         if (!file) return buffer.subarray(offset,offset+n);
         const out = Buffer.alloc(n);
         const {bytesRead} = await file.read(out,0,n,offset);
-        return out.subarray(0,bytesRead);
+        if (bytesRead!==n) throw Error("Short read while inspecting DOS file");
+        return out;
       };
-      const entry = target==="bytes" ? {format:"raw",fileOffset:0,origin:0,end:size} : dosEntry(await read(0,28),size);
-      const fileOffset = args.fileOffset ?? entry.fileOffset;
-      const origin = args.startAddress ?? entry.origin + fileOffset-entry.fileOffset;
-      if (fileOffset>=entry.end || origin<0 || origin>0xffffffff) throw Error("Invalid DOS offset. Specify fileOffset and startAddress inside the image.");
-      location = {...entry,fileOffset,origin};
-      bytes = await read(fileOffset,Math.min(length,entry.end-fileOffset));
+      if (target==="bytes") {
+        const {fileOffset=0,startAddress:origin=fileOffset} = args;
+        if (fileOffset>=size) throw Error("Invalid DOS raw offset");
+        location = {format:"raw",fileOffset,origin,end:size};
+        bytes = await read(fileOffset,Math.min(length,size-fileOffset));
+      } else {
+        ({location,bytes} = await executableRange(read,size,args));
+      }
     } finally {
       await file?.close();
     }

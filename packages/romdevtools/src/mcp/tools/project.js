@@ -1,3 +1,4 @@
+import { docWindow } from "./doc-window.js";
 import { plugins, pluginFor } from "../../plugins/catalog.js";
 import { ensureInstalled } from "../../plugins/install.js";
 // createProject - write a starter project directory the agent can iterate on.
@@ -3443,7 +3444,14 @@ function extractMarkedBlocks(text) {
   return blocks;
 }
 
-export function registerProjectTools(server, z) {
+export function registerProjectTools(server, z, _sessionKey, {small = false} = {}) {
+  function sourcePage(args, key, text) {
+    if (!(args.slim ?? small) && args.offset == null && args.limit == null) return {[key]:text};
+    const {contents,...page} = docWindow({contents:text}, {offset:args.offset,limit:args.limit ?? 2400});
+    return {[key]:contents,...page,...(page.nextOffset == null ? {} : {
+      sourceHint:"Repeat with offset set to nextOffset or request slim:false for the full source.",
+    })};
+  }
   server.tool(
     "examples",
     "The example-game library - one buildable, rendering starting point per platform×genre, and the ONLY way to start " +
@@ -3462,6 +3470,9 @@ export function registerProjectTools(server, z) {
       title: z.string().optional().describe("op=fork: human-readable title for the README (defaults to `name`)."),
       overwrite: z.boolean().default(false).describe("op=fork: allow writing into an existing non-empty dir. op=copySnippets: overwrite existing files."),
       verbose: z.boolean().default(false).describe("op=fork: echo the FULL flat file manifest incl. vendor/** (default: only the files you own + a vendorFileCount)."),
+      slim: z.boolean().optional().describe("op=list/show: short list or source excerpt. Set false for all details."),
+      offset: z.number().int().min(0).optional().describe("op=show: continue from nextOffset."),
+      limit: z.number().int().min(2).max(16000).optional().describe("op=show: maximum characters per excerpt."),
       file: z.string().optional().describe("op=show: which file of the example to read (default: the main source)."),
       technique: z.string().optional().describe("op=show: extract ONE marked technique block whose HARDWARE IDIOM header matches this string (case-insensitive substring), instead of the whole file."),
       // legacy snippets passthrough
@@ -3485,6 +3496,15 @@ export function registerProjectTools(server, z) {
           }
           // Games first (the forkable starting points), references after.
           examples.sort((a, b) => (a.kind === b.kind ? a.example.localeCompare(b.example) : a.kind === "game" ? -1 : 1));
+          if (args.slim ?? small) {
+            const rows = examples.map(({example,description,players,language}) =>
+              args.platform ? {example,description,players,language} : {example});
+            return jsonContent({
+              count:rows.length, examples:rows,
+              ...(rows.length ? {fork:{op:"fork",example:rows[0].example,name:"MyGame",path:"/absolute/path/to/MyGame"}} : {}),
+              hint:"Choose the closest game. Filter with platform for descriptions or use slim:false for mechanics and techniques.",
+            });
+          }
           return jsonContent({
             count: examples.length,
             ...(examples.length ? { fork: {
@@ -3562,7 +3582,7 @@ export function registerProjectTools(server, z) {
             tmpl.runtime?.find(item => item.dst === rel);
           if (header) {
             const source = await fs.readFile(path.join(pkg, "src", "platforms", platform, header.src), "utf8");
-            return jsonContent({ example: `${platform}/${template}`, file:rel, source });
+            return jsonContent({ example: `${platform}/${template}`, file:rel, ...sourcePage(args,"source",source) });
           }
           const fp = path.resolve(exDir, platform, rel);
           if (!fp.startsWith(path.join(exDir, platform) + path.sep)) throw new Error("examples({op:'show'}): file path escapes the examples directory.");
@@ -3583,12 +3603,12 @@ export function registerProjectTools(server, z) {
             }
             return jsonContent({
               example: `${platform}/${template}`, technique: hit.header, found: true,
-              code: hit.body,
+              ...sourcePage(args,"code",hit.body),
               note: "The block header states its DEPENDENCIES (interrupt hooks, memory regions, register modes) - satisfy those in your game before transplanting the code.",
             });
           }
           const headers = plugin && tmpl.runtime?.map(f => f.dst).filter(f => /\.(h|inc)$/i.test(f));
-          return jsonContent({ example: `${platform}/${template}`, file: rel, source: text,
+          return jsonContent({ example: `${platform}/${template}`, file: rel, ...sourcePage(args,"source",text),
             ...(headers?.length ? { headers, hint:"Fork this example to include these headers. Use op=show with file to read one." } : {}) });
         }
         case "snippets":

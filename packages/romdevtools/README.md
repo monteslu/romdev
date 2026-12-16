@@ -30,8 +30,12 @@ For example IDs and offline cache settings see the [plugin guide](src/plugins/RE
 
 For a small context window, add `"headers":{"x-romdev-context":"small"}` to the HTTP MCP client configuration. Reconnect to apply it. This per-client option lists all tools and top-level parameters, keeps common selectors, and defers most nested details. Call `catalog({op:"help",tool:"build",fields:["play"]})` for an individual field or add `detail:true` for the full schema. The original validators still run. Other clients on the same server keep their own settings.
 
+Small-context connections default to short results for platform lists, guides, example lists and example source. Use `examples({op:"list",platform:"nes"})` for descriptions, then `examples({op:"show",example:"nes/platformer"})` to read source in 2,400-character pages. Pass the returned `nextOffset` as `offset` to continue. Use `slim:false` for full details. Add `platform` to catalog help for target-specific examples.
 
-Read a guide with `platform({op:"doc",platform:"gbc",name:"mental_model",slim:true})`. Use a heading's `offset` and a character `limit` to read a section, or continue with `nextOffset`. Omit these options for the entire guide.
+See [repeatable game benchmarks](src/cli/agent-benchmark.md) for comparing model trials and replaying a failed objective. See [DOS listings](src/mcp/tools/dos-listings.md) for MZ relocations, memory addresses and guarded edits.
+
+
+Read a guide with `platform({op:"doc",platform:"gbc",name:"mental_model",slim:true})`. Use a heading's `offset` and a character `limit` to read a section, or continue with `nextOffset`. Pass `slim:false` without an offset or limit for the entire guide.
 
 Once the game is on screen, use a distinctive pixel on the player as the tracking point. This example assumes the player starts at (64,96).
 
