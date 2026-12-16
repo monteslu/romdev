@@ -13,9 +13,10 @@ test("PSP project links helper C and assembly units with headers and binary data
   const mips = await import("../../src/toolchains/mips-elf-gcc/gcc.js");
   const {readProject,build:compile} = await import(pathToFileURL(path.join(root,"build.mjs")));
   const build = args => compile(args,{mips});
-  for (const sourceName of ["sunset.c", "ridge.c", "display.s"]) {
+  const includes = {"arcade.h":await readFile(path.join(import.meta.dirname,"arcade.h"),"utf8")};
+  for (const sourceName of ["sunset.c", "ridge.c", "display.s", "platformer.c", "shmup.c", "sports.c", "puzzle.c"]) {
     const source = await readFile(path.join(import.meta.dirname,sourceName),"utf8");
-    const starter = await build({sourceName,source});
+    const starter = await build({sourceName,source,includes});
     assert.ok(starter.ok,starter.log);
     assert.equal(Buffer.from(starter.binary).toString("hex",0,4),"7f454c46");
   }

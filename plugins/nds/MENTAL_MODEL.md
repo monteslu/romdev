@@ -1,6 +1,12 @@
 # Nintendo DS direct boot
 Build freestanding ARM9 C in main.c with int main(void). The plugin links a second ARM7 program for the touch controller. Use the existing romdev build and play tools. No SDK, vendor logo or BIOS dump needed. No libc, libnds, division helpers, filesystem or commercial boot support.
 
+## Pick a starting point
+
+Fork `nds/platformer` for Cloudbound (jump between islands), `nds/shmup` for Nova Wasp (dual-screen shooter), `nds/racing` for Jet Mile (lane changes), `nds/sports` for Reef Rally (paddle physics) or `nds/puzzle` for Halo Grid (logic puzzle). The original catch game is `nds/default`.
+
+Edit the constants and gameplay in main.c. Keep arcade.h alongside main.c and build the whole directory. The shared header maps both screens to a continuous 256 by 384 canvas. The lower screen starts at y=192. The pen coordinates tx and ty are already in canvas space. Call freeze() once after painting the scenery. Box fills with color zero restore that scenery. Call frame() to wait for VBlank and refresh held keys, edge presses and pen state. The theme number selects a skyline and ARM7 melody via 0x023b0008. Cue 3 is a jump or shot and 4 is success.
+
 ## Project files
 
 Keep `main.c` at the project root. Place additional ARM9 functions in sibling C files, for example `score.c`, and include their declarations with `#include "score.h"`. Build the directory with `build({output:"project", platform:"nds", path:"/absolute/game", outputPath:"/absolute/star.nds"})`. Each top-level C file is compiled separately. Use `exclude:["test.c"]` to leave a test program out. For an in-memory build, use `sources` for C files and `includes` for headers.

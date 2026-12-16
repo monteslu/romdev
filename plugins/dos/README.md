@@ -28,3 +28,16 @@ Build a standalone COM with NASM or one freestanding Smaller C translation unit.
 The build recipe pins DOSBox-SVN, Smaller C and libretro-common by commit, NASM by release and all four by SHA-256. It applies the included adapter patch and romdev's libco-wasm backend. The CPU interpreters must stay outside Binaryen Asyncify instrumentation. They return to the event queue before the host yields, and instrumenting their huge switches can exhaust memory in V8. The four asyncify import warnings during the intermediate link are expected. The final wasm-opt pass resolves them.
 
 DOSBox-SVN is distributed under GPL-2.0-or-later. Include matching complete corresponding source with any binary distribution, including the pinned upstream trees, romdev libco backend, patches and build scripts. The npm archive includes the three upstream source archives and the Smaller C compiler source and license under `source/`. It also includes the libco backend there and the adapter, patches and build scripts under `scripts/`. From the unpacked directory, run `bash scripts/build.sh` with emsdk activated. These source inputs are reused without fetching upstream archives. NASM and Smaller C are BSD-2-Clause. Both notices accompany the generated binaries.
+
+## Arcade games
+
+These four C games include double-buffered VGA graphics, AdLib FM music and Sound Blaster effects. Press Space after a result to replay, or Escape to exit.
+
+| Example | Game | Controls and goal |
+|---|---|---|
+| dos/shmup | Night Orchard | Move left or right and hold Space to clear four waves. Three escaped drones end the game. |
+| dos/racing | Causeway 84 | Steer with Left and Right. Hold Space to brake. Pass twelve rivals before three crashes. |
+| dos/puzzle | Lantern Logic | Move with the arrows. Space flips a lamp and its neighbours. Clear five boards in at most twelve moves each. |
+| dos/sports | Solar Rally | Move with Up and Down and serve with Space. Aim with the edge of the paddle. First to five wins. |
+
+The package includes NDISASM built from the same NASM source. See the [DOS guide](src/platforms/dos/MENTAL_MODEL.md) for COM and MZ listings and live RAM inspection.

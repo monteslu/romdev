@@ -11,7 +11,7 @@ const out = path.resolve(process.argv[3]);
 const here = import.meta.dirname;
 const checkout = path.resolve(process.env.ROMDEV_BUILD_DIR ?? path.join(here,"../../build"),"ppsspp");
 const name = "romdev-platform-psp";
-const version = "0.1.0";
+const version = "0.2.0";
 const archive = path.join(out, name + "-" + version + ".tgz");
 // The unpacked preview keeps its core under wasm/. This also lets an
 // operator update the examples without rebuilding PPSSPP.
@@ -29,7 +29,7 @@ try {
   await mkdir(pkg);
   await writeFile(path.join(pkg, "package.json"), JSON.stringify({
     name, version, type:"module", license:"GPL-2.0-or-later",
-    description:"PSP homebrew for romdev with a PPSSPP WASM core and two C starters",
+    description:"PSP homebrew for romdev with a PPSSPP WASM core and six C starters",
     repository:{type:"git",url:"git+https://github.com/monteslu/romdev.git",directory:"packages/romdevtools/scripts/psp"}, romdev:{ api:1, platform:"psp" },
   }));
   for (const ext of ["js", "wasm"]) {
@@ -41,15 +41,43 @@ try {
   for (const file of ["NOTICE", "LICENSE.emscripten"]) await copy(path.join(here,file),file);
   await copy(path.join(here, "../build-ppsspp.sh"), "source/build-ppsspp.sh");
   await copy(path.join(here, "../patches/ppsspp"), "source/patches/ppsspp");
-  await copy(path.join(checkout,"LICENSE.TXT"),"LICENSE.TXT");
-  execFileSync("bash",[path.join(here,"source.sh"), checkout, path.join(pkg,"source/ppsspp.tar.gz")],{stdio:"inherit"});
+  // A refresh of the examples can reuse a verified source/core pair from 0.1.0.
+  const sources = "source/ppsspp.tar.gz";
+  if (await isFile(path.join(core,sources))) {
+    for (const [file,digest] of [
+      [sources,"62ce79e6ce12757cb084782d7e7f02b5ee27a8136e9293e5d9c2588c38dcbdd2"],
+      ["wasm/ppsspp_libretro.wasm","c521da39e3115b7cafab303b9ac39b57c74618c13bfe89d50f66afc43a9f970d"],
+    ]) {
+      if (createHash("sha256").update(await readFile(path.join(core,file))).digest("hex") !== digest)
+        throw Error("Unrecognized source/core pair. Pack a fresh core from the pinned checkout.");
+    }
+    await copy(path.join(core,sources),sources);
+    await copy(path.join(core,"LICENSE.TXT"),"LICENSE.TXT");
+  } else {
+    await copy(path.join(checkout,"LICENSE.TXT"),"LICENSE.TXT");
+    execFileSync("bash",[path.join(here,"source.sh"), checkout, path.join(pkg,sources)],{stdio:"inherit"});
+  }
   await copy(path.join(here, "README.md"), "README.md");
   await copy(path.join(here, "build.mjs"), "build.mjs");
   await copy(path.join(here, "imports.s"), "imports.s");
+  const arcade = {
+    platformer:"Ember Ascent, climb floating platforms and light five lanterns before nightfall",
+    shmup:"Abyss Patrol, collect waves of neon jellyfish with sonar, streaks and burst power",
+    sports:"Coral Cup, beach volleyball against a computer opponent with jumps and spikes",
+    puzzle:"Orbit Lock, solve six cross-toggle constellations with undo",
+  };
+  await copy(path.join(here,"arcade.h"), "src/platforms/psp/arcade.h");
+  const entries = {};
+  for (const [id,describe] of Object.entries(arcade)) {
+    const main = id + ".c";
+    await copy(path.join(here,main), "examples/psp/" + main);
+    entries[id] = { main, describe, runtime:[{src:"arcade.h",dst:"arcade.h"}] };
+  }
   await copy(path.join(here, "sunset.c"), "examples/psp/sunset.c");
   await copy(path.join(here, "ridge.c"), "examples/psp/ridge.c");
   await copy(path.join(here, "display.s"), "examples/psp/display.s");
   await copy(path.join(here, "MENTAL_MODEL.md"), "src/platforms/psp/MENTAL_MODEL.md");
+  await copy(path.join(here, "TROUBLESHOOTING.md"), "src/platforms/psp/TROUBLESHOOTING.md");
   await c({ cwd:stage, file:archive, gzip:true, portable:true, noMtime:true }, ["package"]);
   const integrity = "sha512-" + createHash("sha512").update(await readFile(archive)).digest("base64");
   const catalog = [{
@@ -57,7 +85,7 @@ try {
     coreName:"ppsspp", proxied:true, hwRender:true, systemDir:"assets",
     coreOptions:{ ppsspp_cpu_core:"IR Interpreter", ppsspp_cropto16x9:"disabled" },
     extension:".elf", language:"c", toolchain:"psp-allegrex",
-    templates:{ racing:{ main:"ridge.c", describe:"Azure Ridge, textured PSP GE racing with clean-pass boost refills and time trials" }, default:{ main:"sunset.c", describe:"Sunset Rush, a neon brick breaker with paddle spin, energy wings and combos" } },
+    templates:{ ...entries, racing:{ main:"ridge.c", describe:"Azure Ridge, textured PSP GE racing with clean-pass boost refills and time trials" }, default:{ main:"sunset.c", describe:"Sunset Rush, a neon brick breaker with paddle spin, energy wings and combos" } },
   }];
   const file = path.join(out, "catalog.json");
   await writeFile(file, JSON.stringify(catalog, null, 2) + "\n");

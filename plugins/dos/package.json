@@ -1,6 +1,6 @@
 {
   "name": "romdev-plugin-dos",
-  "version": "0.3.4",
+  "version": "0.4.0",
   "type": "module",
   "description": "Experimental DOSBox-SVN with NASM and Smaller C platform for romdev",
   "license": "GPL-2.0-or-later",

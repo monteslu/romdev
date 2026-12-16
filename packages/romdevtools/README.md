@@ -10,6 +10,8 @@ The server listens on `http://127.0.0.1:7331` (`PORT` and `HOST` override it). N
 
 ## On-demand systems
 
+All 24 game platforms offer `platformer`, `shmup`, `puzzle`, `sports` and `racing`. Combine a platform ID with a genre to fork a starter, such as `dos/racing`, `psp/shmup`, `ps2/puzzle` or `nds/sports`.
+
 romdev includes 20 platforms in the base installation. DOS (`dos`), PSP (`psp`), PlayStation 2 (`ps2`) and Nintendo DS (`nds`) are public on-demand plugins. They appear in discovery immediately. The first fork, build, guide read or media load downloads and verifies the pinned package. Use `platform({op:"resolve",platform:"dos"})` to prefetch for offline work. No separate compiler, emulator or debugger installation is needed.
 
 Start with `platform({op:"list",platform:"dos",slim:true})`. For a new game, list examples for that system and fork the closest match. The fork result includes arguments for `build` to play and `exportRom` to write a file. Use romdev's `input` for controls and `frame` for screenshots and video. Keep one session from build through inspection.

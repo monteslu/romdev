@@ -8,6 +8,8 @@ Check `plugin.status` from `platform({op:"list",platform:"tiny8"})` before prefe
 
 ## From discovery to a game
 
+All 24 game platforms offer `platformer`, `shmup`, `puzzle`, `sports` and `racing`. Combine a platform ID with a genre to fork a starter, such as `dos/racing`, `psp/shmup`, `ps2/puzzle` or `nds/sports`.
+
 romdev includes 20 platforms in the base installation. DOS (`dos`), PSP (`psp`), PlayStation 2 (`ps2`) and Nintendo DS (`nds`) are public on-demand plugins. They appear in discovery immediately. The first fork, build, guide read or media load downloads and verifies the pinned package. Use `platform({op:"resolve",platform:"dos"})` to prefetch for offline work. No separate compiler, emulator or debugger installation is needed.
 
 A single-platform query gives the starter IDs and languages before downloading anything. Pick the closest starter and use the returned arguments directly. A DOS C project can start with Comet Run.
@@ -61,7 +63,7 @@ export function build({ source }) {
 }
 ```
 
-A plugin can declare `additionalLanguages` alongside its default `language`. A starter may select one with its own `language` field. DOS plugins exposing the register snapshot ABI can declare `cpuState:"dos-x86"`.
+A plugin can declare `additionalLanguages` alongside its default `language`. A starter may select one with its own `language` field. DOS plugins exposing the register snapshot ABI can declare `cpuState:"dos-x86"`. With `disassembler:"ndisasm"`, build.mjs must also export `disassemble(bytes, origin)` for 16-bit listings.
 
 PSP and PS2 use the `mips` compiler helpers passed to the builder by romdevtools. A builder can be async. Handle `sources` for multiple input files and return a nonempty Uint8Array on success. Omit `readProject(dir, options)` to use the standard project reader. The fork operation renames the entry point to main with its source extension. Optional template `runtime` entries such as `{"src":"lib/data.dat","dst":"assets/data.dat"}` copy files from the platform guide directory into the project.
 

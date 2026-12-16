@@ -11,6 +11,7 @@ import { getInputLayoutCore } from "../src/mcp/tools/input-layout.js";
 import { registerProjectTools } from "../src/mcp/tools/project.js";
 
 const platforms = [
+  "dos", "psp", "ps2", "nds",
   "atari2600", "atari7800", "c64", "dreamcast", "gametank", "gb", "gba",
   "gbc", "genesis", "gg", "lynx", "msx", "n64", "nes", "pce", "pico8",
   "ps1", "sms", "snes", "sync32",
