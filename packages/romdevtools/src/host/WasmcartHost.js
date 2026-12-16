@@ -326,7 +326,7 @@ export class WasmcartHost {
    * in-memory cart zip. Mirrors LibretroHost.loadMedia's post-conditions:
    * status.loaded + a first framebuffer so screenshot works immediately.
    */
-  async loadMedia({ platform, path: mediaPath, bytes, glBackend, isolatedSave = false, deterministic, presentWindow, gpuPower, wgpu, wgpuFeatureLevel, gpuTiming, preferredSize, firstCommand, beforeSettle } = {}) {
+  async loadMedia({ platform, path: mediaPath, bytes, glBackend, isolatedSave = false, deterministic, presentWindow, gpuPower, wgpu, wgpuFeatureLevel, gpuTiming, preferredSize, firstCommand, deferFirstFrame, beforeSettle } = {}) {
     const source = bytes ?? mediaPath;
     if (!source) throw new Error("WasmcartHost.loadMedia: provide `path` or `bytes`.");
     // The load options that shape the run, so frame({op:'video', seed}) can reload the same cart
@@ -564,7 +564,8 @@ export class WasmcartHost {
     if (firstCommand) firstSeq = postDebugCommand(this, firstCommand);
     // Settle a first frame so width/height and a framebuffer exist (carts often
     // finalize their resolution during the first render).
-    await this.stepFrames(1);
+    this.awaitingFirstFrame = !!deferFirstFrame;
+    if (!deferFirstFrame) await this.stepFrames(1);
     if (firstSeq != null) {
       const reply = takeDebugReply(this, firstSeq);
       this.status.firstCommandReply = reply === undefined ? { error: "the cart did not answer in its first frame" } : reply;
@@ -786,6 +787,7 @@ export class WasmcartHost {
       for (let i = 0; i < n; i++) {
         r = this.cart.runFrame(this._inputPorts);
         this.status.frameCount++;
+        this.awaitingFirstFrame = false;
         this._pushAudio(r);
       }
     } catch (e) { throw this._annotateTrap(e); }
@@ -937,6 +939,7 @@ export class WasmcartHost {
       b.inFramesMs += performance.now() - t;
       b.frames++;
       this.status.frameCount++;
+      this.awaitingFirstFrame = false;
       this._pushAudio(r);
     }
     if (r) this.state.lastAudio = r.audio || null;
@@ -1713,6 +1716,7 @@ export class WasmcartHost {
       const r = cart.runFrame(this._inputPorts);
       const cpuMs = performance.now() - t0;
       this.status.frameCount++;
+      this.awaitingFirstFrame = false;
       this._pushAudio(r);
       this._timingR = r;
       if (wg) {

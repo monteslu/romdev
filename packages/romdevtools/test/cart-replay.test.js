@@ -1,10 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, existsSync, readFileSync } from "node:fs";
+import { mkdtempSync, rmSync, existsSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createHostRunnerPool } from "../src/mcp/host-runners.js";
+import { keyboardPlan } from "../src/cli/cart-replay.js";
 import { record, rollback, shrink } from "../src/cli/cart-session.js";
 import { stateAt, divergence, branch, jobLimit } from "../src/cli/replay.js";
 
@@ -98,3 +99,39 @@ test(
     console.log("Seeded", gl.seeded, gpu.seeded, "final tick", stateAt(gpu.trace.history, 5).fields["cw.tick"]);
   },
 );
+
+test("keyboard plans use one-based held sets and preserve releases in saved plans", async (t) => {
+  const { dir, connect } = fixture(t);
+  const input = [{ frame: 2, keys: ["e"] }, { frame: 4, keys: [] }, { frame: 5, keys: ["e"] }];
+  const spec = { cart, allowUnseeded: true, frames: 5, input, trace: {
+    fields: ["key.held"],
+    assertions: [0, 1, 1, 0, 1].map((equals, i) => ({ frame: i + 1, field: "key.held", equals })),
+  } };
+  writeFileSync(join(dir, "keys.json"), JSON.stringify(input));
+  const expanded = keyboardPlan({ ...spec, input: "keys.json" }, join(dir, "plan.json"));
+  assert.deepEqual(expanded, keyboardPlan(spec));
+  assert.deepEqual(expanded.steps.map(s => s.frames), [1, 2, 1, 1]);
+  assert.deepEqual(keyboardPlan({ frames: 2, input: [] }).steps, [{ frames: 2, keys: [] }]);
+  assert.deepEqual(keyboardPlan({ frames: 1, input: [{frame:1,keys:["e"]}] }).steps, [{frames:1,keys:["e"]}]);
+  assert.throws(() => keyboardPlan({ ...spec, steps: [] }), /Choose/);
+  for (const invalid of [[input[1],input[0]], [input[0],input[0]], [{frame:0,keys:[]}], [{frame:6,keys:[]}],
+    [{frame:1,buttons:["south"]}], [{frame:1,keys:["noSuchKey"]}]])
+    assert.throws(() => keyboardPlan({ ...spec, input: invalid }));
+  const first = await record(expanded, join(dir, "keys"), { connect });
+  assert.ok(first.passed, JSON.stringify(first));
+  assert.deepEqual(first.trace.history[0], {frame:0,fields:{}});
+  assert.equal(first.trace.history.at(-1).frame, 5);
+  const immediate = keyboardPlan({...spec, input:[{frame:1,keys:["e"]},{frame:2,keys:[]}],
+    trace:{fields:["key.*"],assertions:[{frame:1,field:"key.held",equals:1},{frame:2,field:"key.held",equals:0}]}});
+  const fromStart = await record(immediate, join(dir, "immediate"), {connect});
+  assert.ok(fromStart.passed, JSON.stringify(fromStart));
+  assert.equal(fromStart.trace.history[1].fields["key.held"], 1);
+  const saved = JSON.parse(readFileSync(join(dir, "keys/plan.json")));
+  assert.ok(!Object.hasOwn(saved, "input"));
+  saved.trace.assertions[1].equals = 0;
+  saved.trace.assertions[3].equals = 1;
+  const mismatch = await record(saved, join(dir, "mismatch"), { connect });
+  const { frame, field, expected, actual } = mismatch.trace.failure;
+  assert.deepEqual({ frame, field, expected, actual }, { frame: 2, field: "key.held", expected: 0, actual: 1 });
+  assert.equal(mismatch.trace.history.at(-1).frame, 2);
+});

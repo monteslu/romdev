@@ -1,17 +1,47 @@
 import { spawnSync } from "node:child_process";
 import { readFileSync, mkdirSync, writeFileSync } from "node:fs";
-import { resolve, join } from "node:path";
+import { dirname, resolve, join } from "node:path";
+import { keyScancodes } from "../host/wasmcart-keys.js";
 import { stateAt, divergence, branch, parallel, jobLimit } from "./replay.js";
 import { record, rollback, save, shrink, summary } from "./cart-session.js";
 
 const read = (path) => JSON.parse(readFileSync(path, "utf8"));
 const usage = `romdevtools replay
   run|compare|rollback|minimize|batch PLAN.json NEW_DIR
+  For run/compare use steps or frames + input (keyboard transitions array or JSON path relative to PLAN.json).
   scrub REPORT.json FRAME
   diff LEFT_REPORT.json RIGHT_REPORT.json
   branch REPORT.json NEW_DIR FRAME TAIL_STEPS.json
   reload REPORT.json NEW_DIR NEW_CART
   cpu CARTWHEEL_ENGINE_DIR EXE --frames N --fields cw.tick [--repeat --jobs N ...]`;
+
+// Cartwheel transitions replace the held set BEFORE frame N. Save the
+// expanded plan so a failure bundle never depends on the input file.
+export function keyboardPlan(plan, file) {
+  if (!Object.hasOwn(plan, "input")) return plan;
+  const { input, frames, ...base } = plan;
+  if (Object.hasOwn(base, "steps")) throw Error("Choose input or steps, not both");
+  if (!Number.isInteger(frames) || frames < 1 || frames > 36000) throw Error("input needs frames in 1..36000");
+  if (base.profile || base.review) throw Error("Keyboard plans have no boot frame for profile or review. Use trace fields and assertions.");
+  const events = typeof input === "string" ? read(resolve(dirname(file), input)) : input;
+  if (!Array.isArray(events)) throw Error("input must contain an array of keyboard transitions");
+  const steps = [];
+  let start = 0, keys = [];
+  for (const event of events) {
+    if (!Number.isInteger(event?.frame) || event.frame < 1 || event.frame > frames ||
+        event.frame <= start)
+      throw Error("input transitions must be in strictly increasing frame order within 1..frames");
+    if (!Array.isArray(event.keys) || Object.keys(event).some(k => k !== "frame" && k !== "keys"))
+      throw Error("Keyboard transitions require {frame,keys}. Use steps for other input.");
+    keyScancodes(event.keys);
+    const duration = event.frame - (start || 1);
+    if (duration) steps.push({ frames: duration, keys });
+    start = event.frame;
+    keys = event.keys;
+  }
+  steps.push({ frames: frames + 1 - (start || 1), keys });
+  return { ...base, deferFirstFrame: true, steps };
+}
 
 export async function replayMain([op, file, out, arg, tail, ...args]) {
   if (!op || op === "--help") {
@@ -34,7 +64,8 @@ export async function replayMain([op, file, out, arg, tail, ...args]) {
     return;
   }
   if (!file || !out) throw Error(usage);
-  const data = read(file);
+  const raw = read(file);
+  const data = op === "run" || op === "compare" ? keyboardPlan(raw, file) : raw;
   if (op === "scrub") return console.log(JSON.stringify(stateAt(data.trace.history, Number(out))));
   if (op === "diff") {
     const difference = divergence(data.trace.history, read(out).trace.history);
@@ -59,6 +90,7 @@ export async function replayMain([op, file, out, arg, tail, ...args]) {
       result = {
         passed: gl.passed && webgpu.passed && !difference,
         difference,
+        failure: [gl, webgpu].map(r => r.trace?.failure).filter(Boolean).sort((a, b) => a.frame - b.frame)[0],
         gl: summary(gl),
         webgpu: summary(webgpu),
       };

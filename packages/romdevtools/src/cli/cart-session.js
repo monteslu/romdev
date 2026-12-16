@@ -60,11 +60,14 @@ export async function record(
       platform: "wasmcart",
       path: report.plan.cart,
       isolatedSave: true,
+      deferFirstFrame: plan.deferFirstFrame,
       firstCommand: plan.profile ? "profile on" : undefined,
       deterministicSeed: plan.seed ?? 1,
       deterministicStepMs: plan.stepMs,
       wgpu: plan.backend === "gl" ? false : undefined,
     });
+    if (plan.deferFirstFrame && !load.deferFirstFrame)
+      throw Error("Keyboard replay requires a server with deferFirstFrame support to drive tick 1.");
     if (!load.isolatedSave) throw Error("Replay needs a server with isolatedSave support.");
     if (plan.profile && load.firstCommandReply?.error) throw Error(load.firstCommandReply.error);
     report.backend = load.gpu ?? "2d";
@@ -81,6 +84,7 @@ export async function record(
     report.trace.timing.transportAndQueueMs = Math.max(0, elapsed - result.trace.serverMs);
     report.looks = result.lookResults;
     report.review = result.review;
+    if (result.keyboard === false) throw Error(result.note || "Cart does not accept keyboard input");
     if (reference) report.difference = divergence(reference.trace.history, result.trace.history, through);
     report.passed = result.trace.passed && !result.short && !report.difference && result.review?.passed !== false;
     if (finalShot) await call("frame", { op: "screenshot", path: join(dir, "final.png") });

@@ -113,6 +113,31 @@ romdevtools replay rollback plan.json clients
 romdevtools replay reload baseline/report.json rebuilt /games/rebuilt.wasc
 ```
 
+### Cartwheel keyboard recordings
+
+For `replay run` and `replay compare`, replace `steps` with `frames` and `input`. Pass a path relative to the plan file or an inline array such as `[{"frame":40,"keys":["e"]},{"frame":86,"keys":[]}]`. Each transition replaces the entire held set before that tick. This example holds E for ticks 40 through 85 inclusive. Entries must be strictly increasing and within the run.
+
+```json
+{
+  "cart":"/games/river_canyon.wasc",
+  "allowUnseeded":true,
+  "frames":2100,
+  "input":"replay.json",
+  "trace":{
+    "fields":["cw.tick","canyon.cleared"],
+    "assertions":[
+      {"frame":85,"field":"canyon.cleared","equals":1},
+      {"frame":652,"field":"canyon.cleared","equals":3},
+      {"frame":1348,"field":"canyon.cleared","equals":7}
+    ]
+  }
+}
+```
+
+Keyboard plans load with `deferFirstFrame:true` so tick 1 receives input. The empty history row at zero keeps frame numbers aligned. Fields and assertions start after the first tick. A failed assertion reports the first frame, field, expected and actual values in `summary.json`. Saved plans contain expanded steps and work without the input file. Use ordinary steps for profile mode, visual review and other input devices. Ordinary loads still advance one frame before the trace starts.
+
+### Reports and checkpoints
+
 - The report stores the plan, command replies, trace, events and timing. Failed runs include a reproduction command, expected and actual state when known, and a screenshot if the host remains available. Scheduled shots receive unique names inside the run directory. Keep the corresponding cart build for reproduction.
 - Checkpoints are replay prefixes. Branch replays through the chosen frame and substitutes the tail steps. It verifies the prefix against recorded fields and region hashes. Choose boundaries outside multi-frame commands. A checkpoint at N includes N input frames. Looks at N belong to the new tail. Diff prints the first different frame and field or region.
 - Reload replays the recorded inputs against the rebuilt cart in a fresh session. On matching history it returns the live session ID to use as `x-romdev-session`. Call `host({op:"shutdown"})` there when finished. A mismatch discards the new session. Only recorded inputs, commands and observed state are covered. Unrecorded live edits and external state cannot be restored.

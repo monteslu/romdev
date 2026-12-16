@@ -37,7 +37,9 @@ export function registerLifecycleTools(server, z, sessionKey) {
   // slot:'b' targets the secondary comparison host (for frame sideBySide);
   // it gets its own fresh host and does NOT overwrite slot A's recovery
   // breadcrumb, since B is transient scratch, not the session's main ROM.
-  async function doLoadMedia({ platform, path, base64, dosFiles, mediaKind, virtualName, cheats, slot, isolatedSave, deterministicSeed, deterministicStepMs, coreOptions, core, firmware, presentWindow, gpuPower, wgpu, wgpuFeatureLevel, gpuTiming, preferredSize, firstCommand, useActiveBezel, activeBezelPath, activeBezelConfig, activeBezelForce, activeBezelRenderer }) {
+  async function doLoadMedia({ platform, path, base64, dosFiles, mediaKind, virtualName, cheats, slot, isolatedSave, deterministicSeed, deterministicStepMs, coreOptions, core, firmware, presentWindow, gpuPower, wgpu, wgpuFeatureLevel, gpuTiming, preferredSize, firstCommand, deferFirstFrame, useActiveBezel, activeBezelPath, activeBezelConfig, activeBezelForce, activeBezelRenderer }) {
+    if (deferFirstFrame && (platform !== "wasmcart" || firstCommand))
+      throw Error("deferFirstFrame requires wasmcart without firstCommand");
     if (dosFiles && platform !== "dos") throw new Error("dosFiles requires platform dos");
     if (!path && !base64) throw new Error("loadMedia: provide either `path` (file on disk) or `base64` (ROM bytes).");
     if (path && base64) throw new Error("loadMedia: provide `path` OR `base64`, not both.");
@@ -91,6 +93,7 @@ export function registerLifecycleTools(server, z, sessionKey) {
         ...(gpuTiming ? { gpuTiming: true } : {}),
         ...(preferredSize ? { preferredSize } : {}),
         ...(firstCommand ? { firstCommand } : {}),
+        ...(deferFirstFrame ? { deferFirstFrame } : {}),
       });
       if (slotB) installHostB(sessionKey, host); else installHost(sessionKey, host);
       if (!slotB && (path || bytes)) rememberLastMedia(sessionKey, { platform, path, fromBase64: !!bytes });
@@ -111,6 +114,7 @@ export function registerLifecycleTools(server, z, sessionKey) {
         ...(host.status.glRenderer ? { glRenderer: host.status.glRenderer } : {}),
         // the reply to firstCommand, answered in the cart's first frame
         ...(host.status.firstCommandReply !== undefined ? { firstCommandReply: host.status.firstCommandReply } : {}),
+        ...(deferFirstFrame && host.status.frameCount === 0 ? { deferFirstFrame: true } : {}),
         ...(host.isolatedSave ? { isolatedSave:true } : {}),
         ...(host.status.saveRestored !== undefined ? { saveRestored: host.status.saveRestored } : {}),
         ...(deterministicSeed !== undefined ? { deterministicSeed: host.status.deterministicSeed } : {}),
@@ -130,7 +134,7 @@ export function registerLifecycleTools(server, z, sessionKey) {
       // which hid this from every HTTP caller).
       const payload = jsonContent(result);
       // Push the first frame to the /livestream observer, same as an emulator load.
-      if (slotB) return payload;
+      if (slotB || deferFirstFrame) return payload;
       return attachObserverFrame(payload, host, `${platform} loaded`);
     }
 
@@ -288,6 +292,7 @@ export function registerLifecycleTools(server, z, sessionKey) {
       activeBezelConfig: z.record(z.string(), z.any()).optional().describe("Per-package settings, validated against the manifest's settings schema (e.g. {show_map:true})."),
       activeBezelForce: z.boolean().default(false).describe("Load the package even when the ROM hash does not match what it declares support for. The composite may be meaningless - a map keyed to another revision's RAM layout draws confidently wrong things - so this is for development, not for trusting the output."),
       activeBezelRenderer: z.enum(["software", "gpu"]).optional().describe("Force the compositor. Default: GPU when the package requests it and a GL context is available, else the CPU compositor. 'software' pins the CPU path, which is fully featured and deterministic - the right choice for golden-frame comparisons."),
+      deferFirstFrame: z.boolean().optional().describe("wasmcart only. Load without advancing frame 1 so a replay can set keys before tick 1. No screenshot until stepped. Incompatible with firstCommand."),
       isolatedSave: z.boolean().optional().describe("wasmcart: skip reading and persisting SRAM for replay tests."),
       deterministicStepMs: z.number().positive().max(1000).optional().describe("wasmcart only, with deterministicSeed: the virtual clock step in ms per frame (default 1000/60). Use a whole number (e.g. 16) to match an engine that runs on integer milliseconds, such as a native build run with a fixed frame time, so the two can be compared frame for frame."),
       deterministicSeed: z.number().int().min(0).optional().describe("wasmcart only: load as a DETERMINISTIC REPLAY - fixed virtual clock + this u32 RNG seed delivered to the cart's wc_set_seed before init. Same seed + same input script = an identical frame sequence (airtight frameHash regression goldens). Only meaningful for carts that declare WC_FLAG_DETERMINISTIC (check capabilities.hasDeterministic after load); other carts get the fixed clock but keep their own entropy."),

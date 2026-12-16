@@ -98,8 +98,12 @@ function regionHash(host, { x, y, w, h }) {
 export function cartTrace(host, options, total) {
   if (!options) return null;
   if (!Number.isInteger(total) || total > 36000) throw Error("trace supports at most 36000 frames");
-  const names = selectFields(host, options.fields ?? []);
+  // Some cart debug fields are registered during the first update. Keep
+  // history indexed by tick without inventing a pre-initialization sample.
+  const deferred = host.awaitingFirstFrame;
+  let names = deferred ? null : selectFields(host, options.fields ?? []);
   const assertions = (options.assertions ?? []).map((a) => {
+    if (deferred && a.frame === 0) throw Error("Deferred replay assertions start at frame 1");
     if (a.frame > total) throw Error("assertion beyond sequence");
     return { frame: a.frame, condition: parseStopWhen(a, "trace") };
   });
@@ -113,6 +117,7 @@ export function cartTrace(host, options, total) {
   const timing = { stepMs: 0, captureMs: 0 };
   const result = { history: [], timing };
   function sample() {
+    names ??= selectFields(host, options.fields ?? []);
     const values = snapshot(host, names);
     const row = { frame: pos, fields: changes(previous, values) };
     previous = values;
@@ -135,7 +140,7 @@ export function cartTrace(host, options, total) {
       if (a.frame != null && a.frame !== pos) continue;
       const { hit, value } = stopWhenHit(host, a.condition);
       if (!hit) {
-        result.failure = { frame: pos, ...a.condition, actual: value };
+        result.failure = { frame: pos, ...a.condition, expected: a.condition.target, actual: value };
         break;
       }
     }
@@ -143,7 +148,8 @@ export function cartTrace(host, options, total) {
     if (bytes > 4194304) throw Error("Trace exceeds 4 MiB. Select fewer fields or shorten the range.");
     result.history.push(row);
   }
-  sample();
+  if (deferred) result.history.push({ frame: 0, fields: {} });
+  else sample();
   return {
     timing,
     get stopped() {
