@@ -84,7 +84,9 @@ export async function build({source, sourceName, sources, language, includes, as
   const output = line => lines.push(line);
   const asm = await nasm({ print:output, printErr:output });
   const count = fileBudget();
-  const entry = sourceName ?? (language === "c" || (sources?.["main.c"] && !sources["main.asm"]) ? "main.c" : "main.asm");
+  const projectNames = Object.keys(sources ?? {});
+  const onlySource = source == null && projectNames.length === 1 ? projectNames[0] : undefined;
+  const entry = sourceName ?? onlySource ?? (language === "c" || (sources?.["main.c"] && !sources["main.asm"]) ? "main.c" : "main.asm");
   const isC = /\.c$/i.test(entry) || language === "c";
   const cc = isC ? await (await import("./wasm/smlrc.js")).default({ print:output, printErr:output }) : null;
   const fs = asm.FS;
@@ -114,7 +116,7 @@ export async function build({source, sourceName, sources, language, includes, as
       stage(name, Buffer.from(data, "base64"));
     }
     checkName(entry);
-    if (!fs.analyzePath(entry).exists || !fs.isFile(fs.stat(entry).mode)) throw new Error("Expected NASM input main.asm");
+    if (!fs.analyzePath(entry).exists || !fs.isFile(fs.stat(entry).mode)) throw new Error("Missing DOS source " + entry);
   } catch (error) {
     return {ok:false, log:error.message};
   }

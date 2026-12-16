@@ -12,7 +12,7 @@ const here = import.meta.dirname;
 const tools = path.resolve(here, "../../src/toolchains");
 const mips = path.join(path.dirname(fileURLToPath(import.meta.resolve("romdev-toolchain-mips-gcc"))), "wasm");
 const name = "romdev-platform-psp";
-const version = "0.0.1-preview.3";
+const version = "0.0.1-preview.4";
 const archive = path.join(out, name + "-" + version + ".tgz");
 await mkdir(out, { recursive:true });
 const stage = await mkdtemp(path.join(out, ".stage-"));

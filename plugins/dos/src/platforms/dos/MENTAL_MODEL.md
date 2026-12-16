@@ -11,7 +11,7 @@ input({op:"sequence",steps:[{keys:["d"],frames:5},{keys:[],frames:5}]})
 cpu({op:"read"})
 ```
 
-Use main.c or pass `language:"c"` for inline code. Include dos.h from the starter for VGA, BIOS key polling, mouse and PC speaker helpers. The built-in Smaller C preprocessor handles simple includes and object macros. The compiler emits NASM assembly for one translation unit, with near pointers and 16-bit int. Start at `int main(void)`. The provided startup returns to DOS after main. No C standard library is linked. Keep all code and data within one 64 KiB segment and leave stack space. The fill helper needs positive rectangle dimensions inside the 320×200 screen.
+Use main.c or pass `language:"c"` for inline code. Include dos.h from the starter for VGA, BIOS key polling, mouse and PC speaker helpers. The built-in Smaller C preprocessor handles simple includes and object macros. The compiler emits NASM assembly for one translation unit, with near pointers and 16-bit int. Start at `int main(void)`. The provided startup returns to DOS after main. No C standard library is linked. Keep all code and data within one 64 KiB segment and leave stack space. The fill helper clips partially visible rectangles to 320×200. It ignores empty rectangles and those entirely outside the screen. Use fill for moving sprites, and reserve fill_pixels for positive, fully in-bounds rectangles.
 
 ## Running existing DOS programs
 

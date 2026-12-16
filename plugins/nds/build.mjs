@@ -1,9 +1,4 @@
 import { readFile } from "node:fs/promises";
-import path from "node:path";
-
-export async function readProject(dir) {
-  return { sources:{ "main.c":await readFile(path.join(dir, "main.c"), "utf8") } };
-}
 
 function crc16(bytes) {
   let crc = 65535;
@@ -37,18 +32,14 @@ export function cartridge(arm9, arm7) {
 
 export async function build({ source, sources, includes }, { makeArmGccTools }) {
   let log = "";
-  async function stage(promise, key) {
+  async function stage(promise, key, label) {
     const result = await promise;
-    log += result.log || "";
-    if (result.exitCode || !result[key]) throw Error("ARM build failed at " + key);
+    if (result.log) log += label + ": " + result.log + "\n";
+    if (result.exitCode || !result[key]) throw Error(label + ": ARM build failed at " + key);
     return result[key];
   }
   async function cpu(id, address, limit) {
     const tools = makeArmGccTools(undefined, id === 9 ? "arm946e-s" : "arm7tdmi");
-    const code = id === 9 ? source ?? sources?.["main.c"] : await readFile(new URL("./arm7.c",import.meta.url),"utf8");
-    if (!code) throw Error("Expected main.c");
-    const asm = await stage(tools.runCc1arm({ source:code, headers:id === 9 ? includes : {},
-      options:["-quiet","-O2","-ffreestanding","-fno-pic"] }), "asmSource");
     const startup = `.arm
 .text
 .global _start
@@ -63,7 +54,23 @@ _start:
 2: b 2b
 .ltorg
 `;
-    const obj = await stage(tools.runArmAs({ source:startup + asm }),"object");
+    const label = "ARM" + id;
+    const objects = {};
+    const units = id === 9
+      ? Object.entries(source == null ? sources ?? {} : { "main.c": source }).filter(([name]) => name !== "arm7.c")
+      : [["arm7.c", sources?.["arm7.c"] ?? await readFile(new URL("./arm7.c", import.meta.url), "utf8")]];
+    if (!units.length) throw Error("ARM9: expected a C source defining main");
+    // The direct-boot header uses the load address as the entry point.
+    // Emit startup first, once per CPU, before linking the other units.
+    for (const [i, [name, code]] of units.entries()) {
+      const unit = label + " " + name;
+      if (!/\.c$/i.test(name)) throw Error(unit + ": expected a C translation unit");
+      const asm = await stage(tools.runCc1arm({ source:code, headers:includes,
+        options:["-quiet","-O2","-ffreestanding","-fno-pic"] }), "asmSource", unit);
+      objects["unit" + i + ".o"] = await stage(tools.runArmAs({
+        source:(i === 0 ? startup : "") + asm
+      }), "object", unit);
+    }
     const linkScript = `ENTRY(_start)
 SECTIONS {
   . = ${address};
@@ -73,8 +80,8 @@ SECTIONS {
   .bss : { . = ALIGN(4); __bss = .; *(.bss .bss.* COMMON) . = ALIGN(4); __end = .; }
   ASSERT(__end <= ${limit}, "ARM image too large")
 }`;
-    const elf = await stage(tools.runArmLd({ objects:{"main.o":obj}, linkScript }),"elf");
-    return stage(tools.runArmObjcopy({ elf }),"binary");
+    const elf = await stage(tools.runArmLd({ objects, linkScript }),"elf", label);
+    return stage(tools.runArmObjcopy({ elf }),"binary", label);
   }
   try {
     const arm9 = await cpu(9,0x02000000,0x023b0000);

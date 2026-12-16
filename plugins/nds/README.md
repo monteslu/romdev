@@ -13,3 +13,7 @@ export ROMDEV_PLUGIN_CATALOG=/tmp/rd-nds/nds.json
 Start romdev with that environment, fork `nds/default`, build to `star.nds` and play. See [the starter guide](MENTAL_MODEL.md) for controls and limitations. To check the built game on a worker, run `node plugins/nds/game-test.mjs star.nds /tmp/rd-nds/wasm`. An optional final directory receives screenshots.
 
 The core uses its built-in FreeBIOS fallback. Keep this archive private pending review of upstream licensing and corresponding-source requirements. This probe targets the software renderer with no JIT, threaded rendering or Wi-Fi. Physical hardware and other emulators are untested.
+
+## Compiler regression tests
+
+Run `ROM_DEV_WASM_POOL_SIZE=1 node --test packages/romdevtools/test/plugin-c-units.test.js` from the checkout root. This exercises the bundled ARM and MIPS compilers, shared headers, cross-file calls, duplicate symbols, source diagnostics and the DS ARM7 override. The tests do not require emulator archives.

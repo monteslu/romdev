@@ -4,7 +4,7 @@ Skywire is a VGA arcade game assembled with NASM and played in DOSBox-SVN. Move 
 
 The second starter, Aurora, shows how to split a project across files. Fork `dos/plasma` to get a NASM entry point, reusable VGA routines and a binary waveform. Left and Right choose the direction. A toggles pause.
 
-Comet Run demonstrates the 16-bit Smaller C toolchain. Fork `dos/comet` for C source and a small BIOS, mouse and VGA header. Collect 20 stars with three lives. A and D or arrow keys steer, Space brakes and left-click steers to the mouse position.
+Comet Run demonstrates the 16-bit Smaller C toolchain. Fork `dos/comet` for C source and a small BIOS, mouse and VGA header. Collect 20 stars with three lives. A and D or arrow keys steer, Space brakes and left-click steers to the mouse position. Press Space after winning or losing to reset the level, including the starting pattern of hazards. The fill helper clips rectangles at the VGA edges.
 
 This package works with romdev's API 1 plugin catalog. It lives outside npm workspaces to keep the optional runtimes out of the default installation. A game author needs only the approved plugin. To build the plugin itself from a romdev checkout, use a Linux shell with emsdk 4.0.18 activated, Node 24, GNU make, patch, curl and tar.
 

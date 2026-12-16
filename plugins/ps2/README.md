@@ -19,3 +19,7 @@ Each check uses an isolated offline plugin cache. It forks a starter, builds and
 ## Limits
 
 The bridge uses Play!'s WASM code generator and high-level BIOS. It runs the EE, IOP and software GS backend on the calling thread without a browser canvas or GPU. The renderer implements a small PSMCT32 subset with affine UV mapping and no depth buffer. The guest controls Play!'s SPU2 through a plugin-specific IOP mailbox. General rendering, PS2SDK ABI comparison, hardware audio drivers, save states and disc support remain open. This archive is private and intended for local testing. Review licenses and corresponding-source requirements for Play!, its dependencies and the GNU compiler before distribution.
+
+## Compiler regression tests
+
+Run `ROM_DEV_WASM_POOL_SIZE=1 node --test packages/romdevtools/test/plugin-c-units.test.js` from the checkout root. This exercises the bundled ARM and MIPS compilers, shared headers, cross-file calls, duplicate symbols, source diagnostics and the DS ARM7 override. The tests do not require emulator archives.
