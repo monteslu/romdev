@@ -62,11 +62,11 @@ for (const genre of ["shmup", "platformer", "puzzle"]) {
             "nes_runtime.c":  path.join(tmp, "nes_runtime.c"),
             "_preset_crt0.s": path.join(tmp, "chr-ram-runtime.crt0.s"),
           },
-          includePaths: { "nes_runtime.h": path.join(tmp, "nes_runtime.h") },
+          includePaths: Object.fromEntries(onDisk.filter(f => f.endsWith(".h")).map(f => [f, path.join(tmp, f)])),
           linkerConfig: cfgContents,
         },
       }));
-      assert.equal(build.ok, true, `${genre} build failed:\n${build.log}`);
+      assert.equal(build.ok, true, `${genre} build failed:\n${build.log ?? build.logTail ?? JSON.stringify(build.issues ?? build.error)}`);
       assert.ok(build.binaryBytes > 0);
     } finally {
       rmSync(tmp, { recursive: true, force: true });
