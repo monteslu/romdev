@@ -103,7 +103,8 @@ export class LookRunner {
    * @param {ReturnType<typeof parseLooks>} plan
    * @param {string} tool
    */
-  constructor(host, plan, tool) {
+  constructor(host, plan, tool, trace) {
+    this.trace = trace;
     this.host = host;
     this.plan = plan ?? [];
     this.tool = tool;
@@ -126,14 +127,17 @@ export class LookRunner {
       }
       this.next++;
       await this.run(look);
+      if (this.trace?.stopped) break;
     }
   }
 
   async shoot(it) {
+    const start = performance.now();
     const s = await this.host.screenshot();
     let b64 = s.pngBase64, width = s.width, height = s.height;
     if (it.crop) { const c = cropPng(b64, it.crop); b64 = c.base64; width = c.width; height = c.height; }
     fs.writeFileSync(it.path, Buffer.from(b64, "base64"));
+    if (this.trace) this.trace.timing.captureMs += performance.now()-start;
     return { path: it.path, width, height };
   }
 
@@ -152,15 +156,21 @@ export class LookRunner {
         const seq = postDebugCommand(host, it.text);
         let reply, n = 0;
         while ((reply = takeDebugReply(host, seq)) === undefined && n < look.maxFrames) {
-          const got = await host.stepFrames(1);
+          const got = this.trace ? await this.trace.step() : await host.stepFrames(1);
           n++;
+          if (this.trace?.stopped) {
+            reply = takeDebugReply(host,seq);
+            break;
+          }
           if (!got) break;
         }
         framesRun += n; this.pos += n;
+        if (reply === undefined && this.trace?.stopped) break;
         if (reply === undefined) throw new Error(`${this.tool}: looks[${look.index}] (frame ${look.frame}): '${it.text}' got no reply after ${n} frames (is the host paused, or does the cart lack a debug channel?)`);
         replies.push({ text: it.text, reply, framesRun: n });
         if (isErrorReply(reply)) throw new Error(`${this.tool}: looks[${look.index}] (frame ${look.frame}): '${it.text}' answered an error: ${JSON.stringify(reply).slice(0, 1000)} (${this.results.length} looks done before it)`);
       }
+      if (this.trace?.stopped) break;
     }
     if (shots.length) r.shots = shots;
     if (fields) r.fields = fields;
@@ -178,9 +188,11 @@ export class LookRunner {
    */
   async runTo(end, step) {
     for (;;) {
+      if (this.trace?.stopped) return { stopped:this.trace.stopped };
       await this.fireDue();
+      if (this.trace?.stopped) return { stopped:this.trace.stopped };
       if (this.pos >= end) return { stopped: null };
-      const want = Math.min(end, this.nextFrame()) - this.pos;
+      const want = Math.min(end, this.nextFrame(), this.trace ? this.pos+1 : Infinity) - this.pos;
       const r = await step(want);
       this.pos += r.framesRun;
       if (r.stopped) return { stopped: r.stopped };

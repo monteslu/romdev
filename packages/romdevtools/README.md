@@ -34,6 +34,10 @@ The animated sprite presets are `scout`, `frog`, `moth`, `slime`, `pear`, `beaco
 
 Generate pitched and percussion samples with `encodeAudio({target:"brr",instrument:"bell",hz:660,durationMs:420,outputPath:"/absolute/bell.brr"})`. Choose bell, pluck, reed, kick, snare or hat. Use brr for SNES, xgm2pcm for Genesis or sync32pcm for sync32. The hat uses filtered noise and ignores pitch. These are one-shot samples. A game still needs to trigger them with its driver.
 
+### Replay WASM carts
+
+Use `wasm({op:"debugState",fields:["player.*"],changedOnly:true})` for compact state and `input({op:"sequence",steps:[{frames:60}],trace:{fields:["cw.tick"]}})` for per-frame history. The [replay guide](src/platforms/_guides/WASMCART.md#replay-cli) covers `romdevtools replay` branches, rollback tests, GL and WebGPU comparisons, failure bundles and Cartwheel CPU simulation.
+
 ### Compare coding agents
 
 From the romdevtools package directory, `node src/cli/agent-benchmark.mjs list` shows the seven systems and three tasks. The following example uses an already configured local OpenCode provider with a running romdev on port 7331.

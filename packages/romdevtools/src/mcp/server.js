@@ -161,6 +161,7 @@ function cliArg(name) {
 }
 
 async function main() {
+  if (process.argv[2] === "replay") return (await import("../cli/cart-replay.js")).replayMain(process.argv.slice(3));
   installCartLogFilter();
 
   // BEFORE anything can open a GL context: a compositor restart leaves the

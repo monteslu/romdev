@@ -339,3 +339,43 @@ test("save bytes as a range field: 'save' (hex) and 'save[a:b]' (numbers) on the
     await assert.rejects(call("frame", { op: "step", frames: 1, fields: [`save[0:${now.length + 1}]`] }), /inside the \d+-byte save/);
   } finally { clearHost(sk); host.destroy(); }
 });
+
+test("compact snapshots expand only selected fields, detect deltas and reset per cart", async () => {
+  const sk="trace-fields", h=fakeCart(), call=tools(sk);
+  _setHostForTest(sk,h);
+  try {
+    const args={op:"debugState",fields:["g.*"],changedOnly:true};
+    const read=h.readDebugValue;
+    h.readDebugValue=n=>{assert.ok(n.startsWith("g.")); return read(n);};
+    assert.deepEqual((await call("wasm",args)).values,{"g.frame":0,"g.x":0});
+    assert.deepEqual((await call("wasm",args)).values,{});
+    h.stepFrames(1);
+    assert.deepEqual((await call("wasm",args)).values,{"g.frame":1});
+    h.cart={};
+    assert.equal((await call("wasm",args)).baseline,true);
+    await assert.rejects(call("wasm",{...args,fields:["unknown*"]}),/No debug/);
+  } finally { clearHost(sk); }
+});
+
+test("trace includes debug command frames, stops on first assertion or event", async () => {
+  const sk="trace-commands", h=fakeCart(), call=tools(sk);
+  _setHostForTest(sk,h);
+  try {
+    const args={op:"sequence",steps:[{frames:9,input:{ports:[{right:true}]}}],looks:[{frame:2,commands:["frame"]}]};
+    const r=await call("input",{...args,trace:{fields:["g.*"],assertions:[{field:"g.x",atMost:2}]}});
+    assert.equal(r.framesRun,3);
+    assert.equal(r.trace.failure.frame,3);
+    assert.equal(r.trace.failure.actual,3);
+    assert.equal(r.trace.history[3].fields["g.x"],3);
+    h.drainDebugEvents=()=>({marks:[{id:h.status.frameCount}],log:[]});
+    h.getCapabilities=()=>({hasDebugEvents:true});
+    const t=await call("input",{...args,trace:{fields:["g.x"],until:{mark:8}}});
+    assert.equal(t.trace.hit.frame,5);
+    assert.equal(t.framesRun,5);
+    assert.equal(t.lookResults[0].replies[0].reply.frame,5);
+    const u=await call("input",{...args,trace:{until:{field:"g.frame",equals:8}}});
+    assert.equal(u.framesRun,0);
+    const missing=await call("input",{...args,trace:{until:{log:"never"}}});
+    assert.equal(missing.trace.passed,false);
+  } finally { clearHost(sk); }
+});

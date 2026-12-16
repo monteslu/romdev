@@ -120,3 +120,24 @@ test("wasmcart: persistence never writes a file next to the cart", { timeout: 30
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("isolated replay neither reads nor replaces persistent saves",async()=>{
+  const {dir,dest}=await freshCartCopy();
+  const host=new WasmcartHost();
+  try {
+    const load=async isolatedSave=>host.loadMedia({platform:"wasmcart",path:dest,isolatedSave});
+    await load(false);
+    const bytes=host.getSaveData().slice();
+    bytes[4]=1;
+    bytes[5]=72;
+    host.setSaveData(bytes);
+    host.destroy();
+    await load(true);
+    assert.equal(host.status.saveRestored,false);
+    bytes[5]=18;
+    host.setSaveData(bytes);
+    host.destroy();
+    await load(false);
+    assert.equal(host.getSaveData()[5],72);
+  } finally { host.destroy(); await rm(dir,{recursive:true,force:true}); }
+});

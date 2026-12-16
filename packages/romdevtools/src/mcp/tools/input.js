@@ -1,3 +1,4 @@
+import { cartTrace, traceSchema } from "./cart-trace.js";
 import { sequenceReview } from "./sequence-review.js";
 import { getHost } from "../state.js";
 import { jsonContent, safeTool } from "../util.js";
@@ -245,7 +246,7 @@ async function inputPressCore({ button, frames = 2, port: p = 0 }, sessionKey) {
  * `fields` are read after the last frame run; `stopWhen` ends the sequence
  * early (the step it stopped in, and the frames run, are reported).
  */
-async function inputSequenceCore({ steps, fields, stopWhen, looks }, sessionKey, review) {
+async function inputSequenceCore({ steps, fields, stopWhen, looks, trace: options }, sessionKey, review) {
       const host = getHost(sessionKey);
       if (!Array.isArray(steps) || !steps.length) throw new Error("input({op:'sequence'}): `steps` must be a non-empty array of {input:{ports:[...], keys?:[...]}, frames}.");
       const sw = parseStopWhen(stopWhen, "input({op:'sequence'})");
@@ -256,7 +257,10 @@ async function inputSequenceCore({ steps, fields, stopWhen, looks }, sessionKey,
       // schedule (the step they fall in holds its input through them), so step ends stay absolute
       const totalFrames = steps.reduce((a, st) => a + (Number.isInteger(st?.frames) && st.frames > 0 ? st.frames : 0), 0);
       const plan = parseLooks(looks, "input({op:'sequence'})", { maxFrame: totalFrames });
-      const runner = new LookRunner(host, plan, "input({op:'sequence'})");
+      if (options && sw) throw Error("Use trace.until instead of stopWhen while tracing");
+      const start = performance.now();
+      const trace = cartTrace(host,options,totalFrames);
+      const runner = new LookRunner(host, plan, "input({op:'sequence'})",trace);
       let end = 0;
       for (let i = 0; i < steps.length; i++) {
         const step = steps[i];
@@ -274,13 +278,14 @@ async function inputSequenceCore({ steps, fields, stopWhen, looks }, sessionKey,
         end += frames;
         // await: a WebGPU cart steps asynchronously (an event-loop turn per
         // frame), so the next step's input must wait for this burst to end
-        const r = await runner.runTo(end, (k) => stepUntil(host, k, sw));
+        const r = await runner.runTo(end, async (k) => trace ? {framesRun:await trace.step(),stopped:trace.stopped} : stepUntil(host,k,sw));
         review?.capture(runner.pos);
         if (r.stopped) { stopped = { ...r.stopped, step: i, frameCount: host.status.frameCount }; break; }
         if (r.short) { short = true; stopped = null; break; }
       }
-      if (!stopped && !short) await runner.fireDue(); // looks at the last frame
+      if (!stopped && !short && !trace?.stopped) await runner.fireDue(); // looks at the last frame
       return {
+        ...(trace ? {trace:{...trace.finish(),serverMs:performance.now()-start}} : {}),
         stepsRun: stopped ? stopped.step + 1 : steps.length,
         framesRun: runner.pos,
         ...(short ? { short: true, note: "the host ran fewer frames than asked (paused?)" } : {}),
@@ -510,6 +515,7 @@ export function registerInputTools(server, z, sessionKey) {
       frames: z.number().int().min(1).max(600).default(2).describe("op=press: frames to hold the button. op=pressKey: frames to hold the C64 key (default 4)."),
       port: z.number().int().min(0).max(1).default(0).describe("op=press: which port (default 0)."),
       // sequence
+      trace: traceSchema(z),
       review: z.object({
         inline:z.boolean().optional(), path:z.string().min(1).optional(),
         region:z.object({x:z.number().int().min(0),y:z.number().int().min(0),w:z.number().int().positive(),h:z.number().int().positive()}).optional(),

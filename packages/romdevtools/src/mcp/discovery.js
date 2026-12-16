@@ -83,6 +83,9 @@ const tasks = [
   ["build", "build compile compiler assemble assembler link linker toolchain run source code", {output:"run",platform:"nes",path:"/absolute/project"}],
   ["loadMedia", "emulate emulator boot launch load play rom", {platform:"nes",path:"/absolute/game.nes"}],
   ["input", "controller press button simulate player gamepad start", {op:"press",button:"start",frames:2}],
+  ["wasm", "debug snapshot wildcard fields selected changed only deltas", {op:"debugState",fields:["player.*"],changedOnly:true}],
+  ["input", "assertions assert field event until trace", {op:"sequence",steps:[{frames:60}],trace:{fields:["cw.tick"],until:{field:"cw.tick",atLeast:30}}}],
+  ["platform", "cartwheel simulation replay checkpoint rollback branching scrub divergence minimize reload", {op:"doc",platform:"guide",name:"wasmcart"}],
   ["input", "automate scripted inputs sequence playtesting automated playtest test gameplay controls stuck visual review contact sheet", {op:"sequence",steps:[{frames:30,input:{ports:[{right:true}]}}],review:{expect:["changed"],inline:true}}],
   ["encodeArt", "generate create pixel sprite animation preset", {stage:"pixel",intent:"homebrew",preset:"comet",inline:true}],
   ["encodeAudio", "generate melody jingle cue preset", {target:"gbc",preset:"glide"}],
@@ -169,7 +172,7 @@ export function searchTasks(query, platform) {
         (tokens.has("capture") || tokens.has("record"))) score += 5;
     if (native && ["build","examples","disasm","encodeArt"].includes(tool)) return {score:0};
     const example = {...args};
-    if (system && "platform" in example) {
+    if (system && "platform" in example && args.platform !== "guide") {
       example.platform = system;
       if (tool === "loadMedia" || tool === "disasm") example.path = "/absolute/game." + ({
         snes:"sfc", genesis:"md", c64:"prg", n64:"z64", ps1:"exe", dreamcast:"elf", pico8:"p8",
