@@ -1,3 +1,5 @@
+/* Start in game.h for title, pickup goal, placement and movement.
+ * Edit art.h for graphics and audio.h for music. */
 /* ── platformer.c - SPECTRA BOUND: Game Boy Color side-scrolling platformer ──
  *
  * A COMPLETE, working game - title screen, gravity + jump physics with
@@ -10,11 +12,7 @@
  * cell through the VRAM bank-1 attribute map, and the player / coins / spikes
  * are their own OBJ palettes through OCPS - not a colorized monochrome game.
  *
- * THE GAME: an endless one-way runner. Hold RIGHT to gallop; the world
- * scrolls past a scroll wall (the classic runner camera). A=jump (with
- * coyote-free, grounded-only launch). Hop the lethal pits and the drifting
- * spikes, scoop coins, and the longer you survive the higher your distance
- * score climbs. Three lives; the battery remembers your best run forever.
+ * HOLD RIGHT + A to jump. Gather every pickup, then return to the left.
  * SELECT toggles the music.
  *
  * THIS FILE IS MEANT TO BE FORKED AND MODIFIED into your own game - even a
@@ -53,119 +51,8 @@
 #include "gb_runtime.h"
 #include "font.h"
 
-/* The title screen renders this - examples({op:'fork'}) stamps your game's
- * name here automatically. Keep it ≤16 chars of A-Z 0-9 space dash. */
-#define GAME_TITLE "SPECTRA BOUND"
-
-/* ── GAME LOGIC (clay - reshape freely) ──────────────────────────────────────
- * Tile inventory. GB/GBC tiles are 16 bytes: 8 rows × [low-plane byte,
- * high-plane byte]. Pixel colour index = (hi_bit << 1) | lo_bit (0..3); on
- * CGB that index selects a colour WITHIN whichever CGB palette the cell's
- * bank-1 attribute (BG) or the sprite's OAM attr (OBJ) chose. So one grass
- * tile reads green or any other palette purely by its attribute byte. */
-static const uint8_t tile_blank[16] = { 0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0 };
-static const uint8_t tile_player[16] = {
-    0x3C, 0x3C, 0x7E, 0x66, 0x61, 0x5F, 0xEB, 0xDF,
-    0x61, 0x5F, 0x3E, 0x26, 0x7E, 0x5A, 0x66, 0x66,
-};
-static const uint8_t tile_player_jump[16] = {
-    0x3C, 0x3C, 0x7E, 0x66, 0x61, 0x5F, 0xEB, 0xDF,
-    0xE1, 0xDF, 0x3E, 0x26, 0x7E, 0x7E, 0xC3, 0xC3,
-};
-static const uint8_t tile_coin[16] = {
-    0x3C, 0x3C, 0x7A, 0x46, 0x6A, 0x56, 0x6A, 0x56,
-    0x6A, 0x56, 0x52, 0x6E, 0x3C, 0x3C, 0x00, 0x00,
-};
-static const uint8_t tile_spike[16] = {
-    0x18, 0x18, 0x18, 0x10, 0x2C, 0x30, 0x2C, 0x30,
-    0x4E, 0x70, 0x5E, 0x60, 0x9F, 0xE0, 0xFF, 0xFF,
-};
-/* Backdrop tiles. tile_sky carries two value-1 dot pixels so even "empty"
- * sky is never one flat colour (the render-health floor every example
- * keeps), and the dots make horizontal scroll motion visible everywhere. */
-static const uint8_t tile_sky[16] = {
-    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-};
-static const uint8_t tile_cloud[16] = {
-    0x00, 0x00, 0x18, 0x00, 0x3C, 0x00, 0x7E, 0x00,
-    0xFF, 0x00, 0xFF, 0x00, 0x00, 0x7E, 0x00, 0x00,
-};
-static const uint8_t tile_dirt[16] = {
-    0x10, 0xFF, 0x42, 0xFD, 0x04, 0xFB, 0x00, 0xFF,
-    0x82, 0x7F, 0x44, 0xBF, 0x00, 0xFF, 0x00, 0xFF,
-};
-static const uint8_t tile_grass[16] = {
-    0xFF, 0x00, 0xFF, 0x08, 0xFF, 0xBD, 0xEF, 0xFF,
-    0x42, 0xFF, 0x00, 0xFF, 0x10, 0xEF, 0x00, 0xFF,
-};
-static const uint8_t tile_plat[16] = {
-    0xFF, 0xFF, 0xFF, 0x81, 0xFD, 0xAB, 0xF9, 0x87,
-    0x81, 0xFF, 0xFF, 0xFF, 0x00, 0x00, 0x00, 0x00,
-};
-static const uint8_t tile_hudbar[16] = {
-    0x00, 0x00, 0x00, 0x00, 0xFF, 0x00, 0x44, 0xFF,
-    0xFF, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-};
-
-/* Tile indices ($8000 unsigned addressing - LCDC bit 4 set below). Sprites
- * and BG share the $8000 table in this layout, so one upload serves both.
- * Font glyphs follow at FONT_BASE (digits 0-9, then A-Z). */
-#define T_BLANK   0
-#define T_PLAYER  1
-#define T_JUMP    2
-#define T_COIN    3
-#define T_SPIKE   4
-#define T_SKY     5
-#define T_CLOUD   6
-#define T_DIRT    7
-#define T_GRASS   8
-#define T_PLAT    9
-#define T_HUDBAR  10
-#define FONT_BASE 16     /* digit d = 16+d, letter L = 16+10+idx (see font.h) */
-
-/* ── GAME LOGIC (clay - reshape freely) ── the CGB palette TABLE (the colours
- * themselves are art; the LOADER below is the hardware idiom).
- * 15-bit BGR: 5 bits each, blue in the high bits - RGB() packs it. Colour 0
- * of a BG palette is the cell's "background" shade; for OBJ palettes colour 0
- * is transparent (the scene shows through). */
-#define RGB(r,g,b) ((uint16_t)(((uint16_t)(b)<<10)|((uint16_t)(g)<<5)|(r)))
-
-/* BG palette slots (bank-1 attribute byte bits 0-2 select one of these). */
-#define PAL_SKY   0      /* daytime sky + clouds   */
-#define PAL_GRASS 1      /* grass turf top         */
-#define PAL_DIRT  2      /* dirt fill / pit walls  */
-#define PAL_PLAT  3      /* floating slabs         */
-#define PAL_HUD   4      /* HUD bar + all text     */
-
-static const uint16_t bg_palettes[8][4] = {
-    /* 0 sky   */ { RGB(18,26,31), RGB(28,31,31), RGB(10,18,28), RGB(31,31,31) },
-    /* 1 grass */ { RGB(6,18,8),   RGB(12,28,10), RGB(3,12,4),   RGB(20,31,16) },
-    /* 2 dirt  */ { RGB(10,7,4),   RGB(18,12,6),  RGB(6,4,2),    RGB(24,17,9)  },
-    /* 3 plat  */ { RGB(14,8,20),  RGB(24,16,31), RGB(8,3,14),   RGB(30,24,31) },
-    /* 4 hud   */ { RGB(2,2,6),    RGB(12,7,21), RGB(9,26,31),    RGB(31,31,31) },
-    /* 5 hills */ { RGB(18,26,31), RGB(11,21,28), RGB(7,17,25), RGB(20,29,31) },
-    /* 6 spare */ { RGB(0,0,0),    RGB(10,10,10), RGB(20,20,20), RGB(31,31,31) },
-    /* 7 spare */ { RGB(0,0,0),    RGB(10,10,10), RGB(20,20,20), RGB(31,31,31) },
-};
-
-/* OBJ palette slots (OAM attr bits 0-2 select one of these). Colour 0 is
- * always transparent. */
-#define OPAL_PLAYER 0    /* sky-blue hero, white face */
-#define OPAL_COIN   1    /* golden gem                */
-#define OPAL_SPIKE  2    /* danger red                */
-
-static const uint16_t obj_palettes[8][4] = {
-    /* 0 player */ { 0, RGB(10,20,31), RGB(31,31,31), RGB(2,6,16)  },
-    /* 1 coin   */ { 0, RGB(31,28,6),  RGB(31,20,2),  RGB(20,12,0) },
-    /* 2 spike  */ { 0, RGB(31,8,8),   RGB(20,2,2),   RGB(31,24,16) },
-    /* 3 spare  */ { 0, RGB(20,20,20), RGB(31,31,31), RGB(10,10,10) },
-    /* 4 spare  */ { 0, RGB(20,20,20), RGB(31,31,31), RGB(10,10,10) },
-    /* 5 spare  */ { 0, RGB(20,20,20), RGB(31,31,31), RGB(10,10,10) },
-    /* 6 spare  */ { 0, RGB(20,20,20), RGB(31,31,31), RGB(10,10,10) },
-    /* 7 spare  */ { 0, RGB(20,20,20), RGB(31,31,31), RGB(10,10,10) },
-};
-
+#include "game.h"
+#include "art.h"
 /* ── HARDWARE IDIOM (load-bearing - reshape gameplay around this; see TROUBLESHOOTING) ──
  * THE WINDOW-LAYER HUD - the Game Boy's signature "fixed HUD over a
  * scrolling world" technique. The window is a second BG plane with its own
@@ -273,20 +160,8 @@ static const uint8_t plat_row[32] = {
   0, 0, 10, 10, 10, 0, 0, 0,                /* slab before the loop seam   */
 };
 
-/* ── GAME LOGIC (clay) - physics + tuning (Q4.4 fixed point) ── */
-#define GRAVITY_Q44    2    /* +1/8 px per frame per frame                 */
-#define JUMP_VEL_Q44 (-52)  /* launch vy → ~42 px apex (~5 tile rows)      */
-#define MAX_VY_Q44    80    /* terminal velocity, 5 px/frame - MUST stay   *
-                             * under 6: the landing probe's 6-px window    *
-                             * can't catch a faster fall (tunnelling)      */
-#define MOVE_SPEED     2    /* px/frame walk + scroll speed                */
-#define SCROLL_WALL   72    /* px: past this the world scrolls, not you    */
-#define GROUND_TOP   104    /* GROUND row * 8                              */
-#define SPIKE_Y       96    /* spikes stand on the ground                  */
-#define NUM_COINS      3
-#define NUM_SPIKES     2
-#define START_LIVES    3
 
+static uint8_t remaining, won;
 static uint8_t  px;                 /* player screen x                     */
 static uint16_t py_q44;             /* player y, Q4.4 fixed point - gravity
                                      * adds <1 px/frame near the jump apex,
@@ -553,6 +428,7 @@ static void paint_title(void) {
     for (i = 0; i < 5; i++) set_cell((uint8_t)(9 + i), 8, d[i], PAL_HUD);
   }
   draw_text(2, 10, "HOLD A HIGH JUMP");
+  if (PICKUP_GOAL && RETURN_HOME) draw_text(1, 11, "RETURN TO THE LEFT");
   SCX = 0; SCY = 0;
   scroll_x = 0;
 }
@@ -563,12 +439,18 @@ static void paint_hud(void) {
   uint8_t c, d[5], i;
   for (c = 0; c < 20; c++) set_wcell(c, 0, T_HUDBAR, PAL_HUD);
   for (c = 0; c < 20; c++) set_wcell(c, 1, T_BLANK, PAL_HUD);
-  draw_wtext(0, 1, "SC");
-  u16_to_tiles(score, d);
-  for (i = 0; i < 5; i++) set_wcell((uint8_t)(3 + i), 1, d[i], PAL_HUD);
-  draw_wtext(9, 1, "HI");
-  u16_to_tiles(hiscore, d);
-  for (i = 0; i < 5; i++) set_wcell((uint8_t)(12 + i), 1, d[i], PAL_HUD);
+  if (PICKUP_GOAL) {
+    draw_wtext(0, 1, PICKUP_NAME);
+    set_wcell(12, 1, FONT_BASE + PICKUP_GOAL, PAL_HUD);
+    draw_wtext(9, 1, "OF");
+  } else {
+    draw_wtext(0, 1, "SC");
+    u16_to_tiles(score, d);
+    for (i = 0; i < 5; i++) set_wcell((uint8_t)(3 + i), 1, d[i], PAL_HUD);
+    draw_wtext(9, 1, "HI");
+    u16_to_tiles(hiscore, d);
+    for (i = 0; i < 5; i++) set_wcell((uint8_t)(12 + i), 1, d[i], PAL_HUD);
+  }
   draw_wtext(18, 1, "L");
   set_wcell(19, 1, (uint8_t)(FONT_BASE + lives), PAL_HUD);
 }
@@ -597,71 +479,7 @@ static void repaint_with_lcd_off(uint8_t to_title) {
   }
 }
 
-/* GAME LOGIC - Eight bars of eighth notes. Pulse 2 plays the melody,
- * leaving pulse 1 to effects. Channel 3 plays a rounded bass, half the
- * clock rate of pulse. Period = 2048 - clock / Hz. Zero lets a note decay. */
-static const uint16_t tune[64] = {
-  1849, 1881,    0, 1899,    0, 1881, 1849, 1825,
-  1798, 1899,    0, 1798,    0, 1849,    0, 1881,
-  1915, 1825,    0, 1881,    0, 1915, 1899, 1881,
-  1899, 1798,    0, 1860,    0, 1899,    0,    0,
-  1849, 1881,    0, 1899,    0, 1881, 1849, 1825,
-  1860, 1899,    0, 1798,    0, 1899,    0, 1860,
-  1881, 1825,    0, 1915, 1881, 1825,    0, 1915,
-  1899,    0, 1849,    0, 1798,    0, 1825, 1849,
-};
-static const uint16_t bass[8] = { 1046, 1452, 1379, 1298, 1046, 1298, 1379, 1452 };
-static uint8_t music_on = 1, music_pos, music_timer;
-
-static void music_init(void) {
-  static const uint8_t wave[16] = {
-    0x89,0xBC,0xDE,0xEF,0xFF,0xED,0xCB,0xA9,
-    0x87,0x54,0x32,0x11,0x00,0x12,0x34,0x67
-  };
-  volatile uint8_t *dst = (volatile uint8_t *)0xFF30;
-  uint8_t i;
-  NR30 = 0;  /* wave RAM is only safe to edit with its DAC off */
-  for (i = 0; i < 16; i++) *dst++ = wave[i];
-}
-
-static void music_tick(void) {
-  uint16_t n;
-  uint8_t beat = music_pos & 7;
-  if (!music_on) return;
-  if (music_timer) { --music_timer; return; }
-  music_timer = 12;
-  n = tune[music_pos];
-  if (n) {
-    NR21 = (beat & 1) ? 0x40 : 0x80;
-    NR22 = (beat & 1) ? 0x62 : 0x83;
-    NR23 = (uint8_t)n;
-    NR24 = (uint8_t)(0x80 | (n >> 8));
-  }
-  if (beat == 0 || beat == 3 || beat == 4 || beat == 6) {
-    n = bass[music_pos >> 3];
-    if (beat == 3) n = 1024 + (n >> 1); /* octave pickup */
-    NR30 = 0x80;
-    NR31 = (beat & 1) ? 220 : 180;
-    NR32 = 0x40;
-    NR33 = (uint8_t)n;
-    NR34 = (uint8_t)(0xC0 | (n >> 8));
-  }
-  /* Snare on beats two and four. Let a crash finish before using noise. */
-  if (!(NR52 & 8) && (beat & 3)) {
-    NR41 = (beat & 1) ? 59 : 48;
-    NR42 = (beat & 1) ? 0x21 : 0x51;
-    NR43 = (beat & 1) ? 0x14 : 0x44;
-    NR44 = 0xC0;
-  }
-  music_pos = (music_pos + 1) & 63;
-}
-
-static void music_toggle(void) {
-  music_on = !music_on;
-  music_timer = music_pos = 0;
-  if (!music_on) { NR22 = 0; NR30 = 0; }
-}
-
+#include "audio.h"
 /* ── GAME LOGIC (clay) - coins + spikes (sprite objects in the world) ─────────
  * Both live in SCREEN coords and drift left with the scroll delta (world-
  * anchored while visible). Coins respawn at the right edge at a random
@@ -716,9 +534,18 @@ static void begin_life(void) {
   on_ground = 1;
   scroll_x = 0;
   dist_sub = 0;
-  coin_x[0] =  88; coin_y[0] = 80;
-  coin_x[1] = 120; coin_y[1] = 64;
-  coin_x[2] = 144; coin_y[2] = 48;
+  remaining = PICKUP_GOAL;
+  won = 0;
+  if (PICKUP_GOAL) {
+    for (i = 0; i < NUM_COINS; i++) {
+      coin_x[i] = goal_x[i];
+      coin_y[i] = goal_y[i];
+    }
+  } else {
+    coin_x[0] =  88; coin_y[0] = 80;
+    coin_x[1] = 120; coin_y[1] = 64;
+    coin_x[2] = 144; coin_y[2] = 48;
+  }
   for (i = 0; i < NUM_SPIKES; i++) spike_active[i] = 0;
   respawn_pause = 48;            /* ready breather - player blinks */
   prev_pad = 0xFF;               /* swallow held buttons across the reset */
@@ -745,6 +572,15 @@ static void game_over(void) {
     hiscore_save(record);       /* battery write - survives power-off */
   }
   state = ST_OVER;
+  if (PICKUP_GOAL) {
+    /* Fixed camera. Repaint the result with the high-contrast HUD palette. */
+    wait_vblank();
+    LCDC = 0;
+    draw_text(5, 5, won ? " YOU WIN " : "GAME OVER");
+    draw_text(4, 7, "PRESS START");
+    LCDC = LCDC_PLAY;
+    return;
+  }
   /* The BG has scrolled: map col 0 is no longer screen col 0. Anchor the
    * text relative to the CURRENT scroll so it lands mid-screen. Pre-convert
    * the strings to tile indices HERE (full-frame time) into msg_q - the
@@ -773,7 +609,9 @@ static void update_play(uint8_t pad) {
   delta = 0;
   if (pad & PAD_RIGHT) {
     /* One-way camera: walk until the scroll wall, then the world moves. */
-    if (px < SCROLL_WALL) px += MOVE_SPEED;
+    if (PICKUP_GOAL) {
+      if (px < 150) px += MOVE_SPEED;
+    } else if (px < SCROLL_WALL) px += MOVE_SPEED;
     else { scroll_x += MOVE_SPEED; delta = MOVE_SPEED; }
   }
   if ((pad & PAD_LEFT) && px > 8) px -= MOVE_SPEED;
@@ -809,7 +647,7 @@ static void update_play(uint8_t pad) {
     }
   }
   for (i = 0; i < NUM_SPIKES; i++)
-    if (!spike_active[i]) try_spawn_spike(i);
+    if (!PICKUP_GOAL && !spike_active[i]) try_spawn_spike(i);
 
   /* Release A on the ascent for a short hop. */
   if (!(pad & PAD_A) && vy_q44 < -23) vy_q44 = -23;
@@ -850,8 +688,16 @@ static void update_play(uint8_t pad) {
       if (score > hiscore) hiscore = score;
       sound_play_tone(1, 1923, 5);                   /* coin ping (C6) */
       hud_dirty = 1;
-      respawn_coin(i);
+      if (PICKUP_GOAL) {
+        coin_y[i] = 200;  /* hidden below the screen */
+        --remaining;
+      } else respawn_coin(i);
     }
+  }
+  if (PICKUP_GOAL && !remaining && (!RETURN_HOME || (on_ground && px <= 24))) {
+    won = 1;
+    game_over();
+    return;
   }
   for (i = 0; i < NUM_SPIKES; i++) {
     if (!spike_active[i]) continue;
@@ -866,11 +712,12 @@ static void update_play(uint8_t pad) {
  * Pure WRAM writes (shadow_oam at $C100) - safe any time; only the DMA flush
  * is vblank-sensitive. OAM coords are hardware coords: +16 on Y, +8 on X.
  * A sprite's CGB palette = OAM attr bits 0-2 - that's the whole "color this
- * sprite" story. Slot plan (40 hardware slots, we use 6): 0 = player,
- * 1-3 coins, 4-5 spikes - well under the 10-OBJ/line hardware drop. */
+ * sprite" story. Slot plan (40 hardware slots, we use up to 8): 0 = player,
+ * up to five pickups, then two spikes - well under the 10-OBJ/line hardware drop. */
 static void stage_sprites(void) {
   uint8_t i, y8;
   oam_clear();
+  if (PICKUP_GOAL && state == ST_OVER) return;
   if (state == ST_TITLE) {
     /* Guaranteed-visible sprite from the first title frame - proof the OAM
      * pipeline (shadow → HRAM DMA stub → OAM) is alive before any gameplay
@@ -887,7 +734,7 @@ static void stage_sprites(void) {
             (uint8_t)(coin_x[i] + 8), T_COIN, OPAL_COIN);
   for (i = 0; i < NUM_SPIKES; i++)
     if (spike_active[i])
-      oam_set((uint8_t)(4 + i), SPIKE_Y + 16,
+      oam_set((uint8_t)(1 + NUM_COINS + i), SPIKE_Y + 16,
               (uint8_t)(spike_x[i] + 8), T_SPIKE, OPAL_SPIKE);
 }
 
@@ -913,7 +760,8 @@ static uint8_t hud_ready;
 static void stage_hud(void) {
   if (!hud_dirty) return;
   hud_dirty = 0;
-  u16_to_tiles(score, hud_q);
+  hud_q[0] = FONT_BASE + PICKUP_GOAL - remaining;
+  if (!PICKUP_GOAL) u16_to_tiles(score, hud_q);
   u16_to_tiles(hiscore, hud_q + 5);
   hud_q[10] = (uint8_t)(FONT_BASE + lives);
   hud_ready = 1;
@@ -944,6 +792,11 @@ static void commit_vram(void) {
   if (hud_ready) {                            /* item 1: HUD digits (bank 0) */
     hud_ready = 0;
     VBK = 0;                                  /* attributes already PAL_HUD */
+    if (PICKUP_GOAL) {
+      WIN_TILE[32 + 7] = hud_q[0];
+      WIN_TILE[32 + 19] = hud_q[10];
+      return;
+    }
     for (i = 0; i < 5; i++) WIN_TILE[32 + 3 + i]  = hud_q[i];      /* score */
     for (i = 0; i < 5; i++) WIN_TILE[32 + 12 + i] = hud_q[5 + i];  /* hi    */
     WIN_TILE[32 + 19] = hud_q[10];                                 /* lives */

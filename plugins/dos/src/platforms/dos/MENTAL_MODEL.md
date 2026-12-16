@@ -1,6 +1,6 @@
 # DOS game development with romdev
 
-Choose the starter by language before editing. For **C**, fork `dos/comet`. It includes `main.c` and `dos.h` with VGA, keyboard, mouse and sound helpers. Read the header with `examples({op:"show",example:"dos/comet",file:"dos.h"})`. For **assembly**, fork `dos/default` and edit `main.asm`. If you chose the wrong language, fork into a new directory. The plugin supplies NASM, Smaller C and DOSBox-SVN.
+Choose the starter by language before editing. For **C**, fork `dos/platformer` for jumping games. Edit `game.h` first for the title, pickup name, goal (1–5) and return trip. Hold Right with Space, then Left with Space to return. For dodging games fork `dos/comet`. It includes `main.c` and `dos.h` with VGA, keyboard, mouse and sound helpers. Read the header with `examples({op:"show",example:"dos/comet",file:"dos.h"})`. For **assembly**, fork `dos/default` and edit `main.asm`. If you chose the wrong language, fork into a new directory. The plugin supplies NASM, Smaller C and DOSBox-SVN.
 
 ## Freestanding 16-bit C
 

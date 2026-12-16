@@ -2,7 +2,7 @@
 // Compare OpenCode JSONL runs without making assumptions about an emulator's
 // frame rate or asking the model to grade itself. No provider is contacted by
 // plan, report or compare. The runner uses an already configured OpenCode.
-import { verify, recoveryPrompt } from "./agent-verify.mjs";
+import { verify, recoveryPrompt, benchmarkEndpoint } from "./agent-verify.mjs";
 import { createHash } from "node:crypto";
 import { closeSync, mkdirSync, openSync, readFileSync, writeFileSync } from "node:fs";
 import { spawnSync } from "node:child_process";
@@ -24,7 +24,7 @@ export function plan(system,task) {
 }
 
 export function score(trace,system) {
-  const stats={steps:0,peakContext:0,generated:0,toolCalls:0,errors:0,forked:false,edits:0,
+  const stats={editChecks:0,editFailures:0,steps:0,peakContext:0,generated:0,toolCalls:0,errors:0,forked:false,edits:0,
     builds:0,ran:false,reviewed:0,failedChecks:0,latestEditBuilt:false,latestEditRun:false,latestEditChecked:false};
   let first,last;
   for(const line of trace.split("\n")) {
@@ -46,7 +46,12 @@ export function score(trace,system) {
     if(state.status!=="completed" || result?.ok===false || result?.error){stats.errors++;continue;}
     if(tool==="romdev_examples" && args.op==="fork") stats.forked=true;
     if(["write","edit","apply_patch","multiedit"].includes(tool) || (tool==="romdev_examples" && args.op==="fork")){
-      if(tool!=="romdev_examples") stats.edits++;
+      if(tool!=="romdev_examples") {
+        stats.edits++;
+        const status=state.output?.match?.(/\nromdev compile (passed|failed)/);
+        if(status) stats.editChecks++;
+        if(status?.[1]==="failed") stats.editFailures++;
+      }
       stats.latestEditBuilt=stats.latestEditRun=stats.latestEditChecked=false;
     }
     const build=tool==="romdev_build" && result?.ok===true && (result.platform??args.platform)===system;
@@ -81,14 +86,15 @@ function report(dir){
   return {...meta,...score(read("trace.jsonl"),meta.system)};
 }
 async function main([op,...args]){
-  if(op==="verify" && (args.length===3 || args.length===4)) {
-    const [system,root,out,trace]=args;
-    const check=await verify(system,root,out);
-    if(trace) {
+  if(op==="verify" && args.length>=3 && args.length<=5) {
+    const [system,root,out,trace,task]=args;
+    if(task) plan(system,task);
+    const check=await verify(system,root,out,undefined,task);
+    if(trace && trace!=="-") {
       const prompt=recoveryPrompt(check,score(readFileSync(trace,"utf8"),system));
       if(prompt) writeFileSync(join(out,"repair.txt"),prompt);
     }
-    if(!check.smokePassed || !check.artifact) process.exitCode=1;
+    if(check.reason || !check.smokePassed || !check.artifact) process.exitCode=1;
     return check;
   }
   if(op==="list") return {systems:Object.keys(systems),tasks:Object.keys(prompts)};
@@ -103,7 +109,7 @@ async function main([op,...args]){
     if(new Set(rows.map(r=>r.task)).size!==1) throw Error("Compare the same task across runs.");
     return rows;
   }
-  if(op!=="run" || args.length!==4) throw Error("Use list, plan SYSTEM TASK, run SYSTEM TASK MODEL NEW_DIR, score SYSTEM TRACE, verify SYSTEM GAME_DIR NEW_DIR [TRACE], or compare DIR...");
+  if(op!=="run" || args.length!==4) throw Error("Use list, plan SYSTEM TASK, run SYSTEM TASK MODEL NEW_DIR, score SYSTEM TRACE, verify SYSTEM GAME_DIR NEW_DIR [TRACE|-] [TASK], or compare DIR...");
   const [system,task,model,folder]=args;
   const spec=plan(system,task);
   if(!/^[\w.-]+\/[\w./:-]+$/.test(model)) throw Error("Use provider/model");
@@ -115,8 +121,8 @@ async function main([op,...args]){
   const permission={"*":"deny",glob:"allow",read:"allow",edit:"allow",external_directory:"deny"};
   for(const tool of ["catalog","platform","examples","build","frame","input","loadMedia","encodeArt","encodeAudio","memory","cpu"])
     permission["romdev_"+tool]="allow";
-  const config={share:"disabled",autoupdate:false,permission,agent:{build:{steps:14}},
-    mcp:{romdev:{type:"remote",url:"http://127.0.0.1:7331/mcp",headers:{"x-romdev-context":"small"},enabled:true}}};
+  const config={plugin:[new URL("./agent-edit.mjs",import.meta.url).href],share:"disabled",autoupdate:false,permission,agent:{build:{steps:14}},
+    mcp:{romdev:{type:"remote",url:benchmarkEndpoint()+"/mcp",headers:{"x-romdev-context":"small"},enabled:true}}};
   save("opencode.json",JSON.stringify(config,null,2));
   const meta={...spec,model,configHash:hash(JSON.stringify(config)),started:new Date().toISOString(),version:JSON.parse(readFileSync(new URL("../../package.json",import.meta.url))).version};
   save("benchmark.json",JSON.stringify(meta,null,2));
@@ -131,7 +137,7 @@ async function main([op,...args]){
     let child;
     try {
       child=spawnSync("opencode",["run","--dir",game,"--format","json","-m",model,...(sid?["--session",sid]:[]),prompt],
-        {cwd:game,stdio:["ignore",out,err],timeout:remaining,env:{...process.env,PWD:game,OPENCODE_CONFIG:join(dir,"opencode.json"),OPENCODE_DISABLE_AUTOUPDATE:"true"}});
+        {cwd:game,stdio:["ignore",out,err],timeout:remaining,env:{...process.env,PWD:game,ROMDEV_EDIT_SYSTEM:system,OPENCODE_CONFIG:join(dir,"opencode.json"),OPENCODE_DISABLE_AUTOUPDATE:"true"}});
     } finally {closeSync(out);closeSync(err);}
     const attempt={phase,exitCode:child.status,signal:child.signal};
     attempts.push(attempt);
@@ -141,7 +147,7 @@ async function main([op,...args]){
     if(child.status!==0) {process.exitCode=1; break;}
     const text=readFileSync(trace,"utf8");
     const stats=score(text,system);
-    const check=await verify(system,game,join(dir,phase));
+    const check=await verify(system,game,join(dir,phase),undefined,task);
     attempt.verification=check;
     persist();
     if(phase==="repair") break;
@@ -151,7 +157,10 @@ async function main([op,...args]){
     if(!sid) break;
     save("repair.txt",prompt);
   }
-  return report(dir);
+  const result=report(dir);
+  const final=attempts.at(-1)?.verification;
+  if(!result.edits || !final?.artifact || !final.smokePassed || final.reason) process.exitCode=1;
+  return result;
 }
 if(process.argv[1] && import.meta.url===pathToFileURL(process.argv[1]).href){
   try{console.log(JSON.stringify(await main(process.argv.slice(2)),null,2));}

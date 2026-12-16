@@ -6,6 +6,12 @@ the `romdev-mcp` bin is kept as an alias.)
 
 ## Unreleased
 
+- NES, GBC and Genesis platformers and the optional DOS Star Ferry starter
+  put goals and labels in game.h. The OpenCode benchmark checks each edit
+  and tests victory, defeat and restart for the beacon task.
+- Plugin discovery shows configured starters, build and export calls and
+  the setup needed for unavailable operator previews.
+
 - Small-context clients can opt into a shorter MCP listing per connection.
   The benchmark now rebuilds, compares gameplay with idle input and gives
   OpenCode one recovery turn with diagnostics. Build runs accept play steps.

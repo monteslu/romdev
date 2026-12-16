@@ -31,9 +31,15 @@ test("R21 Genesis SGDK templates: all compile to valid ROMs", { timeout: 180000 
   const sfxC = await readSource("../romdev-toolchain-m68k-gcc/share/genesis/lib/c/genesis_sfx.c");
   for (const t of GENESIS_TEMPLATES) {
     const src = await readSource(`examples/genesis/templates/${t}.c`);
+    const extras = {};
+    if (t === "platformer") {
+      for (const name of ["game", "art"]) {
+        extras[`${name}.h`] = await readSource(`examples/genesis/templates/platformer-${name}.h`);
+      }
+    }
     const needsSfx = src.includes("genesis_sfx.h") || src.includes("arcade.h");
     const r = needsSfx
-      ? await buildGenesisC({ sources: { "main.c": src, "genesis_sfx.c": sfxC }, headers: { "genesis_sfx.h": sfxH, "arcade.h": await readSource("examples/genesis/templates/arcade.h") }, sgdk: true })
+      ? await buildGenesisC({ sources: { "main.c": src, "genesis_sfx.c": sfxC }, headers: { ...extras, "genesis_sfx.h": sfxH, "arcade.h": await readSource("examples/genesis/templates/arcade.h") }, sgdk: true })
       : await buildGenesisC({ source: src, sgdk: true });
     assert.equal(r.ok, true, `${t} build failed at ${r.stage}: ${(r.log || "").slice(-300)}`);
     assert.equal(r.runtime, "sgdk");

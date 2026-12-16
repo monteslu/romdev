@@ -171,11 +171,12 @@ test("benchmark CLI keeps runs separate and refuses mismatched prompts",{skip:pr
   const folders=["nes","gbc"].map(id=>join(dir,id));
   for(const [i,system] of ["nes","gbc"].entries()){
     const result=run("run",system,"orchard","here/local",folders[i]);
-    assert.equal(result.status,0,result.stderr);
+    assert.equal(result.status,1,"An empty run cannot pass");
     assert.equal(JSON.parse(result.stdout).peakContext,200);
     const config=JSON.parse(await readFile(join(folders[i],"opencode.json"),"utf8"));
     assert.equal(config.mcp.romdev.headers["x-romdev-context"],"small");
     assert.equal(config.permission.glob,"allow");
+    assert.match(config.plugin[0],/agent-edit.mjs$/);
     assert.equal(config.permission.external_directory,"deny");
     assert.notEqual(run("run",system,"orchard","here/local",folders[i]).status,0);
   }
@@ -308,4 +309,78 @@ test("automatic verification reboots with neutral input, exports, and surfaces c
   await writeFile(join(game,"other","main.asm"),"");
   assert.equal((await check("ambiguous")).project,null);
   assert.equal(calls.at(-1).args.op,"shutdown");
+});
+
+test("OpenCode reports compiler results after edits and releases each session",async t=>{
+  const {default:plugin}=await import("../src/cli/agent-edit.mjs");
+  const {mkdtemp,rm,writeFile}=await import("node:fs/promises");
+  const {join}=await import("node:path");
+  const {tmpdir}=await import("node:os");
+  const dir=await mkdtemp(join(tmpdir(),"agent-edit-"));
+  const old=process.env.ROMDEV_EDIT_SYSTEM;
+  t.after(async()=>{
+    if(old===undefined) delete process.env.ROMDEV_EDIT_SYSTEM;
+    else process.env.ROMDEV_EDIT_SYSTEM=old;
+    await rm(dir,{recursive:true,force:true});
+  });
+  process.env.ROMDEV_EDIT_SYSTEM="nes";
+  await writeFile(join(dir,"main.c"),"");
+  const calls=[];
+  t.mock.method(globalThis,"fetch",async (url,init)=>{
+    const args=JSON.parse(init.body);
+    calls.push([url.split("/").pop(),args]);
+    if (args.op==="shutdown") return Response.json({});
+    return Response.json(calls.length===1 ? {ok:false,issues:[{severity:"error",message:"unknown PICKUP"}]} :
+      {ok:true,binaryBytes:12});
+  });
+  const hooks=await plugin({directory:dir});
+  const edit=async filePath=>{
+    const output={output:"Edited"};
+    await hooks["tool.execute.after"]({tool:"edit",args:{filePath}},output);
+    return output.output;
+  };
+  assert.equal(await edit("README.md"),"Edited");
+  const [a,b]=await Promise.all([edit("game.h"),edit("main.c")]);
+  assert.match(a,/compile failed.*\nunknown PICKUP/);
+  assert.match(b,/compile passed/);
+  assert.deepEqual(calls.map(c=>c[0]),["build","host","build","host"]);
+  assert.equal(calls[0][1].path,dir);
+  assert.equal(calls[0][1].output,"project");
+});
+
+test("goal checks reject blank endings, transient wins and wrong restarts",async t=>{
+  const {routeFor,verifyRoutes}=await import("../src/cli/agent-routes.mjs");
+  const {mkdtemp,rm,writeFile}=await import("node:fs/promises");
+  const {tmpdir}=await import("node:os");
+  const {join}=await import("node:path");
+  const dir=await mkdtemp(join(tmpdir(),"agent-route-"));
+  t.after(()=>rm(dir,{recursive:true,force:true}));
+  assert.equal(routeFor("nes","orchard"),undefined);
+  const plan=routeFor("nes","beacon");
+  let mode;
+  const call=async(tool,args)=>{
+    if(tool==="build") return {ok:true};
+    if(tool==="input") return {framesRun:args.steps.reduce((n,s)=>n+s.frames,0)};
+    const image=new PNG({width:128,height:64});
+    const [x,y]=plan.point;
+    const state=args.path.endsWith("-restart.png")?"restart":args.path.includes("victory-")?"victory":"defeat";
+    const color=args.path.endsWith("-outbound.png") && mode!=="early" ? "abcdef" : mode==="wrong" && state==="restart" ? "abcdef" : plan.colors[state];
+    for(let i=0;i<image.data.length;i+=4) image.data.writeUInt32BE(parseInt(color+"ff",16),i);
+    if(mode!=="blank") image.data[0]^=255;
+    if(args.path.endsWith("-outbound.png") && mode!=="missing") {
+      const {x:col,y:row}=plan.five;
+      [126,96,124,6,6,102,60,0].forEach((bits,j)=>{
+        for(let i=0;i<8;i++) if(bits & (128>>i)) image.data.writeUInt32BE(0xffffffff,4*((row+j)*128+col+i));
+      });
+    }
+    if(mode==="transient" && args.path.endsWith("-hold.png")) image.data[4*(y*128+x)]^=255;
+    await writeFile(args.path,PNG.sync.write(image));
+    return {};
+  };
+  for(mode of ["blank","early","missing","transient","wrong","working"]){
+    const result=await verifyRoutes(call,{platform:"nes"},dir,plan);
+    assert.equal(result.passed,mode==="working");
+    if(result.passed) assert.equal(result.checks.length,7);
+    else assert.match(result.reason,/frame/);
+  }
 });

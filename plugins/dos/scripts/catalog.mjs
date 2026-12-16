@@ -20,6 +20,8 @@ export async function pack(dir) {
     archive:path.resolve(dir,release.filename), extension:".com", language:"asm",
     toolchain:"smallerc-nasm", additionalLanguages:["c"], templates:{default:{main:"skywire.asm",
       describe:"Skywire • steer a hovercraft through falling plasma. Mode 13h, keyboard IRQs, PC speaker."},
+      platformer:{main:"platformer.c",language:"c",describe:"Star Ferry • jump between islands, collect stars and return home. Edit game.h for PICKUP_NAME and PICKUP_GOAL (1-5). Hold arrows and Space.",
+        runtime:[{src:"lib/dos.h",dst:"dos.h"},{src:"lib/platformer-game.h",dst:"game.h"},{src:"lib/platformer-art.h",dst:"art.h"}]},
       comet:{main:"comet.c",language:"c",describe:"Comet Run • chase 20 stars over a neon city. Held keys, mouse, PC speaker and F1 controls overlay in 16-bit C.",
         runtime:[{src:"lib/dos.h",dst:"dos.h"}]},
       plasma:{main:"plasma.asm",describe:"Aurora • cycle the VGA palette with a reusable include and a binary cosine table.",

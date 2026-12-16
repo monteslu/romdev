@@ -4,9 +4,11 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
+import { routeFor, verifyRoutes } from "./agent-routes.mjs";
+
 const extensions = {gbc:"gbc",nes:"nes",gba:"gba",genesis:"bin",snes:"sfc",dos:"com",pico8:"p8"};
 
-function findProject(root) {
+export function findProject(root) {
   // Never interpret model-generated paths or commands from the conversation.
   const files = dir => readdirSync(dir,{withFileTypes:true});
   const source = dir => files(dir).some(f=>f.isFile() && /\.(c|asm|s|p8|lua)$/i.test(f.name));
@@ -24,14 +26,20 @@ function smoke(system, path) {
   return {steps,review:{path,expect:["any","any","any","any","nonflat"]}};
 }
 
-function diagnostics(result) {
+export function diagnostics(result) {
   const errors = result.issues?.filter(i=>i.severity==="error").slice(0,4)
     .map(i=>[i.file,i.line,i.message].filter(Boolean).join(": "));
   return (errors?.length ? errors.join("\n") : String(result.error?.message ?? result.error ??
     result.logTail ?? result.log ?? "Build failed")).slice(0,1000);
 }
 
-export async function verify(system, root, out, endpoint="http://127.0.0.1:7331") {
+export function benchmarkEndpoint() {
+  const port=process.env.ROMDEV_BENCHMARK_PORT??"7331";
+  if (!/^[0-9]{1,5}$/.test(port) || Number(port)<1 || Number(port)>65535) throw Error("Invalid benchmark port");
+  return "http://127.0.0.1:"+port;
+}
+
+export async function verify(system, root, out, endpoint=benchmarkEndpoint(),task) {
   if (!Object.hasOwn(extensions,system)) throw Error("Unknown benchmark system");
   const dir=resolve(out), project=findProject(resolve(root));
   mkdirSync(dir);
@@ -80,6 +88,11 @@ export async function verify(system, root, out, endpoint="http://127.0.0.1:7331"
       save("export.json",exported);
       if (exported.ok && exported.binaryBytes>0 && statSync(outputPath,{throwIfNoEntry:false})?.size===exported.binaryBytes) report.artifact=outputPath;
       else report.reason=diagnostics(exported);
+      const profile=routeFor(system,task);
+      if(profile && report.smokePassed && report.artifact) {
+        report.gameplay=await verifyRoutes(call,args,dir,profile);
+        if (!report.gameplay.passed) report.reason=report.gameplay.reason;
+      }
     }
   } finally {
     stopped=await call("host",{op:"shutdown"});
@@ -90,7 +103,7 @@ export async function verify(system, root, out, endpoint="http://127.0.0.1:7331"
 }
 
 export function recoveryPrompt(check,stats) {
-  if (!check.project || (!check.reason && stats.edits && stats.latestEditChecked)) return null;
+  if (!check.project || (!check.reason && stats.edits && (stats.latestEditChecked || check.gameplay?.passed))) return null;
   const detail=check.reason ?? (stats.edits ? "The automatic screen smoke test passed. Verify the requested gameplay." :
     "Only the starter was built. Make a focused gameplay edit.");
   return [

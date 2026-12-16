@@ -73,13 +73,14 @@ Approved plugins appear in the existing platform and example lists before instal
 
 See the [plugin guide](packages/romdevtools/src/plugins/README.md) for operator approval, offline use and the npm package format.
 
-Three **local previews** have build recipes. Each produces a private archive and a catalog entry. To try several together, combine the JSON arrays in one operator catalog. These targets are experimental and require explicit opt-in.
+Four **local previews** have build recipes. Each produces a private archive and a catalog entry. To try several together, combine the JSON arrays in one operator catalog. These targets are experimental and require explicit opt-in.
 
 | Preview | Starter | Current scope |
 | --- | --- | --- |
-| [DOS](plugins/dos/README.md) | Skywire, Aurora | NASM projects with includes and binary assets, VGA, PC speaker and 16 controller keys |
-| [PSP](packages/romdevtools/scripts/psp/README.md) | Sunset Rush | Freestanding MIPS II C, fixed-address ELF, GLES presentation, input and PCM |
+| [DOS](plugins/dos/README.md) | Skywire, Star Ferry, Comet Run, Aurora | C and NASM, includes and binary assets, VGA, PC speaker and held keys |
+| [PSP](packages/romdevtools/scripts/psp/README.md) | Sunset Rush, Azure Ridge | Freestanding MIPS II C, fixed-address ELF, GLES presentation, input and PCM |
 | [PS2](plugins/ps2/README.md) | Orbit Run, Prism Relay | Freestanding C ELF, software 3D on the EE, fixed GS framebuffer and PADMAN input |
+| [Nintendo DS](plugins/nds/README.md) | Starfall | Freestanding C, dual displays, stylus and D-pad |
 
 ## Examples, sound and docs per platform
 
