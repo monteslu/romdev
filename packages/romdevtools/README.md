@@ -28,7 +28,17 @@ For example IDs and offline cache settings see the [plugin guide](src/plugins/RE
 
 ## Choosing a starter
 
-Call `examples({op:"list",platform:"msx",query:"catch fruit in a basket"})`. The response puts a matching starter first, gives a runnable `fork` and explains the changes in `adapt`. The same idea on NES suggests adapting a shooter because it already handles movement and collisions. All other starters remain available. Omit `query` to keep the regular listing order.
+Call `examples({op:"list",platform:"msx",query:"catch fruit in a basket"})`. The response puts a matching starter first, gives a runnable `fork` and explains the changes in `adapt`. NES, GBC, Genesis, SNES and DOS have a dedicated catch_game with editable rules in game.h. All other starters remain available. Omit `query` to keep the regular listing order.
+
+### Replay a fork and check the delivered file
+
+Each fork includes an editable `romdev-test.json`. Pass the returned `testGameplay` arguments directly to `build`. When reading the file from disk, set `path` to the absolute project directory. Keep the test alongside the source when moving a game.
+
+- The five Moon Harvest catch games support `verify:"catch"` on a directory run. They check basket movement, scoring, dodging, three hits and restart. Tune `game.h` first. Update the replay when changing positions, speed or life count.
+- The supported platformer routes check objectives and restarts. Other games and technical examples receive a short control sequence and a visible-change smoke test. A moving background can satisfy that check. Add named HUD or player checks for your own rules.
+- Inspect `gameplay.passed` for platformer routes or `review.passed` for input sequences. `review.diagnostics` flags solid regions, unchanged endpoints, lost colors and unexpected state changes. These observations are hints. For explicit sprite assertions set `track` to a unique color and use `expect:["visible","hidden"]` with two steps.
+- To compare builds, run the same `play` sequence with `review:{baseline:"record"}`, then supply the returned `review.baseline` array in the next review. `review.differences` lists mismatched frames including boot at index zero. Use the same core, timing, inputs and region. Exact hashes can change with random seeds, persistent saves or renderer changes.
+- For a final directory build, supply the requested `outputPath`. Pass the same path and build options to `build({output:"verifyDelivery",platform:"nes",path:"/tmp/harvest",outputPath:"/tmp/game.nes"})`. It rebuilds and compares SHA-256 without replacing the file. Check `verification.passed`. A missing file, symlink or mismatch fails. This checks the main compiler output only. Hardware conversions and nondeterministic builds need separate validation.
 
 Compact sessions can use `catalog({op:"status",detail:true})` to include request telemetry and the full recent log.
 

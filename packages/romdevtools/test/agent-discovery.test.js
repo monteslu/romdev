@@ -240,7 +240,7 @@ test("gameplay queries choose available starters without hiding other choices",a
     ["genesis","co-op shooter","shmup_2p"],
     ["sms","two-player shooter","shmup_2p"],
     ["nes","co-op shooter","shmup"],
-    ["nes","catch falling apples and dodge stones","shmup"],
+    ["nes","catch falling apples and dodge stones","catch_game"],
     ["pce","catch fruit in a basket","catch_game"],
     ["msx","catch falling coins","catch_game"],
     ["snes","falling blocks","puzzle"],
@@ -267,7 +267,7 @@ test("catalog passes gameplay intent to examples and directs setup requests to b
   const {matches:[choice]}=await call("catalog",{op:"search",query});
   assert.equal(choice.tool,"examples");
   assert.equal(choice.example.query,query);
-  assert.equal((await call(choice.tool,choice.example)).fork.example,"gbc/shmup");
+  assert.equal((await call(choice.tool,choice.example)).fork.example,"gbc/catch_game");
   for(const query of ["which SDCC for GBC","install cc65 for NES"]){
     const result=await call("catalog",{op:"search",query});
     assert.equal(result.matches[0].tool,"build");
@@ -276,4 +276,12 @@ test("catalog passes gameplay intent to examples and directs setup requests to b
   for(const [query,tool] of [["test platformer pickups","build"],["record video of racing","frame"]]){
     assert.equal((await call("catalog",{op:"search",query})).matches[0].tool,tool);
   }
+});
+
+test("agents can find verification and visual regression without learning new tool names",async()=>{
+  const delivery=await call("catalog",{op:"search",query:"verify saved SNES binary matches source"});
+  assert.equal(delivery.matches[0].example.output,"verifyDelivery");
+  assert.equal(delivery.matches[0].example.outputPath,"/absolute/game.sfc");
+  const review=await call("catalog",{op:"search",query:"visual regression baseline"});
+  assert.equal(review.matches[0].example.review.baseline,"record");
 });

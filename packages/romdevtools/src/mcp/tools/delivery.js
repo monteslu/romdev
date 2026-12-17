@@ -33,12 +33,12 @@ export async function recordStarter(dir, main, settings) {
     const lines = bytes.toString().split("\n");
     const anchors = [];
     for (const [i,line] of lines.entries()) {
-      const match = line.match(/^\s*#define\s+(PICKUP_NAME|PICKUP_GOAL|RETURN_HOME|JUMP\w*|MOVE_SPEED|START_LIVES|LIVES|SPEED|GRAVITY|START_X)\b/) ??
+      const match = line.match(/^\s*#define\s+(DROP_TICKS|ROCK_PERCENT|CATCH_POINTS|HIT_RADIUS|PICKUP_NAME|PICKUP_GOAL|RETURN_HOME|JUMP\w*|MOVE_SPEED|START_LIVES|LIVES|SPEED|GRAVITY|START_X)\b/) ??
         line.match(/^\s*(?:static\s+)?(?:void|int|u8|uint8_t)\s+(\w*(?:update|jump|collision|spawn|player|hit|draw_hud|main|begin_life)\w*)\s*\([^;]*$/i);
       const symbol = match?.[1] ??
         line.match(/^\s*(?:local\s+)?function\s+([\w.]+)/)?.[1] ??
         line.match(/^\s*(\w*(?:move|restart|respawn|jump|player|hit|collision|update|input|level)\w*):/i)?.[1] ??
-        line.match(/\b(goal_[xy]|plat_row|ledge|span|star_[xy])\s*\[[^\]]*\]\s*=/)?.[1] ??
+        line.match(/\b(opening|goal_[xy]|plat_row|ledge|span|star_[xy])\s*\[[^\]]*\]\s*=/)?.[1] ??
         line.match(/^\s*(?:if|for|while)\s*\(.*?\b(RETURN_HOME|PICKUP_GOAL|jump|ground|life|lives)\b/)?.[1];
       if (symbol && !anchors.some(a => a.startsWith(symbol+"@"))) anchors.push(symbol+"@"+(i+1));
       if (anchors.length===12) break;
@@ -120,4 +120,18 @@ export async function deliver({dir, platform, outputPath, saveRom=true, n64Expor
     if (outputPath) throw error;
     return {...info,outputPath:null,exportError:"ROM not saved. Pass a writable outputPath. "+error.message};
   }
+}
+
+// Rebuild first. Never replace the file under test, even on mismatch.
+export async function checkDelivery(file, binary) {
+  const result = {path:file, expectedSha256:digest(binary), passed:false};
+  const stat = await lstat(file).catch(error => {
+    if (error.code !== "ENOENT") throw error;
+  });
+  if (!stat) return {...result, reason:"missing"};
+  if (!stat.isFile()) return {...result, reason:"not a regular file"};
+  if (stat.size !== binary.length) return {...result, reason:"size mismatch", actualBytes:stat.size};
+  const actualSha256 = digest(await readFile(file));
+  if (actualSha256 !== result.expectedSha256) return {...result, actualSha256, reason:"content mismatch"};
+  return {...result, actualSha256, passed:true};
 }

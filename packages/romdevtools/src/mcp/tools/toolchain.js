@@ -1,5 +1,6 @@
+import { courts, starterTest } from "../starters/replay.js";
 import { routeFor, verifyRoutes } from "../../cli/agent-routes.mjs";
-import { deliver, deliveryPath, n64Delivery } from "./delivery.js";
+import { checkDelivery, deliver, deliveryPath, n64Delivery } from "./delivery.js";
 import { pluginFor, sharedPackage } from "../../plugins/catalog.js";
 import { installed, pluginBuilder } from "../../plugins/install.js";
 import { pico8BootIssue } from "../../platforms/pico8/boot.js";
@@ -875,7 +876,7 @@ export function registerToolchainTools(server, z, sessionKey) {
   server.tool(
     "build",
     "Compile/assemble source for a target platform; one tool keyed by `output`.\n" +
-    "For directory builds, run and save the exact ROM together. Supply outputPath for the requested destination, otherwise find outputPath under .romdev/. A starter is a baseline. Edit gameplay and rerun with play before delivery.\n" +
+    "For directory builds, run and save the exact ROM together. Supply outputPath for the requested destination, otherwise find outputPath under .romdev/. A starter is a baseline. Run the fork testGameplay call after edits. Use verifyDelivery to check the saved file against a fresh project build.\n" +
     "ON FAILURE (ok:false): READ `issues[]` FIRST - it's the structured error list ({file,line,col,severity,message,stage}) and usually names the exact line to fix. Only fall back to the raw `log` if `issues[]` is empty. Don't guess or rebuild blindly before reading it.\n" +
     "REFACTORING? Capture a `regression({op:'capture'})` golden (frameHash at a few checkpoints + an inputScript) BEFORE you change anything, then `regression({op:'check'})` after: it is the one-call proof that a data/header refactor left the ROM behaviourally identical, and far cheaper than screenshot-and-cmp by hand.\n" +
     "• output:'rom' (default) - assemble or compile `source` (single) / `sources` ({name:contents}) / `sourcePath` / `sourcesPaths`. Returns the ROM (path by default; `inline:true` for binaryBase64) + build log. **`binaryIncludes`/`binaryIncludePaths` (base64/path CHR-ROM, music blobs for `.incbin`) - WITHOUT them no game with external assets builds.** `includes`/`includePaths` for `.include`d text. `linkerConfig` (cc65; NES preset 'chr-ram-runtime' RECOMMENDED). `crt0`/`crt0Path`/`codeLoc`/`dataLoc` (SDCC). `runtime`/`maxmod`/`rebuildSdk` (GBA/Genesis SDK). **`lint:'strict'` fails the build (stage:'lint', no binary) if the pre-flight SDCC crash-pattern scan flags anything (e.g. the uint8 loop-bound trap); 'advisory' (default) just lists hits in issues[].** **`includeSymbols:true` returns the .map text inline on a PLAIN rom build - distinct from output:'romWithDebug' which writes .dbg/.map FILES.** Language is inferred from extension/content - usually OMIT `language`.\n" +
@@ -884,8 +885,8 @@ export function registerToolchainTools(server, z, sessionKey) {
     "• output:'project' - build a project DIRECTORY (`path`) without re-passing the file manifest each call. Entry point auto-detects `main.c` (C/SGDK Genesis, GBA, cc65/SDCC C) OR `main.s`/`main.asm` (asm); pass `entry:'game.asm'` to point at a differently-named top-level file (e.g. an existing disassembly). Every `.c`/`.s`/`.asm` in the dir is a translation unit (linked together) - `exclude:['asset_check.c']` keeps a second entry point (a test harness beside the game) out of the link; `includeDirs:['/abs/shared']` pulls headers from OUTSIDE the dir - every `.h`/`.inc` an include, and `.bin/.chr/.pcm/.brr/.vgm/...` (recursively, including subdirectories) become binaryIncludes (for `.incbin`). `options` (e.g. asar `--define _VER=1`) and `defines` are honored here too. Iterate an on-disk project by re-calling with just `{path, platform}`. **This is the no-boilerplate path for an examples({op:'fork'}) dir: the per-platform recipe auto-supplies the crt0 + load address - GB/GBC default `gb_crt0.s` + `codeLoc:0x150` (don't hand-pass them!), MSX routes `msx_crt0.s` + `codeLoc:0x4010`, SMS/GG auto-inject their bundled crt0, NES applies the chr-ram-runtime preset. PREFER this over re-passing `crt0Path`/`codeLoc` to output:'rom' for a forked project.**\n" +
     "• output:'reassemble' - **the UNIFORM byte-exact ROUND-TRIP**: rebuild a `disasm({target:'project'})` output dir (`path`) into a byte-identical ROM in ONE call, on EVERY classic platform (NES/SNES/Genesis/GB/GBC/SMS/GG/MSX/GBA/C64/Atari/PCE/Lynx) - not just the cc65-native subset that `rebuild.json` covers. It reads the `reassemble.json` manifest disasm wrote, ASSEMBLES each region `.asm` with the platform's native assembler (ca65 for 6502/65816, GNU-as for m68k/arm/z80/sm83), and SPLICES each result into a copy of the original ROM (`original.rom`, kept in the dir) at its file offset - so the cartridge header, inter-region gaps, and trailing pad return verbatim. Returns `{ok, byteExact, outputPath, regions:[{file,byteExact,...}]}` (a failed region carries structured `issues[]` - {file,line,message} pointing at the REGION'S source file, ANSI-free); writes the ROM to `outputPath` (or `<dir>/rebuilt.<ext>` by default). **This is the 'cmp before commit' gate for a ROM-hacking / annotation workflow: edit a region `.asm`, call this, get a byte-identical ROM back (or a precise per-region mismatch if your edit changed a region's length).** `byteExact:true` = the rebuild equals `original.rom` exactly.",
     {
-      output: z.enum(["rom", "romWithDebug", "run", "project", "reassemble"])
-        .describe("rom=produce a ROM (default); romWithDebug=ROM + .dbg/.map debug files; run=build+load+run+screenshot; project=build a project directory; reassemble=rebuild a disasm({target:'project'}) dir into a byte-identical ROM (uniform across ALL platforms)."),
+      output: z.enum(["rom", "romWithDebug", "run", "project", "verifyDelivery", "reassemble"])
+        .describe("rom=produce a ROM (default); romWithDebug=ROM + .dbg/.map debug files; run=build+load+run+screenshot; project=build a project directory; verifyDelivery=rebuild path and compare outputPath without writing; reassemble=rebuild a disasm({target:'project'}) dir into a byte-identical ROM (uniform across ALL platforms)."),
       platform: z.string().describe("Target platform id (e.g. 'nes', 'genesis')."),
       language: z.string().optional().describe("Language override ('c'/'asm'/'basic'). USUALLY OMIT - inferred from source extension/content; only the ambiguous case falls to the platform default. Ignored by output:'romWithDebug' (C only)."),
       // source inputs (rom/romWithDebug/run)
@@ -921,7 +922,7 @@ export function registerToolchainTools(server, z, sessionKey) {
       lint: z.enum(["advisory", "strict"]).default("advisory").describe("output:'rom' SDCC - 'advisory' (default, warnings in issues[]) or 'strict' (any lint warning fails the build with stage:'lint' before the compiler runs - the SDCC crash-pattern guard)."),
       includeSymbols: z.boolean().default(false).describe("output:'rom' - return the toolchain's symbol/map text inline (sdld .map / cc65 .sym). False = only symbolsBytes (call symbols({op:'addr'}) to look up a PC). Maps can be 30+ KB."),
       resolveSymbols: z.array(z.string()).optional().describe("output:'romWithDebug' - resolve just these symbol NAMES (e.g. ['grid','score']) off the freshly-produced .dbg/.map and fold {resolvedSymbols:{grid:{address,hex,region?,ramOffset?}}} into the result. The CHEAP path to a WRAM variable's address: you get the addresses you asked for WITHOUT the 30-60KB map entering your context. Genesis work-RAM symbols come back with `ramOffset` for memory({region:'system_ram', offset}). Names that don't resolve are listed in `unresolvedSymbols`."),
-      verify: z.literal("platformer").optional().describe("run: test five pickups, return, victory, defeat and restarts on the NES, GBC, Genesis or DOS platformer starter. Check gameplay.passed. Changed layouts can require custom play steps."),
+      verify: z.enum(["platformer","catch"]).optional().describe("run: catch tests scoring, lives and restart in Moon Harvest via review.passed. platformer tests five pickups, return, victory, defeat and restarts on the NES, GBC, Genesis or DOS platformer starter. Check gameplay.passed. Changed layouts can require custom play steps."),
       // run-only
       frames: z.number().int().min(1).max(100000).default(60).describe("output:'run' - frames to run before the screenshot (default 60)."),
       holdInputs: z.array(holdInputShape).max(2).optional().describe("output:'run' - per-port input state to hold during the run (index 0 = port 0)."),
@@ -965,6 +966,11 @@ export function registerToolchainTools(server, z, sessionKey) {
       inline: z.boolean().default(false).describe("output:'rom'/'romWithDebug' - return binaryBase64 (+ debug text for romWithDebug) in the response instead of writing to disk."),
     },
     safeTool(async (args) => {
+      if (args.verify==="catch") {
+        if (args.output!=="run" || !args.path || args.play || !Object.hasOwn(courts,args.platform))
+          throw Error("verify:catch needs output:run and a catch_game project on NES, GBC, Genesis, SNES or DOS. For custom play omit verify.");
+        args={...args,...starterTest(args.platform,"catch_game",args.path),verify:undefined};
+      }
       if (args.play && args.output !== "run") throw Error("build.play requires output:'run'.");
       if (args.play) validateReview(args.play.steps, args.play.review);
       if (args.play?.review?.path && args.screenshotPath && path.resolve(args.play.review.path) === path.resolve(args.screenshotPath))
@@ -1004,6 +1010,11 @@ export function registerToolchainTools(server, z, sessionKey) {
           return await buildSourceImpl(args);
         }
         case "run":          return await runSourceImpl(args);
+        case "verifyDelivery":
+          if (!args.path || !args.outputPath || !path.isAbsolute(args.outputPath) ||
+              args.source || args.sources || args.sourcePath || args.sourcesPaths)
+            throw Error("verifyDelivery needs a project path and absolute outputPath, without source overrides.");
+          return await buildProjectImpl(args);
         case "project": {
           if (!args.path) throw new Error("build({output:'project'}): `path` (the project directory) is required.");
           return await buildProjectImpl(args);
@@ -1528,11 +1539,16 @@ export async function buildProjectCore(args) {
   const {path:projPath, platform, outputPath, saveRom, exclude} = args;
   const {inputs, sourcesBuilt, binaryIncludes} = await prepareProjectInputs(args);
   const result = await buildForPlatform(inputs);
-  const delivery = result.ok && result.binary ?
+  const compare = args.output==="verifyDelivery";
+  const verification = compare && result.ok && result.binary ?
+    await checkDelivery(outputPath,result.binary) : null;
+  const delivery = !compare && result.ok && result.binary ?
     await deliver({dir:projPath, platform, outputPath, saveRom, n64Export:args.n64Export},result.binary) : {outputPath:null};
   const logSibling = outputPath && delivery.outputPath ? `${outputPath}.build.log` : null;
   return jsonContent({
-    ok: result.ok,
+    ok: verification ? verification.passed : result.ok,
+    ...(verification ? {verification} : {}),
+    ...(verification && !verification.passed ? {error:"Delivery check failed ("+verification.reason+"). Rebuild to the requested outputPath."} : {}),
     toolchain: result.toolchain,
     exitCode: result.exitCode,
     binaryBytes: result.binary ? result.binary.length : 0,

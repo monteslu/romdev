@@ -6,6 +6,9 @@ the `romdev-mcp` bin is kept as an alias.)
 
 ## 0.167.0 - Unreleased
 
+- Every fork includes a replay. NES, GBC, Genesis, SNES and DOS add catch games with editable rules and checks for movement, scoring, lives and restart.
+- Sequence reviews support cross-build visual baselines, sprite visibility expectations and diagnostic hints. The build tool can verify a saved binary against project source with `output:"verifyDelivery"`.
+
 - Request starter recommendations by adding a gameplay `query` to `examples` with `op:"list"` and a platform. Compact status omits request telemetry unless you pass `detail:true`.
 - N64 directory previews using the flat-colour LLE helper can also produce an NTSC flashcart image. Use `n64Export` for a named file and the optional experimental dual-boot loader. Existing textured starters still require graphics emulation.
 - Debug builds of project directories use the project startup code and linker preset.

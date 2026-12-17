@@ -44,6 +44,10 @@ test("five games per machine and every listed example forks with its guides", {t
     const result = await examples({op:"fork", example, path:dir, name:"Aurora"});
     assert.ok(!result.isError, example + " " + result.content[0].text.slice(0,250));
     const files = await readdir(dir);
+    const receipt = JSON.parse(result.content[0].text);
+    const testSpec = JSON.parse(await readFile(path.join(dir,"romdev-test.json"),"utf8"));
+    assert.deepEqual(testSpec,{...receipt.testGameplay,path:"."});
+    assert.ok(testSpec.verify || (testSpec.play.steps.length && testSpec.play.review.checks.length),example);
     assert.ok(files.some(f => /^main\.(c|asm|s|p8)$/.test(f)), example);
     for (const file of ["README.md", "MENTAL_MODEL.md", "TROUBLESHOOTING.md"]) {
       assert.ok(files.includes(file), example + " missing " + file);

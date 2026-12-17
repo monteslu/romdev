@@ -1,3 +1,5 @@
+import { courts, starterTest } from "../starters/replay.js";
+import { catchTiles } from "../starters/art.js";
 import { starterGuide } from "../starter-guide.js";
 import { recordStarter, deliveryPath } from "./delivery.js";
 import { docWindow } from "./doc-window.js";
@@ -2649,6 +2651,24 @@ for (const plugin of plugins) {
     [id, { ...t, lang: t.language ?? plugin.language, ext: plugin.extension }]));
 }
 
+// Reuse each target's supported C runtime, including the installed DOS SDK.
+// Keep the shared rules in the tools package so older SDKs can use them.
+for (const platform of Object.keys(courts)) {
+  const {runtime, runtimeDirs, crt0, linkerConfig, extraSources, lang, ext} = TEMPLATES[platform].shmup;
+  TEMPLATES[platform].catch_game = {
+    main:"main.c", orchard:true, runtime, runtimeDirs, crt0, linkerConfig, extraSources, lang, ext,
+    describe:"Moon Harvest - catch golden fruit, dodge meteors and restart after losing three hearts. Edit game.h for speed, odds, lives, points and the opening pattern.",
+    mechanics:["falling items","hazards","combo scoring","three lives","restart"],
+    techniques:["shared C logic","native sprite art","seeded spawns"], players:"1",
+  };
+}
+
+async function orchardSource(platform,file) {
+  if (file==="art.h") return catchTiles(platform);
+  const {readFile} = await import("node:fs/promises");
+  return readFile(new URL("../starters/"+(file==="game.h" ? file : platform+".c"),import.meta.url),"utf8");
+}
+
 function pickRomExt(platform) {
   if (TEMPLATES[platform]) {
     // A template that declares its own extension is the authority (sync32
@@ -2801,7 +2821,11 @@ export async function createProjectImpl({ platform, name, path: projPath, title,
 
   const writtenFiles = [];
   const mainSrcPath = path.join(EXAMPLES_DIR, hasTemplates ? tmpl.main : mainFilename);
-  const mainContents = await fs.readFile(mainSrcPath, "utf-8");
+  const mainContents = tmpl?.orchard ? await orchardSource(platform,"main.c") : await fs.readFile(mainSrcPath, "utf-8");
+  if (tmpl?.orchard) for (const file of ["game.h","art.h"]) {
+    await fs.writeFile(path.join(projPath,file),await orchardSource(platform,file));
+    writtenFiles.push(file);
+  }
   await fs.writeFile(path.join(projPath, mainFilename), mainContents, "utf-8");
   writtenFiles.push(mainFilename);
 
@@ -3206,7 +3230,25 @@ ${buildBlock}
 - No-vision render health: \`frame({op:"verify"})\` - "is the game actually rendering?" in one call.
 - Human eyes: \`playtest({op:"open"})\` - a live window that follows your rebuilds; the emulator stays available to every other tool.
 `;
+  const testGameplay = starterTest(platform,template,projPath);
+  // Keep a portable copy in source control. Preserve user edits on refork.
+  const replayFile = "romdev-test.json";
+  try {
+    await fs.writeFile(path.join(projPath,replayFile), JSON.stringify({...testGameplay,path:"."},null,2)+"\n",{flag:"wx"});
+    writtenFiles.push(replayFile);
+  } catch (error) {
+    if (error.code!=="EEXIST" || !overwrite) throw error;
+  }
   const toolGuide = `
+## Test the game
+
+Pass the contents of [romdev-test.json](romdev-test.json) to romdev's build tool with the absolute project directory as its path.
+${tmpl?.orchard ? "Press Start or A (Space on DOS). Move left and right to catch fruit and dodge meteors. Edit game.h first. The replay checks scoring, dodging, three hits and restart." :
+  testGameplay.verify ? "The replay checks the original platformer's pickup, victory, defeat and restart routes." :
+  "This smoke test checks screen changes during controls. Animation alone can pass it. Adapt the inputs and add checks for your game rules."}
+Check \`${testGameplay.verify ? "gameplay" : "review"}.passed\`. To compare screens across builds set \`play.review.baseline\` to \`"record"\` on a custom replay and pass back the returned hashes on the next build.
+For the final check use \`build({output:"verifyDelivery",platform:"${platform}",path:"/absolute/project",outputPath:"/absolute/game${romExt}"})\`.
+
 ## Capture and debug with romdev
 
 Use the built-in compiler, emulator and debugger. Read [the ${platform} guide](MENTAL_MODEL.md) before editing.
@@ -3308,8 +3350,8 @@ Replace the example path with an absolute output path. For debugger and asset to
     snippetsCopied: withSnippets ? snippetFiles : null,
     sourceFile: path.join(projPath, mainFilename),
     autoExport: deliveryPath(projPath,platform),
-    ...(template==="platformer" && ["nes","gbc","genesis","dos"].includes(platform) ?
-      {testGameplay:{output:"run", platform, path:projPath, verify:"platformer"}} : {}),
+    testGameplay,
+    verifyDelivery: {output:"verifyDelivery",platform,path:projPath,outputPath:deliveryPath(projPath,platform)},
     build: { output:"run", platform, path:projPath, frames:60 },
     exportRom: { output:"rom", platform, path:projPath, outputPath:path.join(projPath, "romdev-export" + romExt) },
     toolchain: lang,
@@ -3564,11 +3606,13 @@ export function registerProjectTools(server, z, _sessionKey, {small = false} = {
           const edit = await recordStarter(result.path,basename(result.sourceFile),result.files.includes("game.h") ? "game.h" : null);
           return jsonContent({
             ...result, edit,
+            ...(small && TEMPLATES[platform][template].orchard ?
+              {testGameplay:{output:"run",platform,path:result.path,verify:"catch"}} : {}),
             forkedFrom: `${platform}/${template}`,
             template,
             ...(CANONICAL_GENRES.includes(template) ? { genre: template } : {}),
             ...(titleStamped ? { gameTitle: true } : {}),
-            note: `Forked ${platform}/${template}. This is a baseline. Edit gameplay before delivery. Use testGameplay if present for the original layout or play for changed rules.`,
+            note: `Forked ${platform}/${template}. This is a baseline. Edit gameplay before delivery. Run build(testGameplay) and inspect gameplay.passed or review.passed. Adapt the replay to changed rules. Use verifyDelivery with your actual outputPath.`,
           });
         }
         case "show": {
@@ -3588,6 +3632,10 @@ export function registerProjectTools(server, z, _sessionKey, {small = false} = {
           // Default file = the template's `main` source (relative to
           // examples/<platform>/). An explicit `file` resolves the same way.
           const rel = args.file ?? tmpl.main;
+          if (tmpl.orchard && ["game.h","art.h","main.c"].includes(rel)) {
+            const source = await orchardSource(platform,rel);
+            return jsonContent({example:platform+"/"+template,file:rel,...sourcePage(args,"source",source)});
+          }
           if (!rel) throw new Error(`examples({op:'show'}): example '${platform}/${template}' has no default source - pass the file arg.`);
           // Only resolve exact catalog destinations. Never join a caller-supplied
           // file path to the plugin runtime directory.

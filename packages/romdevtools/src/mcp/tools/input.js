@@ -462,14 +462,16 @@ export function reviewSchema(z) {
   const region = z.object({x:z.number().int().min(0),y:z.number().int().min(0),w:z.number().int().positive(),h:z.number().int().positive()}).strict();
   return z.object({
     inline:z.boolean().optional(), path:z.string().min(1).optional(),
+    baseline:z.union([z.literal("record"),z.array(z.string().regex(/^[a-f0-9]{64}$/)).min(2).max(12)]).optional()
+      .describe("record returns exact visual hashes including endpoint 0. Replay with the returned array to detect changes across builds."),
     region:region.optional(),
     checks:z.array(z.object({
-      name:z.string().trim().min(1).max(80), region,
+      name:z.string().trim().min(1).max(80), region:region.optional(),
       from:z.number().int().min(0), to:z.number().int().positive(),
       expect:z.enum(["changed","unchanged"]),
     }).strict()).min(1).max(12).optional().describe("Named HUD or sprite comparisons across step endpoints. Frame before input is endpoint 0."),
     track:z.union([z.string().regex(/^#[0-9a-fA-F]{6}$/),z.object({x:z.number().int().min(0),y:z.number().int().min(0)})]).optional(),
-    expect:z.array(z.enum(["any","changed","unchanged","nonflat","left","right","up","down"])).optional(),
+    expect:z.array(z.enum(["any","changed","unchanged","nonflat","visible","hidden","left","right","up","down"])).optional(),
   }).strict();
 }
 

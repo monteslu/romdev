@@ -14,11 +14,13 @@ export function validateReview(steps, options = {}) {
   for (const {from,to} of options.checks ?? []) {
     if (from >= to || to > steps.length) throw Error("review.checks needs 0 <= from < to <= step count.");
   }
+  if (Array.isArray(options.baseline) && options.baseline.length!==steps.length+1)
+    throw Error("review.baseline needs one digest for boot and each step.");
   const expectations = options.expect ?? [];
   if (expectations.length && expectations.length !== steps.length)
     throw new Error("review.expect needs one check per step (use 'any' to skip).");
-  if (expectations.some(e=>["left","right","up","down"].includes(e)) && !options.track)
-    throw new Error("Direction checks require review.track (a unique #RRGGBB or {x,y} on the player).");
+  if (expectations.some(e=>["left","right","up","down","visible","hidden"].includes(e)) && !options.track)
+    throw new Error("Direction and visibility checks require review.track (a unique #RRGGBB or {x,y} on the player).");
 }
 
 // Keep only the preceding native frame plus a bounded, chronological contact sheet.
@@ -33,7 +35,7 @@ export function sequenceReview(host, steps, options) {
   if (!width || !height || x+w>width || y+h>height) throw new Error("review region outside frame. Step through boot first.");
   // Store only digests. A lives check can span several jumps without
   // retaining more full framebuffers or mixing in scrolling scenery.
-  const rules = options.checks ?? [];
+  const rules = (options.checks ?? []).map(rule=>({...rule,region:rule.region ?? {x,y,w,h}}));
   for (const {name,region:r} of rules) {
     if (r.x+r.w>width || r.y+r.h>height) throw Error("review.checks region outside frame: "+name);
   }
@@ -51,7 +53,8 @@ export function sequenceReview(host, steps, options) {
   const tw = Math.max(1,Math.round(width*scale)), th = Math.max(1,Math.round(height*scale));
   const sheet = inline || file ? new PNG({width:cols*tw, height:Math.ceil((steps.length+1)/cols)*th}) : null;
   let previous;
-  const samples = [];
+  const samples = [], diagnostics = [], baseline = [], differences = [];
+  const warn = (frame,code,hint) => diagnostics.push({frame,code,hint});
   function capture(frame, shot = host.screenshotRgba()) {
     if (shot.width !== width || shot.height !== height) throw new Error("Frame size changed during review. Retry after boot.");
     const index = samples.length, data = shot.rgba;
@@ -88,12 +91,33 @@ export function sequenceReview(host, steps, options) {
       sheet.data.set(data.subarray(src,src+4),dst);
     }
     const expect = expectations[index-1] ?? "any";
+    if (options.baseline) {
+      const hash = createHash("sha256").update(JSON.stringify([width,height,x,y,w,h,frame]));
+      for (let row=y; row<y+h; row++) {
+        const offset = 4*(row*width+x);
+        hash.update(data.subarray(offset,offset+4*w));
+      }
+      const actual = hash.digest("hex");
+      baseline.push(actual);
+      if (Array.isArray(options.baseline) && actual!==options.baseline[index])
+        differences.push({index,frame,expected:options.baseline[index],actual});
+    }
     const centroid = count ? {x:+(sx/count).toFixed(2),y:+(sy/count).toFixed(2),count} : null;
     const last = samples.at(-1)?.centroid;
     const dx = centroid && last ? centroid.x-last.x : 0;
     const dy = centroid && last ? centroid.y-last.y : 0;
-    const pass = {any:true,changed:changed>0,unchanged:changed===0,nonflat:!flat,
+    const pass = {any:true,changed:changed>0,unchanged:changed===0,nonflat:!flat,visible:!!centroid,hidden:!centroid,
       left:dx<0,right:dx>0,up:dy<0,down:dy>0}[expect];
+    if (index && flat && expect!=="unchanged" && expect!=="hidden")
+      warn(frame,"flat","Solid region. Check display enable, palette and transitions.");
+    if (target && !count && expect!=="hidden" && (index || !expectations.includes("visible")))
+      warn(frame,"missingColor","Tracked color absent. Check sprite visibility, viewport and palette.");
+    if (expect==="hidden" && count) warn(frame,"stillVisible","Tracked color is still visible.");
+    if (index && !changed && (expect==="changed" || (steps[index-1].frames>=30 &&
+        (steps[index-1].input || steps[index-1].keys?.length) && expect!=="unchanged")))
+      warn(frame,"noResponse","Identical endpoints despite input or expected motion. Check the game loop and controller mapping.");
+    if (!pass && ["left","right","up","down"].includes(expect) && centroid && last)
+      warn(frame,"direction","Player color did not move as expected. Check input, collisions and camera scrolling.");
     samples.push({frame,flat,...(color===undefined?{}:{centroid}),...(previous ? {changedPixels:changed,expect,pass} : {})});
     previous = Buffer.from(data);
   }
@@ -102,9 +126,14 @@ export function sequenceReview(host, steps, options) {
   return { capture, async finish(completed) {
     const failures = samples.flatMap((s,i) => s.pass === false ? [i] : []);
     for (const check of checks) if (!check.pass && !failures.includes(check.to)) failures.push(check.to);
+    for (const diff of differences) if (!failures.includes(diff.index)) failures.push(diff.index);
+    for (const check of checks) if (!check.pass)
+      warn(check.frame,"state",check.name+" was "+check.actual+", expected "+check.expect+".");
     failures.sort((a,b)=>a-b);
-    const report = {samples, failures, completed, ...(rules.length ? {checks} : {}),
-      ...(color===undefined?{}:{trackedColor:"#"+color.toString(16).padStart(6,"0")}), ...(rules.length || expectations.some(e=>e!=="any") ?
+    const report = {samples, failures, completed,
+      ...(diagnostics.length ? {diagnostics} : {}),
+      ...(options.baseline ? {baseline, differences} : {}), ...(rules.length ? {checks} : {}),
+      ...(color===undefined?{}:{trackedColor:"#"+color.toString(16).padStart(6,"0")}), ...(Array.isArray(options.baseline) || rules.length || expectations.some(e=>e!=="any") ?
       {passed:completed && checks.length===rules.length && !failures.length} : {}),
       note:"Step endpoints only. Animation can change pixels without input. Track a unique player color within a region. Shared colors or scrolling can mislead."};
     let image;

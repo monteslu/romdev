@@ -206,7 +206,7 @@ Without MCP, every tool is an HTTP route: `POST /tool/{name}` with a JSON body a
 
 The built-in platformer check covers the original NES, GBC, Genesis and DOS starter layouts. For different rules or levels, use [custom input and region checks](packages/romdevtools/README.md#testing-a-game).
 
-To find a starter for a particular game, add `query` to `examples({op:"list",platform:"gbc",query:"catch falling fruit"})`. The response suggests a fork and describes the gameplay changes to make.
+To find a starter for a particular game, add `query` to `examples({op:"list",platform:"gbc",query:"catch falling fruit"})`. The response suggests a fork and describes the gameplay changes to make. NES, GBC, Genesis, SNES and DOS include editable catch games. Every fork ships a replay in `romdev-test.json`. The [testing guide](packages/romdevtools/README.md#replay-a-fork-and-check-the-delivered-file) covers control checks, visual regressions, diagnostics and verifying an exported file with `build({output:"verifyDelivery",platform,path,outputPath})`.
 
 For a Nintendo 64 flashcart, see [console exports](packages/romdevtools/src/platforms/n64/MENTAL_MODEL.md#console-exports). Compatible flat-colour games can produce a separate NTSC console image alongside the emulator preview.
 

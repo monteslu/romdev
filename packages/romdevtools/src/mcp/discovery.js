@@ -16,7 +16,7 @@ export const toolSummary = {
   catalog: "Search tasks, get tool help, recover session status",
   platform: "All supported systems, plugin status, toolchains and hardware guides. resolve installs an approved release.",
   examples: "New game? Use op=list with platform and query (gameplay idea). Use returned fork with name and absolute path. For repairs read the existing project. Continue show with offset=nextOffset. slim:false restores detail.",
-  build: "Built-in compiler and emulator. Compile, run and save the ROM together. Use output=run, path and the requested outputPath. Test changes with play:{steps,review} or verify=platformer.",
+  build: "Built-in compiler and emulator. Compile, run and save the ROM together. Use output=run, path and the requested outputPath. Use fork.testGameplay for checks. Compare the saved file with output=verifyDelivery.",
   loadMedia: "Load a ROM, disk, game or cart in the built-in emulator",
   frame: "Screenshot PNG or stepAndShot (inline:true or path), advance frames, record MP4 with audio, verify output or measure timing",
   input: "Controller, keyboard, mouse, sequences with review checks and contact sheets, reactive bots",
@@ -66,10 +66,10 @@ export const firstSteps = [
   "Once loaded, take a PNG with " + nextActions.screenshot + ' or frame({"op":"stepAndShot","frames":60,"path":"/absolute/game.png"}).',
   "Record an MP4 with game sound using " + nextActions.video + " (8 seconds at 60 Hz). recordSession samples images and memory.",
   supportedSystems(),
-  'On demand: dreamcast, dos, psp, ps2, nds, saturn. Check starters and install status with platform({"op":"list","platform":"dos","slim":true}). Use the fork edit map to change the requested rules first. Pass the requested outputPath to build with output=run. Otherwise project builds save .romdev/game.<ext>. Verify the last edit before delivery.',
+  'On demand: dreamcast, dos, psp, ps2, nds, saturn. See platform({"op":"list","platform":"dos","slim":true}). Edit rules first. Build output=run to outputPath or .romdev/game.<ext>. Check with output=verifyDelivery, path and outputPath.',
   'Read just the target guide, e.g. platform({"op":"doc","platform":"nes","name":"mental_model","slim":true}). Use offset and limit for sections.',
   'Existing project? Read and run it first. New game? Use examples({"op":"list","platform":"nes","query":"gameplay idea"}) and fork one. Keep identifiers. After small edits use build({"output":"run","platform":"nes","path":"/absolute/project"}) for a screenshot. Fix errors first.',
-  'To replay controls during build, add "play":{"steps":[{"frames":20,"input":{"ports":[{"right":true}]}}],"review":{"expect":["changed"]}}. Check review.passed. Compare HUD regions with review.checks or use the platformer fork testGameplay call and check gameplay.passed.',
+  'Build with fork.testGameplay or play:{steps,review}. Check gameplay.passed or review.passed and review.diagnostics. For visual regression use review.baseline="record", then replay with those hashes.',
   'Debug with cpu({"op":"read"}) and memory({"op":"regions"}). Convert PNG graphics with encodeArt, music with encodeAudio. Check fps with frame({"op":"timing","frames":120}).',
   'Test input({"op":"sequence","steps":[{"input":{"ports":[{"right":true}]},"frames":20}],"review":{"expect":["changed"],"inline":true}}). Check motion with review.track on a unique player pixel {x,y} and expect ["right"]. Verify victory, loss and restart. Try encodeArt({"stage":"pixel","intent":"homebrew","preset":"comet","inline":true}) or encodeAudio({"target":"gbc","preset":"glide"}).',
   'Drive input with ' + nextActions.play + '. Open playtest({}) for a human. Use host({"op":"play","seconds":60}) for live playback.',
@@ -85,6 +85,8 @@ const tasks = [
   ["recordSession", "timeline sample screenshots memory every interval", {frames:120,sampleEvery:30,outputDir:"/absolute/shots"}],
   ["build", "build compile compiler assemble assembler link linker toolchain run source code cc65 sdcc rgbds sgdk gbdk nasm gcc", {output:"run",platform:"nes",path:"/absolute/project"}],
   ["build", "export save deliver binary artifact cartridge rom file", {output:"run",platform:"nes",path:"/absolute/project",outputPath:"/absolute/game.nes"}],
+  ["build", "verify delivery stale compare rebuild checksum sha256", {output:"verifyDelivery",platform:"nes",path:"/absolute/project",outputPath:"/absolute/game.nes"}],
+  ["input", "visual regression baseline hashes", {op:"sequence",steps:[{frames:30,input:{ports:[{right:true}]}}],review:{baseline:"record"}}],
   ["build", "platformer pickups victory defeat restart", {output:"run",platform:"nes",path:"/absolute/project",verify:"platformer"}],
   ["loadMedia", "emulate emulator boot launch load play rom", {platform:"nes",path:"/absolute/game.nes"}],
   ["input", "controller press button simulate player gamepad start", {op:"press",button:"start",frames:2}],
@@ -201,7 +203,10 @@ export function searchTasks(query, platform, active) {
     for (const word of tokens) if (tags.has(word)) score += word === system ? 1 : 3;
     if (tokens.has(tool.toLowerCase())) score += 2;
     if (starter && tool==="examples") score += 6;
-    if (args.outputPath && !["export","deliver","binary","artifact","cartridge"].some(t=>tokens.has(t)) && !(tokens.has("save") && tokens.has("rom"))) score=0;
+    if (args.output==="verifyDelivery") {
+      score = /\b(delivery|stale|checksum|sha256)\b/i.test(query) ||
+        (/\b(verify|compare)\b/i.test(query) && /\b(file|saved|export|binary)\b/i.test(query)) ? 12 : 0;
+    } else if (args.outputPath && !["export","deliver","binary","artifact","cartridge"].some(t=>tokens.has(t)) && !(tokens.has("save") && tokens.has("rom"))) score=0;
     if (args.verify && !["platformer","pickups","victory","defeat","restart"].some(t=>tokens.has(t))) score=0;
     if (args.op === "video" && !video && !tokens.has("record") && !tokens.has("recording")) score = 0;
     if (args.op === "video" && video && !tokens.has("screenshot") && !tokens.has("png")) score += 4;

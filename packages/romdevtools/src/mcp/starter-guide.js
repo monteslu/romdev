@@ -33,5 +33,6 @@ export function starterGuide(query, available) {
     ? ["shmup_2p", ...choices] : choices;
   const template = templates.find(id => Object.hasOwn(available,id));
   if (!template) return;
+  if (available[template].orchard) return {template,advice:"Edit game.h for drop timing, lives, score, speed and hazards. Run the fork testGameplay call before and after edits. Adapt romdev-test.json to changed rules."};
   return {template, advice:template==="catch_game" ? direct : advice};
 }

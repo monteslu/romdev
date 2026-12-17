@@ -1,3 +1,4 @@
+import { courts } from "../starters/replay.js";
 import { installationStatus, installed } from "../../plugins/install.js";
 import { pluginFor, fallbackFor, requirements } from "../../plugins/catalog.js";
 import { CORES, listAvailableCores, resolveCore, ensureCore } from "../../cores/registry.js";
@@ -120,6 +121,8 @@ function pluginDetails(record, selected) {
       details.starters = Object.entries(templates).map(([id, t]) => ({
         example: platform + "/" + id, language: t.language ?? record.language,
       }));
+      if (Object.hasOwn(courts,platform) && !templates.catch_game)
+        details.starters.push({example:platform+"/catch_game",language:templates.shmup?.language ?? record.language});
       details.examples = { op:"list", platform };
     }
   }
