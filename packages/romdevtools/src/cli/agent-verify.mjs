@@ -1,12 +1,31 @@
 // Independent end-of-turn check. Use the same server, project reader, compiler,
 // emulator and visual assertions that a connected coding agent can call.
 import { randomUUID } from "node:crypto";
-import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { lstatSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 import { routeFor, verifyRoutes } from "./agent-routes.mjs";
 
 const extensions = {gbc:"gbc",nes:"nes",gba:"gba",genesis:"bin",snes:"sfc",dos:"com",pico8:"p8"};
+
+// Only inspect ordinary project files. CLI verification must not create
+// delivery evidence itself or follow a model-provided path outside the run.
+export function matchingDelivery(system,root,project,artifact) {
+  const size=statSync(artifact).size;
+  const ext="."+extensions[system];
+  const folders=new Set([root,project]);
+  const auto=join(project,".romdev");
+  if(lstatSync(auto,{throwIfNoEntry:false})?.isDirectory()) folders.add(auto);
+  const binary=readFileSync(artifact);
+  for(const dir of folders) {
+    for(const item of readdirSync(dir,{withFileTypes:true})) {
+      if(!item.isFile() || !item.name.toLowerCase().endsWith(ext)) continue;
+      const file=join(dir,item.name);
+      if(statSync(file).size===size && binary.equals(readFileSync(file))) return file;
+    }
+  }
+  return null;
+}
 
 export function findProject(root) {
   // Never interpret model-generated paths or commands from the conversation.
@@ -60,13 +79,14 @@ export async function verify(system, root, out, endpoint=benchmarkEndpoint(),tas
     return report;
   }
   const play=smoke(system,join(dir,"play.png"));
-  const args={platform:system,path:project};
+  const args={platform:system,path:project,saveRom:false};
   let stopped;
   try {
     save("play.json",play);
     const run=await call("build",{...args,output:"run",frames:system==="dos"?180:60,play});
     save("run.json",run);
     report.built=run.ok===true;
+    if(run.starter) report.starter=run.starter;
     if (!report.built) report.reason=diagnostics(run);
     else {
       report.frames=run.playFrames;
@@ -88,6 +108,7 @@ export async function verify(system, root, out, endpoint=benchmarkEndpoint(),tas
       save("export.json",exported);
       if (exported.ok && exported.binaryBytes>0 && statSync(outputPath,{throwIfNoEntry:false})?.size===exported.binaryBytes) report.artifact=outputPath;
       else report.reason=diagnostics(exported);
+      if(report.artifact) report.delivery=matchingDelivery(system,resolve(root),project,report.artifact);
       const profile=routeFor(system,task);
       if(profile && report.smokePassed && report.artifact) {
         report.gameplay=await verifyRoutes(call,args,dir,profile);
@@ -122,6 +143,11 @@ function placementHint(system) {
 }
 
 export function recoveryPrompt(check,stats) {
+  if (check.project && !check.reason && check.artifact && check.delivery === null && stats.edits && check.starter?.changed?.length !== 0)
+    return "The independent rebuild passed but no matching ROM was delivered. Save your final project with build "+
+      JSON.stringify({output:"run",platform:check.system,path:check.project,saveRom:true})+
+      ". Confirm outputPath before reporting success.";
+  if (check.starter?.changed?.length === 0) stats={...stats,edits:0};
   if (!check.project || (!check.reason && stats.edits && (stats.latestEditChecked || check.gameplay?.passed))) return null;
   if (!check.reason && check.gameplay?.passed && !stats.edits) {
     const profile=routeFor(check.system,"beacon");

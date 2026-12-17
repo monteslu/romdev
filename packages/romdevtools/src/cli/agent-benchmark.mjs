@@ -62,17 +62,22 @@ export function score(trace,system) {
       stats.latestEditRun=stats.latestEditChecked=false;
     if(build){
       stats.builds++;
+      if(result.gameplay) {
+        stats.reviewed++;
+        if(!result.gameplay.passed) stats.failedChecks++;
+      }
       stats.latestEditBuilt=stats.edits>0;
       if(args.output==="run"){
         stats.ran=true;
         stats.latestEditRun=stats.edits>0;
+        stats.latestEditChecked=stats.latestEditRun && result.gameplay?.passed===true;
       }
     }
     if(((tool==="romdev_input" && args.op==="sequence") ||
         (build && args.output==="run")) && result?.review){
       stats.reviewed++;
       stats.failedChecks+=result.review.failures?.length??0;
-      stats.latestEditChecked=stats.latestEditRun && result.review.passed===true;
+      stats.latestEditChecked=stats.latestEditRun && result.review.passed===true && result.gameplay?.passed!==false;
     }
   }
   if(first!=null) stats.elapsedSeconds=(last-first)/1000;
@@ -100,6 +105,7 @@ export function summarize(runs) {
     const keys={system,task,model,version,configHash,promptHash};
     const id=JSON.stringify(keys);
     if(!groups.has(id)) groups.set(id,{...keys,trials:0,passed:0,repaired:0,smokePassed:0,
+      previews:0,editedPreviews:0,deliveries:0,verifiedDeliveries:0,unchangedStarters:0,
       routesChecked:0,routesPassed:0,peakContext:0,generated:0,failures:[]});
     const group=groups.get(id);
     group.trials++;
@@ -107,6 +113,13 @@ export function summarize(runs) {
     group.generated+=run.generated;
     const last=run.attempts?.at(-1);
     const check=last?.verification;
+    if(run.ran) group.previews++;
+    if(run.latestEditRun) group.editedPreviews++;
+    if(check?.starter?.changed?.length===0) group.unchangedStarters++;
+    if(check?.delivery) {
+      group.deliveries++;
+      if(passed(run,check) && check.gameplay?.passed && check.starter?.changed?.length!==0) group.verifiedDeliveries++;
+    }
     if(check?.smokePassed) group.smokePassed++;
     if(check?.gameplay) group.routesChecked++;
     if(check?.gameplay?.passed) group.routesPassed++;

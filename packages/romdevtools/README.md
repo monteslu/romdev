@@ -24,9 +24,29 @@ await build(game.build)
 await build(game.exportRom)
 ```
 
-For example IDs and offline cache settings see the [plugin guide](src/plugins/README.md). These experimental targets support a narrower range of homebrew and debugging operations than the classic consoles. Check `platform({op:"capabilities",platform})` for the selected target.
+For example IDs and offline cache settings see the [plugin guide](src/plugins/README.md). Tool coverage varies by system. Check `platform({op:"capabilities",platform})` for the selected target.
+
+## Testing a game
+
+A fork returns `edit` with symbols and one-based source lines. A successful directory build using `run`, `project` or `rom` saves the compiler output at `.romdev/game.<ext>`. Set `outputPath` for a named file or `saveRom:false` to skip the default export. Inline previews need an explicit destination to save. Check the returned `outputPath` and any `exportError`. Failed compiles leave earlier files intact. The `starter.changed` list records edits to tracked source files. A title change alone can change a file.
+
+For the original NES, GBC, Genesis and DOS platformer layouts, use the fork's `testGameplay` arguments or call `build({output:"run",platform:"gbc",path:"/tmp/lantern",verify:"platformer"})`. Check `gameplay.passed` separately from build success. The check reboots the same ROM to exercise pickup, win, loss and restart behavior. A failed check includes replay instructions when available. The returned preview starts from a fresh boot.
+
+For custom games, compare named screen regions at step boundaries. This GBC example checks that the player leaves the starting area and the lives display stays steady. Adjust the coordinates and timing to your game. Step 0 is the frame before input. Read `review.passed` and `review.checks`. The same checks work with `input({op:"sequence",steps,review})`.
+
+```js
+build({output:"run",platform:"gbc",path:"/tmp/lantern",play:{
+  steps:[{frames:4,input:{ports:[{start:true}]}},{frames:80},{frames:10,input:{ports:[{a:true}]}}],
+  review:{checks:[
+    {name:"leaves ground",region:{x:24,y:96,w:8,h:8},from:2,to:3,expect:"changed"},
+    {name:"keeps lives",region:{x:152,y:136,w:8,h:8},from:2,to:3,expect:"unchanged"}
+  ]}
+}})
+```
 
 ## Short coding sessions
+
+OpenCode gets compact discovery automatically. Set `x-romdev-context: full` to opt out. Catalog search and help use the loaded system by default. An explicit platform takes priority.
 
 For a small context window, add `"headers":{"x-romdev-context":"small"}` to the HTTP MCP client configuration. Reconnect to apply it. This per-client option lists all tools and top-level parameters, keeps common selectors, and defers most nested details. Call `catalog({op:"help",tool:"build",fields:["play"]})` for an individual field or add `detail:true` for the full schema. The original validators still run. Other clients on the same server keep their own settings.
 

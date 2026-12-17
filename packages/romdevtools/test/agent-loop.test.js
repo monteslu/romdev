@@ -304,7 +304,9 @@ test("automatic verification reboots with neutral input, exports, and surfaces c
   const working=await check(mode);
   assert.equal(working.smokePassed,true);
   assert.ok(working.artifact.endsWith(".com"));
-  assert.equal(recoveryPrompt(working,{edits:1,latestEditChecked:true}),null);
+  assert.equal(working.delivery,null);
+  assert.match(recoveryPrompt(working,{edits:1,latestEditChecked:true}),/no matching ROM/);
+  assert.equal(recoveryPrompt({...working,delivery:"game.com"},{edits:1,latestEditChecked:true}),null);
   assert.match(recoveryPrompt(working,{edits:0}),/starter/);
   assert.equal(new Set(calls.map(c=>c.key)).size,3);
   assert.equal(calls.filter(c=>c.args.op==="shutdown").length,3);

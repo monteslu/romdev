@@ -74,7 +74,7 @@ if (missingFlags.length && !process.env.ROMDEV_REEXEChild) {
 //     (binds to all interfaces; DNS rebinding protection disabled - only
 //      use this when you're explicitly fronting the server.)
 
-import { compactListing } from "./discovery.js";
+import { compactListing, smallContext } from "./discovery.js";
 import { readFileSync } from "node:fs";
 import { randomUUID } from "node:crypto";
 import { fileURLToPath } from "node:url";
@@ -412,7 +412,7 @@ async function main() {
   ));
 
   app.all("/mcp", async (req, res) => {
-    const small = req.headers["x-romdev-context"] === "small";
+    const small = smallContext(req.headers,req.body);
     try {
       // Era routing. A modern request is served statelessly; anything the SDK
       // classifies as legacy falls through to the sessionful path that has

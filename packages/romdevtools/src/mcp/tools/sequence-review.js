@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { PNG } from "pngjs";
 import { writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -10,6 +11,9 @@ export function validateReview(steps, options = {}) {
   if (!steps.length || steps.length > 11 || steps.some(s => !Number.isInteger(s?.frames) || s.frames < 1) ||
       steps.reduce((n,s) => n+s.frames,0) > 3600)
     throw new Error("review needs 1–11 positive steps totaling at most 3600 frames.");
+  for (const {from,to} of options.checks ?? []) {
+    if (from >= to || to > steps.length) throw Error("review.checks needs 0 <= from < to <= step count.");
+  }
   const expectations = options.expect ?? [];
   if (expectations.length && expectations.length !== steps.length)
     throw new Error("review.expect needs one check per step (use 'any' to skip).");
@@ -27,6 +31,13 @@ export function sequenceReview(host, steps, options) {
   const { width, height } = first;
   const { x=0, y=0, w=width, h=height } = region ?? {};
   if (!width || !height || x+w>width || y+h>height) throw new Error("review region outside frame. Step through boot first.");
+  // Store only digests. A lives check can span several jumps without
+  // retaining more full framebuffers or mixing in scrolling scenery.
+  const rules = options.checks ?? [];
+  for (const {name,region:r} of rules) {
+    if (r.x+r.w>width || r.y+r.h>height) throw Error("review.checks region outside frame: "+name);
+  }
+  const baselines = new Map(), checks = [];
   const target = options.track;
   let color;
   if (typeof target === "string") color = parseInt(target.slice(1),16);
@@ -44,6 +55,21 @@ export function sequenceReview(host, steps, options) {
   function capture(frame, shot = host.screenshotRgba()) {
     if (shot.width !== width || shot.height !== height) throw new Error("Frame size changed during review. Retry after boot.");
     const index = samples.length, data = shot.rgba;
+    for (const rule of rules) {
+      const {name,from,to,expect,region:r} = rule;
+      if (index!==from && index!==to) continue;
+      const hash = createHash("sha256");
+      for (let y=r.y;y<r.y+r.h;y++) {
+        const start=4*(y*width+r.x);
+        hash.update(data.subarray(start,start+4*r.w));
+      }
+      const digest=hash.digest("hex");
+      if (index===from) baselines.set(rule,digest);
+      else {
+        const actual=baselines.get(rule)===digest ? "unchanged" : "changed";
+        checks.push({name,from,to,frame,expect,actual,pass:expect===actual});
+      }
+    }
     let changed = 0, flat = true, count = 0, sx = 0, sy = 0;
     const origin = 4*(y*width+x);
     for (let row=y;row<y+h;row++) for (let col=x;col<x+w;col++) {
@@ -75,9 +101,11 @@ export function sequenceReview(host, steps, options) {
   first = null;
   return { capture, async finish(completed) {
     const failures = samples.flatMap((s,i) => s.pass === false ? [i] : []);
-    const report = {samples, failures, completed,
-      ...(color===undefined?{}:{trackedColor:"#"+color.toString(16).padStart(6,"0")}), ...(expectations.some(e=>e!=="any") ?
-      {passed:completed && !failures.length} : {}),
+    for (const check of checks) if (!check.pass && !failures.includes(check.to)) failures.push(check.to);
+    failures.sort((a,b)=>a-b);
+    const report = {samples, failures, completed, ...(rules.length ? {checks} : {}),
+      ...(color===undefined?{}:{trackedColor:"#"+color.toString(16).padStart(6,"0")}), ...(rules.length || expectations.some(e=>e!=="any") ?
+      {passed:completed && checks.length===rules.length && !failures.length} : {}),
       note:"Step endpoints only. Animation can change pixels without input. Track a unique player color within a region. Shared colors or scrolling can mislead."};
     let image;
     if (sheet) {

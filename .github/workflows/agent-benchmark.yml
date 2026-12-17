@@ -1,0 +1,55 @@
+name: Agent benchmark
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+  schedule:
+    - cron: "27 9 * * 1"
+
+permissions:
+  contents: read
+concurrency:
+  group: romdev-agent-benchmark
+  cancel-in-progress: false
+
+jobs:
+  evaluate:
+    # Only use an explicitly configured free provider. PRs exercise the
+    # deterministic, offline scenarios in the existing test shards.
+    if: github.event_name == 'workflow_dispatch' || vars.ROMDEV_BENCHMARK_MODEL != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --ignore-scripts
+      - run: node scripts/fetch-payloads.mjs
+      - name: Run an isolated Game Boy Color trial
+        env:
+          MODEL: ${{ vars.ROMDEV_BENCHMARK_MODEL || 'opencode/nemotron-3.5-super-vl-free' }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/bench"
+          docker run --rm --init --memory=3g --memory-swap=3g --cpus=2 --pids-limit=180 \
+            --security-opt=no-new-privileges \
+            -v "$PWD/packages:/rd/packages:ro" -v "$PWD/node_modules:/rd/node_modules:ro" \
+            -v "$PWD/package.json:/rd/package.json:ro" -v "$PWD/scripts/agent-trial.sh:/trial.sh:ro" \
+            -v "$RUNNER_TEMP/bench:/reports" -e MODEL node:24 bash /trial.sh
+      - name: Record measurements
+        if: always()
+        run: |
+          if test -s "$RUNNER_TEMP/bench/summary.json"; then
+            echo '### GBC agent trial' >> "$GITHUB_STEP_SUMMARY"
+            sed 's/^/    /' "$RUNNER_TEMP/bench/summary.json" >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: agent-benchmark-${{ github.sha }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/bench/summary.json
+          if-no-files-found: warn
+          retention-days: 90

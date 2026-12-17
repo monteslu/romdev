@@ -1,3 +1,5 @@
+import { routeFor, verifyRoutes } from "../../cli/agent-routes.mjs";
+import { deliver, deliveryPath } from "./delivery.js";
 import { pluginFor, sharedPackage } from "../../plugins/catalog.js";
 import { installed, pluginBuilder } from "../../plugins/install.js";
 import { pico8BootIssue } from "../../platforms/pico8/boot.js";
@@ -559,7 +561,7 @@ export function registerToolchainTools(server, z, sessionKey) {
       return jsonContent(payload);
   }
 
-  async function runSourceImpl({ platform, language, source, sourcePath, sources, sourcesPaths, includes, binaryIncludes, binaryIncludePaths, includePaths, includeDirs, exclude, runtime, maxmod, rebuildSdk, crt0, crt0Path, codeLoc, dataLoc, linkerConfig, linkerConfigPath, inesHeader, options, defines, entry, path: projPath, frames = 60, holdInputs, screenshotPath, play, projectName, asmIncludes, asmIncludePaths }) {
+  async function runSourceImpl({ verify, outputPath, saveRom, platform, language, source, sourcePath, sources, sourcesPaths, includes, binaryIncludes, binaryIncludePaths, includePaths, includeDirs, exclude, runtime, maxmod, rebuildSdk, crt0, crt0Path, codeLoc, dataLoc, linkerConfig, linkerConfigPath, inesHeader, options, defines, entry, path: projPath, frames = 60, holdInputs, screenshotPath, play, projectName, asmIncludes, asmIncludePaths }) {
       const { buildForPlatform } = await import("../../toolchains/index.js");
       // Merge `defines` ({_VER:1}) into `options` (--define) just like the project/rom paths,
       // so a project-dir RUN honors them too.
@@ -583,6 +585,17 @@ export function registerToolchainTools(server, z, sessionKey) {
       }
       if (projPath && noExplicitSources) {
         const r = await readProjectDir(projPath, platform, { entry, exclude });
+        // A previous explicit Genesis export can be detected as an incbin
+        // asset on rebuild. Never let it mask a source file collision.
+        if (outputPath && platform === "genesis") {
+          const name = path.relative(projPath,outputPath).split(path.sep).join("/");
+          const previous = r.binaryIncludes?.[name];
+          if (previous && /\.bin$/i.test(name) && Buffer.from(previous,"base64").toString("ascii",256,260)==="SEGA")
+            delete r.binaryIncludes[name];
+        }
+        if (outputPath && [r.sources,r.includes,r.asmIncludes,r.binaryIncludes].some(group =>
+          Object.keys(group ?? {}).some(name => path.resolve(projPath,name) === path.resolve(outputPath))))
+          throw Error("Choose separate paths for the ROM and project inputs.");
         includes = { ...(includes ?? {}), ...r.includes };
         binaryIncludes = { ...(binaryIncludes ?? {}), ...r.binaryIncludes };
         // ca65 .include files (GameTank's modules_enabled.inc): output:'project'
@@ -731,33 +744,39 @@ export function registerToolchainTools(server, z, sessionKey) {
         });
       }
 
-      const host = resetHost(sessionKey);
-      // `noderawfs` is what the loadMedia tool passes (lifecycle.js) and this
-      // path did not: a NODERAWFS core (s32core, flycast) fopen()s the cart by
-      // real path, and the host spills in-memory bytes to a temp file ONLY
-      // when it knows the core is one. Without the flag every sync32
-      // build({output:'run'}) - the documented first step of a fork - was
-      // refused at retro_load_game with a "corrupt / wrong platform" hint that
-      // pointed nowhere near the cause (jaymcgavren, 2026-09-05).
-      await host.loadCore(resolved.jsPath, resolved.wasmPath, { hwRender: resolved.hwRender, noderawfs: resolved.noderawfs, proxied: resolved.proxied });
-      // Pass projectName as a virtualName so the playtest window titles itself
-      // with the game name (the SDL window reads host.status.mediaPath). Keep
-      // a platform-correct extension so shared cores still resolve the system
-      // - and so a NODERAWFS core's temp file carries the extension it keys
-      // its data directory off (`<name>.s32` → `<name>/`).
+      // Persist the compiler bytes before a core can modify its media buffer.
+      const delivery = await deliver({dir:noExplicitSources ? projPath : undefined, platform, outputPath, saveRom}, build.binary);
       const virtualName = sanitizeProjectName(projectName ?? "rom") + (VIRTUAL_EXT[platform] ?? pluginFor(platform)?.extension ?? "");
-      await host.loadMedia({ platform, bytes: build.binary, virtualName,
-        systemDir: resolved.systemDir, coreOptions: resolved.coreOptions });
-      if (holdInputs && holdInputs.length > 0) {
-        host.setInput({ ports: holdInputs });
+      // Reboot the same compiler output for each independent route. Restore
+      // normal preview timing afterwards so subsequent input starts as usual.
+      async function boot(count, ports) {
+        const host = resetHost(sessionKey);
+        // NODERAWFS cores open a real path, so the host must spill the bytes.
+        await host.loadCore(resolved.jsPath, resolved.wasmPath, { hwRender:resolved.hwRender, noderawfs:resolved.noderawfs, proxied:resolved.proxied });
+        await host.loadMedia({ platform, bytes:verify ? Buffer.from(build.binary) : build.binary, virtualName,
+          systemDir:resolved.systemDir, coreOptions:resolved.coreOptions });
+        if (ports?.length) host.setInput({ports});
+        host.stepFrames(count);
+        // NES shadow OAM is staged one frame before it is displayed.
+        if (platform === "nes") host.stepFrames(1);
+        return host;
       }
-      host.stepFrames(frames);
-      // NES: the NMI handler DMAs shadow OAM → real OAM at the START of each
-      // vblank, so sprites the game staged on frame N only become visible
-      // when frame N+1 renders. Without this, the screenshot looks "one frame
-      // behind" the staged OAM (a real surprise agents hit during debugging).
-      // Step one extra frame on NES so the screenshot matches staged sprites.
-      if (platform === "nes") host.stepFrames(1);
+      let gameplay;
+      if (verify) {
+        let testHost;
+        const route = await verifyRoutes(async (tool,params) => {
+          if (tool === "build") {
+            testHost = await boot(params.frames);
+            return {ok:true};
+          }
+          if (tool === "input") return (await runSequence(params,sessionKey)).result;
+          const {width,height,rgba} = testHost.screenshotRgba();
+          return {screen:{width,height,data:Buffer.from(rgba)}};
+        },{platform,path:projPath},null,routeFor(platform,"beacon"));
+        gameplay = {preset:verify, passed:route.passed, checks:route.checks.map(({objective,state,frame,pass,pickups}) =>
+          ({objective,state,frame,pass,pickups})), failure:route.failure, reason:route.reason, replay:route.replay};
+      }
+      const host = await boot(frames,holdInputs);
       const shot = host.screenshot();
 
       const bootIssue = platform === "pico8" && frames > 0 && pico8BootIssue(host.screenshotRgba());
@@ -792,6 +811,8 @@ export function registerToolchainTools(server, z, sessionKey) {
         core: resolved.coreName,
         toolchain: build.toolchain,
         binaryBytes: build.binary.length,
+        ...delivery,
+        ...(gameplay ? {gameplay} : {}),
         romLayout: describeRomLayout(platform, build.binary),
         ...(build.ramUsage ? { ramUsage: build.ramUsage } : {}),
         ...(build.sdkEditIgnored ? { sdkEditIgnored: build.sdkEditIgnored } : {}),
@@ -851,6 +872,7 @@ export function registerToolchainTools(server, z, sessionKey) {
   server.tool(
     "build",
     "Compile/assemble source for a target platform; one tool keyed by `output`.\n" +
+    "For directory builds, run and save the exact ROM together. Supply outputPath for the requested destination, otherwise find outputPath under .romdev/. A starter is a baseline. Edit gameplay and rerun with play before delivery.\n" +
     "ON FAILURE (ok:false): READ `issues[]` FIRST - it's the structured error list ({file,line,col,severity,message,stage}) and usually names the exact line to fix. Only fall back to the raw `log` if `issues[]` is empty. Don't guess or rebuild blindly before reading it.\n" +
     "REFACTORING? Capture a `regression({op:'capture'})` golden (frameHash at a few checkpoints + an inputScript) BEFORE you change anything, then `regression({op:'check'})` after: it is the one-call proof that a data/header refactor left the ROM behaviourally identical, and far cheaper than screenshot-and-cmp by hand.\n" +
     "• output:'rom' (default) - assemble or compile `source` (single) / `sources` ({name:contents}) / `sourcePath` / `sourcesPaths`. Returns the ROM (path by default; `inline:true` for binaryBase64) + build log. **`binaryIncludes`/`binaryIncludePaths` (base64/path CHR-ROM, music blobs for `.incbin`) - WITHOUT them no game with external assets builds.** `includes`/`includePaths` for `.include`d text. `linkerConfig` (cc65; NES preset 'chr-ram-runtime' RECOMMENDED). `crt0`/`crt0Path`/`codeLoc`/`dataLoc` (SDCC). `runtime`/`maxmod`/`rebuildSdk` (GBA/Genesis SDK). **`lint:'strict'` fails the build (stage:'lint', no binary) if the pre-flight SDCC crash-pattern scan flags anything (e.g. the uint8 loop-bound trap); 'advisory' (default) just lists hits in issues[].** **`includeSymbols:true` returns the .map text inline on a PLAIN rom build - distinct from output:'romWithDebug' which writes .dbg/.map FILES.** Language is inferred from extension/content - usually OMIT `language`.\n" +
@@ -865,7 +887,7 @@ export function registerToolchainTools(server, z, sessionKey) {
       language: z.string().optional().describe("Language override ('c'/'asm'/'basic'). USUALLY OMIT - inferred from source extension/content; only the ambiguous case falls to the platform default. Ignored by output:'romWithDebug' (C only)."),
       // source inputs (rom/romWithDebug/run)
       source: z.string().optional().describe("Single source file contents. PREFER `sourcePath` for on-disk files."),
-      sourcePath: z.string().optional().describe("Single source file. For a project directory prefer path. Mutually exclusive with `source`. NOT read by output:'romWithDebug' - use `source` there."),
+      sourcePath: z.string().optional().describe("Single source file. For a project directory prefer path. Mutually exclusive with `source`."),
       sources: sourcesShape.optional().describe("Multi-file project: filename → contents ({'main.s':'...', 'aliens.s':'...'})."),
       sourcesPaths: sourcesShape.optional().describe("Path-based `sources`: virtual filename → absolute path. Mutually exclusive with `sources`. NOT read by output:'romWithDebug'."),
       includes: sourcesShape.optional().describe("Virtual filename → contents for `.include`d files (NOT separate translation units)."),
@@ -896,6 +918,7 @@ export function registerToolchainTools(server, z, sessionKey) {
       lint: z.enum(["advisory", "strict"]).default("advisory").describe("output:'rom' SDCC - 'advisory' (default, warnings in issues[]) or 'strict' (any lint warning fails the build with stage:'lint' before the compiler runs - the SDCC crash-pattern guard)."),
       includeSymbols: z.boolean().default(false).describe("output:'rom' - return the toolchain's symbol/map text inline (sdld .map / cc65 .sym). False = only symbolsBytes (call symbols({op:'addr'}) to look up a PC). Maps can be 30+ KB."),
       resolveSymbols: z.array(z.string()).optional().describe("output:'romWithDebug' - resolve just these symbol NAMES (e.g. ['grid','score']) off the freshly-produced .dbg/.map and fold {resolvedSymbols:{grid:{address,hex,region?,ramOffset?}}} into the result. The CHEAP path to a WRAM variable's address: you get the addresses you asked for WITHOUT the 30-60KB map entering your context. Genesis work-RAM symbols come back with `ramOffset` for memory({region:'system_ram', offset}). Names that don't resolve are listed in `unresolvedSymbols`."),
+      verify: z.literal("platformer").optional().describe("run: test five pickups, return, victory, defeat and restarts on the NES, GBC, Genesis or DOS platformer starter. Check gameplay.passed. Changed layouts can require custom play steps."),
       // run-only
       frames: z.number().int().min(1).max(100000).default(60).describe("output:'run' - frames to run before the screenshot (default 60)."),
       holdInputs: z.array(holdInputShape).max(2).optional().describe("output:'run' - per-port input state to hold during the run (index 0 = port 0)."),
@@ -927,8 +950,9 @@ export function registerToolchainTools(server, z, sessionKey) {
       entry: z.string().optional().describe("output:'project' - name of the top-level source file when it isn't main.c/main.s/main.asm (e.g. 'game.asm' for an existing disassembly). Project-relative or a bare filename. Default: auto-detect main.c / main.s / main.asm."),
       exclude: z.array(z.string()).optional().describe("output:'project' (and output:'run' with `path`) - files in the directory that must NOT be treated as sources: bare names ('asset_check.c'), simple globs ('*.test.c', 'tests/**'). For a second entry point that lives beside the game - a verification harness with its own main/game_main - without which the two link together as \"multiple definition\"."),
       includeDirs: z.array(z.string()).optional().describe("ALL outputs - absolute directories whose .h/.inc files are staged as includes, keyed by their path relative to that directory (so #include \"x.h\" and #include \"sub/x.h\" both resolve). The DIRECTORY form of `includePaths`, which is an exact virtual-name → file MAP (not a search path: omit one entry and you get a plain 'foo.h: No such file'). For a multi-target repo's shared/ headers or a whole include tree, pass the directory here instead of retyping every header."),
+      saveRom: z.boolean().optional().describe("Project directory builds save .romdev/game.<ext> by default. Set false for a preview without a file. An explicit outputPath always wins."),
       // shared output
-      outputPath: z.string().optional().describe("output:'rom'/'romWithDebug'/'project' - absolute path to write the ROM (romWithDebug writes .dbg/.map/.log alongside; REQUIRED for romWithDebug unless inline:true). output:'rom' omitted → temp-file path returned (or inline:true for base64)."),
+      outputPath: z.string().optional().describe("Including output:'run' - absolute path to write the ROM (romWithDebug writes .dbg/.map/.log alongside; REQUIRED for romWithDebug unless inline:true). output:'rom' omitted → temp-file path returned (or inline:true for base64)."),
       inline: z.boolean().default(false).describe("output:'rom'/'romWithDebug' - return binaryBase64 (+ debug text for romWithDebug) in the response instead of writing to disk."),
     },
     safeTool(async (args) => {
@@ -938,10 +962,19 @@ export function registerToolchainTools(server, z, sessionKey) {
         throw Error("Choose separate paths for screenshotPath and play.review.path.");
       // Small models can repeat sourcePath=<fork directory> for an entire
       // session. Only normalize an unambiguous, existing directory.
-      if (["project","run","rom"].includes(args.output) && args.sourcePath &&
+      if (["project","run","rom","romWithDebug"].includes(args.output) && args.sourcePath &&
           args.path == null && args.source == null && args.sources == null && args.sourcesPaths == null &&
           (await stat(args.sourcePath).catch(() => null))?.isDirectory()) {
         args = { ...args, path: args.sourcePath, sourcePath: undefined };
+      }
+      if (args.verify && (args.output !== "run" || !routeFor(args.platform,"beacon") || !args.path))
+        throw Error("verify:platformer requires output:run and a project path on nes, gbc, genesis or dos. Use play for custom levels.");
+      if (args.output === "run") {
+        const dest = args.outputPath || (args.path && args.saveRom !== false && deliveryPath(args.path,args.platform));
+        if (dest && [args.screenshotPath,args.play?.review?.path,args.sourcePath,args.crt0Path,args.linkerConfigPath,
+          ...Object.values(args.sourcesPaths ?? {}),...Object.values(args.includePaths ?? {}),
+          ...Object.values(args.asmIncludePaths ?? {}),...Object.values(args.binaryIncludePaths ?? {})].some(f => f && path.resolve(f) === path.resolve(dest)))
+          throw Error("Choose separate paths for the ROM, source and screenshots.");
       }
       switch (args.output) {
         case "rom": {
@@ -965,7 +998,16 @@ export function registerToolchainTools(server, z, sessionKey) {
           if (!args.path) throw new Error("build({output:'reassemble'}): `path` (the disasm project directory) is required.");
           return await reassembleProjectCore(args);
         }
-        case "romWithDebug": return await buildSourceWithDebugCore(args);
+        case "romWithDebug": {
+          if (args.path && args.source == null && args.sources == null) {
+            const project = await readProjectDir(args.path,args.platform,{entry:args.entry,exclude:args.exclude});
+            return await buildSourceWithDebugCore({...args,...project});
+          }
+          if (args.source == null && args.sources == null && args.sourcePath)
+            return await buildSourceWithDebugCore({...args,source:await readFile(args.sourcePath,"utf8")});
+          if (args.source == null && args.sources == null) throw Error("romWithDebug requires path, source, sourcePath or sources.");
+          return await buildSourceWithDebugCore(args);
+        }
         default: throw new Error(`build: unknown output '${args.output}'`);
       }
     }),
@@ -1407,7 +1449,7 @@ export async function readProjectDir(projPath, platform, opts = {}) {
   return { sources, includes, asmIncludes, binaryIncludes, crt0, codeLoc: recipe.codeLoc, dataLoc: recipe.dataLoc, linkerConfig: recipe.linkerConfig, runtime, maxmod: recipe.maxmod };
 }
 
-export async function buildProjectCore({ path: projPath, platform, outputPath, options, defines, entry, exclude, includeDirs }) {
+export async function buildProjectCore({ path: projPath, platform, outputPath, saveRom, options, defines, entry, exclude, includeDirs }) {
   const { sources, includes: dirIncludes, asmIncludes, binaryIncludes, crt0, codeLoc, dataLoc, linkerConfig, runtime, maxmod } = await readProjectDir(projPath, platform, { entry, exclude });
   // Headers that live OUTSIDE the project dir (a multi-target repo's shared/)
   // come in through `includeDirs`; the project's own files win on a clash.
@@ -1462,17 +1504,15 @@ export async function buildProjectCore({ path: projPath, platform, outputPath, o
     dataLoc,
     options: mergedOptions.length ? mergedOptions : undefined,
   });
-  if (outputPath && result.binary) {
-    await mkdir(path.dirname(outputPath), { recursive: true });
-    await writeFile(outputPath, result.binary);
-  }
-  const logSibling = outputPath && result.binary ? `${outputPath}.build.log` : null;
+  const delivery = result.ok && result.binary ?
+    await deliver({dir:projPath, platform, outputPath, saveRom},result.binary) : {outputPath:null};
+  const logSibling = outputPath && delivery.outputPath ? `${outputPath}.build.log` : null;
   return jsonContent({
     ok: result.ok,
     toolchain: result.toolchain,
     exitCode: result.exitCode,
     binaryBytes: result.binary ? result.binary.length : 0,
-    outputPath: outputPath && result.binary ? outputPath : null,
+    ...delivery,
     sourcesBuilt: Object.keys(sources),
     ...(Array.isArray(exclude) && exclude.length ? { excluded: exclude } : {}),
     ...(Object.keys(binaryIncludes).length ? { binaryIncludes: Object.keys(binaryIncludes) } : {}),

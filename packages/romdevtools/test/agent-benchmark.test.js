@@ -47,14 +47,20 @@ test("GBC recovery decodes the HUD and supplies the exact failed route from boot
 
 test("benchmark summaries separate models and configurations, keeping unsuccessful trials",()=>{
   const base={model:"local/a",system:"gbc",task:"beacon",configHash:"one",edits:1,generated:32,peakContext:100};
-  const good={phase:"repair",verification:{smokePassed:true,artifact:"a.gbc",gameplay:{passed:true}}};
-  const bad={verification:{smokePassed:true,artifact:"b.gbc",reason:"Mismatch",gameplay:{passed:false,failure:{frame:272}}}};
+  const good={phase:"repair",verification:{smokePassed:true,artifact:"a.gbc",delivery:"game.gbc",starter:{changed:["game.h"]},gameplay:{passed:true}}};
+  const bad={verification:{smokePassed:true,artifact:"b.gbc",delivery:"stale.gbc",starter:{changed:[]},reason:"Mismatch",gameplay:{passed:false,failure:{frame:272}}}};
   const [group,other,changed]=summarize([
-    {...base,attempts:[bad,good]}, {...base,attempts:[bad]}, {...base,attempts:[]},
+    {...base,ran:true,latestEditRun:true,attempts:[bad,good]}, {...base,attempts:[bad]}, {...base,attempts:[]},
     {...base,model:"local/b",edits:0,attempts:[good]}, {...base,configHash:"two",attempts:[bad]},
   ]);
   assert.equal(group.trials,3);
   assert.equal(group.passed,1);
+  assert.equal(group.previews,1);
+  assert.equal(group.editedPreviews,1);
+  assert.equal(group.unchangedStarters,1);
+  assert.equal(group.deliveries,2);
+  assert.equal(group.verifiedDeliveries,1);
+  assert.equal(other.verifiedDeliveries,0);
   assert.equal(group.repaired,1);
   assert.equal(group.smokePassed,2);
   assert.equal(group.routesChecked,2);
@@ -71,4 +77,10 @@ test("a missing gameplay check cannot pass a benchmark that has a reference rout
   const run={system:"gbc",task:"beacon",edits:1,generated:12,peakContext:25,attempts:[attempt]};
   assert.equal(summarize([run])[0].passed,0);
   assert.equal(summarize([{...run,task:"orchard"}])[0].passed,1);
+});
+
+test("a grader export cannot stand in for the agent's delivery",()=>{
+  const check={project:"/tmp/project",system:"gbc",gameplay:{passed:true},artifact:"/tmp/check/game.gbc",delivery:null};
+  assert.match(recoveryPrompt(check,{edits:1}),/no matching ROM/);
+  assert.match(recoveryPrompt({...check,starter:{changed:[]}},{edits:1}),/Only the starter/);
 });

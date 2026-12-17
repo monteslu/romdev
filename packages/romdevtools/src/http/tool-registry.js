@@ -211,7 +211,10 @@ async function runToolInner(tool, args, sessionKey, extra = {}) {
     }
     const inlineImages = extractImages(r);
     const images = inlineImages.length > 0 ? inlineImages : sidebandImages;
-    const text = r?.content?.[0]?.text;
+    // Preserve the original multipart build preview while exposing its receipt
+    // through the same parser and failure mapping as a text-first response.
+    const imageFirst = tool.name === "build" && a.output === "run" && r?.content?.[0]?.type === "image";
+    const text = imageFirst ? r.content.find(item => item.type === "text")?.text : r?.content?.[0]?.text;
     if (typeof text === "string") {
       // most tools return jsonContent(...) → text is JSON; parse it back so the
       // HTTP response is real JSON, not a JSON-string-in-a-field.
@@ -238,6 +241,7 @@ async function runToolInner(tool, args, sessionKey, extra = {}) {
         const image = r.content.find(c => c.type === "image");
         if (image) parsed.preview = image;
       }
+      if (imageFirst) parsed.content = r.content;
       return { ok: true, result: parsed };
     }
     // image / multi-part content: hand back the raw content array.

@@ -1,3 +1,4 @@
+import { recordStarter, deliveryPath } from "./delivery.js";
 import { docWindow } from "./doc-window.js";
 import { plugins, pluginFor } from "../../plugins/catalog.js";
 import { ensureInstalled } from "../../plugins/install.js";
@@ -3137,7 +3138,7 @@ Compiles **C89**, not C99/C11. Stick to:
   for (const { dst } of tmpl?.extraSources ?? []) {
     filesSection += `- \`${dst}\` - companion source for the example. Keep this file beside the entry point.\n`;
   }
-  filesSection += `\nBuild the directory with romdev to use the matching SDK and compiler.\n\n`;
+  filesSection += `\nBuild the directory with romdev to use the matching SDK and compiler. A successful project build or preview saves \`${deliveryPath(projPath,platform)}\` by default. Use \`outputPath\` for a chosen file or \`saveRom:false\` to skip the default export.\n\n`;
 
   // Lead with the project-dir build - ONE call, no manifest. The verbose
   // output:'run' + sourcesPaths form (buildBlock) is the "editing loose
@@ -3215,7 +3216,7 @@ Replace the example path with an absolute output path. For debugger and asset to
   await fs.writeFile(path.join(projPath, "README.md"), readme + toolGuide, "utf-8");
   writtenFiles.push("README.md");
 
-  const gitignore = `# Build outputs\n*${romExt}\n${mainFilename.endsWith(romExt) ? "!" + mainFilename + "\n" : ""}*.o\n*.rel\n*.ihx\n*.lst\n*.map\n*.sym\n*.dbg\n\n# Editor\n.vscode/\n.idea/\n*.swp\n.DS_Store\n`;
+  const gitignore = `# Build outputs\n.romdev/\n*${romExt}\n${mainFilename.endsWith(romExt) ? "!" + mainFilename + "\n" : ""}*.o\n*.rel\n*.ihx\n*.lst\n*.map\n*.sym\n*.dbg\n\n# Editor\n.vscode/\n.idea/\n*.swp\n.DS_Store\n`;
   await fs.writeFile(path.join(projPath, ".gitignore"), gitignore, "utf-8");
   writtenFiles.push(".gitignore");
 
@@ -3305,12 +3306,13 @@ Replace the example path with an absolute output path. For debugger and asset to
     ...(verbose ? { allFiles: writtenFiles } : {}),
     snippetsCopied: withSnippets ? snippetFiles : null,
     sourceFile: path.join(projPath, mainFilename),
-    ...(plugin ? {
-      build: { output:"run", platform, path:projPath, frames:60 },
-      exportRom: { output:"rom", platform, path:projPath, outputPath:path.join(projPath, "romdev-export" + romExt) },
-    } : {}),
+    autoExport: deliveryPath(projPath,platform),
+    ...(template==="platformer" && ["nes","gbc","genesis","dos"].includes(platform) ?
+      {testGameplay:{output:"run", platform, path:projPath, verify:"platformer"}} : {}),
+    build: { output:"run", platform, path:projPath, frames:60 },
+    exportRom: { output:"rom", platform, path:projPath, outputPath:path.join(projPath, "romdev-export" + romExt) },
     toolchain: lang,
-    nextStep: `Make small edits in ${ownedFiles.includes("game.h") ? "game.h first. Change labels and settings there without renaming internal symbols" : mainFilename}. Keep setup and identifiers intact. Build after each playable change with build(${JSON.stringify({output:"run",platform,path:projPath})}). Fix compiler errors before more edits. After the last edit, rerun with play:{steps,review} to check gameplay, then export with build(${JSON.stringify({output:"project",platform,path:projPath,outputPath:path.join(projPath,name+pickRomExt(platform))})}).`,
+    nextStep: `Make small edits in ${ownedFiles.includes("game.h") ? "game.h" : mainFilename} first. Read only the relevant lines in edit (symbol@line). Keep identifiers and setup intact. Change the requested rules before polishing art. Use build(${JSON.stringify({output:"run",platform,path:projPath})}) with outputPath for the requested file. After the last edit test the objective and restart with play. Report the returned outputPath and any unverified rules.`,
   };
 }
 
@@ -3549,13 +3551,15 @@ export function registerProjectTools(server, z, _sessionKey, {small = false} = {
               }
             }
           } catch { /* best-effort; the fork itself succeeded */ }
+          const {basename} = await import("node:path");
+          const edit = await recordStarter(result.path,basename(result.sourceFile),result.files.includes("game.h") ? "game.h" : null);
           return jsonContent({
-            ...result,
+            ...result, edit,
             forkedFrom: `${platform}/${template}`,
             template,
             ...(CANONICAL_GENRES.includes(template) ? { genre: template } : {}),
             ...(titleStamped ? { gameTitle: true } : {}),
-            note: `Forked ${platform}/${template} → '${args.name}'. It builds and runs RIGHT NOW - verify with the build({output:"run"}) call in its README before changing anything, then modify ONE thing at a time, re-running after each. The README's marker legend says which regions are hardware idiom (reshape gameplay around them) vs game logic (clay).`,
+            note: `Forked ${platform}/${template}. This is a baseline. Edit gameplay before delivery. Use testGameplay if present for the original layout or play for changed rules.`,
           });
         }
         case "show": {

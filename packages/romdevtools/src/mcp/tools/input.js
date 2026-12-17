@@ -459,9 +459,15 @@ export const BUTTON_ENUM = [
 ];
 
 export function reviewSchema(z) {
+  const region = z.object({x:z.number().int().min(0),y:z.number().int().min(0),w:z.number().int().positive(),h:z.number().int().positive()}).strict();
   return z.object({
     inline:z.boolean().optional(), path:z.string().min(1).optional(),
-    region:z.object({x:z.number().int().min(0),y:z.number().int().min(0),w:z.number().int().positive(),h:z.number().int().positive()}).optional(),
+    region:region.optional(),
+    checks:z.array(z.object({
+      name:z.string().trim().min(1).max(80), region,
+      from:z.number().int().min(0), to:z.number().int().positive(),
+      expect:z.enum(["changed","unchanged"]),
+    }).strict()).min(1).max(12).optional().describe("Named HUD or sprite comparisons across step endpoints. Frame before input is endpoint 0."),
     track:z.union([z.string().regex(/^#[0-9a-fA-F]{6}$/),z.object({x:z.number().int().min(0),y:z.number().int().min(0)})]).optional(),
     expect:z.array(z.enum(["any","changed","unchanged","nonflat","left","right","up","down"])).optional(),
   }).strict();

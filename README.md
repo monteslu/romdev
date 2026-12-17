@@ -200,9 +200,15 @@ Any streamable-HTTP MCP client can use `http://127.0.0.1:7331/mcp`. Both the ses
 
 Without MCP, every tool is an HTTP route: `POST /tool/{name}` with a JSON body and an `x-romdev-session` header. `GET /openapi.json` describes them, `GET /documentation` is a browsable console, and `GET /skills/romdev/SKILL.md` is an Agent Skill generated from the running server.
 
+### From a starter to a tested ROM
+
+`examples({op:"fork",example:"gbc/platformer",name:"Lantern",path:"/tmp/lantern"})` returns file and line hints in `edit`. Change the game rules, then pass the returned `testGameplay` object to `build`. Check `gameplay.passed` and give the player the file at `outputPath`. Every successful directory build or preview saves `.romdev/game.<ext>` by default. Choose a different destination with `outputPath` or skip the default export with `saveRom:false`.
+
+The built-in platformer check covers the original NES, GBC, Genesis and DOS starter layouts. For different rules or levels, use [custom input and region checks](packages/romdevtools/README.md#testing-a-game).
+
 ### Small context windows
 
-For a smaller response on a single MCP connection, set the HTTP header `x-romdev-context: small`. Starter lists and source pages support `slim:false` for full detail. See [benchmark and replay instructions](packages/romdevtools/src/cli/agent-benchmark.md) and [DOS executable inspection](packages/romdevtools/src/mcp/tools/dos-listings.md).
+OpenCode gets compact tool descriptions automatically. Set `x-romdev-context: full` to opt out. Catalog searches use the current game system unless you name another one. For a smaller response on a single MCP connection, set the HTTP header `x-romdev-context: small`. Starter lists and source pages support `slim:false` for full detail. See [benchmark and replay instructions](packages/romdevtools/src/cli/agent-benchmark.md) and [DOS executable inspection](packages/romdevtools/src/mcp/tools/dos-listings.md).
 
 Start the server with `ROMDEV_COMPACT=1 npx romdevtools` to shorten MCP descriptions. All tool names, operations and validation rules stay available. Reconnect the client after changing modes. The default skill and connection instructions list supported systems even when a local core is missing. Check the selected system with `platform({op:"list",platform:"nes",slim:true})`.
 

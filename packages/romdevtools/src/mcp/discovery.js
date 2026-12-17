@@ -15,7 +15,7 @@ export const toolSummary = {
   catalog: "Search tasks, get tool help, recover session status",
   platform: "All supported systems, plugin status, toolchains and hardware guides. resolve installs an approved release.",
   examples: "New project only. List by platform and fork with example, name and absolute path. For repairs read the existing project. Continue show with offset=nextOffset. slim:false restores detail.",
-  build: "Compile, assemble and link a ROM. After edits use output=run for a screenshot or add play:{steps,review} to replay and check controls.",
+  build: "Compile, run and save the ROM together. Use output=run, path and the requested outputPath. Test changes with play:{steps,review} or verify=platformer.",
   loadMedia: "Load a ROM, disk, game or cart in the built-in emulator",
   frame: "Screenshot PNG or stepAndShot (inline:true or path), advance frames, record MP4 with audio, verify output or measure timing",
   input: "Controller, keyboard, mouse, sequences with review checks and contact sheets, reactive bots",
@@ -59,16 +59,16 @@ export const nextActions = {
 };
 
 export const firstSteps = [
-  "Use romdev first. NEVER install a host compiler, assembler, linker, emulator or debugger for game development. These are built in. Use build, loadMedia, cpu, memory, breakpoint and watch.",
-  "Use frame for screenshots and gameplay video. Never write a capture script, screen grabber, recording pipeline, emulator harness, compiler wrapper, debugger or asset converter for a task romdev supports.",
-  'Before making a helper, search catalog({"op":"search","query":"your task"}). On failure read the error, check catalog({"op":"help","tool":"frame"}) or the platform troubleshooting guide and retry the built-in tool.',
+  "Use romdev first. Call MCP tools directly (romdev_examples, romdev_build in OpenCode). Skip shell setup. NEVER install a host compiler, assembler, linker, emulator or debugger for game development. These are built in. Use build, loadMedia, cpu, memory, breakpoint and watch.",
+  "Use frame for screenshots and video. Never write your own capture, compiler, emulator, debugger or asset tools for supported tasks.",
+  'Before making a helper, try catalog({"op":"search","query":"your task"}) or catalog({"op":"help","tool":"frame"}).',
   "Once loaded, take a PNG with " + nextActions.screenshot + ' or frame({"op":"stepAndShot","frames":60,"path":"/absolute/game.png"}).',
   "Record an MP4 with game sound using " + nextActions.video + " (8 seconds at 60 Hz). recordSession samples images and memory.",
   supportedSystems(),
-  'On demand: dreamcast, dos, psp, ps2, nds, saturn. Check starters and install status with platform({"op":"list","platform":"dos","slim":true}). Use fork results build and exportRom. Edit game.h first if present.',
+  'On demand: dreamcast, dos, psp, ps2, nds, saturn. Check starters and install status with platform({"op":"list","platform":"dos","slim":true}). Use the fork edit map to change the requested rules first. Pass the requested outputPath to build with output=run. Otherwise project builds save .romdev/game.<ext>. Verify the last edit before delivery.',
   'Read just the target guide, e.g. platform({"op":"doc","platform":"nes","name":"mental_model","slim":true}). Use offset and limit for sections.',
   'Existing project? Read and run it first. New game? Use examples({"op":"list","platform":"nes"}) and fork one. Keep identifiers. After small edits use build({"output":"run","platform":"nes","path":"/absolute/project"}) for a screenshot. Fix errors first.',
-  'To replay controls during build, add "play":{"steps":[{"frames":20,"input":{"ports":[{"right":true}]}}],"review":{"expect":["changed"]}}. Check review.passed and inspect the sheet.',
+  'To replay controls during build, add "play":{"steps":[{"frames":20,"input":{"ports":[{"right":true}]}}],"review":{"expect":["changed"]}}. Check review.passed. Compare HUD regions with review.checks or use the platformer fork testGameplay call and check gameplay.passed.',
   'Debug with cpu({"op":"read"}) and memory({"op":"regions"}). Convert PNG graphics with encodeArt, music with encodeAudio. Check fps with frame({"op":"timing","frames":120}).',
   'Test input({"op":"sequence","steps":[{"input":{"ports":[{"right":true}]},"frames":20}],"review":{"expect":["changed"],"inline":true}}). Check motion with review.track on a unique player pixel {x,y} and expect ["right"]. Verify victory, loss and restart. Try encodeArt({"stage":"pixel","intent":"homebrew","preset":"comet","inline":true}) or encodeAudio({"target":"gbc","preset":"glide"}).',
   'Drive input with ' + nextActions.play + '. Open playtest({}) for a human. Use host({"op":"play","seconds":60}) for live playback.',
@@ -83,6 +83,8 @@ const tasks = [
   ["frame", "performance benchmark timing fps", {op:"timing", frames:120}],
   ["recordSession", "timeline sample screenshots memory every interval", {frames:120,sampleEvery:30,outputDir:"/absolute/shots"}],
   ["build", "build compile compiler assemble assembler link linker toolchain run source code", {output:"run",platform:"nes",path:"/absolute/project"}],
+  ["build", "export save deliver binary artifact cartridge rom file", {output:"run",platform:"nes",path:"/absolute/project",outputPath:"/absolute/game.nes"}],
+  ["build", "platformer pickups victory defeat restart", {output:"run",platform:"nes",path:"/absolute/project",verify:"platformer"}],
   ["loadMedia", "emulate emulator boot launch load play rom", {platform:"nes",path:"/absolute/game.nes"}],
   ["input", "controller press button simulate player gamepad start", {op:"press",button:"start",frames:2}],
   ["wasm", "debug snapshot wildcard fields selected changed only deltas", {op:"debugState",fields:["player.*"],changedOnly:true}],
@@ -135,11 +137,12 @@ function taskExample(tool,args,system,score) {
   if (tool==="disasm" && system==="dos") {
     return {score,tool,example:{platform:"dos",target:"rom",path:"/absolute/game.com",length:32,inline:true}};
   }
+  if (args.verify && system && !["gbc","genesis","nes","dos"].includes(system)) return {score:0};
   const example = {...args};
   if (system && "platform" in example && args.platform !== "guide") {
     example.platform = system;
-    if (tool === "loadMedia" || tool === "disasm") example.path = "/absolute/game." + ({
-      snes:"sfc", genesis:"md", c64:"prg", n64:"z64", ps1:"exe", dreamcast:"elf", pico8:"p8",
+    if (tool === "loadMedia" || tool === "disasm" || args.outputPath) example[args.outputPath ? "outputPath" : "path"] = "/absolute/game." + ({
+      snes:"sfc", genesis:args.outputPath ? "bin" : "md", c64:"prg", n64:"z64", ps1:"exe", dreamcast:"elf", pico8:"p8",
       gametank:"gtr", atari2600:"a26", atari7800:"a78", msx:"rom", lynx:"lnx", sync32:"s32", wasmcart:"wasc",
     }[system] ?? pluginFor(system)?.extension.slice(1) ?? system);
   }
@@ -158,10 +161,10 @@ function taskExample(tool,args,system,score) {
   return {score, tool, example};
 }
 
-export function searchTasks(query, platform) {
+export function searchTasks(query, platform, active) {
   const terms = words(query);
   const tokens = new Set(terms.filter(w => !ignore.has(w)));
-  const system = platform ? aliases.get(words(platform).join("")) : systemFromQuery(terms);
+  const system = platform ? aliases.get(words(platform).join("")) : systemFromQuery(terms) ?? aliases.get(active);
   if (platform && !system) throw new Error("Unknown system. See platform({op:'list',slim:true}).");
   // A named starter header is a stronger signal than incidental words like
   // "video" or "sound" in a search for the functions declared in that file.
@@ -194,6 +197,8 @@ export function searchTasks(query, platform) {
     let score = 0;
     for (const word of tokens) if (tags.has(word)) score += word === system ? 1 : 3;
     if (tokens.has(tool.toLowerCase())) score += 2;
+    if (args.outputPath && !["export","deliver","binary","artifact","cartridge"].some(t=>tokens.has(t)) && !(tokens.has("save") && tokens.has("rom"))) score=0;
+    if (args.verify && !["platformer","pickups","victory","defeat","restart"].some(t=>tokens.has(t))) score=0;
     if (args.op === "video" && !video && !tokens.has("record") && !tokens.has("recording")) score = 0;
     if (args.op === "video" && video && !tokens.has("screenshot") && !tokens.has("png")) score += 4;
     if (args.op === "screenshot" && (tokens.has("screenshot") || tokens.has("png")) && !tokens.has("convert")) score += 4;
@@ -223,7 +228,7 @@ export function searchTasks(query, platform) {
 const originals = new WeakMap();
 // The small listing retains field names, selectors and common call shapes.
 // catalog help and both SDK validators still use the original schemas.
-const listingSelectors = new Set(["op","output","target","on","stage","intent","view","session"]);
+const listingSelectors = new Set(["verify","op","output","target","on","stage","intent","view","session"]);
 function smallProperties(name, properties) {
   const result = {};
   for (const [key, field] of Object.entries(properties)) {
@@ -276,4 +281,14 @@ export function toolHelp(server, z, name, fields, detail, platform) {
   return {tool:name, purpose:toolSummary[name], required:schema.required ?? [], selectors,
     ...(fields?.length ? {fields:Object.fromEntries(fields.map(f => [f,props[f]]))} : {options,examples}),
     hint:"Use fields for individual parameters, or detail:true for the full manual and schema."};
+}
+
+
+// An explicit preference beats client detection. Other clients keep the
+// full listing and all clients validate calls with the original schemas.
+export function smallContext(headers, body) {
+  const preference = headers["x-romdev-context"];
+  if (preference) return preference==="small";
+  const client = body?.method==="initialize" ? body.params?.clientInfo?.name : "";
+  return /^opencode(?:$|[-/ ])/i.test(client) || /^opencode(?:$|[-/ ])/i.test(headers["user-agent"] ?? "");
 }

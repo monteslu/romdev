@@ -4,6 +4,13 @@ All notable changes to `romdevtools`. Dates are release dates.
 (Published as `romdev-mcp` through 0.11.0; renamed to `romdevtools` in 0.13.0 -
 the `romdev-mcp` bin is kept as an alias.)
 
+## Unreleased
+
+- Directory builds and previews now save a ROM automatically. Use `outputPath` to select a file or `saveRom:false` to skip the default save.
+- Forks point to gameplay code. Builds report edits to tracked starter files and can exercise four platformer routes. Input sequences support named screen region checks.
+- OpenCode gets compact tool descriptions by default. Catalog examples follow the loaded platform.
+- Agent benchmark summaries distinguish edits, previews, saved files and verified deliveries.
+
 ## 0.166.0 - 2026-12-16
 
 - Sega Saturn joins the official catalog with six playable C games. Fork `saturn/default` for Neon Pass or choose platformer, shmup, racing, puzzle or sports. All 25 game platforms now cover the five genres.

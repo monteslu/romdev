@@ -89,7 +89,7 @@ export function hasFive(image,spec) {
 export async function verifyRoutes(call,args,dir,profile) {
   const checks=[];
   for(const objective of ["victory","defeat"]) {
-    const boot=await call("build",{...args,output:"run",frames:profile.boot,screenshotPath:join(dir,objective+"-boot.png")});
+    const boot=await call("build",{...args,output:"run",frames:profile.boot,screenshotPath:dir && join(dir,objective+"-boot.png")});
     if (!boot.ok) return {passed:false,checks,reason:"Route boot failed. "+String(boot.error??boot.logTail??"No build result").slice(0,300)};
     let frame=profile.boot;
     // Stop on the far side before the trip home. A game that already
@@ -105,11 +105,11 @@ export async function verifyRoutes(call,args,dir,profile) {
       const duration=steps.reduce((n,s)=>n+s.frames,0);
       if(run.framesRun!==duration) return {passed:false,checks,reason:objective+" "+state+" incomplete input"};
       frame+=duration;
-      const path=join(dir,objective+"-"+state+".png");
+      const path=dir && join(dir,objective+"-"+state+".png");
       const shot=await call("frame",{op:"screenshot",path});
       if (shot.error) return {passed:false,checks,reason:"Could not capture "+state};
       const expected=state==="restart" ? "restart" : objective;
-      const screen=PNG.sync.read(readFileSync(path));
+      const screen=dir ? PNG.sync.read(readFileSync(path)) : shot.screen;
       const match=matchScreen(screen,profile.points?.[expected]??profile.point,profile.colors[expected]);
       if (state==="outbound") {
         match.pickups=pickupCount(screen,profile.five);

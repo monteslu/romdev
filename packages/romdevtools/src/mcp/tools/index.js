@@ -389,11 +389,18 @@ export function registerTools(server, z, sessionKey, options = {}) {
       detail: z.boolean().optional().describe("Full tool manual and schema"),
     },
     safeTool(async ({ op = "categories", query, platform, tool, fields, detail }) => {
+      // Prefer a named system, then the current session. Never let another
+      // client or a previous build in an unloaded host bias discovery.
+      let active;
+      if (!platform && (op==="search" || op==="help")) {
+        const status = sessionStatusSource ? (await sessionStatusSource(sessionKey))?.base : getHostOrNull(sessionKey)?.status;
+        if (status?.loaded) active=status.platform;
+      }
       if (op === "search") {
         if (!query?.trim()) throw new Error("Provide a task in query, e.g. 'save a PNG'.");
-        return jsonContent(searchTasks(query,platform));
+        return jsonContent(searchTasks(query,platform,active));
       }
-      if (op === "help") return jsonContent(toolHelp(server,z,tool,fields,detail,platform));
+      if (op === "help") return jsonContent(toolHelp(server,z,tool,fields,detail,platform ?? active));
       if (op === "status") {
         const cats = disclosure.listCategories();
         // The host-scoped half comes from wherever the session's host runs.
