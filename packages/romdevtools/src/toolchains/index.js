@@ -116,7 +116,7 @@ const LANGUAGE_TOOLCHAIN = {
     c: { toolchain: "mips-elf-gcc", available: true, note: "C for PS1 via gcc 14.2.0 + binutils + newlib (mips-elf, little-endian R3000), compiled to WASM. The bare path: a minimal crt0 sets the stack + clears .bss + calls main(); the output is a PS-EXE the HLE BIOS loads (load at 0x80010000). No third-party SDK: #include the auto-bundled psx.h helper (GTE transform, ordering table + DMA, textures, HUD text, pad) or write the GPU ports 0x1F801810/0x1F801814 yourself." },
   },
   n64: {
-    c: { toolchain: "mips-elf-gcc", available: true, note: "C for N64 via gcc 14.2.0 + binutils + newlib (mips-elf, big-endian R4300), compiled to WASM. Bare path: minimal crt0 (stack + .bss + main()) → flat code image at 0x80000400. The build wraps it in a bootable .z64 (header + a clean-room IPL3). No third-party SDK: #include the auto-bundled n64.h helper (F3DEX2 display lists: hardware transform, Z-buffer, textures, fog, HUD text, pad). libdragon is not bundled, and its ROMs do not render on this core." },
+    c: { toolchain: "mips-elf-gcc", available: true, note: "C for N64 via gcc 14.2.0 + binutils + newlib (mips-elf, big-endian R4300), compiled to WASM. Bare path: minimal crt0 (stack + .bss + main()) → flat code image at 0x80000400. The build wraps it in a bootable .z64 (header + a clean-room IPL3). No third-party SDK: #include the auto-bundled n64.h helper (F3DEX2 display lists: hardware transform, Z-buffer, textures, fog, HUD text, pad). The default renderer requires HLE. For a flat-colour console project see the N64 guide on LLE and n64Export." },
   },
   dreamcast: {
     c: { toolchain: "sh-elf-gcc", available: true, note: "C for Dreamcast via gcc 14.2.0 + binutils + newlib (sh-elf, little-endian SH-4, m4-single-only FP), compiled to WASM. Bare path: a minimal crt0 sets the stack + clears .bss + calls main(); the output is an ELF that Flycast's reios HLE BIOS boots DIRECTLY (no GD-ROM/CDI image, no firmware). No KallistiOS yet - bring up the PowerVR2 framebuffer yourself: program FB_R_CTRL/FB_R_SIZE/FB_R_SOF1 + SPG for 640x480 RGB565 at VRAM 0xA5000000, then write pixels (see the dc.h helper). With flycast_emulate_framebuffer on, a plain pixel-writing program presents - no TA list needed." },
@@ -568,7 +568,7 @@ export async function buildForPlatform(args) {
     // MIPS C: the bare gcc+newlib+libgcc path (no SDK yet). cc1→as→ld→objcopy
     // through the mips-elf-gcc WASM toolchain; PS1 (R3000, little-endian) wraps the
     // image in a PS-EXE the HLE BIOS loads; N64 (R4300, big-endian) emits a flat
-    // .bin (real N64 boot needs libdragon - forthcoming). language defaults to "c".
+    // preview .z64. The delivery layer can add a separate console boot image.
     const { buildMipsC } = await import("./mips-c/mips-c.js");
     const r = await buildMipsC({
       source: args.source,

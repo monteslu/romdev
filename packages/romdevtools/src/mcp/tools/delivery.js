@@ -4,6 +4,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { lstat, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { PLATFORM_VIRTUAL_EXT } from "romdev-core-host/LibretroHost.js";
+import { hardwareIssue, hardwareRom } from "../../platforms/n64/boot/export.js";
 import { pluginFor } from "../../plugins/catalog.js";
 
 const extensions = { ...PLATFORM_VIRTUAL_EXT, genesis:".bin", n64:".z64", ps1:".exe", dreamcast:".elf", sync32:".s32" };
@@ -79,15 +80,41 @@ async function atomicWrite(file, bytes) {
   } finally { await rm(temp,{force:true}); }
 }
 
-export async function deliver({dir, platform, outputPath, saveRom=true}, binary) {
+export async function n64Delivery(binary, request, autoPath) {
+  const issue = hardwareIssue(binary);
+  if (issue) {
+    if (request) throw Error(issue);
+    return {n64:{note:issue}};
+  }
+  const target = request?.path ?? autoPath;
+  if (!target) return {n64:{note:"RSP forwarder detected. Use n64Export for a separate NTSC console image."}};
+  const boot = request?.boot ?? "flashcart";
+  try {
+    const bytes = await hardwareRom(binary,request);
+    await mkdir(path.dirname(target),{recursive:true});
+    await atomicWrite(target,bytes);
+    return {n64:{boot,path:target,bytes:bytes.length,region:"NTSC-U",
+      note:boot==="universal" ? "Experimental dual boot. Verify on hardware and in the target emulator." :
+        "Flashcart boot. Keep the preview ROM for parallel_n64."}};
+  } catch (error) {
+    if (request) throw error;
+    return {n64:{exportError:error.message}};
+  }
+}
+
+export async function deliver({dir, platform, outputPath, saveRom=true, n64Export}, binary) {
   const starter = dir && await starterStatus(dir);
   const info = starter ? {starter} : {};
+  if (platform==="n64" && (n64Export || !dir || !saveRom || outputPath))
+    Object.assign(info,await n64Delivery(binary,n64Export));
   if (!outputPath && (!dir || !saveRom)) return {...info,outputPath:null};
   const file = outputPath || deliveryPath(dir,platform);
   try {
     if (outputPath) await mkdir(path.dirname(file),{recursive:true});
     else await metadataDir(dir);
     await atomicWrite(file,binary);
+    if (platform==="n64" && !n64Export && !outputPath)
+      Object.assign(info,await n64Delivery(binary,undefined,path.join(path.dirname(file),"game.flashcart.z64")));
     return {...info,outputPath:file};
   } catch (error) {
     if (outputPath) throw error;

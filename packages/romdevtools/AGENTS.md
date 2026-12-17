@@ -130,6 +130,8 @@ All 38 tools are registered at session start; call any by name. Some clients lis
 | `files` | `op`: read, write, list |
 | `feedback` | `op`: record, list |
 
+For N64 console exports, read the N64 mental model first. Use the flat-colour LLE renderer and check `n64.path` for the flashcart file. The default textured starters require HLE. Keep the preview for romdev playback.
+
 ## Making a game: fork an example, then iterate
 
 Never start from a blank file. Fork the example whose core loop is nearest your game (even for a very different game), then change one thing at a time and re-run `build({output:'run'})`. Retro bring-up is a long chain of fragile hardware init with no partial credit; a working game is your regression oracle.

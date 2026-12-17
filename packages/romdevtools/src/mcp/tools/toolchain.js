@@ -1,5 +1,5 @@
 import { routeFor, verifyRoutes } from "../../cli/agent-routes.mjs";
-import { deliver, deliveryPath } from "./delivery.js";
+import { deliver, deliveryPath, n64Delivery } from "./delivery.js";
 import { pluginFor, sharedPackage } from "../../plugins/catalog.js";
 import { installed, pluginBuilder } from "../../plugins/install.js";
 import { pico8BootIssue } from "../../platforms/pico8/boot.js";
@@ -290,7 +290,7 @@ export function installToolchainCore({ id }) {
 }
 
 export function registerToolchainTools(server, z, sessionKey) {
-  async function buildSourceImpl({ platform, language, source, sourcePath, sources, sourcesPaths, includes, binaryIncludes, binaryIncludePaths, includePaths, includeDirs, crt0, crt0Path, codeLoc, dataLoc, options, linkerConfig, linkerConfigPath, inesHeader, outputPath, inline = false, includeSymbols = false, lint = "advisory", runtime, maxmod, rebuildSdk, title, id, mode, video, api, linkOptions, projectName, data, dataPaths, icon, iconPath, form, asmIncludes, asmIncludePaths }) {
+  async function buildSourceImpl({ n64Export, platform, language, source, sourcePath, sources, sourcesPaths, includes, binaryIncludes, binaryIncludePaths, includePaths, includeDirs, crt0, crt0Path, codeLoc, dataLoc, options, linkerConfig, linkerConfigPath, inesHeader, outputPath, inline = false, includeSymbols = false, lint = "advisory", runtime, maxmod, rebuildSdk, title, id, mode, video, api, linkOptions, projectName, data, dataPaths, icon, iconPath, form, asmIncludes, asmIncludePaths }) {
       // Reject conflicting inline vs path args - fail loud, not silent.
       if (source != null && sourcePath != null) {
         throw new Error("build({output:'rom'}): pass either `source` OR `sourcePath`, not both.");
@@ -454,6 +454,8 @@ export function registerToolchainTools(server, z, sessionKey) {
           result.lintStrictBlocked = lintHits.length;
         }
       }
+      const consoleExport = platform==="n64" && result.ok && result.binary
+        ? await n64Delivery(result.binary,n64Export) : {};
       let finalPath = null;
       if (result.binary) {
         if (outputPath) {
@@ -504,6 +506,7 @@ export function registerToolchainTools(server, z, sessionKey) {
         exitCode: result.exitCode,
         binaryBytes: result.binary ? result.binary.length : 0,
         binaryPath: finalPath,
+        ...consoleExport,
         ...(result.ok && finalPath ? { nextActions: {
           load: "loadMedia(" + JSON.stringify({platform,path:finalPath}) + ")",
           then: nextActions.screenshot,
@@ -561,7 +564,7 @@ export function registerToolchainTools(server, z, sessionKey) {
       return jsonContent(payload);
   }
 
-  async function runSourceImpl({ verify, outputPath, saveRom, platform, language, source, sourcePath, sources, sourcesPaths, includes, binaryIncludes, binaryIncludePaths, includePaths, includeDirs, exclude, runtime, maxmod, rebuildSdk, crt0, crt0Path, codeLoc, dataLoc, linkerConfig, linkerConfigPath, inesHeader, options, defines, entry, path: projPath, frames = 60, holdInputs, screenshotPath, play, projectName, asmIncludes, asmIncludePaths }) {
+  async function runSourceImpl({ n64Export, verify, outputPath, saveRom, platform, language, source, sourcePath, sources, sourcesPaths, includes, binaryIncludes, binaryIncludePaths, includePaths, includeDirs, exclude, runtime, maxmod, rebuildSdk, crt0, crt0Path, codeLoc, dataLoc, linkerConfig, linkerConfigPath, inesHeader, options, defines, entry, path: projPath, frames = 60, holdInputs, screenshotPath, play, projectName, asmIncludes, asmIncludePaths }) {
       const { buildForPlatform } = await import("../../toolchains/index.js");
       // Merge `defines` ({_VER:1}) into `options` (--define) just like the project/rom paths,
       // so a project-dir RUN honors them too.
@@ -745,7 +748,7 @@ export function registerToolchainTools(server, z, sessionKey) {
       }
 
       // Persist the compiler bytes before a core can modify its media buffer.
-      const delivery = await deliver({dir:noExplicitSources ? projPath : undefined, platform, outputPath, saveRom}, build.binary);
+      const delivery = await deliver({dir:noExplicitSources ? projPath : undefined, platform, outputPath, saveRom, n64Export}, build.binary);
       const virtualName = sanitizeProjectName(projectName ?? "rom") + (VIRTUAL_EXT[platform] ?? pluginFor(platform)?.extension ?? "");
       // Reboot the same compiler output for each independent route. Restore
       // normal preview timing afterwards so subsequent input starts as usual.
@@ -950,6 +953,12 @@ export function registerToolchainTools(server, z, sessionKey) {
       entry: z.string().optional().describe("output:'project' - name of the top-level source file when it isn't main.c/main.s/main.asm (e.g. 'game.asm' for an existing disassembly). Project-relative or a bare filename. Default: auto-detect main.c / main.s / main.asm."),
       exclude: z.array(z.string()).optional().describe("output:'project' (and output:'run' with `path`) - files in the directory that must NOT be treated as sources: bare names ('asset_check.c'), simple globs ('*.test.c', 'tests/**'). For a second entry point that lives beside the game - a verification harness with its own main/game_main - without which the two link together as \"multiple definition\"."),
       includeDirs: z.array(z.string()).optional().describe("ALL outputs - absolute directories whose .h/.inc files are staged as includes, keyed by their path relative to that directory (so #include \"x.h\" and #include \"sub/x.h\" both resolve). The DIRECTORY form of `includePaths`, which is an exact virtual-name → file MAP (not a search path: omit one entry and you get a plain 'foo.h: No such file'). For a multi-target repo's shared/ headers or a whole include tree, pass the directory here instead of retyping every header."),
+      n64Export: z.strictObject({
+        path:z.string().regex(/\.z64$/i).refine(p=>path.isAbsolute(p),"Use an absolute .z64 path"),
+        boot:z.enum(["flashcart","universal"]).default("flashcart"),
+        title:z.string().trim().min(1).max(20).regex(/^[ -~]+$/).optional(),
+        code:z.string().regex(/^[A-Za-z0-9]{2}$/).optional(),
+      }).optional().describe("Separate NTSC console .z64 for the N64 LLE helper. Universal boot is experimental. Use the normal output for preview."),
       saveRom: z.boolean().optional().describe("Project directory builds save .romdev/game.<ext> by default. Set false for a preview without a file. An explicit outputPath always wins."),
       // shared output
       outputPath: z.string().optional().describe("Including output:'run' - absolute path to write the ROM (romWithDebug writes .dbg/.map/.log alongside; REQUIRED for romWithDebug unless inline:true). output:'rom' omitted → temp-file path returned (or inline:true for base64)."),
@@ -969,11 +978,16 @@ export function registerToolchainTools(server, z, sessionKey) {
       }
       if (args.verify && (args.output !== "run" || !routeFor(args.platform,"beacon") || !args.path))
         throw Error("verify:platformer requires output:run and a project path on nes, gbc, genesis or dos. Use play for custom levels.");
-      if (args.output === "run") {
+      if (args.n64Export && (args.platform!=="n64" || !["project","run","rom"].includes(args.output)))
+        throw Error("n64Export requires an N64 project, run or rom build.");
+      if (args.output === "run" || args.n64Export) {
         const dest = args.outputPath || (args.path && args.saveRom !== false && deliveryPath(args.path,args.platform));
-        if (dest && [args.screenshotPath,args.play?.review?.path,args.sourcePath,args.crt0Path,args.linkerConfigPath,
+        const consolePath = args.n64Export?.path ?? (args.platform==="n64" && args.path && !args.outputPath && args.saveRom!==false &&
+          path.resolve(args.path,".romdev","game.flashcart.z64"));
+        const outputs = [dest,consolePath].filter(Boolean).map(f=>path.resolve(f));
+        if (new Set(outputs).size !== outputs.length || [args.screenshotPath,args.play?.review?.path,args.sourcePath,args.crt0Path,args.linkerConfigPath,
           ...Object.values(args.sourcesPaths ?? {}),...Object.values(args.includePaths ?? {}),
-          ...Object.values(args.asmIncludePaths ?? {}),...Object.values(args.binaryIncludePaths ?? {})].some(f => f && path.resolve(f) === path.resolve(dest)))
+          ...Object.values(args.asmIncludePaths ?? {}),...Object.values(args.binaryIncludePaths ?? {})].some(f => f && outputs.includes(path.resolve(f))))
           throw Error("Choose separate paths for the ROM, source and screenshots.");
       }
       switch (args.output) {
@@ -1515,7 +1529,7 @@ export async function buildProjectCore(args) {
   const {inputs, sourcesBuilt, binaryIncludes} = await prepareProjectInputs(args);
   const result = await buildForPlatform(inputs);
   const delivery = result.ok && result.binary ?
-    await deliver({dir:projPath, platform, outputPath, saveRom},result.binary) : {outputPath:null};
+    await deliver({dir:projPath, platform, outputPath, saveRom, n64Export:args.n64Export},result.binary) : {outputPath:null};
   const logSibling = outputPath && delivery.outputPath ? `${outputPath}.build.log` : null;
   return jsonContent({
     ok: result.ok,

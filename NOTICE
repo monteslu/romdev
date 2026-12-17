@@ -226,7 +226,10 @@ supplies the image.
   Dreamcast   Flycast's reios HLE BIOS (part of Flycast, GPL-2.0).
   GBA         mGBA's own HLE BIOS (part of mGBA, MPL-2.0).
   N64         build({platform:'n64'}) adds romdev's own minimal IPL3 boot
-              stub (MIT) to the ROM it produces.
+              stub (MIT) to the preview ROM. Console exports use libdragon's
+              public-domain compatibility loader and optionally its dev
+              trampoline. See src/platforms/n64/boot/LICENSE-libdragon.md
+              in romdevtools and https://github.com/DragonMinded/libdragon.
   SNES        The SPC700 boot program in recompiled SNES carts and in
               romdev's SNES path is romdev's own code (MIT), written from
               the documented behaviour of the console's boot ROM.

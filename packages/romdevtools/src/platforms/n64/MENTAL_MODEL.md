@@ -40,7 +40,35 @@ This version projects triangles on the CPU and emits RDP fill rectangles.
 Its RSP program forwards native commands to the RDP under low-level emulation.
 It also supports HLE. It uses 16-bit colours and lacks the default renderer's
 textures, lighting and text API. The current 3D genre examples need the default
-renderer. Neither mode has been verified on physical hardware.
+renderer.
+
+### Console exports
+
+For a flat-colour project without its own renderer, use the bundled LLE helper.
+When the project contains its own n64.c and n64.h those files take priority.
+The default textured examples use HLE and cannot be converted just by
+changing the boot code.
+
+```js
+build({platform:"n64",output:"project",path:"/absolute/game",
+  options:["-DROMDEV_N64_LLE"],
+  outputPath:"/absolute/preview.z64",
+  n64Export:{path:"/absolute/cartridge.z64",title:"SKY RACE",code:"SR"}})
+```
+
+The preview keeps the romdev loader for parallel_n64. The second file uses
+the libdragon NTSC compatibility loader and the original 1 MiB payload.
+A game using this path has run on SummerCart64. With default directory
+exports, compatible builds automatically pair `.romdev/game.z64` with
+`.romdev/game.flashcart.z64`. Use only the current result's `n64.path`.
+An older file can remain after a failed or incompatible build.
+
+Set `n64Export.boot` to `"universal"` for an experimental dual-boot image.
+The dev trampoline starts a modified RAM initializer and loads the same
+payload at 0x80000400 from ROM offset 0x2000. This has reached gameplay on
+parallel_n64. Real hardware and OpenEmu still require separate checks.
+Both console modes require the bundled RSP forwarder or a matching copy.
+Detection checks the compiled instructions and cannot guarantee playability.
 
 The API is the PS1 lib's with an `n64_` prefix (`n64_clear`, `n64_backdrop`,
 `n64_camera`, `n64_model`, `n64_light`, `n64_fog`, `n64_layer`, `n64_gquad`,

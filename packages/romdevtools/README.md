@@ -50,6 +50,10 @@ build({output:"run",platform:"gbc",path:"/tmp/lantern",play:{
 }})
 ```
 
+## N64 console builds
+
+Compatible flat-colour LLE directory builds save a separate NTSC flashcart image with the default preview. Use `n64Export` for a named console file. The standard textured examples require graphics emulation. See the [N64 guide](src/platforms/n64/MENTAL_MODEL.md#console-exports) for the renderer requirements and experimental dual-boot option.
+
 ## Short coding sessions
 
 OpenCode gets compact discovery automatically. Set `x-romdev-context: full` to opt out. Catalog search and help use the loaded system by default. An explicit platform takes priority.

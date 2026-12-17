@@ -51,3 +51,11 @@ Trust hierarchy (try in order before filing an issue):
 - "Which VI register sets 16bpp / scaling?" → the core's `vi_controller.h` enum.
 - "disasm returns junk addresses on a multi-function program" → TROUBLESHOOTING (the
   absolute-`jal` base-alignment note).
+
+## Boot blocks
+
+The [libdragon boot directory](https://github.com/DragonMinded/libdragon/tree/trunk/boot/bin)
+supplies the public-domain compatibility IPL3 (`ipl3_compat.z64`, 4096 bytes)
+and trampoline (first 4096 bytes of `ipl3_dev.z64`). The exact SHA-256
+digests are pinned in `boot/export.js`. That module also documents the
+runtime changes for experimental dual boot. See [the license](boot/LICENSE-libdragon.md).
