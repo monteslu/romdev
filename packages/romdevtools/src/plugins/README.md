@@ -118,3 +118,5 @@ Set `ROMDEV_PLUGIN_CATALOG` to the absolute path of an approved local catalog wi
 The builder receives an optional second argument with `makeArmGccTools(env, cpu)` for reusing the installed ARM compiler. The DS plugin uses it for ARM7TDMI and ARM946E-S builds.
 
 If your operator catalog changes, refresh saved skills from the restarted server. The skill status check compares the live system list even when the version stays the same.
+
+The [Amiga 500 preview](../../../../plugins/amiga/README.md) uses `makeM68kGccTools()` from the workspace to build a bootable ADF. Its local catalog test exercises the same plugin install and build path, plus joystick input, scoring, Paula audio and state restoration in PUAE.

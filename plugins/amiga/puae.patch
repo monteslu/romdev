@@ -1,0 +1,58 @@
+diff --git a/libretro/libretro-core.c b/libretro/libretro-core.c
+index eec029b..96f5893 100644
+--- a/libretro/libretro-core.c
++++ b/libretro/libretro-core.c
+@@ -8924,6 +8924,11 @@ bool retro_unserialize(const void *data_, size_t size)
+-            /* If the above while loop times out, then
+-             * everything is completely broken. We cannot
+-             * handle this here, so just assume the restore
+-             * completed successfully... */
+-            request_reset_drawing = true;
+-            success               = true;
++            /* UAE restored chip state but the frontend still remembers the
++             * preceding run's last joystick event. Re-latch on the next poll. */
++            if (!savestate_state)
++            {
++               retro_joystick(0, 0, 0);
++               retro_joystick(0, 1, 0);
++               retro_joystick_button(0, 0, 0);
++               memset(jflag[0], 0, sizeof(jflag[0]));
++               request_reset_drawing = true;
++               success = true;
++            }
+diff --git a/libretro/libretro-glue.c b/libretro/libretro-glue.c
+index 4b80289..98d572f 100644
+--- a/libretro/libretro-glue.c
++++ b/libretro/libretro-glue.c
+@@ -2411 +2411 @@ void sevenzip_uncompress(const char *in, const char *out, char *lastfile)
+-void sevenzip_uncompress(char *in, char *out, char *lastfile)
++void sevenzip_uncompress(const char *in, const char *out, char *lastfile)
+diff --git a/retrodep/stubs/inputrecord.c b/retrodep/stubs/inputrecord.c
+index b35f7d5..02cba32 100644
+--- a/retrodep/stubs/inputrecord.c
++++ b/retrodep/stubs/inputrecord.c
+@@ -185 +185 @@ void inprec_playdebug_cia (uae_u32 v1, uae_u32 v2, uae_u32 v3)
+-void inprec_recorddebug_cpu (int mode)
++void inprec_recorddebug_cpu (int mode, uae_u16 data)
+@@ -188 +188 @@ void inprec_recorddebug_cpu (int mode)
+-void inprec_playdebug_cpu (int mode)
++void inprec_playdebug_cpu (int mode, uae_u16 data)
+diff --git a/sources/src/misc.c b/sources/src/misc.c
+index f2cfcd4..642a201 100644
+--- a/sources/src/misc.c
++++ b/sources/src/misc.c
+@@ -1662 +1662 @@ void x86_rt1000_bios(struct zfile *z, struct romconfig *rc) {}
+-void x86_update_sound(double clk) {}
++void x86_update_sound(float clk) {}
+@@ -1731 +1731 @@ void release_keys(void) {}
+-bool inprec_realtime (bool stopstart) { return false; }
++bool inprec_realtime (void) { return false; }
+@@ -1778,0 +1779 @@ void ldp_render(const char *txt, int len, uae_u8 *buf, struct vidbuffer *vd, int
++void retro_sleep(unsigned msec) { (void)msec; }
+diff --git a/sources/src/sndboard.c b/sources/src/sndboard.c
+index a51f5c2..9d69f62 100644
+--- a/sources/src/sndboard.c
++++ b/sources/src/sndboard.c
+@@ -3164 +3164 @@ Exit:;
+-void update_sndboard_sound (double clk) {}
++void update_sndboard_sound (float clk) {}
