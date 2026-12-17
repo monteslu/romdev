@@ -1,5 +1,7 @@
 # romdev
 
+[romdev.org](https://romdev.org/) · [Join the romdev Discord](https://discord.gg/y7fBeNWBrX)
+
 romdev is a tool server that lets a coding agent (or you) build, run, debug, reverse-engineer and recompile retro console games. It supports 25 game platforms including PICO-8, plus the wasmcart and jsgame runtimes. Every compiler, emulator core and analysis engine ships as WebAssembly through npm, so there is nothing else to install.
 
 ```
