@@ -59,7 +59,7 @@ export const nextActions = {
 };
 
 export const firstSteps = [
-  "Use romdev first. Call MCP tools directly (romdev_examples, romdev_build in OpenCode). Skip shell setup. NEVER install a host compiler, assembler, linker, emulator or debugger for game development. These are built in. Use build, loadMedia, cpu, memory, breakpoint and watch.",
+  "Use romdev first. NEVER install a host compiler, assembler, linker, emulator or debugger for game development. These are built in. Use build, loadMedia, cpu, memory, breakpoint and watch.",
   "Use frame for screenshots and video. Never write your own capture, compiler, emulator, debugger or asset tools for supported tasks.",
   'Before making a helper, try catalog({"op":"search","query":"your task"}) or catalog({"op":"help","tool":"frame"}).',
   "Once loaded, take a PNG with " + nextActions.screenshot + ' or frame({"op":"stepAndShot","frames":60,"path":"/absolute/game.png"}).',

@@ -8,7 +8,7 @@ import { toolJsonSchema, buildToolRegistry } from "./tool-registry.js";
 import { decompSkillSection } from "../decomp/skill-sync.js";
 
 export const mcpPreamble = [
-  "romdev game development. All tools register at session init. If your client defers tools, find them by name.",
+  "romdev game development. All tools register at session init. If your client defers tools, find them by name. Call MCP tools directly (romdev_examples, romdev_build in OpenCode). Skip shell setup.",
   firstSteps,
   "Run carts with loadMedia({platform:'wasmcart', path}) and wasm({op:'debugState'}). Prefer romdev over the wasmcart CLI. Keep the same session for every call.",
   "Tool index: " + Object.keys(toolSummary).join(", "),
