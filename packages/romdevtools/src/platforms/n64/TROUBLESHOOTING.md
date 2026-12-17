@@ -4,6 +4,12 @@ Read `platform({op:'doc', platform:'n64', name:'mental_model'})` first - the shi
 N64 renders through the **glide64 GL HLE plugin** (it rasterizes GBI display lists on
 the real GPU), not a software framebuffer.
 
+## The preview works but the flashcart shows a black screen
+
+Check the current build response for `n64.path`. The primary `outputPath` is the emulator preview. An explicit preview destination needs a separate `n64Export.path` to request a console image. Default directory builds produce both files for compatible LLE projects. A stale console file can survive a failed build.
+
+The textured HLE examples need an executable hardware renderer before console export. Read the [console export requirements](MENTAL_MODEL.md#console-exports). Use `verifyDelivery` on the primary preview only. Test the console image on the target hardware.
+
 ## "ROM builds + boots but the screen is BLACK"
 
 The #1 N64 bug - almost always **software-framebuffer drawing instead of the GPU path**:

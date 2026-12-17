@@ -10,6 +10,16 @@ build({output:"run", platform:"pico8", path:"/tmp/coast", frames:60})
 
 Use `examples({op:"show", example:"nes/shmup"})` to inspect another example while keeping your project open. The directory build includes the runtime, sound driver and data files selected by the fork. A single source file may depend on companion files.
 
+## Test a starter
+
+Use `examples({op:"list",platform:"nes",query:"catch fruit and avoid hazards"})` to search by mechanics. The catalog has 204 examples across 25 systems. NES, GBC, Genesis, SNES and DOS share a catch game called Moon Harvest. The fork copies the rules into `game.h`, native sprites into `art.h` and hardware setup into `main.c`. Start or A begins a round, and left and right move the basket. On DOS use Space to start.
+
+Pass the fork's `testGameplay` object to `build`. The editable copy is `romdev-test.json`. Replace its relative path with the absolute project directory when calling a remote server. For catch games, inspect `review.passed` for movement, scoring, a dodge, three hits and restart. For the original NES, GBC, Genesis and DOS platformers, inspect `gameplay.passed`. Other starters check for visible screen changes during input. Adapt those tests to the rules of your own game.
+
+Use the [delivery guide](../README.md#replay-a-fork-and-check-the-delivered-file) to compare frames across builds and check the final ROM.
+
+## Source layout
+
 Each example fits the convention:
 - The entry point is usually `main.c`, `main.asm`, `main.s` or `main.p8`.
 - Builds with `build({output:'rom', platform, source})` (most platforms) or with

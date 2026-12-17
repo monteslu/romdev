@@ -2,6 +2,13 @@
 
 How to find out what a running game is doing without guessing from screenshots: the per-platform inspectors, memory and state tools, symbol-aware reads, input mapping and save semantics. For reverse-engineering existing ROMs, read the romhacking playbook (`platform({op:'doc', platform:'romhacking', name:'playbook'})`). Read this with `platform({op:'doc', platform:'guide', name:'debugging'})`.
 
+## Diagnose a regression after an edit
+
+1. Start with the fork's `testGameplay` call. Use `gameplay.passed` for platformer routes or `review.passed` for input sequences. A successful compile can still leave the game stuck on its title screen.
+2. Inspect `review.diagnostics`. A solid region or identical endpoints can indicate a stalled game, a transition or a completed animation cycle. Shorten the steps and check that the controller maps to the intended port. Use a unique player color with `review.track` and `expect:["visible","hidden"]` to check a disappearance across two steps.
+3. For a visual regression, set `play.review.baseline` to `"record"` on the working build. Replay with the resulting `review.baseline` array on the edited build. Inspect the first entry in `review.differences`. Index zero is the settled frame before input. Keep timing, core and save state consistent. Limit comparisons to a stable region if the background varies.
+4. If the delivered file behaves differently, rebuild with `build({output:"verifyDelivery",platform,path,outputPath})` using the same project options. Check `verification.passed`. This leaves the old file in place for inspection.
+
 ## Platform tiers
 
 - 15 classic platforms: NES, SNES, Game Boy, Game Boy Color, GBA, Genesis, SMS, Game Gear, Atari 2600, Atari 7800, Lynx, C64, PC Engine, MSX, GameTank.

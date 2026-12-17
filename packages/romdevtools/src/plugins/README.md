@@ -27,6 +27,8 @@ await build(game.exportRom);  // Write romdev-export.com in the project.
 
 The same calls work with the IDs returned for PSP, PS2, DS and Saturn. For a hardware-rendered game, run on a server with the appropriate GPU resources. Use `exportRom` alone to compile without opening the emulator. The plugin fields returned by `platform({op:"resolve",platform})` include the same starter list after installation.
 
+For an example with rule checks, request `dos/catch_game`. The tools package supplies the catch logic and the DOS plugin supplies the runtime. No separate plugin upgrade is needed. Run `build(game.testGameplay)` on the fork and check `review.passed`. After choosing an explicit export path, pass that same `outputPath` to `build({...game.verifyDelivery,outputPath})`.
+
 ## Server configuration
 
 - The server reads `official.json` and an optional absolute `ROMDEV_PLUGIN_CATALOG` JSON file at startup. Restart after changing the catalog. Installing a listed release needs no restart. An explicit local archive can override an official platform for testing. Remove that row to return to the public pin. Duplicate operator entries are rejected.

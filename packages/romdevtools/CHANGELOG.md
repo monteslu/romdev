@@ -4,19 +4,25 @@ All notable changes to `romdevtools`. Dates are release dates.
 (Published as `romdev-mcp` through 0.11.0; renamed to `romdevtools` in 0.13.0 -
 the `romdev-mcp` bin is kept as an alias.)
 
-## 0.167.0 - Unreleased
+## 0.167.0 - 2026-12-17
 
-- Every fork includes a replay. NES, GBC, Genesis, SNES and DOS add catch games with editable rules and checks for movement, scoring, lives and restart.
-- Sequence reviews support cross-build visual baselines, sprite visibility expectations and diagnostic hints. The build tool can verify a saved binary against project source with `output:"verifyDelivery"`.
+### From a starter to a tested game
 
-- Request starter recommendations by adding a gameplay `query` to `examples` with `op:"list"` and a platform. Compact status omits request telemetry unless you pass `detail:true`.
-- N64 directory previews using the flat-colour LLE helper can also produce an NTSC flashcart image. Use `n64Export` for a named file and the optional experimental dual-boot loader. Existing textured starters still require graphics emulation.
-- Debug builds of project directories use the project startup code and linker preset.
+- Search by gameplay with `examples({op:"list",platform,query})`. The first suggestion includes a fork command and advice on adapting the game.
+- Play Moon Harvest on NES, Game Boy Color, Genesis, SNES and DOS. Edit `game.h` to tune movement, scoring, lives, hazards and drop timing.
+- All 204 examples include `romdev-test.json`. The five new catch games and four platformer layouts have checks for specific rules. Other starters include a short input and screen-change check.
+- Sequence reviews flag solid screens, missing tracked colors and unexpected state changes. Record a visual baseline and replay it to locate differences between builds.
 
-- Directory builds and previews now save a ROM automatically. Use `outputPath` to select a file or `saveRom:false` to skip the default save.
-- Forks point to gameplay code. Builds report edits to tracked starter files and can exercise four platformer routes. Input sequences support named screen region checks.
-- OpenCode gets compact tool descriptions by default. Catalog examples follow the loaded platform.
-- Agent benchmark summaries distinguish edits, previews, saved files and verified deliveries.
+### Builds and delivery
+
+- Project builds and previews save `.romdev/game.<ext>` by default. Choose a destination with `outputPath` or disable the default save with `saveRom:false`.
+- Use `output:"verifyDelivery"` to compare an existing export with a fresh project build without replacing it. Debug builds now use the project's startup code and linker preset.
+- Compatible flat-colour N64 builds can export an NTSC flashcart image alongside the preview. The optional universal loader is experimental. Textured HLE starters still require graphics emulation.
+
+### Agent workflow
+
+- OpenCode gets compact tool descriptions by default. Catalog examples follow the loaded platform. Pass `detail:true` to include request telemetry in compact status.
+- Forks point to editable gameplay code. Benchmark summaries distinguish edits, previews, saved files and verified deliveries.
 
 ## 0.166.0 - 2026-12-16
 

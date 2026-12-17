@@ -8,6 +8,8 @@ node src/cli/agent-benchmark.mjs run gbc beacon here/local-coder /tmp/beacon-02
 node src/cli/agent-benchmark.mjs summary /tmp/beacon-01 /tmp/beacon-02
 ```
 
+For a starter-level check outside the benchmark, pass the fork’s `testGameplay` object to `build` and inspect the returned checks. The catch route in `romdev-test.json` assumes the Moon Harvest opening pattern. Keep independent task criteria when testing an agent’s edits. Compare the requested binary with a clean build using `output:"verifyDelivery"` before producing any tester exports.
+
 A failed trial exits nonzero. Include its directory in the summary. The summary reads the saved reports without contacting a model. It checks the prompt against the benchmark and groups trials by model, system, task, prompt hash, romdev package version and OpenCode configuration hash. Provider-side inference settings are outside that hash. Avoid combining runs with different settings.
 
 - `passed` requires source edits and a successful final verification. `repaired` counts passes on the automatic recovery attempt.

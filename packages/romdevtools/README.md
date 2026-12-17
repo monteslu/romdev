@@ -19,9 +19,13 @@ DOS (`dos`), PSP (`psp`), PlayStation 2 (`ps2`), Nintendo DS (`nds`) and Sega Sa
 Start with `platform({op:"list",platform:"dos",slim:true})`. For a new game, list examples for that system and fork the closest match. The fork result includes arguments for `build` to play and `exportRom` to write a file. Use romdev's `input` for controls and `frame` for screenshots and video. Keep one session from build through inspection.
 
 ```js
-const game = await examples({op:"fork", example:"dos/platformer", name:"Beacon", path:"/absolute/Beacon"})
-await build(game.build)
-await build(game.exportRom)
+const list = await examples({op:"list", platform:"dos", query:"catch fruit and dodge hazards"})
+const game = await examples({...list.fork, name:"Harvest", path:"/absolute/Harvest"})
+const outputPath = "/absolute/Harvest.com"
+const run = await build({...game.testGameplay, outputPath})
+if (!run.review?.passed) throw Error("Inspect the catch replay before delivery")
+const check = await build({...game.verifyDelivery, outputPath})
+if (!check.verification?.passed) throw Error("Check the saved game against the source")
 ```
 
 For example IDs and offline cache settings see the [plugin guide](src/plugins/README.md). Tool coverage varies by system. Check `platform({op:"capabilities",platform})` for the selected target.
