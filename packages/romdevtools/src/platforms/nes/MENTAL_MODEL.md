@@ -4,6 +4,8 @@ One page. Read once before you write your first game. The
 troubleshooting doc (`platform({op:'doc', platform:'nes', name:'troubleshooting'})`) is for when something's broken;
 this is the "what's going on" version.
 
+For a playable NES scene, use `encodeArt({stage:"scene3d",platform:"nes",intent:"homebrew",outputDir:"/absolute/new-island"})`. Add `path` for a static GLB or omit it for Tideglass. Pass the returned `loadMedia` arguments to romdev, then use the D-pad to walk and A/B to orbit. See the [asset guide](../_guides/ASSETS.md) for limits and project files.
+
 ## CPU memory map ($0000-$FFFF)
 
 ```

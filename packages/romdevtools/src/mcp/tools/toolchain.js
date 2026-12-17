@@ -1397,6 +1397,10 @@ export async function readProjectDir(projPath, platform, opts = {}) {
   // the dir build matches the hand-written build({output:'run'}) call.
   const recipe = projectBuildRecipe(platform, files.map((f) => f.name));
 
+  if (platform === "nes" && recipe.skip.has("scene-mmc5.cfg")) {
+    recipe.linkerConfig = await readFile(path.join(projPath,"scene-mmc5.cfg"),"utf8");
+  }
+
   // With a custom ASM entry, the entry is the ONE source; every OTHER top-level
   // .asm/.s/.c routes as an include (asar/wla resolve `.include`/`#include`
   // from the includes mount), matching the single-source asm model.

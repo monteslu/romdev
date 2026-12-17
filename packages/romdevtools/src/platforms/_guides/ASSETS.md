@@ -16,6 +16,25 @@ The server runs on the same machine and shares the filesystem. Every tool that t
 - `encodeArt({stage:'quantize'})` maps a PNG onto the platform palette; `stage:'tiles'` packs native tile bytes (`tileOrder:'sprite'` for column-major multi-cell sprite order on Genesis and Lynx); `stage:'tilemap'` packs a full screen; `stage:'crop'` and `stage:'validate'` crop and check. `encodeArt({stage:'tiles'})` checks the input against the platform's master palette (+-8 per channel) and reports out-of-gamut colours in `warnings[]`.
 - `palette({source:'platformMaster', platform, format})`: `"png"` is a swatch sheet for remap dithering, `"lospec"` returns `{name, author, colors}` for LibreSprite or lospec.com, `"hex"` one `#RRGGBB` per line. `palette({source:'lospec'})` imports a Lospec palette. `palette({source:'live'})` reads the running game's palette.
 
+### Orbiting NES scenes from static GLB
+
+```js
+const scene = await encodeArt({
+  stage:"scene3d", intent:"homebrew", platform:"nes",
+  path:"/absolute/headland.glb", views:32, outputDir:"/absolute/headland"
+})
+await loadMedia(scene.loadMedia)
+await frame({op:"stepAndShot",frames:60,inline:true})
+// Edit main.s and rebuild with the exported linker configuration.
+await build({...scene.build,output:"run",frames:60,inline:true})
+```
+
+Use a fresh output directory. Omit path for the built-in Tideglass island. Choose 8, 16 or 32 evenly spaced views. The D-pad moves relative to the camera, A and B turn it, and Start resets. Find all three lights.
+
+Export a static Y-up glTF 2.0 binary with an embedded buffer, triangle meshes and flat baseColorFactor materials. Keep under 16 MiB and 20,000 triangles. Textures, vertex colors, transparency and animation do not drive rendering. Simplify highly overlapping meshes. The renderer uses four color families, one palette per 8 by 8 tile, and an orthographic orbit. Use a connected ground plane with room to walk. Only the highest surface at each cell is sampled, so bridges and caves need custom logic.
+
+The output contains scene.nes, main.s, scene-mmc5.cfg, tiles.chr, scene.bin and scene.json. Each view occupies 8192 bytes of scene.bin. The first two 1024-byte pages hold the nametable and MMC5 extended attributes. The next five pages hold screen X, feet Y, scale, hidden pixel count and walk height for each 32 by 32 grid cell in row order. Height 255 blocks movement. The last page is reserved. The pilot has 16 sizes and hides in eight-pixel rows. Turning uses forced blanking while the new view is copied. This initial export targets FCEUmm and has not been tested on hardware.
+
 ### Full-screen pictures (splash, title, cutscene): use `encodeArt({stage:'tilemap'})`
 
 Do not hand-roll a PNG-to-tile loop. The usual failure is right shapes, wrong colours and vertical striping: raw RGB values instead of palette indices, or wrong bit packing. Supported: nes, snes, genesis, sms, gg, gb, gbc, c64.

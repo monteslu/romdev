@@ -4,6 +4,11 @@ All notable changes to `romdevtools`. Dates are release dates.
 (Published as `romdev-mcp` through 0.11.0; renamed to `romdevtools` in 0.13.0 -
 the `romdev-mcp` bin is kept as an alias.)
 
+## Unreleased
+
+- Added `encodeArt` stage `scene3d` for playable NES MMC5 scenes from static GLB meshes, including a built-in island, editable source, and 8, 16 or 32 camera views.
+- Added [cartridge hardware results](docs/cartridge-hardware.md) and repeatable mapper and coprocessor probes.
+
 ## 0.167.0 - 2026-12-17
 
 ### From a starter to a tested game
