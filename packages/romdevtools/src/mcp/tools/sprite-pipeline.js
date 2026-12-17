@@ -611,7 +611,7 @@ export function registerSpritePipelineTools(server, z, _sessionKey) {
   server.tool(
     "encodeArt",
     "Encode a PNG into a platform's native art format, one tool keyed by `stage` - the PNG→tiles pipeline. " +
-    "scene3d bakes a static GLB (path, omit for island) into a playable NES MMC5, SNES Super FX, GBC MBC5 or C64 EasyFlash project and ROM in a new outputDir. " +
+    "scene3d bakes a static GLB (path, omit for island) into a playable NES MMC5, SNES Super FX, GBC MBC5, Atari 7800 SuperGame or C64 EasyFlash project and ROM in a new outputDir. " +
     "tiles/tilemap read `pngPath` (preferred - server reads it, no base64 token cost) or `pngBase64`, write to `outputDir` (or `inline`). " +
     "quantize/crop instead take `path` (source PNG) + `outputPath`. " +
     "**Image width & height must be multiples of 8.** **GENESIS: a 17th color (palette index > 15) leaking into the tile " +
@@ -627,9 +627,9 @@ export function registerSpritePipelineTools(server, z, _sessionKey) {
       preset: z.enum(spriteNames).optional().describe("stage pixel creates an animated sprite. Edit the returned pixels or colors."),
       pixels: z.array(z.array(z.string().regex(/^[.0-9a-fA-F]{1,128}$/)).min(1).max(128)).min(1).max(32).optional().describe("stage pixel: frames of equal-sized rows. Hex digits index colors, dot selects color 0."),
       colors: z.array(z.string().regex(/^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/)).min(1).max(16).optional().describe("stage pixel: #RRGGBB or #RRGGBBAA. Default color 0 is transparent."),
-      views: z.union([z.literal(8),z.literal(16),z.literal(32)]).optional().describe("scene3d camera count, default 32."),
+      views: z.union([z.literal(8),z.literal(16),z.literal(32)]).optional().describe("scene3d camera count, default 32. Atari 7800 uses 8 only."),
       stage: z.enum(["scene3d", "pixel", "quantize", "crop", "tiles", "tilemap", "validate"])
-        .describe("scene3d=GLB to NES/SNES/GBC/C64 game; pixel=make a PNG from preset or pixels using inline or outputPath; quantize=reduce colors to the platform limit; crop=slice tile cells from a grid PNG; tiles=PNG→raw native tiles; tilemap=PNG→tiles+screen/attr map; validate=check Genesis 4bpp tiles/palette."),
+        .describe("scene3d=GLB to NES/SNES/GBC/7800/C64 game; pixel=make a PNG from preset or pixels using inline or outputPath; quantize=reduce colors to the platform limit; crop=slice tile cells from a grid PNG; tiles=PNG→raw native tiles; tilemap=PNG→tiles+screen/attr map; validate=check Genesis 4bpp tiles/palette."),
       platform: z.string().optional().describe("Target platform id. Required for quantize/tiles/tilemap (validate is Genesis-only; crop is platform-agnostic)."),
       // shared PNG inputs (tiles/tilemap)
       pngBase64: z.string().optional().describe("stage:tiles/tilemap - base64 PNG. Prefer `pngPath`."),

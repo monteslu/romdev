@@ -6,7 +6,7 @@ the `romdev-mcp` bin is kept as an alias.)
 
 ## Unreleased
 
-- Added `encodeArt` stage `scene3d` for playable NES MMC5, SNES Super FX, Game Boy Color MBC5 and C64 EasyFlash scenes from static GLB meshes, including a built-in island, editable source, and 8, 16 or 32 camera views.
+- Added `encodeArt` stage `scene3d` for playable NES MMC5, SNES Super FX, Game Boy Color MBC5, Atari 7800 SuperGame and C64 EasyFlash scenes from static GLB meshes, including a built-in island, editable source, and 8, 16 or 32 camera views. Atari 7800 uses eight views.
 - Added binary includes to RGBDS assembly builds and automatic CRT detection for C64 cartridge delivery and previews.
 - Improved walking animation with intermediate positions. The three new scene targets prepare each camera angle offscreen.
 - Released FFmpeg listeners and timers after each pipe drain during video recording.

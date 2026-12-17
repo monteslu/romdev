@@ -9,6 +9,8 @@ architecture differs sharply from the NES / SMS / GB. If you've
 worked on those, **forget tilemaps + sprite-attribute tables**.
 The 7800 has neither.
 
+Use `encodeArt({stage:"scene3d",platform:"atari7800",intent:"homebrew",outputDir:"/absolute/new-island"})` for a playable 144 KiB SuperGame cartridge. Optionally supply a static GLB as `path`. The eight 160×208 views each use a switchable bank, with code, actors and the height map in the extra fixed bank. The joystick moves, the two fire buttons turn, and pressing both resets. Use the returned loadMedia and build arguments.
+
 ## CPU memory map (6502 6502C "Sally")
 
 ```

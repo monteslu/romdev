@@ -1,3 +1,4 @@
+import { maria } from "./maria.js";
 import { readFile } from "node:fs/promises";
 import { coast, gem, pilot } from "./art.js";
 
@@ -104,7 +105,7 @@ function tables({ frames, spots }, platform) {
       s = Math.round(Math.sin(a));
     dirs.push(c - 32 * s, -c + 32 * s, s + 32 * c, -s - 32 * c);
   }
-  const db = platform === "c64" ? ".byte" : "db";
+  const db = platform === "atari7800" || platform === "c64" ? ".byte" : "db";
   const row = (label, values) => label + ":\n " + db + " " + values.map((v) => v & 255).join(",");
   return [
     row("directions", dirs),
@@ -154,6 +155,7 @@ function easyFlash(count) {
 }
 
 export async function cartridge(platform, scene, ocean) {
+  if (platform === "atari7800") return maria(scene, ocean, tables(scene, platform));
   const { frames, walk } = scene,
     count = frames.length;
   const gb = platform === "gbc",

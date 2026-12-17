@@ -76,7 +76,7 @@ function route(walk, start, goal) {
   throw Error("unreachable light");
 }
 
-for (const platform of ["nes", "gbc", "snes", "c64"])
+for (const platform of ["nes", "gbc", "snes", "c64", "atari7800"])
   test(
     platform + " scene3d rebuilds, moves, rotates and collects all three lights",
     { timeout: 30000 },
@@ -93,7 +93,8 @@ for (const platform of ["nes", "gbc", "snes", "c64"])
         assert.equal(r.ok, true, r.error);
         return r.result;
       }
-      const nes = platform === "nes",
+      const atari = platform === "atari7800",
+        nes = platform === "nes",
         c64 = platform === "c64";
       const position = nes ? 2 : 0,
         angle = nes ? 4 : 2,
@@ -103,13 +104,14 @@ for (const platform of ["nes", "gbc", "snes", "c64"])
       const build = await call("build", scene.build);
       assert.equal(build.ok, true, build.log);
       assert.deepEqual(await readFile(build.outputPath), await readFile(scene.loadMedia.path));
-      assert.equal(scene.views, 32);
+      assert.equal(scene.views, atari ? 8 : 32);
       if (c64) assert.ok(build.outputPath.endsWith(".crt"));
       const preview = await call("build", { ...scene.build, output: "run", frames: c64 ? 200 : 60 });
       assert.equal(preview.ok, true, preview.log);
       const { walk, frames } = bake(island(), 32);
       assert.ok(frames.some((f) => f.clip.some((v, i) => v >= f.size[i] + 9)));
       function step(button, frames) {
+        if (atari && button === "start") return { frames, input: { ports: [{ a: true, b: true }] } };
         const chord = c64 ? { a: "right", b: "left", start: "down" }[button] : null;
         return {
           frames,
@@ -121,7 +123,7 @@ for (const platform of ["nes", "gbc", "snes", "c64"])
         const ram = await call("memory", {
           op: "read",
           region: "system_ram",
-          offset: nes ? 0 : 16,
+          offset: atari ? 80 : nes ? 0 : 16,
           length: 16,
         });
         return Buffer.from(ram.hex, "hex");
@@ -147,12 +149,37 @@ for (const platform of ["nes", "gbc", "snes", "c64"])
         if (!nes) turnFrames.add((await screenshot()).toString("base64"));
       }
       if (!nes) assert.equal(turnFrames.size, 2);
-      assert.ok([1, 31].includes(turn[angle]));
+      assert.ok([1, scene.views - 1].includes(turn[angle]));
       assert.equal(turn.readUInt16LE(position), scene.spots[0]);
       assert.ok(!initial.equals(await screenshot()));
       const reverse = await run(step("b", 3), step(null, 14));
       assert.equal(reverse[angle], 0);
       assert.ok(initial.equals(await screenshot()));
+      if (atari) {
+        const views = new Set();
+        for (let i = 1; i <= 8; i++) {
+          const rotated = await run(step("a", 2), step(null, 9));
+          assert.equal(rotated[angle], i % 8);
+          views.add((await screenshot()).toString("base64"));
+          const dl = await call("memory", {
+            op: "read",
+            region: "system_ram",
+            offset: 0x1800,
+            length: 26 * 64,
+          });
+          const bytes = Buffer.from(dl.hex, "hex");
+          for (let zone = 0; zone < 26; zone++) {
+            let objects = 0;
+            for (let p = zone * 64 + 1; bytes[p] & 0x5f; p += 4) {
+              assert.ok(++objects <= 9, "unterminated or overfull MARIA display list");
+              assert.equal(bytes[p] & 31, objects <= 5 ? 24 : 28);
+            }
+            assert.ok(objects >= 5);
+          }
+        }
+        assert.equal(views.size, 8);
+        assert.ok(initial.equals(await screenshot()));
+      }
       const walking = new Set();
       for (let i = 0; i < 6; i++) {
         await run(step("right", 1));

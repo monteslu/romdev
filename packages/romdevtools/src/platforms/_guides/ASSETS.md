@@ -29,16 +29,17 @@ await frame({op:"stepAndShot",frames:60,inline:true})
 await build({...scene.build,output:"run",frames:60,inline:true})
 ```
 
-Use a fresh output directory. Omit path for the built-in Tideglass island. Choose 8, 16 or 32 evenly spaced views. Move relative to the camera and find all three lights. On NES, GBC and SNES use the D-pad, A/B to turn, and Start to reset. On C64 use joystick port 2, hold fire with left or right to turn and fire with down to reset. In romdev the joystick is player 1 and fire is `b`.
+Use a fresh output directory. Omit path for the built-in Tideglass island. Choose 8, 16 or 32 evenly spaced views. For Atari 7800 omit views or set it to 8. Move relative to the camera and find all three lights. On NES, GBC and SNES use the D-pad, A/B to turn, and Start to reset. On 7800 use the joystick and two fire buttons to turn. Press both together to reset. On C64 use joystick port 2, hold fire with left or right to turn and fire with down to reset. In romdev the joystick is player 1 and fire is `b`.
 
 | Platform | Cartridge and files | How the view changes |
 |---|---|---|
 | `nes` | MMC5, scene.nes, main.s | Extended attributes and a common CHR pool. One blank frame per turn step. |
 | `gbc` | MBC5, scene.gbc, main.asm | Each ROM bank holds one view. DMA fills a hidden page across both VRAM banks, then switches the tile map and sprite positions together. |
 | `snes` | Super FX, scene.sfc, main.asm | A 4bpp background streams into the hidden half of VRAM. The GSU calculates the player's sprite tile index and origin. |
+| `atari7800` | SuperGame, scene.a78, main.s | Each of eight 16 KiB banks holds a 160A background and projection data. MARIA reads each zone directly from the selected bank. |
 | `c64` | EasyFlash, scene.crt, main.s | A 16 KiB window selects the bitmap, colors and tables. VIC-II alternates between two bitmap banks. |
 
-Pass the returned `build` object back to romdev after editing. Each project includes scene.json with the camera count, start and three goal cells, and controls. The GBC and C64 exports pack views in scene.bin. SNES uses view0.bin onward and walk.bin. The three double-buffered versions change angle every six display frames during continuous turns. All four interpolate movement over six frames. Tested in the bundled emulator cores only.
+Pass the returned `build` object back to romdev after editing. Each project includes scene.json with the camera count, start and three goal cells, and controls. The GBC and C64 exports pack views in scene.bin. SNES uses view0.bin onward and walk.bin. The three double-buffered versions change angle every six display frames during continuous turns. All five interpolate movement over six frames. Tested in the bundled emulator cores only.
 
 Export a static Y-up glTF 2.0 binary with an embedded buffer, triangle meshes and flat baseColorFactor materials. Keep under 16 MiB and 20,000 triangles. Textures, vertex colors, transparency and animation do not drive rendering. Simplify highly overlapping meshes. The renderer uses an orthographic orbit and four color families. NES and GBC pick one palette per tile. SNES uses a shared 16-color background palette and C64 limits each multicolor cell to three inks plus the backdrop. Use a connected ground plane with room to walk. Only the highest surface at each cell is sampled, so bridges and caves need custom logic.
 

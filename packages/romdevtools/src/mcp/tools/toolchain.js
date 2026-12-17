@@ -1399,7 +1399,11 @@ export async function readProjectDir(projPath, platform, opts = {}) {
   const recipe = projectBuildRecipe(platform, files.map((f) => f.name));
 
   // Banked scene cartridges ship a linker layout alongside the source.
-  const sceneConfig = platform === "c64" ? "scene-easyflash.cfg" : platform === "nes" ? "scene-mmc5.cfg" : null;
+  const sceneConfig = {
+    atari7800: "scene-supergame.cfg",
+    c64: "scene-easyflash.cfg",
+    nes: "scene-mmc5.cfg",
+  }[platform];
   if (sceneConfig && files.some(f => f.name === sceneConfig)) {
     recipe.skip.add(sceneConfig);
     recipe.linkerConfig = await readFile(path.join(projPath, sceneConfig), "utf8");

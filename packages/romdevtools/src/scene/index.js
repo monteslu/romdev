@@ -7,20 +7,29 @@ import { bake } from "./bake.js";
 import { nesAssets, runtime } from "./nes.js";
 import { cartridge } from "./cartridges.js";
 const targets = {
+  atari7800: [160, 208, "a78"],
   nes: [256, 240, "nes"],
   c64: [160, 200, "crt"],
   gbc: [160, 144, "gbc"],
   snes: [256, 224, "sfc"],
 };
 
-export async function compileScene({ platform, outputDir, path: input, views = 32 }) {
+export async function compileScene({
+  platform,
+  outputDir,
+  path: input,
+  views = platform === "atari7800" ? 8 : 32,
+}) {
   if (
     !Object.hasOwn(targets, platform) ||
     !outputDir ||
     !path.isAbsolute(outputDir) ||
     ![8, 16, 32].includes(views)
   )
-    throw Error("scene3d needs nes, c64, gbc or snes, a new absolute outputDir and 8, 16 or 32 views");
+    throw Error(
+      "scene3d needs atari7800, nes, c64, gbc or snes, a new absolute outputDir and 8, 16 or 32 views",
+    );
+  if (platform === "atari7800" && views !== 8) throw Error("Atari 7800 SuperGame supports 8 views");
   const mesh = input ? await loadGlb(input) : island();
   const [width, height, ext] = targets[platform];
   const scene = bake(mesh, views, width, height);
@@ -46,16 +55,26 @@ export async function compileScene({ platform, outputDir, path: input, views = 3
     triangles: mesh.length,
     spots: scene.spots,
     controls:
-      platform === "c64"
-        ? "Joystick moves, fire + left/right orbit, fire + down resets. Collect all three lights."
-        : "D-pad moves, A/B orbit, Start resets. Collect all three lights.",
+      platform === "atari7800"
+        ? "Joystick moves, A/B orbit, press both to reset. Collect all three lights."
+        : platform === "c64"
+          ? "Joystick moves, fire + left/right orbit, fire + down resets. Collect all three lights."
+          : "D-pad moves, A/B orbit, Start resets. Collect all three lights.",
   };
   await mkdir(path.dirname(outputDir), { recursive: true });
   await mkdir(outputDir);
   for (const [name, data] of Object.entries({
     ...files,
-    [platform === "nes" || platform === "c64" ? "main.s" : "main.asm"]: asm,
-    ...(cfg ? { [platform === "nes" ? "scene-mmc5.cfg" : "scene-easyflash.cfg"]: cfg } : {}),
+    [cfg ? "main.s" : "main.asm"]: asm,
+    ...(cfg
+      ? {
+          [platform === "atari7800"
+            ? "scene-supergame.cfg"
+            : platform === "nes"
+              ? "scene-mmc5.cfg"
+              : "scene-easyflash.cfg"]: cfg,
+        }
+      : {}),
     ["scene." + ext]: result.binary,
     "scene.json": JSON.stringify(info, null, 2),
   })) {
