@@ -25,6 +25,23 @@ import { hasDebugChannel, postDebugCommand, takeDebugReply } from "../debug-chan
 const OP = "frame({op:'video'})";
 const PRESETS = ["ultrafast", "superfast", "veryfast", "faster", "fast", "medium", "slow", "slower", "veryslow"];
 
+// A blocked pipe can drain hundreds of times before the child exits.
+// Always remove the losing listener and release the optional stall timer.
+function waitForDrain(stream, child, timeoutMs = 0) {
+  return new Promise((resolve) => {
+    if (child.exitCode !== null || child.signalCode !== null) return resolve();
+    const done = () => {
+      clearTimeout(timer);
+      stream.off("drain", done);
+      child.off("exit", done);
+      resolve();
+    };
+    const timer = timeoutMs ? setTimeout(done, timeoutMs).unref() : undefined;
+    stream.on("drain", done);
+    child.on("exit", done);
+  });
+}
+
 /** The ffmpeg binary to run, checked once per process. */
 let ffmpegChecked = null;
 export function findFfmpeg(env = process.env) {
@@ -375,7 +392,7 @@ export async function runVideo(host, args, extra = {}) {
     if (exited()) throw new Error(`${OP}: ffmpeg ended early (${ffExit}): ${ffErr.trim() || "no message"}`);
     if (!stream.write(buf)) {
       const t = performance.now();
-      await new Promise((res) => { const done = () => { stream.off("drain", done); ffp.off("exit", done); res(); }; stream.on("drain", done); ffp.on("exit", done); setTimeout(done, 120000).unref(); });
+      await waitForDrain(stream, ffp, 120000);
       if (!exited() && stream.writableNeedDrain) throw new Error(`${OP}: ffmpeg took no frame for 120 s (stuck): ${ffErr.trim() || "no message"}`);
       encodeWaitMs += performance.now() - t;
       if (exited()) throw new Error(`${OP}: ffmpeg ended early (${ffExit}): ${ffErr.trim() || "no message"}`);
@@ -454,7 +471,10 @@ export async function runVideo(host, args, extra = {}) {
   mux.stderr.on("data", (b) => { muxErr = (muxErr + b.toString()).slice(-4000); });
   mux.stdin.on("error", () => {});
   const muxed = new Promise((res) => mux.on("exit", (code, sig) => res(code ?? sig)));
-  for (const c of audioChunks) if (!mux.stdin.write(c)) await new Promise((res) => { mux.stdin.once("drain", res); mux.once("exit", res); });
+  for (const c of audioChunks) {
+    if (mux.stdin.destroyed || mux.exitCode !== null || mux.signalCode !== null) break;
+    if (!mux.stdin.write(c)) await waitForDrain(mux.stdin, mux);
+  }
   mux.stdin.end();
   const muxCode = await muxed;
   try { fs.rmSync(vpart, { force: true }); } catch { /* none */ }
