@@ -1,6 +1,6 @@
 # romdevtools
 
-romdevtools is the romdev tool server. It lets a coding agent (or you) build, run, debug, reverse-engineer and recompile retro console games: NES, SNES, Game Boy and Game Boy Color, GBA, Genesis, Master System, Game Gear, Atari 2600, 7800 and Lynx, C64, PC Engine, MSX, GameTank, sync32, and the 3D consoles N64, PlayStation and Dreamcast, plus DOS, PSP, PlayStation 2, Nintendo DS, Sega Saturn, PICO-8 and the wasmcart and jsgame runtimes. romdev provides the compilers, emulators and analysis tools through npm.
+romdevtools is the romdev tool server. It lets a coding agent (or you) build, run, debug, reverse-engineer and recompile retro console games: NES, SNES, Game Boy and Game Boy Color, GBA, Genesis, Master System, Game Gear, Atari 2600, 7800 and Lynx, C64, PC Engine, MSX, GameTank, sync32, and the 3D consoles N64, PlayStation and Dreamcast, plus DOS, PSP, PlayStation 2, Nintendo DS, Sega Saturn, Amiga 500, PICO-8 and the wasmcart and jsgame runtimes. romdev provides the compilers, emulators and analysis tools through npm.
 
 ```bash
 npx romdevtools
@@ -10,11 +10,13 @@ The server listens on `http://127.0.0.1:7331` (`PORT` and `HOST` override it). N
 
 ## On-demand systems
 
-All 25 game platforms offer `platformer`, `shmup`, `puzzle`, `sports` and `racing`. Combine a platform ID with a genre to fork a starter, such as `dos/racing`, `psp/shmup`, `ps2/puzzle`, `nds/sports` or `saturn/racing`.
+All 26 game platforms offer `platformer`, `shmup`, `puzzle`, `sports` and `racing`. Combine a platform ID with a genre to fork a starter, such as `dos/racing`, `psp/shmup`, `ps2/puzzle`, `nds/sports` or `saturn/racing`.
 
 romdev includes 19 platforms in the base installation. Dreamcast starters, guides and debugging tools are always visible. Its first build fetches SuperH GCC. Running a game or calling `platform({op:"resolve",platform:"dreamcast"})` caches both the compiler and Flycast for offline use.
 
-DOS (`dos`), PSP (`psp`), PlayStation 2 (`ps2`), Nintendo DS (`nds`) and Sega Saturn (`saturn`) are public on-demand plugins. They appear in discovery immediately. The first fork, build, guide read or media load downloads and verifies the pinned package. Use `platform({op:"resolve",platform:"dos"})` to prefetch for offline work. No separate compiler, emulator or debugger installation is needed.
+DOS (`dos`), PSP (`psp`), PlayStation 2 (`ps2`), Nintendo DS (`nds`), Sega Saturn (`saturn`) and Amiga 500 (`amiga`) are public on-demand plugins. They appear in discovery immediately. The first fork, build, guide read or media load downloads and verifies the pinned package. Use `platform({op:"resolve",platform:"dos"})` to prefetch for offline work. No separate compiler, emulator or debugger installation is needed.
+
+For Amiga 500, fork `amiga/default` or a genre starter and call `build(game.testGameplay)`. The 850-frame preview covers cold boot from a raw 880 KiB ADF. Steer with the D-pad and use b to fire. Read the [Amiga guide](https://github.com/monteslu/romdev/tree/main/plugins/amiga) for controls and the build workflow.
 
 Start with `platform({op:"list",platform:"dos",slim:true})`. For a new game, list examples for that system and fork the closest match. The fork result includes arguments for `build` to play and `exportRom` to write a file. Use romdev's `input` for controls and `frame` for screenshots and video. Keep one session from build through inspection.
 
@@ -201,7 +203,7 @@ This package contains no emulator or compiler WebAssembly. Those ship in the `ro
 
 ## Dependencies
 
-The optional `romdev-plugin-dos`, `romdev-platform-psp`, `romdev-plugin-ps2`, `romdev-plugin-nds` and `romdev-plugin-saturn` packages are pinned in the [official catalog](src/plugins/official.json). Each supplies its own notices and build sources.
+The optional `romdev-plugin-dos`, `romdev-platform-psp`, `romdev-plugin-ps2`, `romdev-plugin-nds`, `romdev-plugin-saturn` and `romdev-plugin-amiga` packages are pinned in the [official catalog](src/plugins/official.json). Each supplies its own notices and build sources.
 
 Exact-pinned, so one install is a matched set:
 

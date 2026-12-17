@@ -613,3 +613,6 @@ package for its source, build instructions and third-party notices.
   romdev-plugin-saturn Yabause (GPL-2.0), libretro/yabause revision
                        80f30ebb54f5799b5eab577cef4fffb94c9f5ece
                        Source, patches and licenses included in the plugin.
+  romdev-plugin-amiga  PUAE (GPL-2.0), libretro/libretro-uae revision
+                       cf9ae8b26fdb9a8c81f49cb4cc2345df9e758c53
+                       Source, patches and licenses included in the plugin.

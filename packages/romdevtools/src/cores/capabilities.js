@@ -420,11 +420,12 @@ export const CAPABILITIES = {
 for (const { platform, cpuState, disassembler } of plugins) {
   if (platform in CAPABILITIES) throw new Error(`Reserved plugin platform '${platform}'`);
   const sh2 = cpuState === "saturn-sh2";
-  const cpuFamily = sh2 ? "sh2" : cpuState === "dos-x86" ? "x86" : "unknown";
+  const amiga = cpuState === "amiga-m68k";
+  const cpuFamily = amiga ? "m68k" : sh2 ? "sh2" : cpuState === "dos-x86" ? "x86" : "unknown";
   CAPABILITIES[platform] = {
     tier: "plugin", cpuFamily, cpus: { main: cpuFamily, secondary: sh2 ? ["slave"] : [] },
     renderingKind: "framebuffer", introspection: "shallow",
-    audioChips: platform === "dos" ? ["PC speaker", "AdLib", "Sound Blaster"] : sh2 ? ["SCSP"] : [],
+    audioChips: platform === "dos" ? ["PC speaker", "AdLib", "Sound Blaster"] : sh2 ? ["SCSP"] : amiga ? ["Paula"] : [],
     memoryRegions: [...GENERIC_REGIONS],
     ops: Object.fromEntries(OP_KEYS.map(op => [op, ["build", "run", "screenshot"].includes(op) || (op === "disasm" && !!disassembler) || (op === "cpuState" && !!cpuState)])),
   };

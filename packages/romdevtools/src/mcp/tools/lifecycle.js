@@ -159,10 +159,10 @@ export function registerLifecycleTools(server, z, sessionKey) {
     await host.loadMedia({
       platform,
       ...(bytes ? { bytes, virtualName } : { path }),
-      // Only force a mediaKind when the caller picked one; otherwise let the host
+      // The host predates the Amiga plugin. For other platforms let it
       // derive it from the file extension (a C64 .d64 → "disk", .tap → "tape",
       // .prg → "program") so status reports the kind correctly.
-      ...(mediaKind ? { mediaKind } : {}),
+      ...(mediaKind ? { mediaKind } : platform === "amiga" ? { mediaKind:"disk" } : {}),
       systemDir: resolved.systemDir,
       coreOptions: resolved.coreOptions ? { ...resolved.coreOptions, ...coreOptions } : coreOptions,
     });
@@ -283,7 +283,7 @@ export function registerLifecycleTools(server, z, sessionKey) {
       path: z.string().optional().describe("Absolute path to the media file. Provide this OR `base64`."),
       base64: z.string().optional().describe("Base64-encoded media bytes. Provide this OR `path`."),
       dosFiles: z.record(z.string(),z.string()).optional().describe("DOS: guest 8.3 filenames mapped to absolute companion file paths (32 MiB total)."),
-      mediaKind: z.enum(MEDIA_KINDS).optional().describe("Default 'cartridge' for consoles, 'program' for C64."),
+      mediaKind: z.enum(MEDIA_KINDS).optional().describe("Default 'disk' for Amiga. C64 derives the type from the file extension."),
       virtualName: z.string().optional().describe("With `base64`: virtual filename shown to cores that fopen() the path (default '/rom')."),
       cheats: z.array(z.string()).max(64).optional().describe("Codes applied before the first frame (Game Genie / raw ADDR:VAL[:COMPARE] / native device codes). A raw ROM-address code is re-encoded to a read-intercept so it doesn't silently no-op. Returns a per-code `cheats:[{code, appliedAs, applied}]` report."),
       slot: z.enum(["a", "b"]).default("a").describe("'a' (default) = the session's primary host (what every other tool uses). 'b' = the secondary comparison host used by frame({op:'sideBySide'}); load the second ROM here. Slot B is independent scratch - it keeps no recovery breadcrumb and never drives the livestream."),

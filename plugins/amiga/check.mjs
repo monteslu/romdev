@@ -1,39 +1,22 @@
-// Acceptance through romdev's registered tools. No standalone emulator.
 import assert from "node:assert/strict";
-import {resolve,join} from "node:path";
-import {readFile,mkdir} from "node:fs/promises";
-import {buildToolRegistry,runTool} from "../../packages/romdevtools/src/http/tool-registry.js";
-import {clearHost} from "../../packages/romdevtools/src/mcp/state.js";
+import {join} from "node:path";
+import {readFile} from "node:fs/promises";
 import {adf,checksum,diskBytes} from "./build.mjs";
-const key="amiga-acceptance",tools=buildToolRegistry(key);
-const out=resolve(process.argv[2]);
-await mkdir(out,{recursive:true});
-async function call(name,args) {
-  const response=await runTool(tools.get(name),args,key);
-  assert.ok(response.ok && response.result?.ok!==false,response.result?.log || response.error);
-  return response.result;
-}
-async function status() {
-  const {hex}=await call("memory",{op:"read",region:"system_ram",offset:0x30000,length:16,inline:true});
-  const ram=Buffer.from(hex,"hex");
-  assert.equal(ram.readUInt16BE(0),0xf3aa);
-  const [tick,x,y,score,miss,joy,fire]=Array.from({length:7},(_,i)=>ram.readUInt16BE(2+2*i));
-  return {tick,x,y,score,miss,joy,fire};
-}
-const step=(frames,...keys)=>({frames,input:{ports:[Object.fromEntries(keys.map(k=>[k,true]))]}});
-const seq=steps=>call("input",{op:"sequence",steps});
-const shot=name=>call("frame",{op:"screenshot",path:join(out,name+".png")});
-const close=()=>clearHost(key);
-
+import {out,call,status,step,seq,shot,close} from "./acceptance.mjs";
 try {
   const fork=await call("examples",{op:"fork",example:"amiga/default",name:"StarFerry",path:join(out,"project")});
   const {outputPath}=await call("build",{...fork.exportRom,outputPath:join(out,"StarFerry.adf")});
-  await call("loadMedia",{platform:"amiga",path:outputPath});
+  const loaded=await call("loadMedia",{platform:"amiga",path:outputPath});
+  assert.equal(loaded.mediaKind,"disk");
   await call("frame",{op:"step",frames:800});
   const disk=await readFile(outputPath);
   assert.equal(disk.length,diskBytes);
   assert.equal(checksum(disk),0);
   assert.throws(()=>adf(Buffer.alloc(1013),Buffer.alloc(4)));
+  const cpu=await call("cpu",{op:"read"});
+  assert.ok(cpu.pc>=0x40000 && cpu.pc<0x6c000);
+  assert.ok(cpu.sp>=0x6c000 && cpu.sp<=0x70000);
+  assert.equal(cpu.flags.S,true);
   const start=await status();
   assert.equal(start.x,160);
   await shot("bay");
@@ -69,4 +52,15 @@ try {
   await seq([step(30,"right","b")]);
   assert.deepEqual(await status(),replay);
   console.log("Star Ferry passed",out);
+} finally {await close();}
+
+// A standalone assembly project should also survive cold boot. Omit frames
+// here to check the default through the registered build tool.
+try {
+  const result=await call("build",{output:"run",platform:"amiga",language:"asm",
+    source:".text\n.global main\nmain:\n move.l #0x12345678,0x30000\n move.w #0x0ac,0xdff180\n bra main\n",
+    outputPath:join(out,"Assembly.adf")});
+  assert.equal(result.framesRun,850);
+  const value=await call("memory",{op:"read",region:"system_ram",offset:0x30000,length:4,inline:true});
+  assert.equal(value.hex,"12345678");
 } finally {await close();}

@@ -28,7 +28,7 @@ const plugin = release.extend({
   extension: z.string().regex(/^\.[a-z0-9]+$/),
   language: stem, toolchain: stem, additionalLanguages: z.array(stem).optional(),
   disassembler: z.literal("ndisasm").optional(),
-  cpuState: z.enum(["dos-x86", "saturn-sh2"]).optional(),
+  cpuState: z.enum(["dos-x86", "saturn-sh2", "amiga-m68k"]).optional(),
   hwRender: z.boolean().optional(), noderawfs: z.boolean().optional(),
   proxied: z.boolean().optional(),
   systemDir: file.optional(),
@@ -81,6 +81,7 @@ function register(rows, official) {
     const row = plugin.parse(data);
     requirements(row);
     if (row.disassembler && row.platform !== "dos") throw Error("NDISASM requires DOS");
+    if (row.cpuState === "amiga-m68k" && row.platform !== "amiga") throw new Error("amiga-m68k requires Amiga");
     if (row.cpuState === "saturn-sh2" && row.platform !== "saturn") throw new Error("saturn-sh2 requires Saturn");
     if (row.cpuState === "dos-x86" && row.platform !== "dos") throw new Error("dos-x86 requires DOS");
     const languages = new Set([row.language, ...(row.additionalLanguages ?? [])]);

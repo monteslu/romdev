@@ -468,5 +468,81 @@
         ]
       }
     }
+  },
+  {
+    "platform": "amiga",
+    "displayName": "Amiga 500 (PUAE)",
+    "cpuState": "amiga-m68k",
+    "api": 1,
+    "coreName": "puae",
+    "pkg": "romdev-plugin-amiga",
+    "version": "0.1.0",
+    "integrity": "sha512-v4cOIKNC+haHyjO/rBYL0b3JDOWJHdwZlA2jnoWKQZCy2KDHFMDsRM38SUsjdlCskY09gPK2YE9VNyPq7ZTHAw==",
+    "extension": ".adf",
+    "language": "c",
+    "additionalLanguages": [
+      "asm"
+    ],
+    "toolchain": "amiga-m68k-gcc",
+    "coreOptions": {
+      "puae_model": "A500",
+      "puae_floppy_speed": "0"
+    },
+    "templates": {
+      "default": {
+        "main": "main.c",
+        "describe": "Star Ferry • steer left and right to catch ten stars over the bay."
+      },
+      "platformer": {
+        "main": "platformer.c",
+        "describe": "Cloud Courier • leap across six islands to reach the flag.",
+        "runtime": [
+          {
+            "src": "lib/arcade.h",
+            "dst": "arcade.h"
+          }
+        ]
+      },
+      "shmup": {
+        "main": "shmup.c",
+        "describe": "Umbra Patrol • intercept ten raiders above the moon.",
+        "runtime": [
+          {
+            "src": "lib/arcade.h",
+            "dst": "arcade.h"
+          }
+        ]
+      },
+      "puzzle": {
+        "main": "puzzle.c",
+        "describe": "Lantern Key • solve three cross-flipping lantern boards.",
+        "runtime": [
+          {
+            "src": "lib/arcade.h",
+            "dst": "arcade.h"
+          }
+        ]
+      },
+      "sports": {
+        "main": "sports.c",
+        "describe": "Breakwater • return the ball and score five goals.",
+        "runtime": [
+          {
+            "src": "lib/arcade.h",
+            "dst": "arcade.h"
+          }
+        ]
+      },
+      "racing": {
+        "main": "racing.c",
+        "describe": "Copper Pass • boost through ten gates before time runs out.",
+        "runtime": [
+          {
+            "src": "lib/arcade.h",
+            "dst": "arcade.h"
+          }
+        ]
+      }
+    }
   }
 ]

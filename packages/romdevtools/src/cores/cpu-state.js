@@ -5,6 +5,26 @@ const hex = n => "$" + n.toString(16).toUpperCase().padStart(8, "0");
 // Saturn's optional core exposes a snapshot independent of Yabause's
 // internal register layout. See plugins/saturn/core.sh for the ABI.
 export function getCPUState(host, platform, cpu = "main") {
+  if (platform === "amiga") {
+    const mod = host.mod;
+    if (cpu !== "main" || !mod?._romdev_amiga_regs_get) return null;
+    const ptr = mod._malloc(18 * 4);
+    if (!ptr) throw new Error("Unable to allocate Amiga register snapshot");
+    try {
+      mod._romdev_amiga_regs_get(ptr);
+      const words = mod.HEAPU32.subarray(ptr >>> 2, (ptr >>> 2) + 18);
+      const pc = words[16], sr = words[17], registers = { sr:hex(sr) };
+      for (let i=0; i<8; ++i) {
+        registers["d"+i] = hex(words[i]);
+        registers["a"+i] = hex(words[i+8]);
+      }
+      return { pc, pcHex:hex(pc), sp:words[15], registers,
+        flags:{ S:!!(sr&0x2000), I:(sr>>>8)&7, X:!!(sr&16), N:!!(sr&8),
+          Z:!!(sr&4), V:!!(sr&2), C:!!(sr&1), raw:hex(sr) } };
+    } finally {
+      mod._free(ptr);
+    }
+  }
   if (platform !== "saturn") return cpu === "slave" ? null : readHostCPU(host, platform, cpu);
   const mod = host.mod;
   if (!mod?._romdev_sh2_regs_get || (cpu !== "main" && cpu !== "slave")) return null;

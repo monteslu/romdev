@@ -1,13 +1,38 @@
-# Amiga 500 plugin preview
+# Amiga 500 for romdev
 
-Build a PAL Amiga disk from freestanding 68000 C or assembly and run it with PUAE. Star Ferry uses four bitplanes, a Copper list, a joystick and Paula sample playback. Move left and right to catch ten stars before missing three. Press fire to restart after a win or loss.
+Fork a starter to install the pinned PUAE plugin automatically. Use `platform({op:"resolve",platform:"amiga"})` to prefetch it for offline use. These boot disks run on the built-in AROS fallback. No separate firmware or host compiler is needed.
 
-Build the core with Emscripten 4.0.18 from a checkout of [libretro-uae](https://github.com/libretro/libretro-uae) containing the commit pinned in core.sh. The script also accepts the bundled source archive. From this directory run
+```js
+const game = await examples({op:"fork",example:"amiga/platformer",name:"Cloud",path:"/absolute/Cloud"})
+await build(game.testGameplay)
+await cpu({op:"read"})
+await build(game.exportRom)
+```
+
+The preview allows 850 PAL frames for floppy boot. Use RetroPad port 0, D-pad and B (joystick fire). Press fire again after a win or loss to restart.
+
+| Starter | Game | Controls and objective |
+| --- | --- | --- |
+| `amiga/default` | Star Ferry | Steer left or right to catch ten stars before missing three. |
+| `amiga/platformer` | Cloud Courier | Run left or right and tap fire to jump to the flag. |
+| `amiga/shmup` | Umbra Patrol | Steer left or right and hold fire to stop ten raiders. |
+| `amiga/puzzle` | Lantern Key | Move the cursor and tap fire to flip a cross. Light the whole board in six moves, three times. |
+| `amiga/sports` | Breakwater | Move up or down and hold fire on contact to smash. Score five goals before conceding three. |
+| `amiga/racing` | Copper Pass | Steer left or right. Hold fire to boost. Pass ten gates before timeout or three misses. |
+
+Each project exports a bootable 880 KiB ADF. See the memory map in MENTAL_MODEL.md in the installed package or request `platform({op:"doc",platform:"amiga",name:"mental_model"})`. The builder accepts freestanding C and GNU 68000 assembly. The target is a raw floppy boot program with direct hardware access. Workbench applications and filesystem creation are outside this builder.
+
+## Rebuilding the plugin
+
+From the romdev checkout, use Emscripten 4.0.18 and a checkout of [libretro-uae](https://github.com/libretro/libretro-uae) containing the pinned commit. The core script also accepts the source archive included with the package. From this directory run
 
 ```sh
 ./core.sh /path/to/libretro-uae /tmp/amiga-core
 node pack.mjs /tmp/amiga-core /tmp/amiga-release
-ROMDEV_PLUGIN_CATALOG=/tmp/amiga-release/catalog.json ROMDEV_PLUGIN_DIR=/tmp/amiga-plugins ROMDEV_PLUGIN_OFFLINE=1 node check.mjs "$(mktemp -d)"
+export ROMDEV_PLUGIN_CATALOG=/tmp/amiga-release/catalog.json
+export ROMDEV_PLUGIN_DIR="$(mktemp -d)" ROMDEV_PLUGIN_OFFLINE=1
+node check.mjs "$(mktemp -d)"
+node starters.mjs "$(mktemp -d)"
 ```
 
-The offline test uses the workspace compiler and the plugin archive. PUAE runs synchronously in WebAssembly with its built-in AROS fallback. No external firmware needed for this starter. The shipped source archive plus puae.patch reproduce the modified core, with disabled recording and sound board stub signatures corrected for WebAssembly and host sleep disabled for frame stepping. The patch also resets joystick input on state restore.
+PUAE runs synchronously in WebAssembly. The bundled patch corrects stub signatures, disables host sleep for frame stepping, resets joystick input on restore and exports a 68000 register snapshot. The offline checks use romdev's registered tools.

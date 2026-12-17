@@ -1,6 +1,6 @@
 # Examples
 
-The library includes five playable genres for each of 25 platforms, plus focused hardware demos. Choose a game with similar controls or mechanics and fork it into an empty directory. Run it once before changing the code.
+The library includes five playable genres for each of 26 platforms, plus focused hardware demos. Choose a game with similar controls or mechanics and fork it into an empty directory. Run it once before changing the code.
 
 ```js
 examples({op:"list", platform:"pico8"})
@@ -77,8 +77,10 @@ Each example fits the convention:
 
 ## On-demand starters
 
-romdev includes 19 platforms in the base installation. Dreamcast includes local starters and fetches Flycast and SuperH GCC on demand. DOS (`dos`), PSP (`psp`), PlayStation 2 (`ps2`), Nintendo DS (`nds`) and Sega Saturn (`saturn`) are public on-demand plugins. They appear in discovery immediately. The first fork, build, guide read or media load downloads and verifies the pinned package. Use `platform({op:"resolve",platform:"dos"})` to prefetch for offline work. No separate compiler, emulator or debugger installation is needed.
+romdev includes 19 platforms in the base installation. Dreamcast includes local starters and fetches Flycast and SuperH GCC on demand. DOS (`dos`), PSP (`psp`), PlayStation 2 (`ps2`), Nintendo DS (`nds`), Sega Saturn (`saturn`) and Amiga 500 (`amiga`) are public on-demand plugins. They appear in discovery immediately. The first fork, build, guide read or media load downloads and verifies the pinned package. Use `platform({op:"resolve",platform:"dos"})` to prefetch for offline work. No separate compiler, emulator or debugger installation is needed.
 
-All 25 game platforms offer `platformer`, `shmup`, `puzzle`, `sports` and `racing`. Combine a platform ID with a genre to fork a starter, such as `dos/racing`, `psp/shmup`, `ps2/puzzle`, `nds/sports` or `saturn/racing`.
+All 26 game platforms offer `platformer`, `shmup`, `puzzle`, `sports` and `racing`. Combine a platform ID with a genre to fork a starter, such as `dos/racing`, `psp/shmup`, `ps2/puzzle`, `nds/sports` or `saturn/racing`.
+
+Try `amiga/default` for Star Ferry. Run `build(game.testGameplay)` to allow 850 frames for PAL floppy boot and test the joystick.
 
 Use `dos/platformer` or `dos/comet` for C and `dos/default` or `dos/plasma` for NASM. Try `psp/racing` or `psp/default`, `ps2/prism` or `ps2/default`, and `nds/default`. For NES, GBC, Genesis and DOS platformers, edit `game.h` before changing the engine.

@@ -23,6 +23,18 @@ try {
   await copy(join(here,"build.mjs"),"build.mjs");
   const templates={default:{main:"main.c",describe:"Star Ferry • steer left and right to catch ten stars over the bay."}};
   await copy(join(here,"main.c"),"examples/amiga/main.c");
+  await copy(join(here,"arcade.h"),"src/platforms/amiga/lib/arcade.h");
+  for (const [genre,describe] of Object.entries({
+    platformer:"Cloud Courier • leap across six islands to reach the flag.",
+    shmup:"Umbra Patrol • intercept ten raiders above the moon.",
+    puzzle:"Lantern Key • solve three cross-flipping lantern boards.",
+    sports:"Breakwater • return the ball and score five goals.",
+    racing:"Copper Pass • boost through ten gates before time runs out.",
+  })) {
+    const main=genre+".c";
+    templates[genre]={main,describe,runtime:[{src:"lib/arcade.h",dst:"arcade.h"}]};
+    await copy(join(here,main),"examples/amiga/"+main);
+  }
   for (const file of ["MENTAL_MODEL.md","TROUBLESHOOTING.md"]) await copy(join(here,file),"src/platforms/amiga/"+file);
   for (const file of ["PUAE-COPYING","EMSCRIPTEN-LICENSE","puae-source.tar.gz"]) await copy(join(coreDir,file),file);
   for (const file of ["core.sh","puae.patch","README.md"]) await copy(join(here,file),file);
@@ -31,7 +43,7 @@ try {
     repository:{type:"git",url:"git+https://github.com/monteslu/romdev.git",directory:"plugins/amiga"},
     license:"GPL-2.0-only",publishConfig:{access:"public"},romdev:{api:1,platform}}));
   const [{integrity,filename}]=JSON.parse(execFileSync("npm",["pack","--ignore-scripts","--json","--pack-destination",out],{cwd:stage}));
-  const row={platform,displayName:"Amiga 500 (PUAE)",api:1,coreName,pkg,version,integrity,
+  const row={platform,displayName:"Amiga 500 (PUAE)",cpuState:"amiga-m68k",api:1,coreName,pkg,version,integrity,
     archive:join(out,filename),extension:".adf",language:"c",additionalLanguages:["asm"],toolchain:"amiga-m68k-gcc",
     coreOptions:{puae_model:"A500",puae_floppy_speed:"0"},
     templates};

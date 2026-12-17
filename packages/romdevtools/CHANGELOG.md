@@ -4,6 +4,14 @@ All notable changes to `romdevtools`. Dates are release dates.
 (Published as `romdev-mcp` through 0.11.0; renamed to `romdevtools` in 0.13.0 -
 the `romdev-mcp` bin is kept as an alias.)
 
+## 0.170.0 - 2026-12-17
+
+### Amiga 500
+
+- Fork `amiga/default` for Star Ferry or choose a platformer, shooter, sports, puzzle or racing starter. The first fork fetches the pinned PUAE plugin.
+- Build freestanding C and 68000 assembly into a bootable 880 KiB ADF. The default preview allows 850 PAL frames for cold boot using the built-in AROS fallback.
+- Inspect the CPU registers, chip RAM and joystick layout, then test input and record Paula audio using the existing tools. PUAE can advance emulation during state restoration. Compare replays from identical restored checkpoints.
+
 ## 0.169.0 - 2026-12-17
 
 ### Game Genie discovery by replay

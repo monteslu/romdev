@@ -37,6 +37,18 @@ export function catchPlay(platform) {
 
 export function starterTest(platform,template,path) {
   const run={output:"run",platform,path};
+  if (platform==="amiga") {
+    const key=(frames,...keys)=>step(platform,frames,...keys);
+    const steps={
+      platformer:[key(18,"right","b"),{frames:20}],
+      shmup:[key(60,"b")],
+      puzzle:[key(6,"b"),{frames:130}],
+      racing:[key(48,"b")],
+      sports:[key(30,"down")],
+    }[template] ?? [key(24,"left")];
+    return {...run,frames:850,play:{steps,review:{inline:false,
+      checks:[{name:"Amiga joystick response",from:0,to:steps.length,expect:"changed"}]}}};
+  }
   if (template==="platformer" && ["nes","gbc","genesis","dos"].includes(platform))
     return {...run,verify:"platformer"};
   if (template==="catch_game" && Object.hasOwn(courts,platform))

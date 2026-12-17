@@ -16,7 +16,15 @@ for (const id of ["ps1", "dreamcast", "saturn"]) {
   FACE_BUTTON_MAP[id] ??= { north: "x", east: "a", south: "b", west: "y" };
 }
 
+FACE_BUTTON_MAP.amiga ??= { south: "b" };
 const HARDWARE_LAYOUTS = {
+  amiga: {
+    register: "JOY1DAT ($DFF00C), CIA-A PRA ($BFE001)",
+    protocol: "Joystick in Amiga port 2",
+    readSequence: "Right is bit 1, left bit 9. XOR bits 1 and 0 for down, 9 and 8 for up.",
+    note: "Fire is active low on CIA-A bit 7. Use b on RetroPad port 0.",
+    faceButtons: FACE_BUTTON_MAP.amiga,
+  },
   saturn: {
     register: "SMPC PDR1 ($20100075), buttons() in arcade.h",
     protocol: "Saturn digital pad, direct mode",
@@ -280,6 +288,7 @@ const HARDWARE_BITS = {
 // on a platform is a silent no-op. This map lets the agent ask "what's real
 // here" instead of probing.
 const PHYSICAL_BUTTONS = {
+  amiga: ["up", "down", "left", "right", "south"],
   n64: ["up", "down", "left", "right", "south", "west", "l", "r", "l2", "start"],
   ps1: ["up", "down", "left", "right", "north", "east", "south", "west", "l", "r", "l2", "r2", "start", "select"],
   saturn: ["up", "down", "left", "right", "south", "east", "r", "start"],

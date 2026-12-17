@@ -565,7 +565,7 @@ export function registerToolchainTools(server, z, sessionKey) {
       return jsonContent(payload);
   }
 
-  async function runSourceImpl({ n64Export, verify, outputPath, saveRom, platform, language, source, sourcePath, sources, sourcesPaths, includes, binaryIncludes, binaryIncludePaths, includePaths, includeDirs, exclude, runtime, maxmod, rebuildSdk, crt0, crt0Path, codeLoc, dataLoc, linkerConfig, linkerConfigPath, inesHeader, options, defines, entry, path: projPath, frames = 60, holdInputs, screenshotPath, play, projectName, asmIncludes, asmIncludePaths }) {
+  async function runSourceImpl({ n64Export, verify, outputPath, saveRom, platform, language, source, sourcePath, sources, sourcesPaths, includes, binaryIncludes, binaryIncludePaths, includePaths, includeDirs, exclude, runtime, maxmod, rebuildSdk, crt0, crt0Path, codeLoc, dataLoc, linkerConfig, linkerConfigPath, inesHeader, options, defines, entry, path: projPath, frames = platform === "amiga" ? 850 : 60, holdInputs, screenshotPath, play, projectName, asmIncludes, asmIncludePaths }) {
       const { buildForPlatform } = await import("../../toolchains/index.js");
       // Merge `defines` ({_VER:1}) into `options` (--define) just like the project/rom paths,
       // so a project-dir RUN honors them too.
@@ -759,6 +759,7 @@ export function registerToolchainTools(server, z, sessionKey) {
         // NODERAWFS cores open a real path, so the host must spill the bytes.
         await host.loadCore(resolved.jsPath, resolved.wasmPath, { hwRender:resolved.hwRender, noderawfs:resolved.noderawfs, proxied:resolved.proxied });
         await host.loadMedia({ platform, bytes:verify ? Buffer.from(build.binary) : build.binary, virtualName,
+          ...(platform === "amiga" ? {mediaKind:"disk"} : {}),
           systemDir:resolved.systemDir, coreOptions:resolved.coreOptions });
         if (ports?.length) host.setInput({ports});
         host.stepFrames(count);
@@ -925,7 +926,7 @@ export function registerToolchainTools(server, z, sessionKey) {
       resolveSymbols: z.array(z.string()).optional().describe("output:'romWithDebug' - resolve just these symbol NAMES (e.g. ['grid','score']) off the freshly-produced .dbg/.map and fold {resolvedSymbols:{grid:{address,hex,region?,ramOffset?}}} into the result. The CHEAP path to a WRAM variable's address: you get the addresses you asked for WITHOUT the 30-60KB map entering your context. Genesis work-RAM symbols come back with `ramOffset` for memory({region:'system_ram', offset}). Names that don't resolve are listed in `unresolvedSymbols`."),
       verify: z.enum(["platformer","catch"]).optional().describe("run: catch tests scoring, lives and restart in Moon Harvest via review.passed. platformer tests five pickups, return, victory, defeat and restarts on the NES, GBC, Genesis or DOS platformer starter. Check gameplay.passed. Changed layouts can require custom play steps."),
       // run-only
-      frames: z.number().int().min(1).max(100000).default(60).describe("output:'run' - frames to run before the screenshot (default 60)."),
+      frames: z.number().int().min(1).max(100000).optional().describe("output:'run' - frames before the screenshot (850 for Amiga floppy boot, otherwise 60)."),
       holdInputs: z.array(holdInputShape).max(2).optional().describe("output:'run' - per-port input state to hold during the run (index 0 = port 0)."),
       play: z.object({
         steps: z.array(z.object({

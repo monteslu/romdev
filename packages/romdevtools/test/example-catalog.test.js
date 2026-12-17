@@ -11,7 +11,7 @@ import { getInputLayoutCore } from "../src/mcp/tools/input-layout.js";
 import { starterArchives } from "./helpers/starter-archives.js";
 
 const platforms = [
-  "dos", "psp", "ps2", "nds", "saturn",
+  "dos", "psp", "ps2", "nds", "saturn", "amiga",
   "atari2600", "atari7800", "c64", "dreamcast", "gametank", "gb", "gba",
   "gbc", "genesis", "gg", "lynx", "msx", "n64", "nes", "pce", "pico8",
   "ps1", "sms", "snes", "sync32",
@@ -72,4 +72,10 @@ test("3D example input layouts agree with RetroPad and the active-high pad helpe
     assert.equal(portInputToMask({south:true}, platform), 1 << layout.libretroJoypadIds.b);
     assert.equal(portInputToMask({west:true}, platform), 1 << layout.libretroJoypadIds.y);
   }
+});
+
+test("Amiga fire uses RetroPad B and the joystick port 2 guide", () => {
+  const layout = getInputLayoutCore({platform:"amiga"});
+  assert.match(layout.register,/JOY1DAT/);
+  assert.equal(portInputToMask({south:true},"amiga"),1 << layout.libretroJoypadIds.b);
 });

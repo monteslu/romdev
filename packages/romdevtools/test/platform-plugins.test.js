@@ -81,10 +81,11 @@ test("approved platform packages install lazily and work on the original tool su
   try {
     assert.match(await liveSkillDoc(), /tiny8=Tiny Eight/);
     assert.match(await liveSkillDoc(), /saturn=Sega Saturn/);
+    assert.match(await liveSkillDoc(), /amiga=Amiga 500/);
     const status = () => call("platform", {op:"list", platform, slim:true});
     assert.equal((await status()).plugin.installed, false);
     const all = await call("platform",{ op:"list", slim:true });
-    for (const id of ["dos","psp","ps2","nds","saturn"]) {
+    for (const id of ["dos","psp","ps2","nds","saturn","amiga"]) {
       const entry=all.platforms.find(p=>p.platform===id);
       assert.equal(entry.plugin.source,"official",id);
       assert.equal(entry.plugin.status,"offline",id);

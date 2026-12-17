@@ -49,6 +49,23 @@ index f2cfcd4..642a201 100644
 +bool inprec_realtime (void) { return false; }
 @@ -1778,0 +1779 @@ void ldp_render(const char *txt, int len, uae_u8 *buf, struct vidbuffer *vd, int
 +void retro_sleep(unsigned msec) { (void)msec; }
+diff --git a/sources/src/newcpu.c b/sources/src/newcpu.c
+index 0a194a8..5aa6668 100644
+--- a/sources/src/newcpu.c
++++ b/sources/src/newcpu.c
+@@ -10377,0 +10378,12 @@ void dfc_nommu_put_long(uaecptr addr, uae_u32 v)
++
++// Stable snapshot independent of the layout of UAE's internal regstruct.
++void romdev_amiga_regs_get(uae_u32 *out)
++{
++    for (int i = 0; i < 8; ++i) {
++        out[i] = m68k_dreg(regs, i);
++        out[i+8] = m68k_areg(regs, i);
++    }
++    out[16] = m68k_getpc();
++    MakeSR();
++    out[17] = regs.sr;
++}
 diff --git a/sources/src/sndboard.c b/sources/src/sndboard.c
 index a51f5c2..9d69f62 100644
 --- a/sources/src/sndboard.c
