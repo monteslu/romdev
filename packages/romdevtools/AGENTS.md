@@ -18,7 +18,7 @@ For existing projects, locate the source first. Keep edits focused and use `buil
 
 For a playable NES, SNES, Game Boy Color, Atari 7800 or C64 scene, use `encodeArt({stage:"scene3d",platform:"nes",intent:"homebrew",outputDir:"/absolute/new-island"})`. Choose `nes`, `snes`, `gbc`, `atari7800` or `c64`. Add `path` for a static GLB or omit it for Tideglass. Call `loadMedia` with the returned arguments and follow `controls`. See the [asset guide](src/platforms/_guides/ASSETS.md) for limits and project files.
 
-For a playable rotating landscape with a fox, seven crystals, jumping, water and occlusion, use `encodeArt({stage:"scene3d",sceneMode:"ridge",platform:"genesis",intent:"homebrew",outputDir:"/absolute/new-ridge"})`. Supports `nes`, `snes`, `genesis`, `atari2600`, `atari7800`, `gbc`, `pce` and `c64`. Omit `path` and `views`. The project includes the editable terrain generator in `.ridge`. Use the returned `loadMedia`, `controls` and `build` arguments.
+For [Ridge](https://github.com/monteslu/retro-3d-ridge), a playable rotating landscape with a fox, seven crystals, jumping, water and occlusion, use `encodeArt({stage:"scene3d",sceneMode:"ridge",platform:"genesis",intent:"homebrew",outputDir:"/absolute/new-ridge"})`. Supports `nes`, `snes`, `genesis`, `atari2600`, `atari7800`, `gbc`, `pce` and `c64`. Omit `path` and `views`. The project includes the editable terrain generator in `.ridge`. Use the returned `loadMedia`, `controls` and `build` arguments.
 
 For a rotating model, set `sceneMode:"turntable"` in the same call. Omit `path` and `views` for the Utah teapot on NES, SNES, Game Boy Color, Atari 7800, C64, Genesis or PC Engine. NES also accepts a static GLB.
 

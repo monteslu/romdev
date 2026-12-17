@@ -10,6 +10,18 @@ build({output:"run", platform:"pico8", path:"/tmp/coast", frames:60})
 
 Use `examples({op:"show", example:"nes/shmup"})` to inspect another example while keeping your project open. The directory build includes the runtime, sound driver and data files selected by the fork. A single source file may depend on companion files.
 
+## Generate a rotating landscape
+
+[Ridge](https://github.com/monteslu/retro-3d-ridge) is generated with `encodeArt`. To try it, choose a new absolute output directory and call
+
+```js
+const game = await encodeArt({stage:"scene3d",sceneMode:"ridge",intent:"homebrew",
+  platform:"snes",outputDir:"/tmp/ridge-snes"})
+await loadMedia(game.loadMedia)
+```
+
+Use `game.controls` to explore. Edit the native source and pass `game.build` to `build`. The [asset guide](../src/platforms/_guides/ASSETS.md) covers changing the terrain and targeting other systems.
+
 ## Test a starter
 
 Use `examples({op:"list",platform:"nes",query:"catch fruit and avoid hazards"})` to search by mechanics. The catalog has 204 examples across 25 systems. NES, GBC, Genesis, SNES and DOS share a catch game called Moon Harvest. The fork copies the rules into `game.h`, native sprites into `art.h` and hardware setup into `main.c`. Start or A begins a round, and left and right move the basket. On DOS use Space to start.

@@ -6,7 +6,7 @@ romdev is a tool server that lets a coding agent (or you) build, run, debug, rev
 npx romdevtools
 ```
 
-That starts the server on `http://127.0.0.1:7331`. It works the same on Linux, Windows and macOS (Node 24 or newer). Builds produce standard files such as `.nes`, `.gb`, `.bin`, `.sfc` and `.gba`. Hardware compatibility depends on the target and renderer. See the [0.167.0 release notes](packages/romdevtools/CHANGELOG.md#01670---2026-12-17) for new gameplay tests, delivery checks and N64 console exports.
+That starts the server on `http://127.0.0.1:7331`. It works the same on Linux, Windows and macOS (Node 24 or newer). Builds produce standard files such as `.nes`, `.gb`, `.bin`, `.sfc` and `.gba`. Hardware compatibility depends on the target and renderer. See the [0.168.0 release notes](packages/romdevtools/CHANGELOG.md#01680---2026-12-17) for playable 3D scenes, editable terrain and cartridge examples.
 
 Or just tell your coding agent you want to use https://romdev.org. The site has the setup steps for agents at [romdev.org/llms.txt](https://romdev.org/llms.txt).
 

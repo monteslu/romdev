@@ -4,11 +4,19 @@ All notable changes to `romdevtools`. Dates are release dates.
 (Published as `romdev-mcp` through 0.11.0; renamed to `romdevtools` in 0.13.0 -
 the `romdev-mcp` bin is kept as an alias.)
 
-## Unreleased
+## 0.168.0 - 2026-12-17
+
+### One valley, eight cartridges
+
+- Generate [Ridge](https://github.com/monteslu/retro-3d-ridge) with `encodeArt({stage:"scene3d",sceneMode:"ridge",platform:"nes",intent:"homebrew",outputDir:"/absolute/new-ridge"})`. Explore the same valley on NES, SNES, Genesis, Game Boy Color, Atari 2600, Atari 7800, PC Engine and Commodore 64.
+- Each project includes editable native source, a terrain generator and a playable cartridge. Controller replays collect all seven crystals on every target. Testing used romdev emulators. Physical hardware remains unverified.
+- Select `sceneMode:"turntable"` for an interactive Utah teapot on those systems except Atari 2600. NES can also spin a custom static GLB. See the [asset guide](src/platforms/_guides/ASSETS.md) for limits and controls.
+
+### Scene exports and recording
 
 - Added `encodeArt` stage `scene3d` for playable NES MMC5, SNES Super FX, Game Boy Color MBC5, Atari 7800 SuperGame and C64 EasyFlash scenes from static GLB meshes, including a built-in island, editable source, and 8, 16 or 32 camera views. Atari 7800 uses eight views.
 - Added binary includes to RGBDS assembly builds and automatic CRT detection for C64 cartridge delivery and previews.
-- Improved walking animation with intermediate positions. The three new scene targets prepare each camera angle offscreen.
+- Improved walking animation with intermediate positions. SNES, Game Boy Color and C64 prepare camera updates offscreen.
 - Released FFmpeg listeners and timers after each pipe drain during video recording.
 - Added [cartridge hardware results](docs/cartridge-hardware.md) and repeatable mapper and coprocessor probes.
 

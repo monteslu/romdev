@@ -31,7 +31,7 @@ function normalize(mesh) {
   });
 }
 
-function raster(mesh, project, width, height, budget) {
+export function raster(mesh, project, width, height, budget) {
   const depth = new Float32Array(width * height).fill(-Infinity);
   const pixels = new Uint8Array(width * height);
   for (const [a, b, c, color] of mesh) {
