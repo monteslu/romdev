@@ -386,7 +386,7 @@ export function registerTools(server, z, sessionKey, options = {}) {
       platform: z.string().optional().describe("Optional system ID for search and help examples"),
       tool: z.string().optional().describe("Tool name for help"),
       fields: z.array(z.string()).max(8).optional().describe("Only explain these parameters"),
-      detail: z.boolean().optional().describe("Full tool manual and schema"),
+      detail: z.boolean().optional().describe("Full tool manual and schema, or full server diagnostics for status"),
     },
     safeTool(async ({ op = "categories", query, platform, tool, fields, detail }) => {
       // Prefer a named system, then the current session. Never let another
@@ -402,6 +402,7 @@ export function registerTools(server, z, sessionKey, options = {}) {
       }
       if (op === "help") return jsonContent(toolHelp(server,z,tool,fields,detail,platform ?? active));
       if (op === "status") {
+        const brief = options.small && !detail;
         const cats = disclosure.listCategories();
         // The host-scoped half comes from wherever the session's host runs.
         const part = (sessionStatusSource ? await sessionStatusSource(sessionKey) : null) ?? sessionStatusPart(sessionKey);
@@ -432,7 +433,8 @@ export function registerTools(server, z, sessionKey, options = {}) {
           // reaped after hostIdleMs of disuse. (This server was OOM-killed
           // twice on 2026-08-19 with no such visibility.)
           serverHealth: {
-            requestTelemetry: requestStats.snapshot(),
+            // Avoid copying every other client's telemetry into a small context.
+            ...(!brief ? {requestTelemetry:requestStats.snapshot()} : {}),
             // The whole server: this process plus every host runner process.
             rssMb: Math.round(process.memoryUsage().rss / 1048576 + pids.reduce((a, p) => a + rssMbOfPid(p), 0)),
             ...(health ? { frontRssMb: Math.round(process.memoryUsage().rss / 1048576) } : {}),
@@ -476,7 +478,7 @@ export function registerTools(server, z, sessionKey, options = {}) {
           // was 58 MB/day of per-frame telemetry) but a cart being debugged
           // still needs it, so the last lines live in a ring buffer and
           // surface here. ROMDEV_LOG_CART=1 restores the full echo.
-          ...(part.cartLog?.length ? { recentCartLog: part.cartLog } : {}),
+          ...(part.cartLog?.length ? { recentCartLog: brief ? part.cartLog.slice(-3) : part.cartLog } : {}),
           // A session re-grounding after a restart needs to know a recovery point
           // exists BEFORE it decides to re-drive from scratch.
           ...(autoSnap ? { autoSnapshot: autoSnap } : {}),
@@ -488,6 +490,9 @@ export function registerTools(server, z, sessionKey, options = {}) {
             ? { serverRecentlyStarted: `This server process is only ${uptimeSeconds}s old. If your session is older than that, it RESTARTED under you and every host/ROM/state is gone - re-run loadMedia${autoSnap?.lastSnapshotPath ? `, then state({op:'recoverSnapshot'}) to get back to the auto-snapshot taken ${autoSnap.lastSnapshotAgeSeconds}s ago` : "; a fresh boot is the recovery point (state({op:'autoSnapshot', enabled:true}) would bound this to the last minute next time)"}. Compare serverPid across calls to detect this without guessing.` }
             : {}),
           ...base,
+          ...(brief ? {nextStep:base.loaded ?
+            "Use frame for screenshots, input for play and cpu or memory to debug. For full diagnostics use status with detail:true." :
+            "Use the built-in tools directly. New game? Call examples with op=list, platform and query, then fork. Existing source? Call build with output=run, path and outputPath. For a binary use loadMedia. Use detail:true for diagnostics."} : {}),
           // Which debug ops the loaded core + installed toolchain implement, so
           // an agent picks a working trace strategy up front instead of probing
           // by failure (~4 dead calls/session).
@@ -512,6 +517,7 @@ export function registerTools(server, z, sessionKey, options = {}) {
       return jsonContent({
         romdevVersion: PKG_VERSION,
         categories,
+        ...(options.small ? {start:"Call the tools directly. Skip shell setup. New game? Use examples with op=list, platform and query. Edit the returned fork and call build with output=run, path and outputPath. Compiler, emulator, debugger and screenshots are built in."} : {}),
         note: "Every tool registers at session init - this catalog is just a map grouped by purpose, NOT a gate. Call any tool by name directly.",
         humanInTheLoopHint: "Iterate INTERNALLY on screenshots first (build({output:'run'}) returns one inline; frame({op:'screenshot'/'stepAndShot'}) re-shoots the live host) - don't open a window to debug. Once the game actually boots and shows the feature you're working on, call playtest({}) so your human can watch and play it live. Opening a window on a black screen or a crash just wastes the human's attention - show them something that works.",
       });

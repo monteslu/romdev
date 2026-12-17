@@ -1,3 +1,4 @@
+import { starterGuide } from "../starter-guide.js";
 import { recordStarter, deliveryPath } from "./delivery.js";
 import { docWindow } from "./doc-window.js";
 import { plugins, pluginFor } from "../../plugins/catalog.js";
@@ -3464,6 +3465,7 @@ export function registerProjectTools(server, z, _sessionKey, {small = false} = {
     "real games; snippets remain for one-off references.",
     {
       op: z.enum(["list", "fork", "show", "snippets", "copySnippets"]).describe("list the library; fork an example into your game; show donor source/technique without forking; legacy snippets."),
+      query: z.string().trim().min(1).max(512).optional().describe("For list, describe the desired gameplay with platform to rank starters."),
       platform: z.string().optional().describe("op=list: filter to one platform. op=fork/show/snippets/copySnippets: platform id (or encode it in `example`)."),
       example: z.string().optional().describe("op=fork/show: example id as \"<platform>/<name>\" (e.g. \"nes/shmup\", \"gb/puzzle\") from op:'list', or a short name with platform."),
       template: z.string().optional().describe("op=fork/show: example name when passing `platform` separately (alias of the id's second half)."),
@@ -3498,20 +3500,27 @@ export function registerProjectTools(server, z, _sessionKey, {small = false} = {
           }
           // Games first (the forkable starting points), references after.
           examples.sort((a, b) => (a.kind === b.kind ? a.example.localeCompare(b.example) : a.kind === "game" ? -1 : 1));
+          const guide = args.platform && TEMPLATES[args.platform] && starterGuide(args.query,TEMPLATES[args.platform]);
+          if (guide) {
+            const index = examples.findIndex(e => e.example === args.platform+"/"+guide.template);
+            if (index > 0) examples.unshift(...examples.splice(index,1));
+          }
+          const suggestion = examples.length ? {
+            fork:{op:"fork",example:examples[0].example,name:"MyGame",path:"/absolute/path/to/MyGame"},
+            ...(guide ? {adapt:guide.advice} : {}),
+          } : {};
           if (args.slim ?? small) {
             const rows = examples.map(({example,description,players,language}) =>
               args.platform ? {example,description,players,language} : {example});
             return jsonContent({
               count:rows.length, examples:rows,
-              ...(rows.length ? {fork:{op:"fork",example:rows[0].example,name:"MyGame",path:"/absolute/path/to/MyGame"}} : {}),
-              hint:"Choose the closest game. Filter with platform for descriptions or use slim:false for mechanics and techniques.",
+              ...suggestion,
+              hint:"Use platform and query to find the closest game. Use slim:false for mechanics and techniques.",
             });
           }
           return jsonContent({
             count: examples.length,
-            ...(examples.length ? { fork: {
-              op: "fork", example: examples[0].example, name: "MyGame", path: "/absolute/path/to/MyGame",
-            }} : {}),
+            ...suggestion,
             doctrine: "Replace the fork fields with the closest example ID, your game name and a new absolute project path. Use op:'show' to inspect other examples. " +
               "Ranked: nearest fork alone > fork + one graft > fork + many grafts - prefer the leftmost that gets your game made.",
             uncoveredGenres: UNCOVERED_GENRE_GUIDANCE,

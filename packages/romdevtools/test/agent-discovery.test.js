@@ -191,6 +191,11 @@ test("small MCP sessions keep every starter and page sources without affecting o
     assert.ok(!result.isError,result.content[0].text.slice(0,150));
     return JSON.parse(result.content[0].text);
   };
+  const status=await request("catalog",{op:"status"});
+  assert.match(status.nextStep,/examples.*fork.*build/);
+  assert.equal(status.serverHealth.requestTelemetry,undefined);
+  assert.ok((await request("catalog",{op:"status",detail:true})).serverHealth.requestTelemetry);
+  assert.ok((await call("catalog",{op:"status"})).serverHealth.requestTelemetry);
   for (const platform of [undefined,"nes","nds"]) {
     const spec = {op:"list",platform};
     const short = await request("examples",spec);
@@ -227,4 +232,48 @@ test("platform-specific help suggests calls for the requested target",async()=>{
   assert.deepEqual((await help("examples","wasmcart")).examples,[]);
   assert.deepEqual((await help("encodeAudio","gbc")).examples,[{target:"gbc",preset:"glide"}]);
   assert.equal((await help("build")).examples[0].platform,"nes");
+});
+
+test("gameplay queries choose available starters without hiding other choices",async()=>{
+  for (const [platform,query,id] of [
+    ["gbc","jump between platforms and collect lights","platformer"],
+    ["genesis","co-op shooter","shmup_2p"],
+    ["sms","two-player shooter","shmup_2p"],
+    ["nes","co-op shooter","shmup"],
+    ["nes","catch falling apples and dodge stones","shmup"],
+    ["pce","catch fruit in a basket","catch_game"],
+    ["msx","catch falling coins","catch_game"],
+    ["snes","falling blocks","puzzle"],
+    ["dos","brick breaker","sports"],
+    ["saturn","kart racing","racing"],
+  ]) {
+    const spec={op:"list",platform};
+    const baseline=await call("examples",spec);
+    for(const slim of [false,true]){
+      const result=await call("examples",{...spec,query,slim});
+      assert.equal(result.fork.example,platform+"/"+id);
+      assert.equal(result.examples[0].example,result.fork.example);
+      assert.ok(result.adapt);
+      assert.deepEqual(result.examples.map(r=>r.example).sort(),baseline.examples.map(r=>r.example).sort());
+    }
+    assert.deepEqual(await call("examples",spec),baseline);
+  }
+  const spec={op:"list",platform:"nes"};
+  assert.deepEqual(await call("examples",{...spec,query:"unknown"}),await call("examples",spec));
+});
+
+test("catalog passes gameplay intent to examples and directs setup requests to built-in tools",async()=>{
+  const query="make a GBC game to catch falling food";
+  const {matches:[choice]}=await call("catalog",{op:"search",query});
+  assert.equal(choice.tool,"examples");
+  assert.equal(choice.example.query,query);
+  assert.equal((await call(choice.tool,choice.example)).fork.example,"gbc/shmup");
+  for(const query of ["which SDCC for GBC","install cc65 for NES"]){
+    const result=await call("catalog",{op:"search",query});
+    assert.equal(result.matches[0].tool,"build");
+    assert.match(result.hint,/built in/);
+  }
+  for(const [query,tool] of [["test platformer pickups","build"],["record video of racing","frame"]]){
+    assert.equal((await call("catalog",{op:"search",query})).matches[0].tool,tool);
+  }
 });

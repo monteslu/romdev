@@ -26,6 +26,12 @@ await build(game.exportRom)
 
 For example IDs and offline cache settings see the [plugin guide](src/plugins/README.md). Tool coverage varies by system. Check `platform({op:"capabilities",platform})` for the selected target.
 
+## Choosing a starter
+
+Call `examples({op:"list",platform:"msx",query:"catch fruit in a basket"})`. The response puts a matching starter first, gives a runnable `fork` and explains the changes in `adapt`. The same idea on NES suggests adapting a shooter because it already handles movement and collisions. All other starters remain available. Omit `query` to keep the regular listing order.
+
+Compact sessions can use `catalog({op:"status",detail:true})` to include request telemetry and the full recent log.
+
 ## Testing a game
 
 A fork returns `edit` with symbols and one-based source lines. A successful directory build using `run`, `project` or `rom` saves the compiler output at `.romdev/game.<ext>`. Set `outputPath` for a named file or `saveRom:false` to skip the default export. Inline previews need an explicit destination to save. Check the returned `outputPath` and any `exportError`. Failed compiles leave earlier files intact. The `starter.changed` list records edits to tracked source files. A title change alone can change a file.
