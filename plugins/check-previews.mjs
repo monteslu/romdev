@@ -1,5 +1,6 @@
 // Offline check of an operator-approved catalog on a clean plugin cache.
 // Use --play-nds on a test worker to also verify touch through the tool API.
+import {previewFrames} from "../packages/romdevtools/src/mcp/starters/replay.js";
 import assert from "node:assert/strict";
 import { mkdtemp, rm, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -39,7 +40,7 @@ try {
       assert.equal(list.examples.find(t => t.example === example)?.language,starter.language);
       const project = path.join(root,platform+"-"+id);
       const fork = await call("examples",{ ...list.fork, example, name:"Demo", path:project });
-      assert.deepEqual(fork.build,{ output:"run", platform, path:project, frames:60 });
+      assert.deepEqual(fork.build,{ output:"run", platform, path:project, frames:previewFrames(platform) });
       assert.equal(await installed(),true);
       const { outputPath } = fork.exportRom;
       assert.equal(path.extname(outputPath), extension);

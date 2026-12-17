@@ -35,8 +35,14 @@ export function catchPlay(platform) {
   return {steps,review:{checks,inline:false}};
 }
 
+export const previewFrames=platform=>platform==="amiga"?850:platform==="mac"?120:60;
+
 export function starterTest(platform,template,path) {
   const run={output:"run",platform,path};
+  if (platform==="mac") {
+    return {...run,frames:previewFrames(platform),play:{steps:[step(platform,12,"b"),step(platform,30,"right")],
+      review:{inline:false,checks:[{name:"ship leaves centre",region:{x:302,y:397,w:36,h:20},from:0,to:2,expect:"changed"}]}}};
+  }
   if (platform==="amiga") {
     const key=(frames,...keys)=>step(platform,frames,...keys);
     const steps={

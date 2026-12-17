@@ -189,7 +189,7 @@ export async function pluginBuilder(platform) {
   const mips = await import("../toolchains/mips-elf-gcc/gcc.js");
   const dependencies = Object.fromEntries(requirements(record).map(pin=>[pin.pkg,packageDir(pin)]));
   const tools = { makeArmGccTools, mips, dependencies };
-  if (platform === "amiga") {
+  if (platform === "amiga" || platform === "mac") {
     const { makeM68kGccTools } = await import("../toolchains/m68k-elf-gcc/gcc.js");
     tools.makeM68kGccTools = makeM68kGccTools;
   }

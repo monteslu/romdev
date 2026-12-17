@@ -120,3 +120,5 @@ The builder receives an optional second argument with `makeArmGccTools(env, cpu)
 If your operator catalog changes, refresh saved skills from the restarted server. The skill status check compares the live system list even when the version stays the same.
 
 The [Amiga 500 plugin](../../../../plugins/amiga/README.md) uses `makeM68kGccTools()` from the workspace to build a bootable ADF. Its local catalog test exercises the same plugin install and build path, plus joystick input, scoring, Paula audio and state restoration in PUAE.
+
+The [Macintosh II preview](../../../../plugins/mac/README.md) uses the same 68k compiler with a single CODE segment and a firmware-free Mini vMac WASM loader. It requires an operator catalog.

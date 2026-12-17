@@ -16,8 +16,16 @@ for (const id of ["ps1", "dreamcast", "saturn"]) {
   FACE_BUTTON_MAP[id] ??= { north: "x", east: "a", south: "b", west: "y" };
 }
 
+FACE_BUTTON_MAP.mac ??= { south: "b", east: "a", west: "y" };
 FACE_BUTTON_MAP.amiga ??= { south: "b" };
 const HARDWARE_LAYOUTS = {
+  mac: {
+    register: "KeyMap ($174)",
+    protocol: "GetKeys (A976)",
+    readSequence: "Read the 16-byte map. Left/right use byte 15 masks 8/16, Space uses byte 6 mask 2.",
+    note: "Port 0 maps b to Space, a to W and y to Shift.",
+    faceButtons: FACE_BUTTON_MAP.mac,
+  },
   amiga: {
     register: "JOY1DAT ($DFF00C), CIA-A PRA ($BFE001)",
     protocol: "Joystick in Amiga port 2",
@@ -288,6 +296,7 @@ const HARDWARE_BITS = {
 // on a platform is a silent no-op. This map lets the agent ask "what's real
 // here" instead of probing.
 const PHYSICAL_BUTTONS = {
+  mac: ["up", "down", "left", "right", "south", "east", "west", "start", "select"],
   amiga: ["up", "down", "left", "right", "south"],
   n64: ["up", "down", "left", "right", "south", "west", "l", "r", "l2", "start"],
   ps1: ["up", "down", "left", "right", "north", "east", "south", "west", "l", "r", "l2", "r2", "start", "select"],

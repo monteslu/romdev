@@ -5,13 +5,14 @@ const hex = n => "$" + n.toString(16).toUpperCase().padStart(8, "0");
 // Saturn's optional core exposes a snapshot independent of Yabause's
 // internal register layout. See plugins/saturn/core.sh for the ABI.
 export function getCPUState(host, platform, cpu = "main") {
-  if (platform === "amiga") {
+  if (platform === "amiga" || platform === "mac") {
     const mod = host.mod;
-    if (cpu !== "main" || !mod?._romdev_amiga_regs_get) return null;
+    const snapshot = platform === "mac" ? mod?._romdev_mac_regs_get : mod?._romdev_amiga_regs_get;
+    if (cpu !== "main" || !snapshot) return null;
     const ptr = mod._malloc(18 * 4);
-    if (!ptr) throw new Error("Unable to allocate Amiga register snapshot");
+    if (!ptr) throw new Error("Unable to allocate 68k register snapshot");
     try {
-      mod._romdev_amiga_regs_get(ptr);
+      snapshot(ptr);
       const words = mod.HEAPU32.subarray(ptr >>> 2, (ptr >>> 2) + 18);
       const pc = words[16], sr = words[17], registers = { sr:hex(sr) };
       for (let i=0; i<8; ++i) {

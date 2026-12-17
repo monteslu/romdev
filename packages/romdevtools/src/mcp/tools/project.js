@@ -1,4 +1,4 @@
-import { courts, starterTest } from "../starters/replay.js";
+import { courts, previewFrames, starterTest } from "../starters/replay.js";
 import { catchTiles } from "../starters/art.js";
 import { starterGuide } from "../starter-guide.js";
 import { recordStarter, deliveryPath } from "./delivery.js";
@@ -2945,7 +2945,7 @@ Compiles **C89**, not C99/C11. Stick to:
 
   let buildBlock;
   if (plugin) {
-    buildBlock = "~~~js\nbuild(" + JSON.stringify({ output: "run", platform, path: projPath, frames: platform==="amiga"?850:60 }) + ")\n~~~";
+    buildBlock = "~~~js\nbuild(" + JSON.stringify({ output: "run", platform, path: projPath, frames: previewFrames(platform) }) + ")\n~~~";
   } else if (tmpl?.linkerConfig) {
     // NES (cc65 / chr-ram-runtime preset). Build dynamic sourcesPaths so
     // templates that ship extra .s files (e.g. music_demo with FamiTone2)
@@ -3175,7 +3175,10 @@ Compiles **C89**, not C99/C11. Stick to:
     ps1: "Use b for Cross, y for Square, a for Circle and x for Triangle.",
     dreamcast: "Use b for A, a for B, y for X and x for Y.",
   }[platform];
-  const controls = platform==="amiga" ? `## Play the game
+  const controls = platform==="mac" ? `## Play the game
+
+Allow 120 frames to draw the sky. Use left/right and b (Space) to shoot. Hit seven comets before three escape. Release and press b after a win or loss to restart.
+` : platform==="amiga" ? `## Play the game
 
 Allow 850 PAL frames for floppy boot. Use the D-pad and b for joystick fire. See the top of main.c for the game controls. Press fire again after a win or loss to restart.
 
@@ -3356,7 +3359,7 @@ Replace the example path with an absolute output path. For debugger and asset to
     autoExport: deliveryPath(projPath,platform),
     testGameplay,
     verifyDelivery: {output:"verifyDelivery",platform,path:projPath,outputPath:deliveryPath(projPath,platform)},
-    build: { output:"run", platform, path:projPath, frames:platform==="amiga"?850:60 },
+    build: { output:"run", platform, path:projPath, frames:previewFrames(platform) },
     exportRom: { output:"rom", platform, path:projPath, outputPath:path.join(projPath, "romdev-export" + romExt) },
     toolchain: lang,
     nextStep: `Make small edits in ${ownedFiles.includes("game.h") ? "game.h" : mainFilename} first. Read only the relevant lines in edit (symbol@line). Keep identifiers and setup intact. Change the requested rules before polishing art. Use build(${JSON.stringify({output:"run",platform,path:projPath})}) with outputPath for the requested file. After the last edit test the objective and restart with play. Report the returned outputPath and any unverified rules.`,

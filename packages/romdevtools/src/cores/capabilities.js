@@ -421,7 +421,7 @@ for (const { platform, cpuState, disassembler } of plugins) {
   if (platform in CAPABILITIES) throw new Error(`Reserved plugin platform '${platform}'`);
   const sh2 = cpuState === "saturn-sh2";
   const amiga = cpuState === "amiga-m68k";
-  const cpuFamily = amiga ? "m68k" : sh2 ? "sh2" : cpuState === "dos-x86" ? "x86" : "unknown";
+  const cpuFamily = amiga || cpuState === "mac-m68k" ? "m68k" : sh2 ? "sh2" : cpuState === "dos-x86" ? "x86" : "unknown";
   CAPABILITIES[platform] = {
     tier: "plugin", cpuFamily, cpus: { main: cpuFamily, secondary: sh2 ? ["slave"] : [] },
     renderingKind: "framebuffer", introspection: "shallow",
