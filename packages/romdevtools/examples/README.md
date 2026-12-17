@@ -20,6 +20,8 @@ const game = await encodeArt({stage:"scene3d",sceneMode:"ridge",intent:"homebrew
 await loadMedia(game.loadMedia)
 ```
 
+Listen for *River Walk* as you rotate. The SNES plays it on the SPC700. Change `platform` to `genesis` and choose a fresh directory to hear the YM2612 arrangement.
+
 Use `game.controls` to explore. Edit the native source and pass `game.build` to `build`. The [asset guide](../src/platforms/_guides/ASSETS.md) covers changing the terrain and targeting other systems.
 
 ## Test a starter

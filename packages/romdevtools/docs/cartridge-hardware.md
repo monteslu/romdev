@@ -6,6 +6,8 @@ Surveyed December 17, 2026. The useful tricks fall into three groups. A mapper s
 
 The [Ridge projects](https://github.com/monteslu/retro-3d-ridge) use a shared terrain model with platform-specific display code. NES uses MMC5 extended attributes. SNES uses Super FX for sprite position interpolation. Atari 7800 uses SOUPER display lists in RAM, and Atari 2600 uses an 88 KiB 3F cartridge with a scanline kernel. Genesis and PC Engine use their stock video hardware. See the [per-system timing table](../src/platforms/_guides/ASSETS.md#ridge-a-playable-rotating-landscape) for all eight targets.
 
+The SNES uses six background palettes for mixed riverbank tiles and one each for land and water. The SPC700 clocks the score independently of tilemap DMA. Genesis uses four palettes and six YM2612 voices. [Compare the recordings](https://github.com/monteslu/retro-3d-ridge/releases/tag/v1.0.2).
+
 Run `node --test --test-concurrency=1 test/ridge.test.js test/turntable.test.js` from packages/romdevtools to rebuild the cartridges, check the demos and play through all seven Ridge pickups on each system. The table below describes individual hardware probes and the separate walk-mode projects.
 
 ## Tests on the romdev cores

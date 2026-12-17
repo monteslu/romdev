@@ -39,7 +39,8 @@ const S = 561,
   F = 12,
   M = 280;
 const H = new Float32Array(S * S),
-  L = H.slice();
+  L = H.slice(),
+  reflections = H.slice();
 for (let j = 0; j < S; j++)
   for (let i = 0; i < S; i++) {
     const x = (i - M) / F,
@@ -63,6 +64,15 @@ for (let j = 0; j < S; j++)
         b = z - v + 0.62 * r;
       if (abs(a) < r * 1.8 && abs(b) < r * 1.8)
         light -= 1.6 * clamp((1.12 - hypot(a, b) / r) * 5, 0, 1);
+    }
+    // Broad, irregular reflections stay anchored to the valley as the camera turns.
+    if (h === 0) {
+      const bend = sin(x * 0.84 + cos(z * 0.69)) + 0.65 * cos(x * 1.24 - z * 0.53);
+      reflections[k] = 1.27 +
+        0.47 * sin(1.3 * z + bend + 0.43 * x) +
+        0.32 * cos(x * 1.68 - 0.8 * z + sin(z * 1.34)) +
+        0.22 * sin(z * 5.5 + 2 * bend + cos(x * 2.7 + z)) +
+        0.14 * sin(z * 13 + 1.8 * x + bend);
     }
     L[k] =
       h === 0
@@ -91,7 +101,8 @@ export const heights = Uint8Array.from({ length: 1024 }, (_, i) => {
     ? 255
     : round(terrain(x, z) * 12);
 });
-export function render(n, bank) {
+export function render(n, bank, useReflections = false) {
+  const water = useReflections ? reflections : L;
   const a = (2 * PI * n) / 60,
     c = cos(a),
     s = sin(a);
@@ -128,7 +139,7 @@ export function render(n, bank) {
           fz * ((1 - fx) * H[k + S] + fx * H[k + S + 1]),
         y = round(2 * (272 + 12.5 * v - 12.1 * h) + 0.5);
       const nearest = k + (fx >= 0.5 ? 1 : 0) + (fz >= 0.5 ? S : 0);
-      const ink = H[nearest] ? L[nearest] : -L[nearest];
+      const ink = H[nearest] ? L[nearest] : -water[nearest];
       for (let row = y; row < y + 5 && row < 1024; row++) {
         if (row < 0) continue;
         const t = row * 1536 + px;

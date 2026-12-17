@@ -3,9 +3,9 @@ import { render, heights, points, cell } from "./orchard.js";
 import { art } from "./art.js";
 export { heights, points, cell };
 
-export function view(angleIndex, viewCount = 60) {
+export function view(angleIndex, viewCount = 60, useReflections = false) {
   const bank = Buffer.alloc(16384);
-  const light = render((60 * angleIndex) / viewCount, bank);
+  const light = render((60 * angleIndex) / viewCount, bank, useReflections);
   let at = 12288;
   const project = Array.from(heights, (h) => {
     if (h === 255) return null;

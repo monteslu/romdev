@@ -7,8 +7,8 @@ const templates = {
   nes: ["nes-main.s", "nes-scroll.s", "nes-actors.s"],
   atari7800: ["atari7800.cfg", "atari7800.s"],
   gbc: ["ridge-tiles.js", "gbc.asm"],
-  genesis: ["ridge-tiles.js", "genesis.c", "genesis.s"],
-  snes: ["snes.asm"],
+  genesis: ["shore.js", "ridge-tiles.js", "genesis.c", "genesis.s"],
+  snes: ["shore.js", "snes-music.js", "snes.asm"],
   pce: ["c64-pce.js", "c64-pce.s", "pce.s"],
   c64: ["c64-pce.js", "c64-pce.s", "c64.s"],
 };

@@ -38,7 +38,7 @@ pal:
  lda colors,x
  sta $2122
  inx
- cpx #$0060
+ cpx #$0100
  bne pal
  lda #$80
  sta $2121
@@ -46,7 +46,7 @@ objPal:
  lda colors,x
  sta $2122
  inx
- cpx #$0078
+ cpx #$0118
  bne objPal
  ldx #$1801
  stx $4300
@@ -684,7 +684,7 @@ draw:
  rts
 audio:
  lda $1c
- beq .bg
+ beq .done
  dec $1c
  and #$0007
  bne .done
@@ -696,25 +696,7 @@ audio:
  tax
  lda bells,x
  sta $2141
- lda #$0002
- bra .key
-.bg:
- lda $16
- and #$001f
- bne .done
- lda $16
- lsr
- lsr
- lsr
- lsr
- and #$001e
- tax
- lda notes,x
- sta $2141
- lda #$0001
-.key:
  sep #$20
- sta $2143
  inc $60
  lda $60
  sta $2140
@@ -762,96 +744,9 @@ UploadTune:
         txa
         inc
         inc
-        ldx #$0204
+        ldx #$0218
         stx $2142
         stz $2141
         sta $2140
 .done:
         rts
-
-; SPC700 ARAM $0200: one sample directory entry, then its player.
-; One looping BRR block is a soft 16-sample triangle. Each 16-bit
-; pitch is clocked from timer 0, which ticks 62.5 times per second.
-TUNE:
-arch spc700
-base $0200
-        dw Wave, Wave
-        mov $f2, #$6c
-        mov $f3, #$20
-        mov $f2, #$5d
-        mov $f3, #$02
-        mov $f2, #$0c
-        mov $f3, #$7f
-        mov $f2, #$1c
-        mov $f3, #$7f
-        mov $f2, #$00
-        mov $f3, #$50
-        mov $f2, #$01
-        mov $f3, #$50
-        mov $f2, #$04
-        mov $f3, #$00
-        mov $f2, #$05
-        mov $f3, #$00
-        mov $f2, #$07
-        mov $f3, #$55
-        mov $fa, #$80
-        mov $f1,#$01
-        mov $f2,#$07
-        mov $f3,#$27
-        mov $f2,#$10
-        mov $f3,#$4a
-        mov $f2,#$11
-        mov $f3,#$59
-        mov $f2,#$14
-        mov $f3,#$00
-        mov $f2,#$15
-        mov $f3,#$00
-        mov $f2,#$17
-        mov $f3,#$48
-        mov $f2,#$5c
-        mov $f3,#$00
-        mov $02,#$00
-listen:
-        mov a,$f4
-        cmp a,$02
-        beq listen
-        mov $02,a
-        mov $f2,#$02
-        mov $f3,$f5
-        mov $f2,#$03
-        mov $f3,$f6
-        mov $f2,#$12
-        mov $f3,$f5
-        mov $f2,#$13
-        mov $f3,$f6
-        mov $f2,#$4c
-        mov $f3,$f7
-        mov y,#$08
-ring:
-        mov a,$fd
-        beq ring
-        dec y
-        bne ring
-        mov $f2,#$07
-        mov $f3,#$a8
-        mov $f2,#$17
-        mov $f3,#$ac
-        mov a,$f4
-        cmp a,$02
-        beq waitNote
-        bra refresh
-waitNote:
-        mov a,$f4
-        cmp a,$02
-        beq waitNote
-refresh:
-        mov $f2,#$07
-        mov $f3,#$27
-        mov $f2,#$17
-        mov $f3,#$48
-        bra listen
-Wave:
- db $b3,$02,$46,$76,$42,$0e,$ca,$9a,$ce
-base off
-arch 65816
-TUNE_END:

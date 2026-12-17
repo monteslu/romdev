@@ -46,6 +46,7 @@ The generator projects a height field from each camera angle. It bakes lighting,
 
 - For gameplay changes, edit the exported native source and call `build(game.build)`. Load the returned `outputPath` to test the revision.
 - For a new landscape, edit `.ridge/orchard.js` in the exported project. Keep the spawn and all seven crystals on reachable cells. The projection tables have fixed capacities. Change the fox model in `.ridge/art.js`, or edit the platform templates inside `.ridge`.
+- For SNES and Genesis, tune river coverage in `.ridge/shore.js` and reflections in `.ridge/orchard.js`. The SNES generator chooses one of six shoreline palettes in `.ridge/snes.js`. Edit the SPC700 score in `.ridge/snes-music.js` or the Genesis FM arrangement in `.ridge/genesis.c`.
 - From the exported directory run `node .ridge/bake.js ../new-project` to regenerate native source and assets into a fresh folder. Then call `build({...game.build,path:"/absolute/new-project"})`. Keep the original generator folder for further edits. Rebaking uses the templates inside `.ridge`, so edits made only to the top-level native files stay in the original project.
 - For an arbitrary static GLB use the walk mode described below or the NES turntable.
 

@@ -2,6 +2,8 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 import { join } from "node:path";
 import { buildToolRegistry, runTool } from "../src/http/tool-registry.js";
 import { clearHost } from "../src/mcp/state.js";
@@ -39,6 +41,13 @@ for (const platform of ["atari2600", "nes", "atari7800", "snes", "gbc", "pce", "
     assert.ok(d.views >= 16 && d.controls && d.stepFrames && d.framesPerView);
     assert.equal(d.generator, ".ridge/bake.js");
     assert.match(await readFile(join(d.build.path, d.generator), "utf8"), /makeProject/);
+    if (platform === "snes" || platform === "genesis") {
+      // Re-bake offline using only the exported generator and its local imports.
+      const out = join(root, "rebaked");
+      await promisify(execFile)(process.execPath, [join(d.build.path, d.generator), out]);
+      const asset = platform === "snes" ? "main.asm" : "world.bin";
+      assert.ok((await readFile(join(out, asset))).equals(await readFile(join(d.build.path, asset))));
+    }
     const expected = await readFile(d.loadMedia.path);
     const rebuilt = await call("build", d.build);
     assert.ok(rebuilt.ok, rebuilt.log);

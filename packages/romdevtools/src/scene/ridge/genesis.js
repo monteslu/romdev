@@ -1,3 +1,4 @@
+import { landscape, shoreValue, shoreIndex } from "./shore.js";
 import { readFile } from "node:fs/promises";
 import { quantize } from "./ridge-tiles.js";
 import { view, fox, heights } from "./world.js";
@@ -39,17 +40,15 @@ function encode(src, limit, palette, patterns) {
     patterns.push(
       Array.from(a, (x) => {
         if (palette !== 3) return Math.round(x);
-        // Large gap between material ranges prevents false colors on thin banks.
-        return x >= 16
-          ? Math.max(11, Math.min(15, Math.round(x - 16)))
-          : Math.min(10, Math.round(x));
+        return shoreIndex(x);
       }),
     );
 }
 export async function makeProject() {
   const out = Buffer.alloc(32768 * 64);
   for (let n = 0; n < 64; n++) {
-    const { light, project } = view(n, 64);
+    const { light, project } = view(n, 64, true);
+    const pixels = landscape(light, 352);
     const tiles = [],
       land = [],
       water = [],
@@ -60,41 +59,15 @@ export async function makeProject() {
       for (let k = 0; k < 64; k++) {
         const x = (i % 64) * 8 + (k % 8),
           y = (i >> 6) * 8 + (k >> 3);
-        const j =
-          Math.floor(((y + 0.5) * 512) / 352) * 768 + Math.floor(1.5 * x);
-        const v = light[j],
-          u = light[j + 1],
-          w = light[j + 768] ?? v;
-        const d = (v * 3 + (v * u > 0 ? u : v) + (v * w > 0 ? w : v)) / 5;
-        if (d < 0) {
-          a[k] =
-            16 +
-            Math.max(
-              1,
-              Math.min(
-                15,
-                Math.round(
-                  7 +
-                    (-d - 1.23) * 3.5 +
-                    1.25 *
-                      Math.sin(x * 0.061 + y * 0.044 + Math.cos(y * 0.073)) +
-                    1.15 *
-                      Math.cos(y * 0.047 - x * 0.039 + Math.sin(x * 0.087)),
-                ),
-              ),
-            );
-          wet++;
-        } else a[k] = 1 + Math.round(2.8 * d);
+        const v = pixels[y * 512 + x];
+        a[k] = v;
+        wet += v >= 32 ? 0.5 : v > 16 ? 1 : 0;
       }
       let dx = 0,
         dy = 0;
       for (let j = 0; j < 64; j++) {
         if (wet === 64) a[j] -= 16;
-        else if (wet)
-          a[j] =
-            a[j] > 16
-              ? 27 + Math.floor((a[j] - 17) / 3)
-              : Math.ceil((a[j] * 2) / 3);
+        else if (wet) a[j] = shoreValue(a[j]);
         dx += ((j % 8) - 3.5) * a[j];
         dy += ((j >> 3) - 3.5) * a[j];
       }
@@ -111,8 +84,8 @@ export async function makeProject() {
     }
     let offset = n * 32768;
     const data = [];
-    encode(bank, Math.min(162, bank.length), 3, data);
-    encode(water, 68, 2, data);
+    encode(bank, Math.min(178, bank.length), 3, data);
+    encode(water, 56, 2, data);
     encode(land, 576 - data.length, 0, data);
     for (const tile of data)
       for (let i = 0; i < 64; i += 2)

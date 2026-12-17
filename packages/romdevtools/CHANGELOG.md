@@ -4,6 +4,14 @@ All notable changes to `romdevtools`. Dates are release dates.
 (Published as `romdev-mcp` through 0.11.0; renamed to `romdevtools` in 0.13.0 -
 the `romdev-mcp` bin is kept as an alias.)
 
+## 0.168.1 - 2026-12-17
+
+### Ridge 1.0.2 for Super NES and Genesis
+
+- Both generators filter shorelines separately from terrain lighting. Reflections stay anchored to the valley as the camera turns. Six SNES palettes match riverbanks to the light on nearby grass.
+- The SNES plays *River Walk* on the SPC700 timer so map transfers keep the beat steady. Pickups use a separate voice with a lower chime. Genesis plays a six-channel YM2612 arrangement.
+- New exports include the shoreline filter and the matching music source. Existing projects keep their edits. Generate into a fresh directory to try the changes. [Watch both recordings](https://github.com/monteslu/retro-3d-ridge/releases/tag/v1.0.2).
+
 ## 0.168.0 - 2026-12-17
 
 ### One valley, eight cartridges
