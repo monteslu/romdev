@@ -11,6 +11,8 @@ The 7800 has neither.
 
 Use `encodeArt({stage:"scene3d",platform:"atari7800",intent:"homebrew",outputDir:"/absolute/new-island"})` for a playable 144 KiB SuperGame cartridge. Optionally supply a static GLB as `path`. The eight 160×208 views each use a switchable bank, with code, actors and the height map in the extra fixed bank. The joystick moves, the two fire buttons turn, and pressing both resets. Use the returned loadMedia and build arguments.
 
+For a playable rotating landscape, use `encodeArt({stage:"scene3d",sceneMode:"ridge",platform:"atari7800",intent:"homebrew",outputDir:"/absolute/new-ridge"})`. Omit `path` and `views`. Use the returned controls and see the [asset guide](../_guides/ASSETS.md) for terrain edits.
+
 ## CPU memory map (6502 6502C "Sally")
 
 ```

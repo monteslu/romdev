@@ -94,6 +94,8 @@ const tasks = [
   ["input", "assertions assert field event until trace", {op:"sequence",steps:[{frames:60}],trace:{fields:["cw.tick"],until:{field:"cw.tick",atLeast:30}}}],
   ["platform", "cartwheel simulation replay checkpoint rollback branching scrub divergence minimize reload", {op:"doc",platform:"guide",name:"wasmcart"}],
   ["input", "automate scripted inputs sequence playtesting automated playtest test gameplay controls stuck visual review contact sheet", {op:"sequence",steps:[{frames:30,input:{ports:[{right:true}]}}],review:{expect:["changed"],inline:true}}],
+  ["encodeArt", "ridge fox rotating 3d adventure terrain hills souper", {stage:"scene3d",sceneMode:"ridge",intent:"homebrew",platform:"nes",outputDir:"/absolute/ridge"}],
+  ["encodeArt", "teapot turntable rotating object 3d", {stage:"scene3d",sceneMode:"turntable",intent:"homebrew",platform:"nes",outputDir:"/absolute/teapot"}],
   ["encodeArt", "scene3d 3d glb model orbit mmc5 superfx easyflash mbc5 supergame maria", {stage:"scene3d",intent:"homebrew",platform:"nes",outputDir:"/absolute/island"}],
   ["encodeArt", "generate create pixel sprite animation preset", {stage:"pixel",intent:"homebrew",preset:"comet",inline:true}],
   ["encodeAudio", "generate melody jingle cue preset", {target:"gbc",preset:"glide"}],
@@ -141,7 +143,7 @@ function taskExample(tool,args,system,score) {
   if (tool==="disasm" && system==="dos") {
     return {score,tool,example:{platform:"dos",target:"rom",path:"/absolute/game.com",length:32,inline:true}};
   }
-  if (args.stage==="scene3d" && system && !["nes","snes","gbc","c64","atari7800"].includes(system)) return {score:0};
+  if (args.stage==="scene3d" && system && !["nes","snes","gbc","c64","atari7800"].includes(system) && !(args.sceneMode==="ridge" && system==="atari2600") && !(["ridge","turntable"].includes(args.sceneMode) && ["genesis","pce"].includes(system))) return {score:0};
   if (args.verify && system && !["gbc","genesis","nes","dos"].includes(system)) return {score:0};
   const example = {...args};
   if (system && "platform" in example && args.platform !== "guide") {

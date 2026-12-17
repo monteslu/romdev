@@ -6,6 +6,8 @@ this is the "what's going on" version.
 
 For a playable Super FX cartridge with an orbiting camera, use `encodeArt({stage:"scene3d",platform:"snes",intent:"homebrew",outputDir:"/absolute/new-island"})`. Supply `path` to import a static GLB. Use the returned controls, loadMedia and build arguments. See the [asset guide](../_guides/ASSETS.md).
 
+For a playable rotating landscape, use `encodeArt({stage:"scene3d",sceneMode:"ridge",platform:"snes",intent:"homebrew",outputDir:"/absolute/new-ridge"})`. Omit `path` and `views`. Use the returned controls and see the [asset guide](../_guides/ASSETS.md) for terrain edits.
+
 ## CPU memory map (LoROM layout)
 
 The SNES has a 24-bit address space; LoROM splits bank+offset. Most

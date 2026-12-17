@@ -3,6 +3,8 @@
 One page. The 2600 is the most architecturally extreme console
 romdev supports. Read this twice before you write code.
 
+For an editable 3F cartridge with a rotating landscape, use `encodeArt({stage:"scene3d",sceneMode:"ridge",platform:"atari2600",intent:"homebrew",outputDir:"/absolute/new-ridge"})`. See the [asset guide](../_guides/ASSETS.md).
+
 ## The big idea
 
 **The 2600 has no frame buffer.** There's no VRAM. The TIA chip

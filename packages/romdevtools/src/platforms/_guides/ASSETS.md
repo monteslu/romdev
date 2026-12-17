@@ -16,6 +16,61 @@ The server runs on the same machine and shares the filesystem. Every tool that t
 - `encodeArt({stage:'quantize'})` maps a PNG onto the platform palette; `stage:'tiles'` packs native tile bytes (`tileOrder:'sprite'` for column-major multi-cell sprite order on Genesis and Lynx); `stage:'tilemap'` packs a full screen; `stage:'crop'` and `stage:'validate'` crop and check. `encodeArt({stage:'tiles'})` checks the input against the platform's master palette (+-8 per channel) and reports out-of-gamut colours in `warnings[]`.
 - `palette({source:'platformMaster', platform, format})`: `"png"` is a swatch sheet for remap dithering, `"lospec"` returns `{name, author, colors}` for LibreSprite or lospec.com, `"hex"` one `#RRGGBB` per line. `palette({source:'lospec'})` imports a Lospec palette. `palette({source:'live'})` reads the running game's palette.
 
+### Ridge, a playable rotating landscape
+
+```js
+const game = await encodeArt({
+  stage:"scene3d", sceneMode:"ridge", intent:"homebrew",
+  platform:"genesis", outputDir:"/absolute/new-ridge"
+})
+await loadMedia(game.loadMedia)
+await frame({op:"stepAndShot",frames:250,inline:true})
+```
+
+Choose a fresh absolute directory. Omit `path` and `views`. The goal is to collect seven amber crystals. The fox can jump up slopes, wade through the river and pass behind trees. Read `game.controls` before sending input. `game.stepFrames` gives the walking interval and `game.framesPerView` gives the interval between camera changes while holding turn.
+
+| Platform | Cartridge and display method | Views | Frames per view | Frames per step |
+|---|---|---:|---:|---:|
+| `nes` | MMC5 extended attributes and CHR tile pool | 60 | 4 | 8 |
+| `snes` | Super FX interpolates positions, DMA fills alternating tilemaps | 60 | 3 | 16 |
+| `atari2600` | 3F banks and a scanline-timed TIA playfield | 16 | 15 | 16 |
+| `atari7800` | SOUPER RAM and MARIA display lists | 30 | 8 | 16 |
+| `gbc` | MBC5 and alternating Color VRAM banks | 64 | 4 | 8 |
+| `c64` | EasyFlash and two VIC-II screen pages | 60 | 3 | 8 |
+| `genesis` | Stock 68000 and VDP DMA, four palettes | 64 | 5 | 8 |
+| `pce` | HuCard banks and alternating VDC tilemaps | 60 | 3 | 8 |
+
+The 2600 cartridge displays the nearest remaining crystal using its second player sprite. Its camera tracks vertically.
+
+The generator projects a height field from each camera angle. It bakes lighting, terrain tiles and visibility samples. The cartridge handles movement, collision, camera selection, sprites and sound. Expect some popping at tree edges because occlusion is sampled in bands. The timing above was measured in romdev emulation. Hardware timing is unverified.
+
+- For gameplay changes, edit the exported native source and call `build(game.build)`. Load the returned `outputPath` to test the revision.
+- For a new landscape, edit `.ridge/orchard.js` in the exported project. Keep the spawn and all seven crystals on reachable cells. The projection tables have fixed capacities. Change the fox model in `.ridge/art.js`, or edit the platform templates inside `.ridge`.
+- From the exported directory run `node .ridge/bake.js ../new-project` to regenerate native source and assets into a fresh folder. Then call `build({...game.build,path:"/absolute/new-project"})`. Keep the original generator folder for further edits. Rebaking uses the templates inside `.ridge`, so edits made only to the top-level native files stay in the original project.
+- For an arbitrary static GLB use the walk mode described below or the NES turntable.
+
+### Interactive Utah teapot
+
+```js
+const spin = await encodeArt({
+  stage:"scene3d", sceneMode:"turntable", intent:"homebrew",
+  platform:"nes", outputDir:"/absolute/new-teapot"
+})
+await loadMedia(spin.loadMedia)
+```
+
+Use a new directory. Read `spin.controls` for each system's rotation, elevation and color controls. The compiler bakes shaded views into cartridge data. Each console selects views at runtime. The project contains the ROM, source, assets, license and `scene.json`. Pass `spin.build` to `build` to reassemble after edits.
+
+| Platform | Views per turn | Elevations |
+|---|---:|---:|
+| `nes`, `c64` | 192 | 5 |
+| `gbc`, `genesis` | 128 | 5 |
+| `snes` | 120 | 5 |
+| `atari7800` (SOUPER) | 120 | 3 |
+| `pce` | 136 | 3 |
+
+Only NES turntables accept a custom static GLB via `path` or a `views` override of 8, 16, 32 or 192. The renderer shades the mesh with a single glaze and ignores textures. On PC Engine the screen briefly blanks during elevation changes. The included teapot uses [Three.js control points](https://github.com/mrdoob/three.js/blob/r180/examples/jsm/geometries/TeapotGeometry.js).
+
 ### Orbiting cartridge scenes from static GLB
 
 ```js

@@ -7,6 +7,7 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { buildToolRegistry, runTool } from "../src/http/tool-registry.js";
 import { clearHost } from "../src/mcp/state.js";
+import { compileScene } from "../src/scene/index.js";
 import { loadGlb } from "../src/scene/glb.js";
 import { bake } from "../src/scene/bake.js";
 import { island } from "../src/scene/island.js";
@@ -53,6 +54,10 @@ test("scene3d transforms indexed GLB geometry and rejects invalid indices", asyn
   assert.deepEqual(mesh[0][0], [2, 5, 4]);
   assert.deepEqual(mesh[0][3], [1, 0, 0, 1]);
   assert.equal(bake(mesh, 8).frames.length, 8);
+  const spin = await compileScene({
+    platform: "nes", sceneMode: "turntable", path, outputDir: join(dir, "turntable"), views: 8,
+  });
+  assert.equal(spin.triangles, mesh.length);
   await writeFile(path, square(4));
   await assert.rejects(loadGlb(path), /bad vertex index/);
 });

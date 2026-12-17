@@ -4,6 +4,8 @@ One page. Read once before you write your first Genesis game. The
 troubleshooting doc (`platform({op:'doc', platform:'genesis', name:'troubleshooting'})`) is for when something's broken;
 this is the "what's going on" version.
 
+For a playable rotating landscape, use `encodeArt({stage:"scene3d",sceneMode:"ridge",platform:"genesis",intent:"homebrew",outputDir:"/absolute/new-ridge"})`. Omit `path` and `views`. Use the returned controls and see the [asset guide](../_guides/ASSETS.md) for terrain edits.
+
 ## CPU memory map ($000000-$FFFFFF, 68000 24-bit)
 
 ```

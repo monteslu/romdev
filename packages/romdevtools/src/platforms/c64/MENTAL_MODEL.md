@@ -19,6 +19,8 @@ that doesn't think in "tiles" - it thinks in **character cells**.
 
 For a playable EasyFlash cartridge with an orbiting camera, use `encodeArt({stage:"scene3d",platform:"c64",intent:"homebrew",outputDir:"/absolute/new-island"})`. Supply `path` to import a static GLB. Use the returned controls, loadMedia and build arguments. See the [asset guide](../_guides/ASSETS.md).
 
+For a playable rotating landscape, use `encodeArt({stage:"scene3d",sceneMode:"ridge",platform:"c64",intent:"homebrew",outputDir:"/absolute/new-ridge"})`. Omit `path` and `views`. Use the returned controls and see the [asset guide](../_guides/ASSETS.md) for terrain edits.
+
 ## CPU memory map (6510 - a 6502 with a tiny I/O port)
 
 ```

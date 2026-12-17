@@ -1,0 +1,180 @@
+import { readFileSync } from "node:fs";
+const sourceFile = (name) => readFileSync(new URL(name, import.meta.url), "utf8");
+import { render, heights, points, cell } from "./orchard.js";
+import { art } from "./art.js";
+export function makeProject() {
+  const banks = Buffer.alloc(60 * 16384),
+    chr = Buffer.alloc(262144),
+    tiles = new Map();
+  const bayer = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+  for (let n = 0; n < 60; n++) {
+    const b = banks.subarray(16384 * n),
+      light = render(n, b);
+
+    for (let j = 0; j < 6144; j++) {
+      const start = (j % 96) * 8 + Math.floor(j / 96) * 6144;
+      let w = 0,
+        sum = 0,
+        hi = 0;
+      for (let k = 0; k < 64; k++) {
+        const l = light[start + (k >> 3) * 768 + (k % 8)];
+        w += l < 0;
+        sum += l;
+        hi = Math.max(hi, l);
+      }
+      const pal = w === 64 ? 2 : w ? 3 : sum > 173 && hi > 3.12 ? 1 : 0;
+      const raw = Buffer.alloc(64);
+      for (let k = 0; k < 64; k++) {
+        const x = k % 8,
+          y = k >> 3,
+          l = light[start + y * 768 + x],
+          t = (bayer[(y % 4) * 4 + (x % 4)] + 0.5) / 16;
+        const val =
+          pal === 2
+            ? 1 + (-l - 0.58) * 1.28
+            : pal === 3
+              ? l < 0
+                ? 3
+                : Math.min(2, 1 + l * 0.34)
+              : pal === 0
+                ? l < 2
+                  ? 1 + l * 0.5
+                  : l
+                : l < 2
+                  ? l * 0.5
+                  : l < 3
+                    ? l - 1
+                    : 2 + (l - 3) * 0.52;
+        raw[k] = Math.max(pal === 3 && l < 0 ? 3 : 1, Math.min(3, Math.floor(val + t)));
+      }
+      const key = raw.toString("base64");
+      if (!tiles.has(key)) tiles.set(key, { raw, loc: [] });
+      tiles.get(key).loc.push(n * 16384 + j);
+      b[6144 + j] = pal << 6;
+    }
+  }
+  function tile(id, raw) {
+    for (let k = 0; k < 64; k++)
+      for (let p = 0; p < 2; p++) chr[id * 16 + 8 * p + (k >> 3)] |= ((raw[k] >> p) & 1) << (7 - (k % 8));
+  }
+  // Include regional means in the split criteria. This keeps nearby gradients
+  // together even if their Bayer dots fall on opposite sides of a threshold.
+  for (const t of tiles.values()) {
+    const features = new Float32Array(85);
+    features.set(t.raw);
+    for (let j = 0; j < 64; j++) {
+      const u = j % 8,
+        v = j >> 3;
+      features[64 + 4 * (v >> 1) + (u >> 1)] += t.raw[j] * 0.39;
+      features[80 + 2 * (v >> 2) + (u >> 2)] += t.raw[j] * 0.125;
+      features[84] += t.raw[j] * 0.04;
+    }
+    t.features = features;
+  }
+  let id = 4160;
+  function split(items, cap) {
+    if (cap === 1 || items.length === 1) {
+      // Represent a cluster by the weighted mean of its pixels.
+      const mean = new Float32Array(64);
+      let total = 0;
+      for (const t of items) {
+        const w = t.loc.length;
+        total += w;
+        for (let j = 0; j < 64; j++) mean[j] += w * t.raw[j];
+      }
+      tile(
+        id,
+        Uint8Array.from(mean, (v) => Math.round(v / total)),
+      );
+      for (const it of items)
+        for (const at of it.loc) {
+          banks[at] = id & 255;
+          banks[at + 6144] |= id >> 8;
+        }
+      id++;
+      return;
+    }
+    let idx = 0,
+      varmax = -1,
+      mid;
+    for (let k = 0; k < 85; k++) {
+      let sum = 0,
+        sq = 0;
+      for (const t of items) {
+        const a = t.features[k];
+        sum += a;
+        sq += a * a;
+      }
+      const v = sq * items.length - sum * sum;
+      if (v > varmax) {
+        varmax = v;
+        idx = k;
+        mid = sum / items.length;
+      }
+    }
+    const a = [],
+      b = [];
+    for (const t of items) (t.features[idx] < mid ? a : b).push(t);
+    const left = Math.max(
+      1,
+      cap - b.length,
+      Math.min(a.length, cap - 1, Math.round((cap * a.length) / items.length)),
+    );
+    split(a, left);
+    split(b, cap - left);
+  }
+
+  const all = [...tiles.values()].sort((a, b) => b.loc.length - a.loc.length);
+  for (const t of all.splice(0, 2400)) split([t], 1);
+  split(all, 16384 - id);
+
+  art(chr);
+  let mem = "",
+    seg = "",
+    source = "";
+  function section(id, start, size, file, offset) {
+    mem += id + ":start=" + start + ",size=" + size + ",file=%O,fill=yes;\n";
+    if (file !== false) {
+      seg += id + ":load=" + id + ",type=ro;\n";
+      source += '.segment "' + id + '"\n';
+      if (file) source += '.incbin "' + file + '", ' + offset + ", " + size + "\n";
+    }
+  }
+  section("HEADER", 0, 16);
+  source += ".byte $4e,$45,$53,$1a,64,32,$50,0,0,0,0,0,0,0,0,0\n";
+  for (let i = 0; i < 60; i++) section("V" + i, 32768, 16384, "maps.bin", i * 16384);
+  for (let i = 0; i < 3; i++) section("PAD" + i, 32768, 16384, false);
+  section("AUX", 49152, 8192);
+  section("FIXED", 57344, 8186);
+  section("VECTORS", 65530, 6);
+  for (let i = 0; i < 8; i++) section("C" + i, 0, 32768, "tiles.chr", 32768 * i);
+  let at = 0xb000;
+  const addr = Array.from(heights, (h) => (h === 255 ? 0 : (at += 6) - 6));
+  source += '\n.segment "FIXED"\n';
+  for (const [name, vals] of Object.entries({
+    heights,
+    lowTable: addr.map((a) => a & 255),
+    highTable: addr.map((a) => a >> 8),
+    directions: Array.from({ length: 60 }, (_, i) => 4 * Math.round((i * 8) / 60)),
+  })) {
+    source += name + ":\n";
+    for (let i = 0; i < vals.length; i += 32) source += ".byte " + vals.slice(i, i + 32).join(",") + "\n";
+  }
+  source +=
+    '\n.segment "FIXED"\nspawn=' +
+    cell(points[0]) +
+    "\nspotlo: .byte " +
+    points.slice(1).map((t) => cell(t) & 255) +
+    "\nspothi: .byte " +
+    points.slice(1).map((t) => cell(t) >> 8) +
+    "\n";
+  for (const f of ["main.s", "scroll.s", "actors.s"]) source += sourceFile("nes-" + f) + "\n";
+  return {
+    files: { "maps.bin": banks, "tiles.chr": chr },
+    asm: source,
+    cfg: "MEMORY {\n" + mem + "}\nSEGMENTS {\n" + seg + "}\n",
+    ext: "nes",
+    views: 60,
+    controls: "D-pad moves, A jumps, B turns, Left+B reverses, Start resets.",
+  };
+}

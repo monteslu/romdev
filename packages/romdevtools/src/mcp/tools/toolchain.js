@@ -1400,9 +1400,10 @@ export async function readProjectDir(projPath, platform, opts = {}) {
 
   // Banked scene cartridges ship a linker layout alongside the source.
   const sceneConfig = {
-    atari7800: "scene-supergame.cfg",
+    atari7800: files.some(f => f.name === "scene-souper.cfg") ? "scene-souper.cfg" : "scene-supergame.cfg",
     c64: "scene-easyflash.cfg",
     nes: "scene-mmc5.cfg",
+    pce: "scene-hucard.cfg",
   }[platform];
   if (sceneConfig && files.some(f => f.name === sceneConfig)) {
     recipe.skip.add(sceneConfig);

@@ -6,6 +6,10 @@ this is the "what's going on" version.
 
 For a playable NES scene, use `encodeArt({stage:"scene3d",platform:"nes",intent:"homebrew",outputDir:"/absolute/new-island"})`. Add `path` for a static GLB or omit it for Tideglass. Pass the returned `loadMedia` arguments to romdev, then use the D-pad to walk and A/B to orbit. See the [asset guide](../_guides/ASSETS.md) for limits and project files.
 
+For a rotating model, set `sceneMode:"turntable"` in the same call. Omit `path` and `views` for the Utah teapot on NES, SNES, Game Boy Color, Atari 7800, C64, Genesis or PC Engine. NES also accepts a static GLB.
+
+For a playable rotating landscape, use `encodeArt({stage:"scene3d",sceneMode:"ridge",platform:"nes",intent:"homebrew",outputDir:"/absolute/new-ridge"})`. Omit `path` and `views`. Use the returned controls and see the [asset guide](../_guides/ASSETS.md) for terrain edits.
+
 ## CPU memory map ($0000-$FFFF)
 
 ```

@@ -20,6 +20,8 @@ VRAM layout, OAM, sound) is identical to DMG. Color adds:
 
 For a playable MBC5 cartridge with an orbiting camera, use `encodeArt({stage:"scene3d",platform:"gbc",intent:"homebrew",outputDir:"/absolute/new-island"})`. Supply `path` to import a static GLB. Use the returned controls, loadMedia and build arguments. See the [asset guide](../_guides/ASSETS.md).
 
+For a playable rotating landscape, use `encodeArt({stage:"scene3d",sceneMode:"ridge",platform:"gbc",intent:"homebrew",outputDir:"/absolute/new-ridge"})`. Omit `path` and `views`. Use the returned controls and see the [asset guide](../_guides/ASSETS.md) for terrain edits.
+
 ## Silent-failure footguns to know before you start
 
 These are GB-tree problems that bite identically on GBC because the

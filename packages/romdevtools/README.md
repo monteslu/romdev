@@ -99,6 +99,10 @@ Review samples the initial screen and each step endpoint. The optional PNG sheet
 
 For a playable NES, SNES, Game Boy Color, Atari 7800 or C64 scene, use `encodeArt({stage:"scene3d",platform:"nes",intent:"homebrew",outputDir:"/absolute/new-island"})`. Choose `nes`, `snes`, `gbc`, `atari7800` or `c64`. Add `path` for a static GLB or omit it for Tideglass. Call `loadMedia` with the returned arguments and follow `controls`. See the [asset guide](src/platforms/_guides/ASSETS.md) for limits and project files.
 
+For a playable rotating landscape with a fox, seven crystals, jumping, water and occlusion, use `encodeArt({stage:"scene3d",sceneMode:"ridge",platform:"genesis",intent:"homebrew",outputDir:"/absolute/new-ridge"})`. Supports `nes`, `snes`, `genesis`, `atari2600`, `atari7800`, `gbc`, `pce` and `c64`. Omit `path` and `views`. The project includes the editable terrain generator in `.ridge`. Use the returned `loadMedia`, `controls` and `build` arguments.
+
+For a rotating model, set `sceneMode:"turntable"` in the same call. Omit `path` and `views` for the Utah teapot on NES, SNES, Game Boy Color, Atari 7800, C64, Genesis or PC Engine. NES also accepts a static GLB.
+
 For original assets use `encodeArt({stage:"pixel",intent:"homebrew",preset:"gem",outputPath:"/absolute/gem.png"})`. Replace `preset` with `pixels:[[".1.","121",".1."]]` for your own frames. A dot selects palette entry zero, transparent by default. Use hex digits for up to 16 colors and an array of `#RRGGBB` or `#RRGGBBAA` strings for `colors`. Each frame can be up to 128 by 128 pixels, with up to 32 frames in one horizontal strip. Pass the PNG to stage `tiles` for hardware-specific output. Try `encodeAudio({target:"gbc",preset:"glide"})` for music or `pickup` and `setback` for cues. Presets support gb, gbc, sms, gg, spc, c64, lynx, atari7800 and sync32.
 
 The animated sprite presets are `scout`, `frog`, `moth`, `slime`, `pear`, `beacon`, `spring`, `ripple`, `gem` and `comet`. Music includes `glide`, `dusk` and `race`. Short cues include `jump`, `spring`, `pickup`, `setback`, `unlock` and `win`.
