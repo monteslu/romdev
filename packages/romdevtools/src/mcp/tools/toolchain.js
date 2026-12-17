@@ -1,6 +1,6 @@
 import { courts, starterTest } from "../starters/replay.js";
 import { routeFor, verifyRoutes } from "../../cli/agent-routes.mjs";
-import { checkDelivery, deliver, deliveryPath, n64Delivery } from "./delivery.js";
+import { checkDelivery, deliver, deliveryPath, isCrt, n64Delivery } from "./delivery.js";
 import { pluginFor, sharedPackage } from "../../plugins/catalog.js";
 import { installed, pluginBuilder } from "../../plugins/install.js";
 import { pico8BootIssue } from "../../platforms/pico8/boot.js";
@@ -750,7 +750,8 @@ export function registerToolchainTools(server, z, sessionKey) {
 
       // Persist the compiler bytes before a core can modify its media buffer.
       const delivery = await deliver({dir:noExplicitSources ? projPath : undefined, platform, outputPath, saveRom, n64Export}, build.binary);
-      const virtualName = sanitizeProjectName(projectName ?? "rom") + (VIRTUAL_EXT[platform] ?? pluginFor(platform)?.extension ?? "");
+      const crt = isCrt(platform, build.binary);
+      const virtualName = sanitizeProjectName(projectName ?? "rom") + (crt ? ".crt" : VIRTUAL_EXT[platform] ?? pluginFor(platform)?.extension ?? "");
       // Reboot the same compiler output for each independent route. Restore
       // normal preview timing afterwards so subsequent input starts as usual.
       async function boot(count, ports) {
@@ -1397,8 +1398,11 @@ export async function readProjectDir(projPath, platform, opts = {}) {
   // the dir build matches the hand-written build({output:'run'}) call.
   const recipe = projectBuildRecipe(platform, files.map((f) => f.name));
 
-  if (platform === "nes" && recipe.skip.has("scene-mmc5.cfg")) {
-    recipe.linkerConfig = await readFile(path.join(projPath,"scene-mmc5.cfg"),"utf8");
+  // Banked scene cartridges ship a linker layout alongside the source.
+  const sceneConfig = platform === "c64" ? "scene-easyflash.cfg" : platform === "nes" ? "scene-mmc5.cfg" : null;
+  if (sceneConfig && files.some(f => f.name === sceneConfig)) {
+    recipe.skip.add(sceneConfig);
+    recipe.linkerConfig = await readFile(path.join(projPath, sceneConfig), "utf8");
   }
 
   // With a custom ASM entry, the entry is the ONE source; every OTHER top-level

@@ -38,7 +38,7 @@ export const toolSummary = {
   sprites: "Inspect, capture and extract sprites",
   palette: "Read live colors and platform palettes",
   importArt: "Import assets from editor files or ROMs",
-  encodeArt: "Create pixel sprites, PNG tiles, palettes, tilemaps and playable NES scenes from GLB",
+  encodeArt: "Create pixel sprites, PNG tiles, palettes, tilemaps and playable GLB scenes for NES, SNES, GBC and C64",
   encodeAudio: "Generate music, cues and instrument samples or convert sound to platform formats",
   audioDebug: "Inspect sound chips or record audio",
   videoDebug: "Inspect video hardware and registers",
@@ -94,7 +94,7 @@ const tasks = [
   ["input", "assertions assert field event until trace", {op:"sequence",steps:[{frames:60}],trace:{fields:["cw.tick"],until:{field:"cw.tick",atLeast:30}}}],
   ["platform", "cartwheel simulation replay checkpoint rollback branching scrub divergence minimize reload", {op:"doc",platform:"guide",name:"wasmcart"}],
   ["input", "automate scripted inputs sequence playtesting automated playtest test gameplay controls stuck visual review contact sheet", {op:"sequence",steps:[{frames:30,input:{ports:[{right:true}]}}],review:{expect:["changed"],inline:true}}],
-  ["encodeArt", "scene3d 3d glb model orbit nes mmc5", {stage:"scene3d",intent:"homebrew",platform:"nes",outputDir:"/absolute/island"}],
+  ["encodeArt", "scene3d 3d glb model orbit mmc5 superfx easyflash mbc5", {stage:"scene3d",intent:"homebrew",platform:"nes",outputDir:"/absolute/island"}],
   ["encodeArt", "generate create pixel sprite animation preset", {stage:"pixel",intent:"homebrew",preset:"comet",inline:true}],
   ["encodeAudio", "generate melody jingle cue preset", {target:"gbc",preset:"glide"}],
   ["memory", "inspect variables peek read ram memory", {op:"read",region:"system_ram",offset:0,length:16}],
@@ -141,6 +141,7 @@ function taskExample(tool,args,system,score) {
   if (tool==="disasm" && system==="dos") {
     return {score,tool,example:{platform:"dos",target:"rom",path:"/absolute/game.com",length:32,inline:true}};
   }
+  if (args.stage==="scene3d" && system && !["nes","snes","gbc","c64"].includes(system)) return {score:0};
   if (args.verify && system && !["gbc","genesis","nes","dos"].includes(system)) return {score:0};
   const example = {...args};
   if (system && "platform" in example && args.platform !== "guide") {

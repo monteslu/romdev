@@ -70,6 +70,8 @@ restart:
  lda spotHi
  sta pos+1
 refresh:
+ lda #0
+ sta delay
  jsr wait
  lda #0
  sta $2001
@@ -202,6 +204,10 @@ move:
  adc #12
  cmp #25
  bcs blocked
+ lda pos
+ sta $20
+ lda pos+1
+ sta $21
  sty pos
  lda ptr+1
  and #3
@@ -270,6 +276,19 @@ draw:
  ldy pos
  lda pos+1
  jsr lookup
+ lda delay
+ beq arrived
+ ldy $20
+ lda $21
+ ora #$88
+ sta ptr+1
+ lda (ptr),y
+ ldx #0
+ jsr blend
+ jsr next
+ inx
+ jsr blend
+arrived:
  lda scale
  asl
  adc scale
@@ -371,6 +390,44 @@ place:
 hidden:
  dec object
  bne gem
+ rts
+
+blend:
+ sec
+ sbc px,x
+ sta $22
+ bpl magnitude
+ eor #$ff
+ clc
+ adc #$01
+magnitude:
+ sta $23
+ sty $24
+ ldy delay
+ lda #$03
+accumulate:
+ clc
+ adc $23
+ dey
+ bne accumulate
+divide:
+ cmp #$06
+ bcc finishBlend
+ sbc #$06
+ iny
+ bne divide
+finishBlend:
+ tya
+ bit $22
+ bpl addOffset
+ eor #$ff
+ clc
+ adc #$01
+addOffset:
+ clc
+ adc px,x
+ sta px,x
+ ldy $24
  rts
 
 wait:

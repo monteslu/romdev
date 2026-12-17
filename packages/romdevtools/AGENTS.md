@@ -16,7 +16,7 @@ You drive the work. The human directs: they may want a game, a disassembly, a ro
 
 For existing projects, locate the source first. Keep edits focused and use `build({output:"run",platform,path,play:{steps,review}})` to test the final source. Check both build success and review results. A working starter proves only the starting point. If a build fails, repair the first reported source error and rebuild.
 
-For a playable NES scene, use `encodeArt({stage:"scene3d",platform:"nes",intent:"homebrew",outputDir:"/absolute/new-island"})`. Add `path` for a static GLB or omit it for Tideglass. Pass the returned `loadMedia` arguments to romdev, then use the D-pad to walk and A/B to orbit. See the [asset guide](src/platforms/_guides/ASSETS.md) for limits and project files.
+For a playable NES, SNES, Game Boy Color or C64 scene, use `encodeArt({stage:"scene3d",platform:"nes",intent:"homebrew",outputDir:"/absolute/new-island"})`. Choose `nes`, `snes`, `gbc` or `c64`. Add `path` for a static GLB or omit it for Tideglass. Call `loadMedia` with the returned arguments and follow `controls`. See the [asset guide](src/platforms/_guides/ASSETS.md) for limits and project files.
 
 ### Where the detail lives
 

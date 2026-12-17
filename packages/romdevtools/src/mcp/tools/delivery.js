@@ -8,7 +8,11 @@ import { hardwareIssue, hardwareRom } from "../../platforms/n64/boot/export.js";
 import { pluginFor } from "../../plugins/catalog.js";
 
 const extensions = { ...PLATFORM_VIRTUAL_EXT, genesis:".bin", n64:".z64", ps1:".exe", dreamcast:".elf", sync32:".s32" };
-export function deliveryPath(dir, platform) {
+export function isCrt(platform, binary) {
+  return platform === "c64" && binary && Buffer.from(binary.subarray(0, 16)).toString() === "C64 CARTRIDGE   ";
+}
+export function deliveryPath(dir, platform, binary) {
+  if (isCrt(platform, binary)) return path.resolve(dir, ".romdev", "game.crt");
   return path.resolve(dir, ".romdev", "game" + (pluginFor(platform)?.extension ?? extensions[platform] ?? ".bin"));
 }
 
@@ -108,7 +112,7 @@ export async function deliver({dir, platform, outputPath, saveRom=true, n64Expor
   if (platform==="n64" && (n64Export || !dir || !saveRom || outputPath))
     Object.assign(info,await n64Delivery(binary,n64Export));
   if (!outputPath && (!dir || !saveRom)) return {...info,outputPath:null};
-  const file = outputPath || deliveryPath(dir,platform);
+  const file = outputPath || deliveryPath(dir,platform,binary);
   try {
     if (outputPath) await mkdir(path.dirname(file),{recursive:true});
     else await metadataDir(dir);

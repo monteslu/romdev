@@ -538,6 +538,7 @@ export async function buildForPlatform(args) {
     // - built by scripts/build-sdcc.sh.
     if (args.language === "asm") {
       const r = await buildGB({
+        binaryIncludes: args.binaryIncludes,
         source: args.source,
         // Multi-file rgbds projects: every .asm gets assembled and linked,
         // instead of only `source` with the rest as INCLUDE payload.

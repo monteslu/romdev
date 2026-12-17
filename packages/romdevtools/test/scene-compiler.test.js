@@ -76,67 +76,105 @@ function route(walk, start, goal) {
   throw Error("unreachable light");
 }
 
-test(
-  "scene3d rebuilds, moves, rotates and collects all three lights in FCEUmm",
-  { timeout: 30000 },
-  async (t) => {
-    const key = "scene-test",
-      reg = buildToolRegistry(key);
-    const dir = await mkdtemp(join(tmpdir(), "rd-scene-"));
-    t.after(async () => {
-      clearHost(key);
-      await rm(dir, { recursive: true, force: true });
-    });
-    async function call(name, args) {
-      const r = await runTool(reg.get(name), args, key);
-      assert.equal(r.ok, true, r.error);
-      return r.result;
-    }
-    const create = { stage: "scene3d", platform: "nes", intent: "homebrew", outputDir: join(dir, "island") };
-    const scene = await call("encodeArt", create);
-    const build = await call("build", scene.build);
-    assert.equal(build.ok, true, build.log);
-    assert.deepEqual(await readFile(build.outputPath), await readFile(scene.loadMedia.path));
-    assert.equal(scene.views, 32);
-    const { walk, frames } = bake(island(), 32);
-    assert.ok(frames.some((f) => f.clip.some((v, i) => v >= f.size[i] + 9)));
-    const step = (button, frames) => ({ frames, input: { ports: [button ? { [button]: true } : {}] } });
-    async function run(...steps) {
-      await call("input", { op: "sequence", steps });
-      const ram = await call("memory", { op: "read", region: "system_ram", offset: 0, length: 16 });
-      return Buffer.from(ram.hex, "hex");
-    }
-    await call("loadMedia", scene.loadMedia);
-    async function screenshot() {
-      const path = join(dir, "check.png");
-      await call("frame", { op: "screenshot", path });
-      const { width, height, data } = PNG.sync.read(await readFile(path));
-      const check = frameRichness({ width, height, rgba: data }, { minColours: 8, maxDominant: 0.85 });
-      assert.ok(check.ok, check.why);
-      return data;
-    }
-    const start = await run(step(null, 60));
-    assert.equal(start.readUInt16LE(2), scene.spots[0]);
-    const initial = await screenshot();
-    const turn = await run(step("a", 3), step(null, 6));
-    assert.ok([1, 31].includes(turn[4]));
-    assert.equal(turn.readUInt16LE(2), scene.spots[0]);
-    assert.ok(!initial.equals(await screenshot()));
-    const reverse = await run(step("b", 3), step(null, 6));
-    assert.equal(reverse[4], 0);
-    assert.ok(initial.equals(await screenshot()));
-    const reset = await run(step("start", 3), step(null, 5));
-    assert.equal(reset[4], 0);
-    for (let i = 1; i < 4; i++) {
-      const steps = route(walk, scene.spots[i - 1], scene.spots[i]).map((button) => step(button, 6));
-      const ram = await run(...steps);
-      assert.equal(ram.readUInt16LE(2), scene.spots[i]);
-      assert.equal(ram[8] & (1 << (i - 1)), 1 << (i - 1));
-    }
-    const path = join(dir, "square.glb");
-    await writeFile(path, square());
-    const custom = await call("encodeArt", { ...create, path, outputDir: join(dir, "square"), views: 8 });
-    assert.equal(custom.triangles, 2);
-    assert.equal((await readFile(custom.loadMedia.path))[4], 8);
-  },
-);
+for (const platform of ["nes", "gbc", "snes", "c64"])
+  test(
+    platform + " scene3d rebuilds, moves, rotates and collects all three lights",
+    { timeout: 30000 },
+    async (t) => {
+      const key = "scene-test-" + platform,
+        reg = buildToolRegistry(key);
+      const dir = await mkdtemp(join(tmpdir(), "rd-scene-"));
+      t.after(async () => {
+        clearHost(key);
+        await rm(dir, { recursive: true, force: true });
+      });
+      async function call(name, args) {
+        const r = await runTool(reg.get(name), args, key);
+        assert.equal(r.ok, true, r.error);
+        return r.result;
+      }
+      const nes = platform === "nes",
+        c64 = platform === "c64";
+      const position = nes ? 2 : 0,
+        angle = nes ? 4 : 2,
+        found = nes ? 8 : 3;
+      const create = { stage: "scene3d", platform, intent: "homebrew", outputDir: join(dir, "island") };
+      const scene = await call("encodeArt", create);
+      const build = await call("build", scene.build);
+      assert.equal(build.ok, true, build.log);
+      assert.deepEqual(await readFile(build.outputPath), await readFile(scene.loadMedia.path));
+      assert.equal(scene.views, 32);
+      if (c64) assert.ok(build.outputPath.endsWith(".crt"));
+      const preview = await call("build", { ...scene.build, output: "run", frames: c64 ? 200 : 60 });
+      assert.equal(preview.ok, true, preview.log);
+      const { walk, frames } = bake(island(), 32);
+      assert.ok(frames.some((f) => f.clip.some((v, i) => v >= f.size[i] + 9)));
+      function step(button, frames) {
+        const chord = c64 ? { a: "right", b: "left", start: "down" }[button] : null;
+        return {
+          frames,
+          input: { ports: [chord ? { b: true, [chord]: true } : button ? { [button]: true } : {}] },
+        };
+      }
+      async function run(...steps) {
+        await call("input", { op: "sequence", steps });
+        const ram = await call("memory", {
+          op: "read",
+          region: "system_ram",
+          offset: nes ? 0 : 16,
+          length: 16,
+        });
+        return Buffer.from(ram.hex, "hex");
+      }
+      await call("loadMedia", scene.loadMedia);
+      async function screenshot() {
+        const path = join(dir, "check.png");
+        await call("frame", { op: "screenshot", path });
+        const { width, height, data } = PNG.sync.read(await readFile(path));
+        const check = frameRichness({ width, height, rgba: data }, { minColours: 8, maxDominant: 0.85 });
+        assert.ok(check.ok, check.why);
+        return data;
+      }
+      const start = await run(step(null, c64 ? 200 : 60));
+      assert.equal(start.readUInt16LE(position), scene.spots[0]);
+      const initial = await screenshot();
+      // Sample the whole first turn. Double-buffered targets should show
+      // exactly two complete compositions, with no intervening blank or stale OBJ.
+      const turnFrames = new Set([initial.toString("base64")]);
+      let turn;
+      for (let frame = 0; frame < 16; frame++) {
+        turn = await run(step(frame < 3 ? "a" : null, 1));
+        if (!nes) turnFrames.add((await screenshot()).toString("base64"));
+      }
+      if (!nes) assert.equal(turnFrames.size, 2);
+      assert.ok([1, 31].includes(turn[angle]));
+      assert.equal(turn.readUInt16LE(position), scene.spots[0]);
+      assert.ok(!initial.equals(await screenshot()));
+      const reverse = await run(step("b", 3), step(null, 14));
+      assert.equal(reverse[angle], 0);
+      assert.ok(initial.equals(await screenshot()));
+      const walking = new Set();
+      for (let i = 0; i < 6; i++) {
+        await run(step("right", 1));
+        walking.add((await screenshot()).toString("base64"));
+      }
+      assert.ok(walking.size >= 3, "expected intermediate on-screen positions");
+      const reset = await run(step("start", 3), step(null, 14));
+      assert.equal(reset[angle], 0);
+      for (let i = 1; i < 4; i++) {
+        const steps = route(walk, scene.spots[i - 1], scene.spots[i]).map((button) => step(button, 6));
+        const ram = await run(...steps);
+        assert.equal(ram.readUInt16LE(position), scene.spots[i]);
+        assert.equal(ram[found] & (1 << (i - 1)), 1 << (i - 1));
+      }
+      const path = join(dir, "square.glb");
+      await writeFile(path, square());
+      const custom = await call("encodeArt", { ...create, path, outputDir: join(dir, "square"), views: 8 });
+      assert.equal(custom.triangles, 2);
+      const cart = await readFile(custom.loadMedia.path);
+      if (nes) assert.equal(cart[4], 8);
+      if (c64) assert.equal(cart.readUInt16BE(22), 32);
+      if (platform === "gbc") assert.equal(cart[0x147], 0x19);
+      if (platform === "snes") assert.equal(cart[0x7fd6], 0x15);
+    },
+  );

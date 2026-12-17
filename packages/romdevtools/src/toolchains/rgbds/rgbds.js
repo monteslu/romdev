@@ -27,6 +27,7 @@ const rgbdsGlue = makeGlueResolver({ pkg: "romdev-toolchain-rgbds", localDir: __
  * Run rgbasm on a source program.
  * @param {Object} args
  * @param {string} args.source main .asm source
+ * @param {Record<string, string|Uint8Array>} [args.binaryIncludes] INCBIN data, base64 or bytes
  * @param {Record<string, string>} [args.includes] virtual filename → contents
  * @param {string[]} [args.options]
  */
@@ -47,6 +48,9 @@ export async function runRgbasm(args) {
     // logs, and an `includes` entry that shadows it would silently win).
     if (name === unit) continue;
     inputFiles.push(textFile("/work/" + name, content));
+  }
+  for (const [name, data] of Object.entries(args.binaryIncludes ?? {})) {
+    inputFiles.push(binaryFile("/work/" + name, data instanceof Uint8Array ? data : Buffer.from(data, "base64")));
   }
   const r = await runIsolated({
     gluePath: rgbdsGlue("rgbasm.js"),
@@ -142,6 +146,7 @@ export async function runRgbfix(args) {
  * @param {Object} args
  * @param {string} args.source
  * @param {Record<string, string>} [args.includes]
+ * @param {Record<string, string|Uint8Array>} [args.binaryIncludes]
  */
 export async function buildGB(args) {
   // ONE OBJECT PER .asm, exactly like a real GB project's Makefile.
@@ -183,6 +188,7 @@ export async function buildGB(args) {
       const a = await runRgbasm({
         source: sources[name],
         includes: allVisible,
+        binaryIncludes: args.binaryIncludes,
         options: args.options,
         unitName: name,
         objectName: objName,

@@ -16,7 +16,7 @@ The server runs on the same machine and shares the filesystem. Every tool that t
 - `encodeArt({stage:'quantize'})` maps a PNG onto the platform palette; `stage:'tiles'` packs native tile bytes (`tileOrder:'sprite'` for column-major multi-cell sprite order on Genesis and Lynx); `stage:'tilemap'` packs a full screen; `stage:'crop'` and `stage:'validate'` crop and check. `encodeArt({stage:'tiles'})` checks the input against the platform's master palette (+-8 per channel) and reports out-of-gamut colours in `warnings[]`.
 - `palette({source:'platformMaster', platform, format})`: `"png"` is a swatch sheet for remap dithering, `"lospec"` returns `{name, author, colors}` for LibreSprite or lospec.com, `"hex"` one `#RRGGBB` per line. `palette({source:'lospec'})` imports a Lospec palette. `palette({source:'live'})` reads the running game's palette.
 
-### Orbiting NES scenes from static GLB
+### Orbiting cartridge scenes from static GLB
 
 ```js
 const scene = await encodeArt({
@@ -25,15 +25,24 @@ const scene = await encodeArt({
 })
 await loadMedia(scene.loadMedia)
 await frame({op:"stepAndShot",frames:60,inline:true})
-// Edit main.s and rebuild with the exported linker configuration.
+// Edit the exported main.s or main.asm, then rebuild.
 await build({...scene.build,output:"run",frames:60,inline:true})
 ```
 
-Use a fresh output directory. Omit path for the built-in Tideglass island. Choose 8, 16 or 32 evenly spaced views. The D-pad moves relative to the camera, A and B turn it, and Start resets. Find all three lights.
+Use a fresh output directory. Omit path for the built-in Tideglass island. Choose 8, 16 or 32 evenly spaced views. Move relative to the camera and find all three lights. On NES, GBC and SNES use the D-pad, A/B to turn, and Start to reset. On C64 use joystick port 2, hold fire with left or right to turn and fire with down to reset. In romdev the joystick is player 1 and fire is `b`.
 
-Export a static Y-up glTF 2.0 binary with an embedded buffer, triangle meshes and flat baseColorFactor materials. Keep under 16 MiB and 20,000 triangles. Textures, vertex colors, transparency and animation do not drive rendering. Simplify highly overlapping meshes. The renderer uses four color families, one palette per 8 by 8 tile, and an orthographic orbit. Use a connected ground plane with room to walk. Only the highest surface at each cell is sampled, so bridges and caves need custom logic.
+| Platform | Cartridge and files | How the view changes |
+|---|---|---|
+| `nes` | MMC5, scene.nes, main.s | Extended attributes and a common CHR pool. One blank frame per turn step. |
+| `gbc` | MBC5, scene.gbc, main.asm | Each ROM bank holds one view. DMA fills a hidden page across both VRAM banks, then switches the tile map and sprite positions together. |
+| `snes` | Super FX, scene.sfc, main.asm | A 4bpp background streams into the hidden half of VRAM. The GSU calculates the player's sprite tile index and origin. |
+| `c64` | EasyFlash, scene.crt, main.s | A 16 KiB window selects the bitmap, colors and tables. VIC-II alternates between two bitmap banks. |
 
-The output contains scene.nes, main.s, scene-mmc5.cfg, tiles.chr, scene.bin and scene.json. Each view occupies 8192 bytes of scene.bin. The first two 1024-byte pages hold the nametable and MMC5 extended attributes. The next five pages hold screen X, feet Y, scale, hidden pixel count and walk height for each 32 by 32 grid cell in row order. Height 255 blocks movement. The last page is reserved. The pilot has 16 sizes and hides in eight-pixel rows. Turning uses forced blanking while the new view is copied. This initial export targets FCEUmm and has not been tested on hardware.
+Pass the returned `build` object back to romdev after editing. Each project includes scene.json with the camera count, start and three goal cells, and controls. The GBC and C64 exports pack views in scene.bin. SNES uses view0.bin onward and walk.bin. The three double-buffered versions change angle every six display frames during continuous turns. All four interpolate movement over six frames. Tested in the bundled emulator cores only.
+
+Export a static Y-up glTF 2.0 binary with an embedded buffer, triangle meshes and flat baseColorFactor materials. Keep under 16 MiB and 20,000 triangles. Textures, vertex colors, transparency and animation do not drive rendering. Simplify highly overlapping meshes. The renderer uses an orthographic orbit and four color families. NES and GBC pick one palette per tile. SNES uses a shared 16-color background palette and C64 limits each multicolor cell to three inks plus the backdrop. Use a connected ground plane with room to walk. Only the highest surface at each cell is sampled, so bridges and caves need custom logic.
+
+The NES output contains scene.nes, main.s, scene-mmc5.cfg, tiles.chr, scene.bin and scene.json. Each view occupies 8192 bytes of scene.bin. The first two 1024-byte pages hold the nametable and MMC5 extended attributes. The next five pages hold screen X, feet Y, scale, hidden pixel count and walk height for each 32 by 32 grid cell in row order. Height 255 blocks movement. The last page is reserved. The pilot has 16 sizes and hides in eight-pixel rows. Turning uses forced blanking while the new view is copied.
 
 ### Full-screen pictures (splash, title, cutscene): use `encodeArt({stage:'tilemap'})`
 
