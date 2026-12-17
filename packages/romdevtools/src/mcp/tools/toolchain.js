@@ -1000,8 +1000,9 @@ export function registerToolchainTools(server, z, sessionKey) {
         }
         case "romWithDebug": {
           if (args.path && args.source == null && args.sources == null) {
-            const project = await readProjectDir(args.path,args.platform,{entry:args.entry,exclude:args.exclude});
-            return await buildSourceWithDebugCore({...args,...project});
+            const {inputs} = await prepareProjectInputs(args);
+            const {outputPath, inline, resolveSymbols} = args;
+            return await buildSourceWithDebugCore({...inputs, outputPath, inline, resolveSymbols});
           }
           if (args.source == null && args.sources == null && args.sourcePath)
             return await buildSourceWithDebugCore({...args,source:await readFile(args.sourcePath,"utf8")});
@@ -1449,7 +1450,9 @@ export async function readProjectDir(projPath, platform, opts = {}) {
   return { sources, includes, asmIncludes, binaryIncludes, crt0, codeLoc: recipe.codeLoc, dataLoc: recipe.dataLoc, linkerConfig: recipe.linkerConfig, runtime, maxmod: recipe.maxmod };
 }
 
-export async function buildProjectCore({ path: projPath, platform, outputPath, saveRom, options, defines, entry, exclude, includeDirs }) {
+// Both normal and debug builds need the assembled startup object and
+// resolved linker preset, including any support sources bundled with it.
+async function prepareProjectInputs({ path: projPath, platform, options, defines, entry, exclude, includeDirs }) {
   const { sources, includes: dirIncludes, asmIncludes, binaryIncludes, crt0, codeLoc, dataLoc, linkerConfig, runtime, maxmod } = await readProjectDir(projPath, platform, { entry, exclude });
   // Headers that live OUTSIDE the project dir (a multi-target repo's shared/)
   // come in through `includeDirs`; the project's own files win on a clash.
@@ -1488,7 +1491,7 @@ export async function buildProjectCore({ path: projPath, platform, outputPath, s
   // (the original asm-only buildProject behavior).
   const srcNames = Object.keys(sources);
   const singleSource = srcNames.length === 1 && Object.keys(supportSources).length === 0 && !crt0Rel;
-  const result = await buildForPlatform({
+  const inputs = {
     platform,
     runtime,
     maxmod,
@@ -1503,7 +1506,14 @@ export async function buildProjectCore({ path: projPath, platform, outputPath, s
     codeLoc,
     dataLoc,
     options: mergedOptions.length ? mergedOptions : undefined,
-  });
+  };
+  return { inputs, sourcesBuilt:srcNames, binaryIncludes };
+}
+
+export async function buildProjectCore(args) {
+  const {path:projPath, platform, outputPath, saveRom, exclude} = args;
+  const {inputs, sourcesBuilt, binaryIncludes} = await prepareProjectInputs(args);
+  const result = await buildForPlatform(inputs);
   const delivery = result.ok && result.binary ?
     await deliver({dir:projPath, platform, outputPath, saveRom},result.binary) : {outputPath:null};
   const logSibling = outputPath && delivery.outputPath ? `${outputPath}.build.log` : null;
@@ -1513,7 +1523,7 @@ export async function buildProjectCore({ path: projPath, platform, outputPath, s
     exitCode: result.exitCode,
     binaryBytes: result.binary ? result.binary.length : 0,
     ...delivery,
-    sourcesBuilt: Object.keys(sources),
+    sourcesBuilt,
     ...(Array.isArray(exclude) && exclude.length ? { excluded: exclude } : {}),
     ...(Object.keys(binaryIncludes).length ? { binaryIncludes: Object.keys(binaryIncludes) } : {}),
     romLayout: describeRomLayout(platform, result.binary),

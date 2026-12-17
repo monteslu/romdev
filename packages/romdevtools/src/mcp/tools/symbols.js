@@ -36,7 +36,7 @@ function siblings(romPath) {
 
 // build({output:'romWithDebug'}) - the cc65 .dbg / sdld .map / m68k ELF-map
 // build. Exported core; the `build` router (toolchain.js) calls it.
-export async function buildSourceWithDebugCore({ platform, source, sources, includes, linkerConfig, crt0, codeLoc, outputPath, inline = false, resolveSymbols }) {
+export async function buildSourceWithDebugCore({ platform, source, sources, includes, asmIncludes, binaryIncludes, linkerConfig, crt0, codeLoc, dataLoc, runtime, outputPath, inline = false, resolveSymbols }) {
       const CC65_TARGETS = ["nes", "c64", "atari7800", "lynx"];
       const SDCC_TARGETS = ["gb", "gbc", "sms", "gg"];
       const M68K_TARGETS = ["genesis"];
@@ -78,6 +78,8 @@ export async function buildSourceWithDebugCore({ platform, source, sources, incl
           sources,
           target: platform,
           [useC ? "headers" : "includes"]: includes,
+          asmIncludes,
+          binaryIncludes,
           linkerConfig,
           debug: true,
         });
@@ -113,6 +115,7 @@ export async function buildSourceWithDebugCore({ platform, source, sources, incl
           includes,
           crt0,
           codeLoc,
+          dataLoc,
         });
         const out = {
           ok: r.ok,
@@ -145,7 +148,7 @@ export async function buildSourceWithDebugCore({ platform, source, sources, incl
         // `symbols`. That's how you find where a RAM variable like `well`
         // landed, then writeMemory to it.
         const { buildForPlatform } = await import("../../toolchains/index.js");
-        const r = await buildForPlatform({ platform, language: "c", source, sources, includes });
+        const r = await buildForPlatform({ platform, language: "c", source, sources, includes, binaryIncludes, runtime });
         const out = {
           ok: r.ok,
           toolchain: r.toolchain || "m68k-elf-gcc",

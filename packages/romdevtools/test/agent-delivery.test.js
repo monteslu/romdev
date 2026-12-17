@@ -53,6 +53,9 @@ for (const [platform,ext] of [["gbc","gbc"],["nes","nes"],["genesis","bin"]]) {
     assert.equal(project.outputPath,fork.autoExport);
     assert.ok(!(project.binaryIncludes??[]).some(f=>f.startsWith(".romdev/")));
     assert.equal(matchingDelivery(platform,fork.path,fork.path,dest),fork.autoExport);
+    const dbg=await call("build",{output:"romWithDebug",platform,path:fork.path,outputPath:path.join(dir,"debug."+ext)});
+    assert.ok((await readFile(dbg.binaryPath)).equals(edited),"debug ROM must match the preview");
+    assert.ok((await readFile(dbg.mapPath ?? dbg.dbgPath)).length>0);
     if(platform==="genesis"){
       const named=path.join(fork.path,"game.bin");
       await writeFile(named,edited);
@@ -64,8 +67,6 @@ for (const [platform,ext] of [["gbc","gbc"],["nes","nes"],["genesis","bin"]]) {
       assert.match(status.matches[0].example.outputPath,/\.gbc$/);
       assert.equal((await call("catalog",{op:"search",query:"compile NES code"})).matches[0].example.platform,"nes");
       assert.equal((await call("catalog",{op:"help",tool:"build"})).examples[0].platform,"gbc");
-      const dbg=await call("build",{output:"romWithDebug",platform,path:fork.path,outputPath:path.join(dir,"debug.gbc")});
-      assert.equal(dbg.ok,true);
       const steps=[{frames:4,input:{ports:[{start:true}]}},{frames:80},{frames:10,input:{ports:[{a:true}]}}];
       const checks=[
         {name:"leaves ground",region:{x:24,y:96,w:8,h:8},from:2,to:3,expect:"changed"},
