@@ -403,6 +403,13 @@ export async function cheatsMakeCore({ platform, address, value, values, compare
 }
 
 export function registerCheatTools(server, z, sessionKey) {
+  const buttons = z.object(Object.fromEntries(
+    "up down left right a b x y start select l r".split(" ").map(k => [k, z.boolean().optional()])
+  )).strict();
+  const sequence = z.array(z.object({
+    frames: z.number().int().min(1).max(3600),
+    input: z.object({ ports: z.array(buttons).min(1).max(2) }).strict(),
+  }).strict()).min(1).max(256);
   server.tool(
     "cheats",
     "Cheat lookup / search / apply / create for the loaded ROM. `op`: " +
@@ -413,6 +420,9 @@ export function registerCheatTools(server, z, sessionKey) {
     "to scope it. Returns game names + cheat counts; then lookup the chosen one with its platform); " +
     "'apply' (enable a cheat on the LOADED game - pass a raw `code` or a `desc` from lookup); " +
     "'clear' (remove all active cheats); 'make' (CREATE a shareable code from an address+value). " +
+    "'discover' (GB/GBC, SNES, NES mapper 0: find Game Genie redirects to work RAM by replaying steps in disposable cores. " +
+    "Use the loaded game at its current frame, or path and platform for an independent replay. Provide address of a lookup opcode and targets to focus, or omit for trace + RAM suggestions. " +
+    "Reports repeated differences, not proof of a useful effect. No changes to loaded sessions). " +
     "TRUST: lookup matches by NAME/fuzzy similarity, NOT a verified CRC - a PROBABLE match. Labels are usually " +
     "right, but a different region/revision can use different addresses - VERIFY before patching: apply + observe, " +
     "or check the address in live memory with memory/watch. " +
@@ -423,9 +433,23 @@ export function registerCheatTools(server, z, sessionKey) {
     "round-trip `verified`. RAM cheat = address+value; ROM/code cheat = also `compare` (the byte currently there - " +
     "read it first).",
     {
-      op: z.enum(["lookup", "search", "apply", "remove", "clear", "make"]).describe("lookup THIS game's DB cheats; search the DB by game name; apply a cheat live (replaces an active cheat on the SAME address); remove ONE active cheat (by slot/code); clear ALL cheats; make a new code."),
+      op: z.enum(["lookup", "search", "apply", "remove", "clear", "make", "discover"]).describe("lookup THIS game's DB cheats; search the DB by game name; apply a cheat live (replaces an active cheat on the SAME address); remove ONE active cheat (by slot/code); clear ALL cheats; make a new code; discover RAM redirects."),
+      strategy: z.literal("redirect").optional().describe("discover: redirect ROM lookups to live RAM."),
+      bank: z.number().int().min(0).max(511).optional().describe("discover: active GB switchable ROM bank, decimal."),
+      mapping: z.enum(["lorom", "hirom"]).optional().describe("discover: override SNES mapping detection."),
+      targets: z.array(z.number().int().min(0).max(65535)).min(1).max(128).optional().describe("discover: CPU RAM bases before indexing. Default uses DB hints and changing RAM."),
+      maxCodes: z.number().int().min(1).max(3).optional().describe("discover: simultaneous Game Genie codes per trial (default 3)."),
+      trials: z.number().int().min(1).max(1000).optional().describe("discover: candidate budget (default 8, also bounded by 90 seconds)."),
+      cursor: z.number().int().min(0).max(16384).optional().describe("discover: continue at nextCursor with identical inputs."),
+      detect: z.array(z.enum(["behavior", "visual", "audio"])).min(1).max(3).optional().describe("discover: compare RAM, video and/or audio per frame."),
+      statePath: z.string().optional().describe("discover: clean matching romdev state file instead of warmup."),
+      warmup: sequence.optional().describe("discover: controller steps before checkpoint (default 90 neutral frames)."),
+      steps: sequence.optional().describe("discover: replay [{frames,input:{ports:[{a:true}]}}] (default 60 neutral frames)."),
+      watchOffsets: z.array(z.number().int().min(0).max(131071)).max(16).optional().describe("discover: system_ram offsets to prioritize and report."),
+      record: z.boolean().optional().describe("discover: export short control and patched MP4 clips for the top change with outputDir."),
+      outputDir: z.string().optional().describe("discover: fresh directory for JSON and best control/patched PNGs."),
       // lookup
-      path: z.string().optional().describe("op=lookup/apply(+desc): absolute ROM path. lookup sniffs platform+name from it."),
+      path: z.string().optional().describe("op=discover/lookup/apply(+desc): absolute ROM path. lookup sniffs platform+name from it."),
       filter: z.string().optional().describe("op=lookup: case-insensitive substring filter on cheat descriptions."),
       kind: z.enum(["ram", "code", "all"]).default("all").describe("op=lookup: RAM-variable cheats, ROM/code cheats, or all (default)."),
       // search
@@ -439,7 +463,7 @@ export function registerCheatTools(server, z, sessionKey) {
       slot: z.number().int().min(0).optional().describe("op=remove: the active-cheat slot to disable (from apply's `slot` / active[].index). Provide slot OR code."),
       // make / search / lookup share `platform`
       platform: z.enum([...MAKE_CHEAT_PLATFORMS]).optional().describe("op=lookup: override platform detection. op=search: OPTIONAL - omit to search ALL platforms (each match returns its own `platform`); pass one only to scope the search. op=make: REQUIRED - the target platform (all 15 classic platforms)."),
-      address: z.number().int().min(0).optional().describe("op=make: address to cheat (RAM addr, or the ROM addr to patch)."),
+      address: z.number().int().min(0).optional().describe("discover: CPU address of lookup opcode. op=make: address to cheat (RAM addr, or the ROM addr to patch)."),
       value: z.number().int().min(0).max(255).optional().describe("op=make: replacement byte (0-255). Provide value OR values."),
       values: z.array(z.number().int().min(0).max(255)).min(1).max(64).optional().describe("op=make: batch - a code per value at the same address. Returns variants[]."),
       entries: z.array(z.object({
@@ -452,6 +476,10 @@ export function registerCheatTools(server, z, sessionKey) {
     },
     safeTool(async (args) => {
       switch (args.op) {
+        case "discover": {
+          const { discover } = await import("../../cheats/discover.js");
+          return jsonContent(await discover(args, args.path ? undefined : getHost(sessionKey)));
+        }
         case "lookup": return jsonContent(await cheatsLookupCore(args));
         case "search": return jsonContent(await cheatsSearchCore(args));
         case "apply":  return attachObserverFrame(jsonContent(await cheatsApplyCore(args, sessionKey)), getHost(sessionKey), "cheat applied");

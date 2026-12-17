@@ -66,6 +66,34 @@ code. Works on all 15 classic platforms. Nothing is ever written to a ROM file.
 
 ---
 
+### Discover Game Genie redirects
+
+Can a score counter select which reward a game gives you? A lookup normally reads a byte from a table in ROM. The redirect strategy changes the instructions that select that table so the game reads from work RAM. Each candidate is a group of up to three Game Genie codes. Use every code in the group together.
+
+Pause the game just before the event, with cheats off. Start with a short controller sequence that triggers the event. For example, if a jump triggers it, try this from the loaded game.
+
+```js
+cheats({
+  op: "discover", strategy: "redirect", trials: 8,
+  steps: [
+    { frames: 6, input: { ports: [{ a: true }] } },
+    { frames: 54, input: { ports: [{}] } }
+  ],
+  detect: ["behavior", "visual", "audio"],
+  outputDir: "/absolute/new-trial", record: true
+})
+```
+
+- **Starting point.** Without a path, romdev copies the current cartridge and state. For a repeatable run across sessions, supply `platform`, `path` and a clean `statePath` from the same ROM revision and default core. No cheat sidecars are loaded. Alternatively use `warmup` with the same step syntax before taking the checkpoint. File runs default to 90 neutral warmup frames. The default replay lasts 60 neutral frames.
+- **Sources.** The unpatched replay traces executed instructions. The search pairs those sites with probable labels from the cheat database and bytes that changed during play. It subtracts the first observed X or Y index from automatic targets when available. A later index can select a different byte. A trace can miss instructions. Check `traceLost`.
+- **Focus.** Pass `address` for the CPU address of the opcode, not the operand or file offset. Pass `targets` as CPU RAM bases before indexing. For example, a Y index of 1 and base 32 read address 33. `watchOffsets` are zero-based offsets in `system_ram`, independent of CPU addressing. `maxCodes` drops candidates that need more codes. In JSON, use decimal integers.
+- **Game Boy and Game Boy Color.** Detect loads of HL with a ROM pointer, direct reads into A, and the three-byte sequence `2A 66 6F` that fetches a pointer through HL. Target work RAM at $C000–$DFFF. Supply the active `bank` for switchable code in images larger than 32 KiB. The trace records the PC and the caller supplies the bank. Compare bytes may match other banks. Check which RAM bank is mapped on GBC.
+- **SNES.** Use indexed absolute LDA instructions with low work RAM at $0000–$1FFF. The data bank must expose the RAM mirror. If detection is ambiguous, set `mapping` to `lorom` or `hirom`. Standard images up to 4 MiB with or without a 512-byte copier header are supported. Game Genie codes have no compare byte on SNES. Verify the reported original bytes before sharing.
+- **NES.** Use mapper 0 iNES images and indexed absolute LDA instructions. Target internal RAM at $0000–$07FF.
+- **Evidence.** Two unpatched replays must agree. A changed trial runs twice. Compare first differing frame (one-based), number of changed frames, and before/after bytes at watched offsets. A score counts changed frames per selected channel and adds one replay length per changed watch when behavior is enabled. This measures divergence, not usefulness. Inspect possible freezes and flat screens. A crash is a failed trial. An unobserved lookup needs a better checkpoint. A repeated visual or audio difference alone cannot identify a new game rule.
+- **Output.** `outputDir` must be new. It receives a JSON report and, for the best change, control and patched PNGs. `record:true` requests paired clips around the difference via romdev's video encoder (FFmpeg required, up to 90 frames or 24 MiB of raw media each). Keep the original checkpoint for reproduction. A live report does not embed a ROM or save state.
+- **Limits.** One search at a time per server process. The controller budget is 3,600 frames including warmup. The default is eight trials, maximum 1,000, subject to a 90-second search budget and 15 seconds per child. Video encoding is separate. Resume with `cursor` set to `nextCursor` from the same checkpoint and inputs, using a new output directory. The isolated software cores receive bytes and have no filesystem write permissions. V8 old space is capped at 128 MiB, WebAssembly memory at 256 MiB per memory and Linux RSS is monitored at 512 MiB. These are resource controls, not a guarantee against malicious files.
+
 ## 1. To find the RAM address of a value (score / timer / stat / HP / record-id)
 
 Use the iterative value search - **not** a full-RAM diff (gameplay churns

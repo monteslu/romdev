@@ -4,6 +4,14 @@ All notable changes to `romdevtools`. Dates are release dates.
 (Published as `romdev-mcp` through 0.11.0; renamed to `romdevtools` in 0.13.0 -
 the `romdev-mcp` bin is kept as an alias.)
 
+## 0.169.0 - 2026-12-17
+
+### Game Genie discovery by replay
+
+- Try `cheats({op:"discover",strategy:"redirect",trials:8})` from a clean checkpoint. Game Boy, Game Boy Color, standard SNES LoROM and HiROM, and NES mapper 0 are supported. Supply the active switchable ROM bank for larger Game Boy cartridges.
+- Trace executed lookups, suggest RAM sources from changing bytes and cheat labels, and rank code groups that repeatedly change RAM, pixels or audio. Focus a search with an opcode address, RAM targets and watched offsets.
+- Trials use separate emulator processes with memory and time budgets. Export a report, paired screenshots and optional video clips. A reproducible change still needs gameplay review. See the [discovery guide](src/platforms/_guides/ROMHACKING_PLAYBOOK.md#discover-game-genie-redirects).
+
 ## 0.168.1 - 2026-12-17
 
 ### Ridge 1.0.2 for Super NES and Genesis

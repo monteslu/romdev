@@ -126,7 +126,7 @@ All 38 tools are registered at session start; call any by name. Some clients lis
 | `romPatch` | `op`: write, writeMany, spliceCHR, relocate, makeStored, findFree, findPointer, diff, gbHeader |
 | `assembleSnippet` | assemble a few instructions to bytes at an origin (6502, 65816, 68k, Z80, SM83, HuC6280) |
 | `cart` | `op`: identify, extract, wrap, packDisk |
-| `cheats` | `op`: lookup, search, apply, remove, clear, make |
+| `cheats` | `op`: lookup, search, apply, remove, clear, make, discover |
 | `text` | `op`: learn, encode, find (custom-font text) |
 | `wasm` | `op`: conformance, info, exports, debugState, events, read, write, save, command |
 | `pack` | `target`: wasc, jsgame |
@@ -226,6 +226,7 @@ A good default order:
 2. `cheats({op:'lookup', path})`: the bundled cheat database is a labeled RAM and code map for thousands of known ROMs (`kind:ram` = a variable, `kind:code` = a patch site). Cheap; check early. Labels are probable name matches; verify before patching.
 3. Disassemble and trace for anything about code or data the cheats do not cover: `disasm({target:'project'})` for a byte-exact rebuildable project (edit a region `.asm`, then `build({output:'reassemble', platform, path})`; pass `background:true` for ROMs of 512 KB or more and poll with `job`); `disasm({target:'references'|'accessScan'})` for who touches an address; `breakpoint({on:'write'|'read'|'pc'})` for the exact instruction; `watch({on:'range'|'pc'|'copy'|'dma'})` to discover routines; `symbols({op:'analyze'})`, `disasm({target:'functions'|'cfg'|'xrefs'|'reachable'})` for structure; `disasm({target:'decompile'})` for Ghidra pseudocode; `breakpoint({on:'jumptable'})` for computed dispatchers no static walk can follow.
 4. Verify live before patching: `memory({op:'write'})` the address and watch the effect.
+   For new Game Genie effects, use `cheats({op:"discover",steps,trials:8})` on a clean game immediately before the event. Supported on GB/GBC (supply switchable ROM bank), SNES LoROM/HiROM and NES mapper 0. Check witnesses and replay the event before claiming a mechanic. See the [playbook](src/platforms/_guides/ROMHACKING_PLAYBOOK.md#discover-game-genie-redirects).
 5. Patch: `romPatch({op:'write'|'writeMany'})` with `expect:` bytes (refuses a wrong revision), or prototype with `cheats({op:'apply'})`.
 
 Find a value's address with the search loop (`memory({op:'search'})` then `searchNext`), not a full-RAM diff. Drive the ROM's own codecs with `cpu({op:'call'|'decompress'})` and put assets back with `romPatch({op:'makeStored'|'findFree'|'relocate'|'findPointer'})`. Edit on-screen text with `text({op:'learn'|'find'|'encode'})`. Assemble patches with `assembleSnippet`. These work on the 15 classic platforms; disassembly and the Rizin/Ghidra analysis cover 18 platforms including the 3D consoles' MIPS and SH-4.

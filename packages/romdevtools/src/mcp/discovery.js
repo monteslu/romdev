@@ -44,7 +44,7 @@ export const toolSummary = {
   videoDebug: "Inspect video hardware and registers",
   wasm: "Inspect cart ABI, debug state, events and exports",
   files: "Read, write and list files",
-  cheats: "Look up, apply or make cheat codes",
+  cheats: "Look up, apply, make or discover cheat codes",
   romPatch: "Patch ROM bytes, pointers, headers and graphics",
   assembleSnippet: "Assemble short code snippets to bytes",
   cart: "Identify, extract and wrap cartridge or disk formats",
@@ -95,6 +95,7 @@ const tasks = [
   ["input", "assertions assert field event until trace", {op:"sequence",steps:[{frames:60}],trace:{fields:["cw.tick"],until:{field:"cw.tick",atLeast:30}}}],
   ["platform", "cartwheel simulation replay checkpoint rollback branching scrub divergence minimize reload", {op:"doc",platform:"guide",name:"wasmcart"}],
   ["input", "automate scripted inputs sequence playtesting automated playtest test gameplay controls stuck visual review contact sheet", {op:"sequence",steps:[{frames:30,input:{ports:[{right:true}]}}],review:{expect:["changed"],inline:true}}],
+  ["cheats", "cheat cheats game genie redirect lookup table pointer discovery experiment", {op:"discover",platform:"snes",path:"/absolute/game.sfc",strategy:"redirect",trials:8}],
   ["encodeArt", "ridge fox rotating 3d adventure terrain hills souper", {stage:"scene3d",sceneMode:"ridge",intent:"homebrew",platform:"nes",outputDir:"/absolute/ridge"}],
   ["encodeArt", "teapot turntable rotating object 3d", {stage:"scene3d",sceneMode:"turntable",intent:"homebrew",platform:"nes",outputDir:"/absolute/teapot"}],
   ["encodeArt", "scene3d 3d glb model orbit mmc5 superfx easyflash mbc5 supergame maria", {stage:"scene3d",intent:"homebrew",platform:"nes",outputDir:"/absolute/island"}],
@@ -145,11 +146,12 @@ function taskExample(tool,args,system,score) {
     return {score,tool,example:{platform:"dos",target:"rom",path:"/absolute/game.com",length:32,inline:true}};
   }
   if (args.stage==="scene3d" && system && !["nes","snes","gbc","c64","atari7800"].includes(system) && !(args.sceneMode==="ridge" && system==="atari2600") && !(["ridge","turntable"].includes(args.sceneMode) && ["genesis","pce"].includes(system))) return {score:0};
+  if (tool==="cheats" && system && !["nes","gb","gbc","snes"].includes(system)) return {score:0};
   if (args.verify && system && !["gbc","genesis","nes","dos"].includes(system)) return {score:0};
   const example = {...args};
   if (system && "platform" in example && args.platform !== "guide") {
     example.platform = system;
-    if (tool === "loadMedia" || tool === "disasm" || args.outputPath) example[args.outputPath ? "outputPath" : "path"] = "/absolute/game." + ({
+    if (tool === "loadMedia" || tool === "cheats" || tool === "disasm" || args.outputPath) example[args.outputPath ? "outputPath" : "path"] = "/absolute/game." + ({
       snes:"sfc", genesis:args.outputPath ? "bin" : "md", c64:"prg", n64:"z64", ps1:"exe", dreamcast:"elf", pico8:"p8",
       gametank:"gtr", atari2600:"a26", atari7800:"a78", msx:"rom", lynx:"lnx", sync32:"s32", wasmcart:"wasc",
     }[system] ?? pluginFor(system)?.extension.slice(1) ?? system);

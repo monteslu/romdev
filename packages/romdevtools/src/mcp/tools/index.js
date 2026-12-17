@@ -247,7 +247,7 @@ const CATEGORIES = [
       registerTraceVramSourceTools(s, z, k);   // Genesis VRAM-DMA source tracing
       registerTileInspectTools(s, z, k);       // tiles{op} (png/pixels/fingerprints/ascii/preview)
       registerAddressToSymbolTools(s, z, k);   // symbols({op:'addr'}) - PC to C function name
-      registerCheatTools(s, z, k);             // cheats({op}) - lookup/apply/remove/clear/make
+      registerCheatTools(s, z, k);             // cheats({op}) - lookup/apply/remove/clear/make/discover
       registerWasmInspectTools(s, z, k);       // wasm{op} - WASM-runtime cart introspection (wasmcart)
     },
   },
