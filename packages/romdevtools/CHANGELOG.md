@@ -4,7 +4,7 @@ All notable changes to `romdevtools`. Dates are release dates.
 (Published as `romdev-mcp` through 0.11.0; renamed to `romdevtools` in 0.13.0 -
 the `romdev-mcp` bin is kept as an alias.)
 
-## 0.174.0 - Unreleased
+## 0.174.0 - 2026-12-18
 
 - Fork Fox Hollow with `examples({op:"fork",example:"nes/3d",name:"Fox Hollow",path:"/absolute/new-game"})`. This sixth genre is available on all 18 Ridge platforms. Each port uses its own native controls and camera timing. The replay checks a camera turn, and the NES test plays through victory, defeat and restart.
 - Search for “3D adventure” or “Fox Hollow” with a platform to find the game. The fork includes native source, the landscape generator, controller replay and hardware guides. The original Ridge landscape remains available through `encodeArt`.
