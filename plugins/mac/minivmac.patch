@@ -6,7 +6,7 @@ index 2463686..588ecd0 100644
 -ifneq ($(STATIC_LINKING), 1)
 +ifeq ($(STATIC_LINKING), 1)
 diff --git a/libretro/libretro-core.c b/libretro/libretro-core.c
-index 5fb144d..124bcfa 100644
+index 85bb5ed..bdd8dd7 100644
 --- a/libretro/libretro-core.c
 +++ b/libretro/libretro-core.c
 @@ -508,0 +509 @@ void retro_init(void)
@@ -17,14 +17,17 @@ index 5fb144d..124bcfa 100644
 @@ -536 +537 @@ void retro_get_system_info(struct retro_system_info *info)
 -   info->valid_extensions = "dsk|img|zip|hvf|cmd";
 +   info->valid_extensions = "bin|dsk|img";
-@@ -580,0 +582,6 @@ void retro_blit(void)
+@@ -580,0 +582,9 @@ void retro_blit(void)
 +extern unsigned char *RAM,*VidMem;
 +extern int rd_load(const char *);
 +extern void DoEmulateOneTick(void);
 +extern int UnInitOSGLU(void);
 +int homebrew,rd_beep;
 +static unsigned rd_frame;
-@@ -582,0 +590,26 @@ void retro_run(void)
++extern void rd_display(unsigned short *);
++extern unsigned rd_video_bytes(void);
++extern void rd_qd_init(void);
+@@ -582,0 +593,25 @@ void retro_run(void)
 +   if(homebrew){
 +      input_poll_cb();
 +      unsigned pad=0;
@@ -36,8 +39,7 @@ index 5fb144d..124bcfa 100644
 +      rd_frame++;
 +      for(int i=0;i<4;i++)RAM[0x16a+i]=rd_frame>>(24-8*i);
 +      DoEmulateOneTick();
-+      for(unsigned i=0;i<640*480;i++)
-+         bmp[i]=(VidMem[i>>3]&(128>>(i&7)))?0:65535;
++      rd_display(bmp);
 +      video_cb(bmp,640,480,1280);
 +      /* Model the trap, not the ASC. Carry fractional samples across frames. */
 +      static unsigned phase;
@@ -51,12 +53,13 @@ index 5fb144d..124bcfa 100644
 +      audio_batch_cb(SNDBUF,samples);
 +      return;
 +   }
-@@ -624 +657,19 @@ bool retro_load_game(const struct retro_game_info *info)
+@@ -624 +659,20 @@ bool retro_load_game(const struct retro_game_info *info)
 -   memset(RPATH, 0, sizeof(info->path));
 +   if (!info || !info->path) return false;
 +   rd_frame=0;rd_beep=0;
 +   if(strlen(info->path)>=4 && !strcmp(info->path+strlen(info->path)-4,".bin")){
 +      homebrew=rd_load(info->path);
++      if(homebrew)rd_qd_init();
 +      return homebrew!=0;
 +   }
 +   char firmware[640];
@@ -72,19 +75,19 @@ index 5fb144d..124bcfa 100644
 +   fclose(bios);
 +   if(length!=262144)return false;
 +   memset(RPATH, 0, sizeof(RPATH));
-@@ -634 +685 @@ bool retro_load_game(const struct retro_game_info *info)
+@@ -634 +688 @@ bool retro_load_game(const struct retro_game_info *info)
 -   app_init();
 +   app_init();gui_loaded=1;
-@@ -642,0 +694 @@ void retro_unload_game(void){
+@@ -642,0 +697 @@ void retro_unload_game(void){
 +   if(homebrew){UnInitOSGLU();homebrew=0;return;}
-@@ -676,2 +728 @@ void *retro_get_memory_data(unsigned id)
+@@ -676,2 +731 @@ void *retro_get_memory_data(unsigned id)
 -   (void)id;
 -   return NULL;
 +   return id==RETRO_MEMORY_SYSTEM_RAM?RAM:id==RETRO_MEMORY_VIDEO_RAM?VidMem:NULL;
-@@ -682,2 +733 @@ size_t retro_get_memory_size(unsigned id)
+@@ -682,2 +736 @@ size_t retro_get_memory_size(unsigned id)
 -   (void)id;
 -   return 0;
-+   return id==RETRO_MEMORY_SYSTEM_RAM?0x400000:id==RETRO_MEMORY_VIDEO_RAM?38400:0;
++   return id==RETRO_MEMORY_SYSTEM_RAM?0x400000:id==RETRO_MEMORY_VIDEO_RAM && homebrew?rd_video_bytes():0;
 diff --git a/minivmac/src/GLOBGLUE.c b/minivmac/src/GLOBGLUE.c
 index 3710049..ffc7d24 100644
 --- a/minivmac/src/GLOBGLUE.c
@@ -104,15 +107,17 @@ index 3710049..ffc7d24 100644
 +    m68k_reset();
 +}
 diff --git a/minivmac/src/MINEM68K.c b/minivmac/src/MINEM68K.c
-index a656019..dbd3803 100644
+index a656019..03ec822 100644
 --- a/minivmac/src/MINEM68K.c
 +++ b/minivmac/src/MINEM68K.c
-@@ -4653,0 +4654 @@ LOCALPROC my_reg_call Exception(int nr)
+@@ -4653,0 +4654,2 @@ LOCALPROC my_reg_call Exception(int nr)
 +extern int homebrew,rd_beep;
-@@ -4655,0 +4657,23 @@ LOCALIPROC DoCodeA(void)
++#include "quickdraw.h"
+@@ -4655,0 +4658,24 @@ LOCALIPROC DoCodeA(void)
 +    if(homebrew){
 +        ui4b op=get_word(m68k_getpc()-2);
 +        CPTR sp=m68k_areg(7);
++        if(rd_qd(op,sp))return;
 +        if(op==0xa975){ /* TickCount */
 +            put_long(sp,get_long(0x16a));
 +            return;
@@ -133,7 +138,7 @@ index a656019..dbd3803 100644
 +            return;
 +        }
 +    }
-@@ -8924,0 +8949,7 @@ GLOBALPROC MINEM68K_Init(
+@@ -8924,0 +8951,7 @@ GLOBALPROC MINEM68K_Init(
 +
 +void romdev_mac_regs_get(ui5b *out)
 +{
@@ -142,10 +147,10 @@ index a656019..dbd3803 100644
 +    out[17]=m68k_getSR();
 +}
 diff --git a/minivmac/src/OSGLUERETRO.c b/minivmac/src/OSGLUERETRO.c
-index 500365a..edfbcbd 100644
+index 500365a..229677c 100644
 --- a/minivmac/src/OSGLUERETRO.c
 +++ b/minivmac/src/OSGLUERETRO.c
-@@ -1694,0 +1695,30 @@ LOCALPROC UnallocMyMemory(void)
+@@ -1694,0 +1695,34 @@ LOCALPROC UnallocMyMemory(void)
 +extern void rd_start(void);
 +extern unsigned char *RAM;
 +int rd_load(const char *path)
@@ -153,28 +158,32 @@ index 500365a..edfbcbd 100644
 +   FILE *file = fopen(path,"rb");
 +   if (!file) return 0;
 +   /* Only the single CODE segment emitted by this plugin is supported.
-+    * A MacBinary header, no data fork, 256-byte resource header, CODE 0,
++    * A MacBinary header, optional data fork, 256-byte resource header, CODE 0,
 +    * then a length word and CODE 1's four-byte segment header. */
 +   unsigned char header[420];
-+   if (fread(header,1,sizeof header,file)!=sizeof header ||
-+       memcmp(header+65,"APPLRDV1",8) || memcmp(header+83,"\0\0\0\0",4) ||
++   if (fread(header,1,128,file)!=128) { fclose(file); return 0; }
++   size_t bytes=do_get_mem_long(header+83), pad=(bytes+127)&~127u;
++   if (bytes>0x2c0000 || fseek(file,128+pad,SEEK_SET) ||
++       fread(header+128,1,292,file)!=292 ||
++       memcmp(header+65,"APPLRDV1",8) ||
 +       memcmp(header+416,"\0\0\0\1",4)) { fclose(file); return 0; }
 +   size_t length=do_get_mem_long(header+412);
 +   unsigned char type[4];
 +   if(length<6 || length>32768 || do_get_mem_long(header+87)!=350+length ||
 +      do_get_mem_long(header+128)!=256 || do_get_mem_long(header+132)!=288+length ||
-+      fseek(file,446+length,SEEK_SET) || fread(type,1,4,file)!=4 ||
-+      memcmp(type,"CODE",4) || fseek(file,0,SEEK_END) || ftell(file)<478+length ||
-+      fseek(file,420,SEEK_SET)){fclose(file);return 0;}
++      fseek(file,pad+446+length,SEEK_SET) || fread(type,1,4,file)!=4 ||
++      memcmp(type,"CODE",4) || fseek(file,0,SEEK_END) || ftell(file)<(long)(pad+478+length) ||
++      fseek(file,pad+420,SEEK_SET)){fclose(file);return 0;}
 +   InitDrives();
 +   if (!AllocMyMemory()) { fclose(file); return 0; }
 +   memset(ROM,0,kROM_Size);
 +   if (!Screen_Init() || !InitEmulation()) { fclose(file); return 0; }
 +   size_t n=fread(RAM+65536,1,length-4,file);
 +   int good=n==length-4;
++   if(bytes && (fseek(file,128,SEEK_SET) || fread(RAM+0x100000,1,bytes,file)!=bytes))good=0;
 +   fclose(file);
 +   if(good)rd_start();
 +   return good;
 +}
-@@ -1731,0 +1762 @@ int  UnInitOSGLU(void)
+@@ -1731,0 +1766 @@ int  UnInitOSGLU(void)
 +   return 0;

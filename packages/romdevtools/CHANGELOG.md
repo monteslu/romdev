@@ -4,6 +4,15 @@ All notable changes to `romdevtools`. Dates are release dates.
 (Published as `romdev-mcp` through 0.11.0; renamed to `romdevtools` in 0.13.0 -
 the `romdev-mcp` bin is kept as an alias.)
 
+## 0.171.0 - 2026-12-18
+
+### Macintosh II homebrew
+
+- Fork `mac/default` for Night Signal or `mac/color` for Aurora. First use installs the pinned `romdev-plugin-mac@0.2.0` package.
+- Compile freestanding C or 68k assembly into a single CODE segment. Include an optional `data.bin` asset fork of up to 2,883,584 bytes.
+- Draw at 640 × 480 in monochrome, 8-bit indexed color, RGB555 or 32-bit direct color. Use `romdev_mac.h` for device discovery, direct pixels, palettes, drawing and scaled CopyBits.
+- Inspect 68k registers and RAM, replay controls, and record gameplay with sound. The Mini vMac WASM preview loads romdev MacBinary homebrew directly. General Mac OS applications, Finder and physical hardware are outside the tested scope.
+
 ## 0.170.0 - 2026-12-17
 
 ### Amiga 500

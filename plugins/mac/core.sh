@@ -24,6 +24,7 @@ cp "$work/minivmac/COPYING.txt" "$out/MINIVMAC-COPYING"
 cp "$(dirname "$(realpath "$(command -v emcc)")")/LICENSE" "$out/EMSCRIPTEN-LICENSE"
 sed -i 's/[[:space:]]*$//' "$work/libretro/libretro-core.c"
 patch -d "$work" -p1 < "$(dirname "$0")/minivmac.patch"
+cp "$(dirname "$0")/quickdraw.h" "$work/minivmac/src/quickdraw.h"
 cd "$work"
 export EMCC_CORES=2 BINARYEN_CORES=2
 make -j2 platform=emscripten CC='emcc -fno-common -Wno-error=implicit-function-declaration -Wno-error=incompatible-pointer-types -Wno-error=int-conversion -Wno-error=incompatible-function-pointer-types' AR=emar TARGET=mac.a

@@ -544,5 +544,31 @@
         ]
       }
     }
+  },
+  {
+    "platform": "mac",
+    "displayName": "Macintosh II (Mini vMac)",
+    "cpuState": "mac-m68k",
+    "api": 1,
+    "coreName": "minivmac",
+    "pkg": "romdev-plugin-mac",
+    "version": "0.2.0",
+    "integrity": "sha512-nBe9feWPqUkkKHUyBDymQojuFb4+EX9nN5bybxhDAGdqG5ohYUR1XDFAnBE8G0uVUTdn/lUbvE3RI+j3MWTsPQ==",
+    "extension": ".bin",
+    "language": "c",
+    "additionalLanguages": [
+      "asm"
+    ],
+    "toolchain": "mac-m68k-gcc",
+    "templates": {
+      "default": {
+        "main": "main.c",
+        "describe": "Night Signal • shoot seven falling comets over the observatory."
+      },
+      "color": {
+        "main": "color.c",
+        "describe": "Aurora • steer a light in 32-bit Color QuickDraw."
+      }
+    }
   }
 ]

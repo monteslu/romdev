@@ -1,3 +1,5 @@
+import {PNG} from "pngjs";
+import {macBinary} from "./build.mjs";
 // Acceptance through romdev's registered tools. No standalone emulator.
 import assert from "node:assert/strict";
 import {resolve,join} from "node:path";
@@ -27,6 +29,8 @@ const close=()=>clearHost(key);
 
 try {
   const fork=await call("examples",{op:"fork",example:"mac/default",name:"NightSignal",path:join(out,"project")});
+  const nightRun=await call("build",fork.testGameplay);
+  assert.equal(nightRun.review?.passed,true,JSON.stringify(nightRun.review));
   const {outputPath}=await call("build",{...fork.exportRom,outputPath:join(out,"NightSignal.bin")});
   await call("loadMedia",{platform:"mac",path:outputPath});
   await seq([step(120)]);
@@ -59,4 +63,37 @@ try {
   assert.equal((await status()).score,7);
   await shot("win");
   console.log("Night Signal passed",out);
+  const {readFile,writeFile}=await import("node:fs/promises");
+  const path=join(out,"color");
+  await mkdir(path,{recursive:true});
+  await writeFile(join(path,"main.c"),await readFile(new URL("color-test.c",import.meta.url)));
+  const data=Buffer.alloc(129);
+  assert.throws(()=>macBinary(Buffer.alloc(2),Buffer.alloc(0x2c0001)),/data fork/);
+  data[0]=3;data[1]=5;data[128]=254;
+  await writeFile(join(path,"data.bin"),data);
+  const color=await call("build",{platform:"mac",path,output:"project",language:"c",outputPath:join(out,"Color.bin")});
+  await call("loadMedia",{platform:"mac",path:color.outputPath});
+  for(const [frames,depth] of [[24,32],[40,16],[40,8],[40,1]]){
+    await seq([step(frames)]);
+    const {hex}=await call("memory",{op:"read",region:"system_ram",offset:0x20000,length:2,inline:true});
+    const result=parseInt(hex,16);
+    assert.equal(result,10*depth,"color-test.c failed at line "+result+" for depth "+depth);
+    await shot("depth-"+depth);
+    const png=PNG.sync.read(await readFile(join(out,"depth-"+depth+".png")));
+    assert.deepEqual([png.width,png.height],[640,480]);
+    const offset=depth===8?0:png.data.length-4;
+    const rgb={1:[255,255,255],8:[0,0,255],16:[0,255,0],32:[255,0,0]};
+    assert.deepEqual([...png.data.subarray(offset,offset+3)],rgb[depth]);
+  }
+  console.log("QuickDraw and data fork passed",out);
+  const sample=await call("examples",{op:"fork",example:"mac/color",name:"Aurora",path:join(out,"aurora")});
+  const auroraRun=await call("build",sample.testGameplay);
+  assert.equal(auroraRun.review?.passed,true,JSON.stringify(auroraRun.review));
+  const demo=await call("build",{...sample.exportRom,outputPath:join(out,"Aurora.bin")});
+  await call("loadMedia",{platform:"mac",path:demo.outputPath});
+  await seq([step(45),step(24,"right","b")]);
+  const x=await call("memory",{op:"read",region:"system_ram",offset:0x20000,length:2,inline:true});
+  assert.ok(parseInt(x.hex,16)>320);
+  await shot("aurora");
+  console.log("Aurora movement passed",out);
 } finally {await close();}

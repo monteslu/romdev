@@ -2,9 +2,25 @@
 
 Night Signal runs compiled 68k code in a patched Mini vMac WASM core. Move with left/right and shoot with b. Hit seven comets before three get through. Release and press b to restart.
 
-This operator-installed preview uses a direct loader for the builder’s single-segment MacBinary files and four emulated Toolbox calls. It does not boot Mac OS or run MacCraft. Compatibility with hardware and Finder is untested. See [programming notes](MENTAL_MODEL.md) and [troubleshooting](TROUBLESHOOTING.md).
+This homebrew preview uses a direct loader for the builder’s single-segment MacBinary files and a single-screen Color QuickDraw implementation. It does not boot Mac OS or run MacCraft. Compatibility with hardware and Finder is untested. See [programming notes](MENTAL_MODEL.md) and [troubleshooting](TROUBLESHOOTING.md).
 
-## Build from the romdev checkout
+## Color games
+
+Fork `mac/color` for Aurora. Move the light with the D-pad and hold B for a warm glow. It runs in 32-bit color. Existing programs still start in monochrome. The [programming notes](MENTAL_MODEL.md) cover 8-bit indexed color, 16-bit RGB555, 32-bit direct pixels, QuickDraw, and packing game assets in `data.bin`. The [guest test](color-test.c) exercises the same device discovery and direct pixel access used by [MacCraft](https://github.com/yocontra/maccraft/blob/main/src/ui/sprite_sheet.c). Applications needing the System 7 window, menu, file, event or resource managers still require a fuller Mac environment.
+
+## Quick start
+
+Start `npx romdevtools` with Node.js 24 or newer. The first fork installs the pinned plugin. Ask a connected agent to run these tool calls with a fresh absolute directory.
+
+```js
+const game = await examples({op:"fork", example:"mac/color", name:"Aurora", path:"/tmp/my-aurora"})
+await build(game.testGameplay)
+await build(game.exportRom)
+```
+
+The exported .bin requires the Macintosh II target. Specify `platform:"mac"` when loading it. Use `platform({op:"resolve",platform:"mac"})` to cache the plugin before working offline. See [Ridge](https://github.com/monteslu/retro-3d-ridge#macintosh-ii-preview) for monochrome and 256-color examples.
+
+## Rebuild the plugin from the romdev checkout
 
 With workspace dependencies installed, GNU make and Emscripten 4.0.18 active, run from the repository root.
 

@@ -7,7 +7,7 @@ import {fileURLToPath} from "node:url";
 const here = fileURLToPath(new URL(".",import.meta.url));
 const [coreDir,out]=process.argv.slice(2,4).map(arg=>resolve(arg));
 if(!out) throw Error("Supply the MINIVMAC WASM directory and plugin output directory");
-const pkg="romdev-plugin-mac", version="0.1.0", platform="mac", coreName="minivmac";
+const pkg="romdev-plugin-mac", version="0.2.0", platform="mac", coreName="minivmac";
 const stage=await mkdtemp(join(tmpdir(),"romdev-mac-"));
 try {
   await mkdir(out,{recursive:true});
@@ -21,15 +21,17 @@ try {
     await copy(join(coreDir,file),"wasm/"+file);
   }
   await copy(join(here,"build.mjs"),"build.mjs");
-  const templates={default:{main:"main.c",describe:"Night Signal • shoot seven falling comets over the observatory."}};
+  await copy(join(here,"toolbox.mjs"),"toolbox.mjs");
+  const templates={default:{main:"main.c",describe:"Night Signal • shoot seven falling comets over the observatory."},color:{main:"color.c",describe:"Aurora • steer a light in 32-bit Color QuickDraw."}};
   await copy(join(here,"main.c"),"examples/mac/main.c");
+  await copy(join(here,"color.c"),"examples/mac/color.c");
   for (const file of ["MENTAL_MODEL.md","TROUBLESHOOTING.md"]) await copy(join(here,file),"src/platforms/mac/"+file);
   for (const file of ["MINIVMAC-COPYING","EMSCRIPTEN-LICENSE","minivmac-source.tar.gz","common-source.tar.gz"]) await copy(join(coreDir,file),file);
-  for (const file of ["core.sh","minivmac.patch","README.md"]) await copy(join(here,file),file);
+  for (const file of ["core.sh","quickdraw.h","minivmac.patch","README.md","color-test.c","MENTAL_MODEL.md","TROUBLESHOOTING.md"]) await copy(join(here,file),file);
   await writeFile(join(stage,"package.json"),JSON.stringify({name:pkg,version,type:"module",
-    description:"Classic Mac homebrew preview with Mini vMac and Night Signal",
+    description:"Classic Mac homebrew preview with Mini vMac, Color QuickDraw, Night Signal and Aurora",
     repository:{type:"git",url:"git+https://github.com/monteslu/romdev.git",directory:"plugins/mac"},
-    license:"GPL-2.0-only",private:true,romdev:{api:1,platform}}));
+    license:"GPL-2.0-only",publishConfig:{access:"public"},romdev:{api:1,platform}}));
   const [{integrity,filename}]=JSON.parse(execFileSync("npm",["pack","--ignore-scripts","--json","--pack-destination",out],{cwd:stage}));
   const row={platform,displayName:"Macintosh II (Mini vMac)",cpuState:"mac-m68k",api:1,coreName,pkg,version,integrity,
     archive:join(out,filename),extension:".bin",language:"c",additionalLanguages:["asm"],toolchain:"mac-m68k-gcc",

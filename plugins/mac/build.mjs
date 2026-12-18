@@ -1,6 +1,9 @@
+import {header,glue} from "./toolbox.mjs";
 // A single near-model 68k CODE segment. The frontend previews this exact
 // resource, with a restricted set of traps instead of a Macintosh system disk.
-export function macBinary(program) {
+export function macBinary(program,data=Buffer.alloc(0)) {
+  if(data.length>0x2c0000) throw Error("Mac data fork exceeds the preview RAM budget");
+  const padded=Math.ceil(data.length/128)*128;
   if (!program.length || program.length>32764) throw Error("CODE 1 must fit in 32764 bytes");
   // Resource data begins at 256. CODE 0 contains one near-model jump entry.
   const code0=Buffer.from("0000002800000000000000080000002000003f3c0001a9f0","hex");
@@ -26,9 +29,10 @@ export function macBinary(program) {
     map[at+4]=0x14; // locked, preload
     map.writeUIntBE(id?28:0,at+5,3);
   }
-  const file=Buffer.alloc(128+Math.ceil(fork.length/128)*128);
+  const file=Buffer.alloc(128+padded+Math.ceil(fork.length/128)*128);
   file[1]=6;file.write("Arcade",2);
   file.write("APPLRDV1",65);
+  file.writeUInt32BE(data.length,83);
   file.writeUInt32BE(fork.length,87);
   file[122]=file[123]=129;
   let crc=0;
@@ -37,7 +41,8 @@ export function macBinary(program) {
     for(let bit=0;bit<8;bit++)crc=((crc<<1)^(crc&32768?0x1021:0))&65535;
   }
   file.writeUInt16BE(crc,124);
-  file.set(fork,128);
+  file.set(data,128);
+  file.set(fork,128+padded);
   return file;
 }
 const startup=`.section .start,"ax"
@@ -79,17 +84,18 @@ export async function build({source,sources,includes={},binaryIncludes={},langua
    return r[key];
  }
  try{
-   const objects={"startup.o":await step(runM68kAs({source:startup}),"object")};
    const inputs=source==null?sources:{[language==="c"?"main.c":"main.s"]:source};
+   const toolbox=[...Object.values(inputs),...Object.values(includes)].some(c=>c.includes("romdev_mac.h"));
+   const objects={"startup.o":await step(runM68kAs({source:startup+(toolbox?glue:"")}),"object")};
    for(const [name,code] of Object.entries(inputs)){
      const asm=/\.c$/i.test(name)?await step(runCc1m68k({
-       source:`#line 1 ${JSON.stringify(name)}\n${code}`,headers:includes,
+       source:`#line 1 ${JSON.stringify(name)}\n${code}`,headers:{"romdev_mac.h":header,...includes},
        options:["-quiet","-mshort","-Os","-ffreestanding","-fno-builtin","-mpcrel"]
      }),"asmSource"):code;
      objects["unit"+Object.keys(objects).length+".o"]=await step(runM68kAs({source:asm,includes,binaryIncludes}),"object");
    }
    const elf=await step(runM68kLd({objects,linkScript}),"elf");
    const program=await step(runM68kObjcopy({elf}),"binary");
-   return {ok:true,binary:macBinary(program),log};
+   return {ok:true,binary:macBinary(program,Buffer.from(binaryIncludes["data.bin"]??"", "base64")),log};
  }catch(e){return {ok:false,log:log+e.message};}
 }

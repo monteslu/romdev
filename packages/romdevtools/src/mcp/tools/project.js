@@ -3175,7 +3175,10 @@ Compiles **C89**, not C99/C11. Stick to:
     ps1: "Use b for Cross, y for Square, a for Circle and x for Triangle.",
     dreamcast: "Use b for A, a for B, y for X and x for Y.",
   }[platform];
-  const controls = platform==="mac" ? `## Play the game
+  const controls = platform==="mac" && template==="color" ? `## Play the game
+
+Use the D-pad to move the light. Hold b (Space) for a warm glow. Aurora uses the 32-bit screen and Color QuickDraw. See MENTAL_MODEL.md for palette and direct pixel examples.
+` : platform==="mac" ? `## Play the game
 
 Allow 120 frames to draw the sky. Use left/right and b (Space) to shoot. Hit seven comets before three escape. Release and press b after a win or loss to restart.
 ` : platform==="amiga" ? `## Play the game

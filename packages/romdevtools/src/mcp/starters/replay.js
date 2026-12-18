@@ -39,6 +39,10 @@ export const previewFrames=platform=>platform==="amiga"?850:platform==="mac"?120
 
 export function starterTest(platform,template,path) {
   const run={output:"run",platform,path};
+  if (platform==="mac" && template==="color") {
+    return {...run,frames:previewFrames(platform),play:{steps:[step(platform,24,"right","b")],
+      review:{inline:false,checks:[{name:"Aurora moves and warms",region:{x:240,y:155,w:160,h:112},from:0,to:1,expect:"changed"}]}}};
+  }
   if (platform==="mac") {
     return {...run,frames:previewFrames(platform),play:{steps:[step(platform,12,"b"),step(platform,30,"right")],
       review:{inline:false,checks:[{name:"ship leaves centre",region:{x:302,y:397,w:36,h:20},from:0,to:2,expect:"changed"}]}}};

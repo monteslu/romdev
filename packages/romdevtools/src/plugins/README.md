@@ -8,11 +8,11 @@ Check `plugin.status` from `platform({op:"list",platform:"tiny8"})` before prefe
 
 ## From discovery to a game
 
-All 26 game platforms offer `platformer`, `shmup`, `puzzle`, `sports` and `racing`. Combine a platform ID with a genre to fork a starter, such as `dos/racing`, `psp/shmup`, `ps2/puzzle`, `nds/sports` or `saturn/racing`.
+Macintosh II offers `mac/default` and `mac/color`. The other 26 platforms offer `platformer`, `shmup`, `puzzle`, `sports` and `racing`. Combine a platform ID with a genre to fork a starter, such as `dos/racing`, `psp/shmup`, `ps2/puzzle`, `nds/sports` or `saturn/racing`.
 
 romdev includes 19 platforms in the base installation. Dreamcast starters, guides and debugging tools are always visible. Its first build fetches SuperH GCC. Running a game or calling `platform({op:"resolve",platform:"dreamcast"})` caches both the compiler and Flycast for offline use.
 
-DOS (`dos`), PSP (`psp`), PlayStation 2 (`ps2`), Nintendo DS (`nds`), Sega Saturn (`saturn`) and Amiga 500 (`amiga`) are public on-demand plugins. They appear in discovery immediately. The first fork, build, guide read or media load downloads and verifies the pinned package. Use `platform({op:"resolve",platform:"dos"})` to prefetch for offline work. No separate compiler, emulator or debugger installation is needed.
+DOS (`dos`), PSP (`psp`), PlayStation 2 (`ps2`), Nintendo DS (`nds`), Sega Saturn (`saturn`), Amiga 500 (`amiga`) and Macintosh II (`mac`) are public on-demand plugins. They appear in discovery immediately. The first fork, build, guide read or media load downloads and verifies the pinned package. Use `platform({op:"resolve",platform:"dos"})` to prefetch for offline work. No separate compiler, emulator or debugger installation is needed.
 
 A single-platform query gives the starter IDs and languages before downloading anything. Pick the closest starter and use the returned arguments directly. A DOS C project can start with Comet Run.
 
@@ -25,7 +25,7 @@ await build(game.build);      // Compile, run and capture.
 await build(game.exportRom);  // Write romdev-export.com in the project.
 ```
 
-The same calls work with the IDs returned for PSP, PS2, DS, Saturn and Amiga 500. For a hardware-rendered game, run on a server with the appropriate GPU resources. Use `exportRom` alone to compile without opening the emulator. The plugin fields returned by `platform({op:"resolve",platform})` include the same starter list after installation.
+The same calls work with the IDs returned for PSP, PS2, DS, Saturn, Amiga 500 and Macintosh II. For a hardware-rendered game, run on a server with the appropriate GPU resources. Use `exportRom` alone to compile without opening the emulator. The plugin fields returned by `platform({op:"resolve",platform})` include the same starter list after installation.
 
 For an example with rule checks, request `dos/catch_game`. The tools package supplies the catch logic and the DOS plugin supplies the runtime. No separate plugin upgrade is needed. Run `build(game.testGameplay)` on the fork and check `review.passed`. After choosing an explicit export path, pass that same `outputPath` to `build({...game.verifyDelivery,outputPath})`.
 
@@ -121,4 +121,4 @@ If your operator catalog changes, refresh saved skills from the restarted server
 
 The [Amiga 500 plugin](../../../../plugins/amiga/README.md) uses `makeM68kGccTools()` from the workspace to build a bootable ADF. Its local catalog test exercises the same plugin install and build path, plus joystick input, scoring, Paula audio and state restoration in PUAE.
 
-The [Macintosh II preview](../../../../plugins/mac/README.md) uses the same 68k compiler with a single CODE segment and a firmware-free Mini vMac WASM loader. It requires an operator catalog.
+The [Macintosh II preview](../../../../plugins/mac/README.md) uses the same 68k compiler with a single CODE segment and a firmware-free Mini vMac WASM loader. It supports monochrome and 8-, 16- and 32-bit color with a subset of QuickDraw. Fork `mac/default` or `mac/color` to install the pinned Mini vMac package. It runs romdev MacBinary homebrew without a System disk.
