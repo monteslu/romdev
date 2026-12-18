@@ -527,3 +527,19 @@ test("input schedule: 'p2.' addresses controller 2 on both hosts, and a byName m
   assert.deepEqual(seen[1], { ports: [{ a: true }, { b: true, start: true }] });
   assert.deepEqual(seen[2], { ports: [{}] });
 });
+
+test("scenarios use the recompile layout and align a real wasmcart with reference settle frames",async()=>{
+ const {verifyScenarios}=await import("../src/host/scenario-verify.js");
+ const report=await verifyScenarios({openCart:()=>openCartFrom(cartBytes()),openRef:()=>new FakeCore(),layout:LAYOUT,platform:"fake"},
+ {scenarios:[{name:"script",frames:50,input:INPUTS}]});
+ assert.equal(report.scenarios[0].failure,undefined);
+ assert.equal(report.scenarios[0].framesCompared,50);
+ assert.equal(report.verdict,"INCONCLUSIVE","silent test cart supplies no sound evidence");
+});
+
+test("an explicit WebGPU request refuses a non-WebGPU cart",async()=>{
+ const host=new WasmcartHost();
+ try{
+  await assert.rejects(host.loadMedia({platform:"wasmcart",bytes:wascFromWasm(cartBytes(),"synthetic"),wgpu:true}),/WebGPU requested/);
+ }finally{host.destroy()}
+});

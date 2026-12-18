@@ -201,6 +201,11 @@ function autoOptions(args) {
 /** frame({op:'verifyRecompile'}) */
 export async function runVerifyRecompile(sessionKey, args) {
   const ctx = resolveInputs(sessionKey, args, "verifyRecompile");
+  if(args.scenarios){
+    const {verifyScenarios}=await import("../../host/scenario-verify.js");
+    return verifyScenarios(ctx,args);
+  }
+  if(args.staticCoverage)throw Error("staticCoverage requires scenarios");
   const auto = autoOptions(args);
   let frames = args.atFrames, input = args.input, audio = args.audio, audioFrames = args.audioFrames, plan = null;
   if (!auto && (!Array.isArray(frames) || !frames.length)) throw new Error("frame({op:'verifyRecompile'}): pass atFrames:[...] - the REFERENCE frames (stepped after loadMedia) to score, e.g. [1000, 2000, 3000] - or auto:true to let romdev choose the input and frames from the reference. Score late frames with real pictures: a title screen proves little.");

@@ -6,10 +6,11 @@ export function makeProject() {
   const banks = Buffer.alloc(60 * 16384),
     chr = Buffer.alloc(262144),
     tiles = new Map();
+  const coverage = new Uint8Array(768 * 512);
   const bayer = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
   for (let n = 0; n < 60; n++) {
     const b = banks.subarray(16384 * n),
-      light = render(n, b);
+      light = render(n, b, true, coverage);
 
     for (let j = 0; j < 6144; j++) {
       const start = (j % 96) * 8 + Math.floor(j / 96) * 6144;
@@ -18,24 +19,34 @@ export function makeProject() {
         hi = 0;
       for (let k = 0; k < 64; k++) {
         const l = light[start + (k >> 3) * 768 + (k % 8)];
-        w += l < 0;
+        w += coverage[start + (k >> 3) * 768 + (k % 8)];
         sum += l;
         hi = Math.max(hi, l);
       }
-      const pal = w === 64 ? 2 : w ? 3 : sum > 173 && hi > 3.12 ? 1 : 0;
+      const pal = w === 256 ? 2 : w ? 3 : sum > 173 && hi > 3.12 ? 1 : 0;
       const raw = Buffer.alloc(64);
       for (let k = 0; k < 64; k++) {
         const x = k % 8,
           y = k >> 3,
           l = light[start + y * 768 + x],
           t = (bayer[(y % 4) * 4 + (x % 4)] + 0.5) / 16;
+        if(pal===3){
+          // Palette 3 has three opaque inks. Use the center ink for
+          // partial coverage and keep these shapes out of the grass atlas.
+          const i=start+y*768+x;
+          const area = 4 * coverage[i] +
+            coverage[i % 768 ? i - 1 : i] +
+            coverage[i % 768 !== 767 ? i + 1 : i] +
+            (coverage[i - 768] ?? coverage[i]) +
+            (coverage[i + 768] ?? coverage[i]);
+          if (area >= 26) raw[k] = 3;
+          else if (area >= 7) raw[k] = 2;
+          else raw[k] = t > Math.min(1, Math.max(0.1, l / 3)) ? 0 : 1;
+          continue;
+        }
         const val =
           pal === 2
-            ? 1 + (-l - 0.58) * 1.28
-            : pal === 3
-              ? l < 0
-                ? 3
-                : Math.min(2, 1 + l * 0.34)
+            ? 2 + (-l - 1.3) * 0.93
               : pal === 0
                 ? l < 2
                   ? 1 + l * 0.5
@@ -45,10 +56,10 @@ export function makeProject() {
                   : l < 3
                     ? l - 1
                     : 2 + (l - 3) * 0.52;
-        raw[k] = Math.max(pal === 3 && l < 0 ? 3 : 1, Math.min(3, Math.floor(val + t)));
+        raw[k] = Math.max(1, Math.min(3, Math.floor(val + t)));
       }
-      const key = raw.toString("base64");
-      if (!tiles.has(key)) tiles.set(key, { raw, loc: [] });
+      const key = (pal === 3 ? "bank:" : "") + raw.toString("base64");
+      if (!tiles.has(key)) tiles.set(key, { raw, loc: [], shore: pal === 3 });
       tiles.get(key).loc.push(n * 16384 + j);
       b[6144 + j] = pal << 6;
     }
@@ -125,8 +136,10 @@ export function makeProject() {
   }
 
   const all = [...tiles.values()].sort((a, b) => b.loc.length - a.loc.length);
-  for (const t of all.splice(0, 2400)) split([t], 1);
-  split(all, 16384 - id);
+  const shore=all.filter(t=>t.shore),other=all.filter(t=>!t.shore);
+  split(shore,Math.min(shore.length,3000));
+  for (const t of other.splice(0, 2400)) split([t], 1);
+  split(other, 16384 - id);
 
   art(chr);
   let mem = "",

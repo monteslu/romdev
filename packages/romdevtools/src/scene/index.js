@@ -1,3 +1,4 @@
+import { ridgeTargets } from "./ridge/targets.js";
 import { bakeInWorker } from "./worker.js";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -16,6 +17,7 @@ const targets = {
 };
 
 const layouts = {
+  atari5200: "scene-supercart.cfg",
   nes: "scene-mmc5.cfg",
   atari7800: "scene-supergame.cfg",
   c64: "scene-easyflash.cfg",
@@ -58,40 +60,68 @@ async function spinning(platform, input, views) {
   return { ...project, sceneMode: "turntable" };
 }
 
-async function ridge(platform, input, views) {
-  if (platform !== "atari2600" && !sceneTargets.has(platform))
-    throw Error("Ridge supports " + ["atari2600", ...sceneTargets].join(", "));
-  if (input || views != null)
-    throw Error("Ridge uses its own terrain and platform-specific view count. Omit path and views.");
-  const project = await bakeInWorker({ platform, mode: "ridge" });
+async function ridge(platform, input, views, variant, terrain) {
+  const id = variant ?? platform;
+  if (!Object.hasOwn(ridgeTargets, id) || platform !== ({ msx2: "msx", maccolor: "mac" }[id] ?? id))
+    throw Error(
+      "Ridge supports " +
+        Object.keys(ridgeTargets).join(", ") +
+        " (msx2 and maccolor are ridgeVariant values)",
+    );
+  if (input || views != null) throw Error("Ridge uses its own terrain. Omit path and views.");
+  const project = await bakeInWorker({ platform: id, mode: "ridge", terrain });
   return {
     ...project,
+    ...ridgeTargets[id],
     sceneMode: "ridge",
+    ...(variant ? { ridgeVariant: variant } : {}),
     goal: "Collect all seven amber crystals.",
-    stepFrames: ["atari2600", "atari7800", "snes"].includes(platform) ? 16 : 8,
-    framesPerView: { atari2600: 15, nes: 4, atari7800: 8, genesis: 5, gbc: 4, snes: 3, c64: 3, pce: 3 }[
-      platform
-    ],
   };
 }
-export async function compileScene({ platform, outputDir, path: input, sceneMode = "walk", views }) {
+export async function compileScene({
+  platform,
+  outputDir,
+  path: input,
+  sceneMode = "walk",
+  views,
+  ridgeVariant,
+  cameraPath,
+  terrain,
+}) {
   if (!outputDir || !path.isAbsolute(outputDir)) throw Error("scene3d needs a new absolute outputDir");
-  if (!["walk", "turntable", "ridge"].includes(sceneMode)) throw Error("Unknown sceneMode");
+  if (!["walk", "turntable", "ridge", "flight"].includes(sceneMode)) throw Error("Unknown sceneMode");
+  if (ridgeVariant && sceneMode !== "ridge") throw Error("ridgeVariant requires ridge");
+  if (sceneMode !== "flight" && cameraPath !== undefined) throw Error("cameraPath requires flight");
+  if (sceneMode !== "ridge" && terrain?.heightMap !== undefined) throw Error("heightMap requires ridge");
+  if (!["ridge", "flight"].includes(sceneMode) && terrain !== undefined)
+    throw Error("terrain requires flight or ridge");
+  if (sceneMode === "flight" && (!["nes", "atari2600"].includes(platform) || input != null || views != null))
+    throw Error("Flight supports nes and atari2600. Omit path and views.");
+  const options = { cameraPath, terrain };
   const project =
-    sceneMode === "ridge"
-      ? await ridge(platform, input, views)
-      : sceneMode === "turntable"
-        ? await spinning(platform, input, views)
-        : await walking(platform, input, views ?? (platform === "atari7800" ? 8 : 32));
-  const { files, asm, cfg, ext, sources, language = "asm", ...metadata } = project;
-  const result = await buildForPlatform({
-    platform,
-    language,
-    ...(sources ? { sources } : { source: asm }),
-    binaryIncludes: files,
-    linkerConfig: cfg,
-  });
-  if (!result.ok) throw Error("scene3d build failed: " + result.log);
+    sceneMode === "flight"
+      ? {
+          ...(await bakeInWorker({ platform, mode: "flight", options })),
+          sceneMode,
+          ...options,
+          goal: "Fly three zones, destroy gates and collect fuel.",
+        }
+      : sceneMode === "ridge"
+        ? await ridge(platform, input, views, ridgeVariant, terrain)
+        : sceneMode === "turntable"
+          ? await spinning(platform, input, views)
+          : await walking(platform, input, views ?? (platform === "atari7800" ? 8 : 32));
+  const { files, asm, cfg, ext, sources, banks, language = "asm", ...metadata } = project;
+  let result;
+  if (sceneMode !== "ridge")
+    result = await buildForPlatform({
+      platform,
+      language,
+      ...(sources ? { sources } : { source: asm }),
+      binaryIncludes: files,
+      linkerConfig: cfg,
+    });
+  if (result && !result.ok) throw Error("scene3d build failed: " + result.log);
   const info = { platform, ...metadata };
   const rom = "scene." + ext;
   await mkdir(path.dirname(outputDir), { recursive: true });
@@ -99,8 +129,13 @@ export async function compileScene({ platform, outputDir, path: input, sceneMode
   const layout = platform === "atari7800" && sceneMode !== "walk" ? "scene-souper.cfg" : layouts[platform];
   if (sceneMode === "ridge") {
     const { exportRidgeSources } = await import("./ridge/export.js");
-    await exportRidgeSources(outputDir, platform, layout);
+    await exportRidgeSources(outputDir, metadata.ridgeVariant ?? platform, layout, terrain);
     info.generator = ".ridge/bake.js";
+  }
+  if (sceneMode === "flight") {
+    const { exportFlight } = await import("./flight/export.js");
+    await exportFlight(outputDir, platform, options);
+    info.generator = ".flight/bake.mjs";
   }
   const exports = {
     ...files,
@@ -109,15 +144,27 @@ export async function compileScene({ platform, outputDir, path: input, sceneMode
     ...(sceneMode === "turntable" && !input
       ? { "THREE-LICENSE.txt": await readFile(new URL("./THREE-LICENSE.txt", import.meta.url)) }
       : {}),
-    [rom]: result.binary,
+    ...(banks ? { "ridge.banks": banks } : {}),
     "scene.json": JSON.stringify(info, null, 2),
   };
   for (const [name, data] of Object.entries(exports)) {
     await writeFile(path.join(outputDir, name), data, { flag: "wx" });
   }
+  const build = { platform, output: "project", path: outputDir, language };
+  if (!result) {
+    const { compileProject } = await import("../mcp/tools/toolchain.js");
+    ({ result } = await compileProject(build));
+    if (!result.ok) throw Error("scene3d build failed: " + result.log?.slice(-1400));
+  }
+  await writeFile(path.join(outputDir, rom), result.binary, { flag: "wx" });
+  const model = metadata.ridgeVariant === "msx2" ? "MSX2" : "MSX";
   return {
     ...info,
-    loadMedia: { platform, path: path.join(outputDir, rom) },
-    build: { platform, output: "project", path: outputDir, language },
+    loadMedia: {
+      platform,
+      path: path.join(outputDir, rom),
+      ...(platform === "msx" ? { coreOptions: { bluemsx_msxtype: model + " - C-BIOS" } } : {}),
+    },
+    build,
   };
 }

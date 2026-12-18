@@ -1,6 +1,6 @@
 {
   "name": "romdev-core-fake08",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "FAKE-08 libretro core (PICO-8 player) for romdev, bundled as WASM.",
   "type": "module",
   "main": "index.js",

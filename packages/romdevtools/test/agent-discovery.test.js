@@ -140,6 +140,10 @@ for (const list of [legacyList, modernList]) {
     const contract = tools => JSON.parse(JSON.stringify(tools,(k,v) => k === "description" && typeof v === "string" ? undefined : v));
     assert.deepEqual(contract(brief),contract(full));
     const small = await list("small");
+    for (const listing of [full,brief,small]) JSON.stringify(listing,(k,v)=>{
+      if(k==="items") assert.ok(!Array.isArray(v),"MCP array items must be a single schema");
+      return v;
+    });
     t.diagnostic("Small listing " + size(small) + " characters");
     const fields = tools => tools.map(t=>[t.name, Object.keys(t.inputSchema.properties), t.inputSchema.required]);
     assert.deepEqual(fields(small),fields(full));

@@ -82,7 +82,7 @@ export const sdlPackageRoot = runnerSdlPackageRoot;
  *  the romdev-specific guidance the playtest tool passes through verbatim. */
 async function getSdl() {
   try {
-    return await initSdl({ log: (m) => log(`playtest: ${m}`) });
+    return await initSdl({ log: (m) => log.debug(`playtest: ${m}`) });
   } catch (e) {
     if (e?.sdlKind === "no-display") {
       const m = /"(offscreen|dummy)"/.exec(e.message ?? "");
@@ -393,7 +393,7 @@ export async function playtest(args) {
         lastCheckpointError =
           `host '${h.status?.platform}' supports neither savestates nor SRAM export; `
           + "no rolling checkpoint is possible for this window";
-        log.warn(`[playtest] NO CHECKPOINT: ${lastCheckpointError}`);
+        log.error(`[playtest] NO CHECKPOINT: ${lastCheckpointError}`);
       }
       return false;
     }

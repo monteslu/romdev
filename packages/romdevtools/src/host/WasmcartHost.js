@@ -509,6 +509,10 @@ export class WasmcartHost {
       // render scale, outside deterministic runs)
       ...(preferredSize ? { preferredWidth: preferredSize.width | 0, preferredHeight: preferredSize.height | 0 } : {}),
     });
+    if (wgpu === true && !this.cart.usesWgpu) {
+      this.destroy();
+      throw Error("WebGPU requested but unavailable. Check native-dawn for the current architecture and the cart WebGPU imports, or omit wgpu to allow fallback.");
+    }
     if (glBackend && this.cart.usesGL) this._gl = glBackend;
     // A GPU cart may change its size while it runs: its GL frame follows
     // (see wasmcart-gpu-resize.js; a no-op on a CartHost that already does).

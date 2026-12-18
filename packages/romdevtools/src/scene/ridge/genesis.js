@@ -1,10 +1,16 @@
-import { landscape, shoreValue, shoreIndex } from "./shore.js";
+import { fitShore, landscape, shoreValue, shoreIndex } from "./shore.js";
 import { readFile } from "node:fs/promises";
 import { quantize } from "./ridge-tiles.js";
 import { view, fox, heights } from "./world.js";
 // Keep shoreline coverage separate from brightness. Flips are free in the VDP.
 function encode(src, limit, palette, patterns) {
   const first = patterns.length;
+  if(palette===3){
+    const {code,ids}=fitShore(src,limit);
+    src.forEach((t,i)=>t.id=first+palette*8192+ids[i]);
+    for(const t of code)patterns.push(Array.from(t,shoreIndex));
+    return;
+  }
   let code = quantize(src, limit);
   // Reassign by whole-tile error, with extra weight on the outside pixels.
   const distortion = (a, b, best) => {
@@ -36,13 +42,7 @@ function encode(src, limit, palette, patterns) {
     code = avg.map((a, i) => (count[i] ? a.map((v) => v / count[i]) : code[i]));
   }
   for (const a of src) a.id += first + palette * 8192;
-  for (const a of code)
-    patterns.push(
-      Array.from(a, (x) => {
-        if (palette !== 3) return Math.round(x);
-        return shoreIndex(x);
-      }),
-    );
+  for (const a of code) patterns.push(Array.from(a,Math.round));
 }
 export async function makeProject() {
   const out = Buffer.alloc(32768 * 64);

@@ -75,7 +75,7 @@ Rotate
     clc
     adc face
     sta aux
-    lda #14
+    lda #8
     sta spin
     lda #1
     bit keys
@@ -84,7 +84,13 @@ Rotate
 Turn
     clc
     adc angle
-    and #15
+    bpl PositiveYaw
+    lda #27
+PositiveYaw
+    cmp #28
+    bcc SaveYaw
+    lda #0
+SaveYaw
     sta angle
     tax
     lda aux
@@ -263,11 +269,11 @@ GoalZ
 Dir
     .byte 0,4,0,0,6,5,7,6,2,3,1,2,0,4,0,0
 Cam
-    .byte 0,1,1,2,2,3,3,4,4,5,5,6,6,7,7,8
+    .byte 0,0,1,1,1,1,2,2,2,3,3,3,3,4,4,4,5,5,5,5,6,6,6,7,7,7,7,8
 Delta
     .byte 32,33,1,225,224,223,255,31
     rend
-    org $15000
+    org $16800
     rorg $1000
 Prepare
     lda #0
@@ -281,9 +287,11 @@ Clear
     sta ptr+1
     ldy cell
     jsr Project
+    sta bank
+    and #63
     sta ty
     stx tx
-    jsr ReadMask
+    lda aux
     sta mask
     lda delay
     beq Rest
@@ -305,35 +313,50 @@ Clear
     adc ty
     sta ty
 Rest
-    lda angle
-    sta bank
+    lda #5
+    bit bank
+    bpl Wide
+    lda #0
+Wide
+    sta $44
     lda tx
     sec
     sbc #8
     bcs Inside
     lda #1
 Inside
-    cmp #144
+    bit bank
+    bpl Full
+    ; Compensate for the horizontal position strobe timing.
+    clc
+    adc #4
+Full
+    ; Compensate for the horizontal position strobe timing.
+    clc
+    adc #11
+    cmp #149
     bcc Safe
-    lda #143
+    lda #148
 Safe
     sta foxX
-    lda ty
-    sec
-    sbc #26
-    bcs High
     lda #0
-High
-    cmp #41
-    bcc YOK
-    lda #40
-YOK
     sta cy
+    lda #42
     sec
     sbc ty
-    clc
-    adc #44
     sta feet
+    ; The shadow stays on the ground even as the fox jumps.
+    tay
+    lda mask
+    and #1
+    bne NoShadow
+    lda height
+    beq NoShadow
+    lda #$3c
+    sta shape-1,y
+    lda #$00
+    sta ink-1,y
+NoShadow
     lda jump
     beq Dry
     tax
@@ -356,10 +379,26 @@ Flat
     lda face
     asl
 Paint
+    ; Each direction has an eight, seven and five row pose. The far
+    ; pose also uses single-width player pixels.
+    bit bank
+    bmi Small
+    bvc FullSize
+    clc
+    adc #32
+    ldy #7
+    bne DrawPose
+Small
+    clc
+    adc #64
+    ldy #5
+    bne DrawPose
+FullSize
+    ldy #8
+DrawPose
+    sty keys
     tax
     ldy feet
-    lda #8
-    sta keys
 Row
     lsr mask
     bcs Hide
@@ -380,6 +419,8 @@ EndFox
     bne FindGem
     lda height
     bne Legs
+    lda shape,y
+    beq FindGem
     lda #$9e
     sta ink,y
     lda #$0e
@@ -407,7 +448,8 @@ Legs
 FindGem
     lda #60
     sta gemX
-    lda #0
+    ; Index beyond the last diamond pixel once all seven are gone.
+    lda #47
     sta aux
     lda score
     cmp #7
@@ -418,6 +460,7 @@ FindGem
     sta ptr+1
     ldy GemsL,x
     jsr Project
+    and #63
     sec
     sbc cy
     bcs Clip
@@ -429,8 +472,12 @@ Clip
 Place
     sta aux
     txa
-    sec
-    sbc #4
+    clc
+    adc #7
+    cmp #149
+    bcc GemInside
+    lda #148
+GemInside
     sta gemX
 Found
     lda #<Diamond
@@ -466,15 +513,31 @@ Arc
 Draw
     .byte $66,$3c,$18,$7e,$3c,$db,$ff,$c3
     .byte $66,$3e,$1e,$7e,$7e,$ff,$ff,$c3
-    .byte $36,$38,$fc,$3c,$1f,$75,$7c,$68
+    .byte $36,$3c,$bc,$78,$3f,$7b,$7e,$66
     .byte $66,$18,$3c,$ff,$3c,$db,$ff,$c3
+    .byte $24,$3c,$18,$7e,$5a,$7e,$42,0
+    .byte $24,$3e,$1e,$7e,$7e,$7e,$42,0
+    .byte $36,$bc,$78,$3f,$7b,$7e,$66,0
+    .byte $66,$18,$ff,$3c,$db,$ff,$c3,0
+    .byte $66,$3c,$7e,$db,$e7,0,0,0
+    .byte $66,$3e,$7e,$ff,$e7,0,0,0
+    .byte $36,$bc,$3f,$7b,$66,0,0,0
+    .byte $66,$ff,$3c,$db,$e7,0,0,0
 Colors
-    .byte $02,$34,$0e,$36,$0e,$34,$36,$3a
-    .byte $02,$0e,$34,$36,$34,$36,$36,$3a
-    .byte $02,$34,$0e,$36,$0e,$34,$36,$3a
-    .byte $02,$34,$0e,$36,$0e,$34,$36,$3a
+    .byte $00,$34,$0e,$36,$0e,$32,$38,$32
+    .byte $00,$0e,$34,$36,$32,$34,$38,$32
+    .byte $00,$34,$0e,$36,$0e,$32,$38,$32
+    .byte $00,$34,$0e,$36,$0e,$32,$38,$32
+    .byte $00,$36,$0e,$0e,$32,$38,$32,0
+    .byte $00,$0e,$34,$36,$32,$36,$32,0
+    .byte $00,$36,$34,$0e,$32,$38,$32,0
+    .byte $00,$36,$34,$0e,$32,$38,$32,0
+    .byte $00,$34,$0e,$32,$38,0,0,0
+    .byte $00,$0e,$34,$36,$38,0,0,0
+    .byte $00,$34,$0e,$32,$38,0,0,0
+    .byte $00,$34,$0e,$32,$38,0,0,0
     rend
-    org $15800
+    org $17000
     rorg $1800
 Start
     sei
@@ -498,13 +561,12 @@ Frame
     sta $40
     lda #43
     sta $296
-    lda #42
+    lda #45
     sta $3f
     jsr Prepare
-    lda bank
+    lda angle
+    lsr
     sta $3f
-    lda #5
-    sta $44
     lda face
     cmp #5
     lda #0
@@ -558,7 +620,7 @@ Burn
     sta $41
     lda #1
     sta $4a
-    lda #$82
+    lda #$90
     sta $49
     ldx score
     lda Bar,x
@@ -585,95 +647,178 @@ Burn
     sta WSYNC
     lda #0
     sta $4a
-    lda #$a2
+    lda #$64
     sta $49
+    lda #$1e
+    sta $48
     sta WSYNC
     sta WSYNC
     sta WSYNC
-    ldy #44
+    sta WSYNC
+    sta WSYNC
+    sta WSYNC
+    sta WSYNC
+    sta WSYNC
+    sta WSYNC
+    sta WSYNC
+    sta WSYNC
+    ldy #42
     ldx cy
+    lda angle
+    lsr
     lda shape-1,y
+    bcs Odd
     jmp Layer
-; The asymmetric playfield is rewritten halfway across every scanline.
-; Each terrain row takes four lines, with three masks for light, land
-; and highlights. Write TIA mirrors at $40+ to preserve 3F ROM banking.
+Odd
+    jmp OddLayer
+; Two views per 3F bank. Separate absolute loads let both kernels
+; finish the first PF1 write by cycle 24, ahead of the left edge.
 Layer
     sta WSYNC
     sta $5b
     lda ink-1,y
     sta $46
-    lda #$c8
-    sta $48
     lda $1000,x
     sta PF0
-    lda $1100,x
+    lda $102a,x
     sta PF1
-    lda $1200,x
+    lda $1054,x
     sta PF2
-    lda $1300,x
+    lda $107e,x
     sta PF0
-    lda $1400,x
+    lda $10a8,x
     sta PF1
-    lda $1500,x
+    lda $10d2,x
     sta PF2
     lda (gem),y
     sta WSYNC
     sta $5c
-    lda #$94
+    lda River,y
     sta $49
-    lda #$c8
-    sta $48
-    lda $1054,x
+    lda $1100,x
     sta PF0
+    lda $112a,x
+    sta PF1
     lda $1154,x
-    sta PF1
-    lda $1254,x
     sta PF2
-    lda $1354,x
-    sta PF0
-    lda $1454,x
-    sta PF1
-    lda $1554,x
-    sta PF2
-    sta WSYNC
-    lda #$a4
-    sta $49
-    lda #$cc
-    sta $48
-    lda $10a8,x
+    lda $117e,x
     sta PF0
     lda $11a8,x
     sta PF1
-    lda $12a8,x
-    sta PF2
-    lda $13a8,x
-    sta PF0
-    lda $14a8,x
-    sta PF1
-    lda $15a8,x
+    lda $11d2,x
     sta PF2
     sta WSYNC
-    lda #$a2
-    sta $49
-    lda #$c8
+    lda Meadow,y
     sta $48
-    lda $1054,x
+    bit $80
+    lda $1200,x
     sta PF0
-    lda $1154,x
+    lda $122a,x
     sta PF1
     lda $1254,x
     sta PF2
-    lda $1354,x
+    lda $127e,x
     sta PF0
+    lda $12a8,x
+    sta PF1
+    lda $12d2,x
+    sta PF2
+    sta WSYNC
+    bit $80
+    bit $80
+    nop
+    nop
+    lda $1300,x
+    sta PF0
+    lda $132a,x
+    sta PF1
+    lda $1354,x
+    sta PF2
+    lda $137e,x
+    sta PF0
+    lda $13a8,x
+    sta PF1
+    lda $13d2,x
+    sta PF2
+    inx
+    dey
+    beq SkipOdd
+    lda shape-1,y
+    jmp Layer
+SkipOdd
+    jmp Tail
+OddLayer
+    sta WSYNC
+    sta $5b
+    lda ink-1,y
+    sta $46
+    lda $1400,x
+    sta PF0
+    lda $142a,x
+    sta PF1
     lda $1454,x
+    sta PF2
+    lda $147e,x
+    sta PF0
+    lda $14a8,x
+    sta PF1
+    lda $14d2,x
+    sta PF2
+    lda (gem),y
+    sta WSYNC
+    sta $5c
+    lda River,y
+    sta $49
+    lda $1500,x
+    sta PF0
+    lda $152a,x
     sta PF1
     lda $1554,x
+    sta PF2
+    lda $157e,x
+    sta PF0
+    lda $15a8,x
+    sta PF1
+    lda $15d2,x
+    sta PF2
+    sta WSYNC
+    lda Meadow,y
+    sta $48
+    bit $80
+    lda $1600,x
+    sta PF0
+    lda $162a,x
+    sta PF1
+    lda $1654,x
+    sta PF2
+    lda $167e,x
+    sta PF0
+    lda $16a8,x
+    sta PF1
+    lda $16d2,x
+    sta PF2
+    sta WSYNC
+    bit $80
+    bit $80
+    nop
+    nop
+    lda $1700,x
+    sta PF0
+    lda $172a,x
+    sta PF1
+    lda $1754,x
+    sta PF2
+    lda $177e,x
+    sta PF0
+    lda $17a8,x
+    sta PF1
+    lda $17d2,x
     sta PF2
     inx
     dey
     beq Tail
     lda shape-1,y
-    jmp Layer
+    jmp OddLayer
 Tail
     sta WSYNC
     lda #0
@@ -688,7 +833,7 @@ Tail
     sta $41
     lda #35
     sta $296
-    lda #41
+    lda #44
     sta $3f
     jsr Logic
     jsr Nearest
@@ -728,34 +873,16 @@ Song
 Bar
     .byte 0,128,192,224,240,248,252,254
 ReadHeight
-    lda #40
+    lda #42
     sta $3f
     lda (ptr),y
-    ldx #41
+    ldx #44
     stx $3f
     rts
-ReadMask
-    lda cell+1
-    sta ptr+1
-    lda angle
-    and #1
-    asl
-    asl
-    ora ptr+1
-    ora #$10
-    sta ptr+1
-    lda angle
-    lsr
-    clc
-    adc #32
-    sta $3f
-    lda (ptr),y
-    ldx #42
-    stx $3f
-    rts
+; The shared table stores the low and high bytes separately. Fetch all
+; three fields together before returning to the preparation bank.
 Project
-    lda angle
-    ora #16
+    lda #43
     sta $3f
     lda (ptr),y
     tax
@@ -763,8 +890,23 @@ Project
     ora #4
     sta ptr+1
     lda (ptr),y
+    sta ptr+1
+    stx ptr
+    lda angle
+    clc
+    adc #14
+    sta $3f
+    ldy #2
+    lda (ptr),y
+    sta aux
+    dey
+    lda (ptr),y
     pha
-    lda #42
+    dey
+    lda (ptr),y
+    tax
+    sty ptr
+    lda #45
     sta $3f
     pla
     rts
@@ -789,9 +931,36 @@ GemsL
 GemsH
     .byte 2,1,1,1,2,3,2
 Diamond
-    ds 45,0
-    .byte $18,$7e,$18
+    ds 42,0
+    .byte $18,$3c,$6e,$3c,$18
     ds 48,0
+    align 256
+River
+    ds 7,$96
+    ds 6,$94
+    ds 6,$a4
+    ds 7,$a2
+    ds 5,$b2
+    ds 2,$82
+    ds 2,$64
+    ds 2,$86
+    ds 1,$2c
+    ds 1,$2a
+    ds 1,$38
+    ds 1,$36
+    ds 2,$54
+Meadow
+    ds 5,$dc
+    ds 6,$da
+    ds 6,$ca
+    ds 6,$ba
+    ds 5,$b8
+    ds 3,$a8
+    ds 2,$8a
+    ds 2,$9a
+    ds 1,$2a
+    ds 1,$2c
+    ds 6,$1e
     rend
-    org $15ffc
+    org $177fc
     .word Start,Start

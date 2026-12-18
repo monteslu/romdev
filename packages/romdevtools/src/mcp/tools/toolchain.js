@@ -1,3 +1,4 @@
+import { packRidge } from "../../scene/ridge/pack.js";
 import { courts, previewFrames, starterTest } from "../starters/replay.js";
 import { routeFor, verifyRoutes } from "../../cli/agent-routes.mjs";
 import { checkDelivery, deliver, deliveryPath, isCrt, n64Delivery } from "./delivery.js";
@@ -733,6 +734,7 @@ export function registerToolchainTools(server, z, sessionKey) {
         options: mergedOptions.length ? mergedOptions : undefined,
         ...(resolvedAsmIncludes2 ? { asmIncludes: resolvedAsmIncludes2 } : {}),
       });
+      if(projPath && noExplicitSources)await packRidge(projPath,platform,build);
       logBuildResult("build:run", platform, build);
       if (!build.ok || !build.binary) {
         // runSource builds in-memory (no ROM path), so a large failure log
@@ -1401,6 +1403,7 @@ export async function readProjectDir(projPath, platform, opts = {}) {
 
   // Banked scene cartridges ship a linker layout alongside the source.
   const sceneConfig = {
+    gametank: files.some(f=>f.name==="ridge.banks") ? "game.cfg" : null,
     atari5200: "scene-supercart.cfg",
     atari7800: files.some(f => f.name === "scene-souper.cfg") ? "scene-souper.cfg" : "scene-supergame.cfg",
     c64: "scene-easyflash.cfg",
@@ -1550,10 +1553,16 @@ async function prepareProjectInputs({ path: projPath, platform, options, defines
   return { inputs, sourcesBuilt:srcNames, binaryIncludes };
 }
 
+export async function compileProject(args) {
+  const {inputs,sourcesBuilt,binaryIncludes}=await prepareProjectInputs(args);
+  const result=await buildForPlatform(inputs);
+  await packRidge(args.path,args.platform,result);
+  return {result,sourcesBuilt,binaryIncludes};
+}
+
 export async function buildProjectCore(args) {
   const {path:projPath, platform, outputPath, saveRom, exclude} = args;
-  const {inputs, sourcesBuilt, binaryIncludes} = await prepareProjectInputs(args);
-  const result = await buildForPlatform(inputs);
+  const {result, sourcesBuilt, binaryIncludes} = await compileProject(args);
   const compare = args.output==="verifyDelivery";
   const verification = compare && result.ok && result.binary ?
     await checkDelivery(outputPath,result.binary) : null;

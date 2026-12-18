@@ -110,7 +110,11 @@ walk:
  cmp #4
  bcs update
  sta next+1
+ .ifdef ANTIC
+ ora #>heights
+ .else
  ora #$b4
+ .endif
  sta ptr+1
  ldy next
  lda (ptr),y
@@ -142,8 +146,13 @@ update:
  lda pos+1
  jsr project
  sta mask
+ .ifdef ANTIC
+ lda pos+1
+ ora #>heights
+ .else
  lda ptr+1
  ora #4
+ .endif
  sta ptr+1
  lda (ptr),y
  sta saved
@@ -168,7 +177,11 @@ update:
  cmp #4
  bcc :+
 
+ .ifndef ANTIC
  lda (ptr),y
+ .else
+ lda depth
+ .endif
  sta mask
 : ldx #2
 interpolate:
@@ -291,6 +304,9 @@ store:
  bne :-
 : rts
 project:
+ .ifdef ANTIC
+ jmp compact
+ .else
  ora #$a0
  sta ptr+1
  .repeat 4,i
@@ -303,6 +319,7 @@ project:
  .endrepeat
  lda (ptr),y
  rts
+ .endif
 location:
  ; x/y relative to top left, for hardware sprite coordinate systems.
  sec
@@ -320,6 +337,7 @@ location:
  sbc cam+3
  sta sy+1
  rts
+ .ifndef ANTIC
 gem:
  stx num
  lda bits,x
@@ -360,6 +378,7 @@ visible:
 hidden:
  clc
  rts
+ .endif
 bits: .byte 1,2,4,8,16,32,64,128
 delta: .byte 32,33,1,225,224,223,255,31
 sign: .byte 0,0,0,255,255,255,255,0

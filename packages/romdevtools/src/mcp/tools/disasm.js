@@ -2081,7 +2081,7 @@ export function registerDisasmTools(server, z, sessionKey) {
       endAddress: z.number().int().min(0).max(0xffffff).optional().describe("target=rom: CPU end address (inclusive); alternative to length."),
       untilReturn: z.boolean().default(false).describe("target=rom: stop at the first return/unconditional-jump (rts/rti/rtl/jmp, or ret/reti/jp per CPU) - grab one routine."),
       mapper: z.enum(["lorom", "hirom", "sega", "codemasters", "korean", "korean-16k-v2"]).optional().describe("Static mapping only: SNES lorom/hirom; SMS/GG rom/recompile sega/codemasters/korean (A000 16KB)/korean-16k-v2 (4000+8000). Does not change runtime core mapper detection. Other Korean boards are not implied."),
-      mapperState: z.object({ pages: z.tuple([z.number().int().min(0).max(255), z.number().int().min(0).max(255), z.number().int().min(0).max(255)]), control: z.number().int().min(0).max(255).optional(), ramEnabled: z.boolean().optional() }).optional().describe("SMS/GG rom/recompile CPU mapping: three physical 16KB page indices; Sega control register or Codemasters ramEnabled. Cartridge RAM is rejected as ROM. Physical allOffsets export does not use mapper state."),
+      mapperState: z.object({ pages: z.array(z.number().int().min(0).max(255)).length(3), control: z.number().int().min(0).max(255).optional(), ramEnabled: z.boolean().optional() }).optional().describe("SMS/GG rom/recompile CPU mapping: three physical 16KB page indices; Sega control register or Codemasters ramEnabled. Cartridge RAM is rejected as ROM. Physical allOffsets export does not use mapper state."),
       dataRanges: z.array(z.object({
         start: z.number().int().min(0).max(0xffffff),
         length: z.number().int().min(1),
@@ -2100,7 +2100,7 @@ export function registerDisasmTools(server, z, sessionKey) {
       topN: z.number().int().min(1).max(20000).optional().describe("target=functions: how many functions to return, most code-like first. DEFAULT: all of them. Pass a number to cap. When capped, the array is named `functionsPage` (not `functions`) and `truncated`/`total` are set, so a truncated read cannot be mistaken for a complete one."),
       entries: z.array(z.union([
         z.number().int().min(0).max(0xFFFFFFFF),
-        z.tuple([z.number().int().min(0).max(0xFFFFFFFF), z.number().int().min(0)]),
+        z.array(z.number().int().min(0)).length(2).refine(pair => pair[0] <= 0xFFFFFFFF, "Address exceeds 32 bits"),
         z.object({ address: z.number().int().min(0).max(0xFFFFFFFF), bank: z.number().int().min(0).optional() }),
       ])).optional().describe("target=reachable: entry points for the walk (reset vector, IRQ/NMI handlers, jumptable arms recovered via breakpoint({on:'jumptable'})). On a BANKED cart an address in the paged window means different code per bank, so pass [address, bank] pairs or {address, bank} objects there - a bare address is walked against whichever bank the flat image holds, and the response says so. `address` is accepted as a one-entry shorthand; a top-level `bank` applies to every bare entry."),
       maxBlocks: z.number().int().min(1).max(200000).optional().describe("target=reachable: stop after this many basic blocks (default 20000). Sets `truncated` when hit."),

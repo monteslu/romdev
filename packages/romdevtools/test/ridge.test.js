@@ -14,7 +14,7 @@ test("Ridge offers a discoverable preset and rejects unused arguments", async ()
   const args = { sceneMode: "ridge", outputDir: join(tmpdir(), "invalid-ridge"), platform: "nes" };
   await assert.rejects(compileScene({ ...args, views: 8 }), /Omit path and views/);
   await assert.rejects(compileScene({ ...args, path: "unknown.glb" }), /Omit path and views/);
-  await assert.rejects(compileScene({ ...args, platform: "gb" }), /Ridge supports/);
+  await assert.rejects(compileScene({ ...args, platform: "n64" }), /Ridge supports/);
   assert.match(JSON.stringify(searchTasks("ridge fox", "genesis")), /"sceneMode":"ridge"/);
 });
 for (const platform of ["atari2600", "nes", "atari7800", "snes", "gbc", "pce", "c64", "genesis"]) {
@@ -100,3 +100,15 @@ for (const platform of ["atari2600", "nes", "atari7800", "snes", "gbc", "pce", "
     }
   });
 }
+
+test("Ridge custom elevation survives an offline rebake", {timeout:60000}, async t=>{
+ const root=await mkdtemp(join(tmpdir(),"rd-height-"));
+ t.after(()=>rm(root,{recursive:true,force:true}));
+ const terrain={heightMap:[[1,2,3],[3,1,2],[2,2,1]],relief:1,channel:1};
+ const args={platform:"atari2600",sceneMode:"ridge",terrain,outputDir:join(root,"game")};
+ await assert.rejects(compileScene({...args,terrain:{heightMap:[[1,2],[3,4,5]]}}),/rectangular/);
+ const game=await compileScene(args);
+ const rebake=join(root,"rebake");
+ await promisify(execFile)(process.execPath,[join(game.build.path,game.generator),rebake]);
+ assert.ok((await readFile(join(rebake,"main.asm"))).equals(await readFile(join(game.build.path,"main.asm"))));
+});

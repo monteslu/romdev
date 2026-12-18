@@ -78,4 +78,4 @@ async function main() {
 }
 
 // Never let this script's failure abort `npm install`.
-main().catch(() => {}).finally(() => process.exit(0));
+Promise.allSettled([main(), import("./mac-addons.mjs").then(m=>m.repairMacAddons())]).finally(() => process.exit(0));

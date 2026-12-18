@@ -33,12 +33,28 @@ Choose a fresh absolute directory. Omit `path` and `views`. The goal is to colle
 |---|---|---:|---:|---:|
 | `nes` | MMC5 extended attributes and CHR tile pool | 60 | 4 | 8 |
 | `snes` | Super FX interpolates positions, DMA fills alternating tilemaps | 60 | 3 | 16 |
-| `atari2600` | 3F banks and a scanline-timed TIA playfield | 16 | 15 | 16 |
+| `atari2600` | 3F banks and a scanline-timed TIA playfield | 28 | 9 | 16 |
 | `atari7800` | SOUPER RAM and MARIA display lists | 30 | 8 | 16 |
 | `gbc` | MBC5 and alternating Color VRAM banks | 64 | 4 | 8 |
 | `c64` | EasyFlash and two VIC-II screen pages | 60 | 3 | 8 |
 | `genesis` | Stock 68000 and VDP DMA, four palettes | 64 | 5 | 8 |
 | `pce` | HuCard banks and alternating VDC tilemaps | 60 | 3 | 8 |
+| `gb` | Monochrome LCD with shared and view-specific tiles | 64 | 5 | 8 |
+| `gba` | Mode 4 and a ROM atlas | 128 | 2 | 8 |
+| `sms` | VDP Mode 4 and Sega mapper | 128 | 2 | 8 |
+| `gg` | VDP Mode 4 with Game Gear palette | 128 | 2 | 8 |
+| `msx` | MSX1 name tables and shared patterns | 60 | 4 | 8 |
+| `msx2` | MSX2 programmable palette and view-specific patterns | 60 | 4 | 8 |
+| `amiga` | Planar graphics on floppy | 32 | 8 | 16 |
+| `mac` | Monochrome Macintosh | 40 | 8 | 8 |
+| `maccolor` | Indexed color Macintosh II | 48 | 6 | 6 |
+| `gametank` | Flash banks and blitter | 96 | 2 | 8 |
+| `lynx` | Cartridge streams and Suzy sprites | 48 | 5 | 10 |
+| `atari5200` | Super Cart with 60 banked views | 60 | 3 | 8 |
+
+For `msx2` choose `platform:"msx", ridgeVariant:"msx2"`. For `maccolor` choose `platform:"mac", ridgeVariant:"maccolor"`. All other rows take the platform ID directly. Pass the returned load arguments unchanged to select the correct MSX machine. Keep `ridge.banks` with the source when present. The project builder attaches it to the linked program. Allow 1600 frames for Amiga boot, 300 for MSX, 250 for C64, 200 for GameTank and 150 for the others.
+
+Customize the surface with `terrain:{heightMap:[[1,2,3],[3,1,2],[2,2,1]],relief:1,channel:1}`. Give 2–32 rows of equal width (2–32 columns), with heights from 0 to 5. The generator interpolates the grid over the playable square, cuts the waterways, calculates lighting and collision heights and checks that all seven gems are reachable. The seed shifts the river. Keep `.ridge/terrain.json` to repeat the bake.
 
 The 2600 cartridge displays the nearest remaining crystal using its second player sprite. Its camera tracks vertically.
 
@@ -49,6 +65,24 @@ The generator projects a height field from each camera angle. It bakes lighting,
 - For SNES and Genesis, tune river coverage in `.ridge/shore.js` and reflections in `.ridge/orchard.js`. The SNES generator chooses one of six shoreline palettes in `.ridge/snes.js`. Edit the SPC700 score in `.ridge/snes-music.js` or the Genesis FM arrangement in `.ridge/genesis.c`.
 - From the exported directory run `node .ridge/bake.js ../new-project` to regenerate native source and assets into a fresh folder. Then call `build({...game.build,path:"/absolute/new-project"})`. Keep the original generator folder for further edits. Rebaking uses the templates inside `.ridge`, so edits made only to the top-level native files stay in the original project.
 - For an arbitrary static GLB use the walk mode described below or the NES turntable.
+
+### Forward flight
+
+Sky Estuary uses a fixed forward camera with lateral steering. The NES stores MMC5 tile choices for 504 views. The 92 KiB Atari 2600 build switches 3F banks of timed playfield data and reuses 168 views three times per zone. These are different adaptations inspired by [Benj Edwards’ BX3D](https://www.bxfoundry.com/bx3d/).
+
+```js
+const game = await encodeArt({
+  stage:"scene3d", sceneMode:"flight", platform:"nes",
+  intent:"homebrew", outputDir:"/absolute/new-flight",
+  cameraPath:[-30,22,-15,30],
+  terrain:{seed:17, channel:0.97, relief:1.2}
+})
+await loadMedia(game.loadMedia)
+```
+
+Omit the last two options for the original course. Set 4–12 evenly spaced lateral offsets from −48 to 48. The curve wraps smoothly. Use an integer seed from 1 to 2147483646, a channel width multiplier from 0.85 to 1.05 and a relief multiplier from 0 to 1.4. A new route needs playtesting. Steering, fuel, shots and collision run on the console. Fly over green tanks and destroy gates to survive all three zones.
+
+Edit the game code and call `build(game.build)`. To change terrain, edit `.flight/course.json` and run `node .flight/bake.mjs ../another-flight` from the project. Build the new folder with romdev.
 
 ### Interactive Utah teapot
 

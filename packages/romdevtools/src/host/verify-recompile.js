@@ -164,7 +164,7 @@ export class ScheduleDriver {
           for (const fn of this.onFrame) fn(f + 1);
         }
       } else {
-        await this.host.stepFrames(next - this.at);
+        await (this.step ? this.step(next-this.at) : this.host.stepFrames(next - this.at));
       }
       const after = this.host.status?.frameCount;
       if (Number.isFinite(before) && Number.isFinite(after) && after <= before) {

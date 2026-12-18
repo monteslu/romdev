@@ -4,7 +4,11 @@ SECTION "Entry", ROM0[$100]
  ds $134-@,0
  db "RIDGE"
  ds $143-@,0
+IF DEF(DMG)
+ db 0,0,0,0,$19
+ELSE
  db $c0,0,0,0,$19
+ENDC
  ds $150-@,0
 SECTION "Scene", ROM0[$150]
 Boot:
@@ -15,6 +19,17 @@ Boot:
  ldh [$ff40],a
  ldh [$ff42],a
  ldh [$ff43],a
+IF DEF(DMG)
+ ld a,$e4
+ ldh [$ff47],a
+ ld a,$2c
+ ldh [$ff48],a
+ ld hl,Patterns
+ ld de,$8800
+ ld bc,2048
+ call Copy
+ xor a
+ELSE
  ld a,$80
  ldh [$ff68],a
  ld hl,Colors
@@ -34,6 +49,7 @@ Boot:
  jr nz,.obj
  xor a
  ldh [$ff4f],a
+ENDC
  ld [$c017],a
  ld hl,Actors+4096
  ld de,$8080
@@ -82,6 +98,87 @@ Refresh:
  ld a,[$c012]
  inc a
  ld [$2000],a
+IF DEF(DMG)
+ ; Four 192-byte map bursts during blanking. Then use 112 HBlanks
+ ; per frame to stage 28 patterns in the other LCDC addressing window.
+ ld a,[$c017]
+ xor 1
+ ld [$c017],a
+ add a
+ add a
+ add $98
+ ld d,a
+ ld e,0
+ ld hl,$4000
+ ld a,4
+ ld [$c030],a
+ ld a,[$c017]
+ swap a
+ add $81
+ ld [$c031],a
+ xor a
+ ld [$c032],a
+.part
+ call WaitVBlank
+ REPT 3
+  REPT 64
+   ld a,[hli]
+   ld [de],a
+   inc e
+  ENDR
+  jr nz,:+
+  inc d
+:
+ ENDR
+ push hl
+ push de
+ ld a,[$c031]
+ ld d,a
+ ld a,[$c032]
+ ld e,a
+ ld hl,$4300
+ ld a,[$c030]
+ ld c,a
+ ld a,4
+ sub c
+ ld bc,448
+ jr z,.ready
+.offset
+ add hl,bc
+ dec a
+ jr nz,.offset
+.ready
+ ld b,112
+ ; Synchronize to transfer, then wait for mode 0. Four writes
+ ; (96 clocks) complete before the next line's pixel transfer.
+.transfer
+ ldh a,[$ff41]
+ and 3
+ cp 3
+ jr nz,.transfer
+.hblank
+ ldh a,[$ff41]
+ and 2
+ jr nz,.hblank
+ REPT 4
+  ld a,[hli]
+  ld [de],a
+  inc de
+ ENDR
+ dec b
+ jr nz,.transfer
+ ld a,d
+ ld [$c031],a
+ ld a,e
+ ld [$c032],a
+ call Music
+ pop de
+ pop hl
+ ld a,[$c030]
+ dec a
+ ld [$c030],a
+ jp nz,.part
+ELSE
  dec a
  and 1
  ld [$c017],a
@@ -115,6 +212,7 @@ Refresh:
  call Dma
  xor a
  ldh [$ff4f],a
+ENDC
 Loop:
  call Draw
  call WaitVBlank
@@ -122,7 +220,11 @@ Loop:
  or a
  ld a,$93
  jr z,.flip
+IF DEF(DMG)
+ ld a,$8b
+ELSE
  ld a,$9b
+ENDC
 .flip
  ldh [$ff40],a
  ld a,[$c019]
@@ -142,8 +244,16 @@ Loop:
  ld de,Actors
  add hl,de
  ld de,$8000
+IF DEF(DMG)
+ REPT 128
+  ld a,[hli]
+  ld [de],a
+  inc e
+ ENDR
+ELSE
  ld a,7
  call Dma
+ENDC
  call $ff80
  call Music
  ld a,$10
@@ -707,5 +817,10 @@ Arc: db 0,2,4,5,7,8,10,11,12,13,14,14,15,15,16,16,16,16,16,15,15,14,14,13,12,11,
  ds (-@) & 15,0
 Actors:
  INCBIN "actors.bin"
+IF DEF(DMG)
+Patterns:
+ INCBIN "patterns.bin"
+ELSE
 Colors:
  INCBIN "colors.bin"
+ENDC

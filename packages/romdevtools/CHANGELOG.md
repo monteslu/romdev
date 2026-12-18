@@ -4,6 +4,20 @@ All notable changes to `romdevtools`. Dates are release dates.
 (Published as `romdev-mcp` through 0.11.0; renamed to `romdevtools` in 0.13.0 -
 the `romdev-mcp` bin is kept as an alias.)
 
+## 0.173.0 - 2026-12-18
+
+### Editable 3D games
+
+- Search the catalog for Benj Edwards or BX3D. The Ridge landscape now builds 20 versions across 18 romdev platform IDs, including MSX2 and color Mac variants. Project builds attach the cartridge data after linking. The Atari 2600 now has 28 views.
+- Sky Estuary brings forward flight to NES MMC5 and Atari 2600 3F. Set a looping camera path, terrain relief, river width and seed. Both generators export editable game source and terrain code. See the [asset guide](src/platforms/_guides/ASSETS.md#forward-flight).
+
+### Verification and compatibility
+
+- Replay named recompile scenarios from fresh hosts. Compare selected state, RGB and audio at each aligned frame, assert final fields, write hash logs and check executed PCs against an independent static list. See [scenario verification](docs/decomp-throughput.md#scenario-verification) (#17).
+- Support browser and worker byte loading for 2D cores and MEMFS tools (#7, #15). The publish gate checks for Node-only glue.
+- Fix SDL logging when checking the native binary (#13). On macOS, postinstall checks nested GL and WebGPU addon architecture and tries the dependency installers when needed. Explicit wasmcart `wgpu:true` now requires WebGPU. Omit the option to permit GL fallback (#14).
+- Replace tuple schemas that some OpenAI-compatible clients rejected in the MCP tool listing (#16).
+
 ## 0.172.0 - 2026-12-18
 
 ### Atari 5200

@@ -5,8 +5,8 @@ import { view, heights, points, cell } from "./world.js";
 // The same tones recur across adjacent ramps to avoid abrupt palette changes.
 const ramps = [
   [0, 1, 2, 3],
-  [2, 4, 6, 9],
-  [2, 7, 9, 11],
+  [2, 13, 6, 9],
+  [2, 14, 9, 11],
   [4, 6, 7, 8],
   [6, 7, 8, 10],
   [7, 8, 9, 10],
@@ -15,7 +15,7 @@ const ramps = [
 ];
 const rgb = [
   0x155182, 0x2076a9, 0x2a93be, 0x63c8d7, 0x0b3440, 0x154445, 0x1d634b,
-  0x2b824f, 0x479953, 0x72b54b, 0x9bd455, 0xc6e980, 0xe5f999,
+  0x2b824f, 0x479953, 0x72b54b, 0x9bd455, 0xc6e980, 0xe5f999, 0x258977, 0x52b99c,
 ];
 const colors = Buffer.alloc(96);
 [
@@ -51,23 +51,17 @@ function pack(a, b, o) {
 // Quantize physical luminance. Keep the sign separate until a palette has
 // been chosen so saturated water cannot turn into dull vegetation.
 const Q = 16;
-const luts = ramps.map((r) =>
-  Array.from({ length: 13 * Q }, (_, i) =>
-    r.reduce(
-      (best, x, j) =>
-        Math.abs(i - Q * x) < Math.abs(i - Q * r[best]) ? j : best,
-      0,
-    ),
-  ),
-);
-const distance = ramps.map((r) =>
-  r.map((x) =>
-    Int32Array.from(
-      { length: 13 * Q },
-      (_, i) => (Q * x - i) ** 2 + (x < 4 != i < 4 * Q ? 32000 : 0),
-    ),
-  ),
-);
+// Values above the light ramps encode coverage in 36 subpixels.
+// Each mixed palette has room for one blue-green transition color.
+const partial=13*Q;
+const distance=ramps.map(r=>r.map(x=>Int32Array.from({length:partial+37},(_,i)=>{
+  const wet=x<4?36:x>=13?18:0;
+  const target=i>=partial?i-partial:i<4*Q?36:0;
+  const tone=i<partial&&x<13&&wet===target?(Q*x-i)**2:0;
+  return 28*(wet-target)**2+tone;
+})));
+const luts=distance.map(r=>Array.from({length:partial+37},(_,i)=>
+  r.reduce((best,v,j)=>v[i]<r[best][i]?j:best,0)));
 const weights = Uint8Array.from({ length: 64 }, (_, j) =>
   j % 8 === 0 || j % 8 === 7 || j < 8 || j >= 56 ? 2 : 1,
 );
@@ -132,7 +126,7 @@ function encode(tiles, limit, offset, data) {
   }
   code.forEach((p, j) => pack(p, data, offset + 16 * j));
 }
-function bakeTerrain(n, light, base, data) {
+function bakeTerrain(n, light, base, data, coverage) {
   const tiles = [],
     shores = [],
     land = [],
@@ -146,27 +140,27 @@ function bakeTerrain(n, light, base, data) {
       const p = Math.floor((y * 512) / 192) * 768 + x * 3;
       let w = 0,
         l = 0,
-        count = 0;
+        area = 0, count = 0;
       for (let yy = 0; yy < 3; yy++)
         for (let xx = 0; xx < 3; xx++) {
-          const v = light[Math.min(light.length - 1, p + 768 * yy + xx)];
+          const index = p + 768 * yy + xx;
+          const v = light[index];
+          area += coverage[index];
           if (v < 0) {
             w -= v;
             count++;
           } else l += v;
         }
-      if (count >= 5) {
-        wet++;
-        const tone =
-          1.75 +
-          (w / count - 1.2) * 1.65 +
-          0.45 * Math.sin(0.114 * x + 0.21 * y + Math.sin(y * 0.116)) +
-          0.47 * Math.cos(y * 0.19 - 0.035 * x + Math.sin(x * 0.154));
+      wet+=area;
+      if(area>=7&&area<=29){
+        a[j]=partial+area;
+      }else if (area>29) {
+        const tone = 1.7 + (w / count - 1.2) * 1.55;
         a[j] = Math.round(Q * Math.max(0, Math.min(3, tone)));
       } else a[j] = Math.round(Q * (4 + (1.6 * l) / (9 - count)));
     }
-    const from = wet === 64 ? 0 : wet ? 1 : 3,
-      to = wet === 64 ? 1 : wet ? 3 : 8;
+    const from = wet >= 64*36-12 ? 0 : wet>12 ? 1 : 3,
+      to = from === 0 ? 1 : from === 1 ? 3 : 8;
     a.min = Infinity;
     for (let k = from; k < to; k++) {
       let e = 0;
@@ -178,7 +172,7 @@ function bakeTerrain(n, light, base, data) {
       }
     }
     tiles.push(a);
-    (wet === 64 ? water : wet ? shores : land).push(a);
+    (from === 0 ? water : from === 1 ? shores : land).push(a);
   }
   const edge = Math.min(89, shores.length),
     river = Math.min(12, water.length);
@@ -193,12 +187,14 @@ function bakeTerrain(n, light, base, data) {
   });
 }
 
-export async function makeProject() {
+export async function makeProject(mono = null) {
   const data = Buffer.alloc(64 * 16384);
+  const coverage=mono?null:new Uint8Array(768*512);
   for (let n = 0; n < 64; n++) {
-    const { light, project } = view(n, 64),
+    const { light, project } = view(n, 64, true, coverage),
       base = n * 16384;
-    bakeTerrain(n, light, base, data);
+    if (mono) mono.add(light);
+    else bakeTerrain(n, light, base, data, coverage);
     for (const [i, p] of project.entries())
       if (p) {
         data[base + 0x2000 + i] = Math.round(p.x / 3);
@@ -209,6 +205,36 @@ export async function makeProject() {
     data.set(heights, base + 0x3000);
   }
 
+  const actors = handheldActors();
+  const spots = points.map(cell);
+  const tables =
+    "spotLo: db " +
+    spots.map((i) => i & 255) +
+    "\nspotHi: db " +
+    spots.map((i) => i >> 8) +
+    "\nbits: db 0,1,2,4,8,16,32,64\ndirections: db " +
+    Array.from({ length: 64 }, (_, i) =>
+      [2, 6, 0, 4].map(
+        (d) => [32, 33, 1, -31, -32, -33, -1, 31][(d + Math.round(i / 8)) % 8],
+      ),
+    ).flat() +
+    "\n";
+  let asm =
+    (await readFile(new URL("gbc.asm", import.meta.url), "utf8")) + tables;
+  for (let i = 0; i < 64; i++)
+    asm += `\nSECTION "View${i}",ROMX[$4000],BANK[${i + 1}]\n INCBIN "world.bin",${i * 16384},16384\n`;
+  const terrain = mono ? {"patterns.bin":mono.encode(data)} : {"colors.bin":colors};
+  return {
+    files: { "world.bin": data, "actors.bin": actors, ...terrain },
+    asm: mono ? "DEF DMG EQU 1\n" + asm : asm,
+    ext: mono ? "gb" : "gbc",
+    views: 64,
+    controls:
+      "D-pad walk, A jump, B/Select rotate, Start restart. Collect seven gems.",
+  };
+}
+
+export function handheldActors() {
   // Four poses per facing. Draw directly at the Color's 16 x 24 sprite
   // resolution to preserve the dark keyline, ear notches and eye highlights.
   const front = [
@@ -363,29 +389,5 @@ export async function makeProject() {
     actors,
     4096,
   );
-  const spots = points.map(cell);
-  const tables =
-    "spotLo: db " +
-    spots.map((i) => i & 255) +
-    "\nspotHi: db " +
-    spots.map((i) => i >> 8) +
-    "\nbits: db 0,1,2,4,8,16,32,64\ndirections: db " +
-    Array.from({ length: 64 }, (_, i) =>
-      [2, 6, 0, 4].map(
-        (d) => [32, 33, 1, -31, -32, -33, -1, 31][(d + Math.round(i / 8)) % 8],
-      ),
-    ).flat() +
-    "\n";
-  let asm =
-    (await readFile(new URL("gbc.asm", import.meta.url), "utf8")) + tables;
-  for (let i = 0; i < 64; i++)
-    asm += `\nSECTION "View${i}",ROMX[$4000],BANK[${i + 1}]\n INCBIN "world.bin",${i * 16384},16384\n`;
-  return {
-    files: { "world.bin": data, "actors.bin": actors, "colors.bin": colors },
-    asm,
-    ext: "gbc",
-    views: 64,
-    controls:
-      "D-pad walk, A jump, B/Select rotate, Start restart. Collect seven gems.",
-  };
+  return actors;
 }

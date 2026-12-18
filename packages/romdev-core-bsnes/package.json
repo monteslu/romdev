@@ -1,6 +1,6 @@
 {
   "name": "romdev-core-bsnes",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "bsnes libretro core for romdev, bundled as WASM: the SNES accuracy reference for the coprocessors that run firmware (ST010/ST011, ST018).",
   "type": "module",
   "main": "index.js",

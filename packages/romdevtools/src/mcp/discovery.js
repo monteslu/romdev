@@ -1,3 +1,4 @@
+import {ridgeTargets} from "../scene/ridge/targets.js";
 import { starterIntent } from "./starter-guide.js";
 import { pluginFor, plugins } from "../plugins/catalog.js";
 // Discoverability is independent of installed payloads. Keep this module free
@@ -70,7 +71,7 @@ export const firstSteps = [
   'Read just the target guide, e.g. platform({"op":"doc","platform":"nes","name":"mental_model","slim":true}). Use offset and limit for sections.',
   'Existing project? Read and run it first. New game? Use examples({"op":"list","platform":"nes","query":"gameplay idea"}) and fork one. Keep identifiers. After small edits use build({"output":"run","platform":"nes","path":"/absolute/project"}) for a screenshot. Fix errors first.',
   'Build with fork.testGameplay or play:{steps,review}. Check gameplay.passed or review.passed and review.diagnostics. For visual regression use review.baseline="record", then replay with those hashes.',
-  'For a rotating 3D landscape, use encodeArt with stage scene3d and sceneMode ridge. Search catalog for ridge with the target platform.',
+  'Benj Edwards BX3D: encodeArt stage scene3d, sceneMode ridge (rotate) or flight (NES/Atari 2600).',
   'Debug with cpu({"op":"read"}) and memory({"op":"regions"}). Convert PNG graphics with encodeArt, music with encodeAudio. Check fps with frame({"op":"timing","frames":120}).',
   'Test input({"op":"sequence","steps":[{"input":{"ports":[{"right":true}]},"frames":20}],"review":{"expect":["changed"],"inline":true}}). Check motion with review.track on a unique player pixel {x,y} and expect ["right"]. Verify victory, loss and restart. Try encodeArt({"stage":"pixel","intent":"homebrew","preset":"comet","inline":true}) or encodeAudio({"target":"gbc","preset":"glide"}).',
   'Drive input with ' + nextActions.play + '. Open playtest({}) for a human. Use host({"op":"play","seconds":60}) for live playback.',
@@ -96,7 +97,8 @@ const tasks = [
   ["platform", "cartwheel simulation replay checkpoint rollback branching scrub divergence minimize reload", {op:"doc",platform:"guide",name:"wasmcart"}],
   ["input", "automate scripted inputs sequence playtesting automated playtest test gameplay controls stuck visual review contact sheet", {op:"sequence",steps:[{frames:30,input:{ports:[{right:true}]}}],review:{expect:["changed"],inline:true}}],
   ["cheats", "cheat cheats game genie redirect lookup table pointer discovery experiment", {op:"discover",platform:"snes",path:"/absolute/game.sfc",strategy:"redirect",trials:8}],
-  ["encodeArt", "ridge fox rotating 3d adventure terrain hills souper", {stage:"scene3d",sceneMode:"ridge",intent:"homebrew",platform:"nes",outputDir:"/absolute/ridge"}],
+  ["encodeArt", "flight river shooter scrolling terrain sky estuary camera path", {stage:"scene3d",sceneMode:"flight",intent:"homebrew",platform:"nes",outputDir:"/absolute/flight"}],
+  ["encodeArt", "benj edwards bx3d ridge fox rotating 3d adventure terrain hills souper", {stage:"scene3d",sceneMode:"ridge",intent:"homebrew",platform:"nes",outputDir:"/absolute/ridge"}],
   ["encodeArt", "teapot turntable rotating object 3d", {stage:"scene3d",sceneMode:"turntable",intent:"homebrew",platform:"nes",outputDir:"/absolute/teapot"}],
   ["encodeArt", "scene3d 3d glb model orbit mmc5 superfx easyflash mbc5 supergame maria", {stage:"scene3d",intent:"homebrew",platform:"nes",outputDir:"/absolute/island"}],
   ["encodeArt", "generate create pixel sprite animation preset", {stage:"pixel",intent:"homebrew",preset:"comet",inline:true}],
@@ -145,7 +147,13 @@ function taskExample(tool,args,system,score) {
   if (tool==="disasm" && system==="dos") {
     return {score,tool,example:{platform:"dos",target:"rom",path:"/absolute/game.com",length:32,inline:true}};
   }
-  if (args.stage==="scene3d" && system && !["nes","snes","gbc","c64","atari7800"].includes(system) && !(args.sceneMode==="ridge" && system==="atari2600") && !(["ridge","turntable"].includes(args.sceneMode) && ["genesis","pce"].includes(system))) return {score:0};
+  if(args.stage==="scene3d" && system) {
+    const supported=args.sceneMode==="ridge"?Object.hasOwn(ridgeTargets,system):
+      args.sceneMode==="flight"?["nes","atari2600"].includes(system):
+      ["nes","snes","gbc","c64","atari7800"].includes(system) ||
+      (args.sceneMode==="turntable" && ["genesis","pce"].includes(system));
+    if(!supported)return {score:0};
+  }
   if (tool==="cheats" && system && !["nes","gb","gbc","snes"].includes(system)) return {score:0};
   if (args.verify && system && !["gbc","genesis","nes","dos"].includes(system)) return {score:0};
   const example = {...args};
@@ -248,7 +256,7 @@ export function searchTasks(query, platform, active) {
 const originals = new WeakMap();
 // The small listing retains field names, selectors and common call shapes.
 // catalog help and both SDK validators still use the original schemas.
-const listingSelectors = new Set(["verify","op","output","target","on","stage","intent","view","session"]);
+const listingSelectors = new Set(["verify","op","output","target","on","stage","sceneMode","ridgeVariant","intent","view","session"]);
 function smallProperties(name, properties) {
   const result = {};
   for (const [key, field] of Object.entries(properties)) {

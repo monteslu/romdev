@@ -1,5 +1,5 @@
 import { soundtrack } from "./snes-music.js";
-import { landscape, shoreIndex } from "./shore.js";
+import { fitShore, landscape, shoreIndex } from "./shore.js";
 import { readFileSync } from "node:fs";
 const sourceFile = (name) => readFileSync(new URL(name, import.meta.url), "utf8");
 import { view, fox, heights, points, cell } from "./world.js";
@@ -126,7 +126,7 @@ function bake() {
     templates[pal].push(shape);
   }
   const templates = [[], [], []];
-  groups.forEach((ids, i) => split(ids, [525, 65, 306][i], i));
+  groups.slice(0,2).forEach((ids, i) => split(ids, [525, 65][i], i));
   function putTile(dst, off, src, pal) {
     for (let k = 0; k < 64; k++) {
       const v =
@@ -139,7 +139,7 @@ function bake() {
   }
   // Try nearby centroids first and stop once the total error is worse.
   const worst = banks.map(() => []);
-  for (let g = 0; g < 3; g++) {
+  for (let g = 0; g < 2; g++) {
     const code = templates[g]
       .map((v, i) => ({ v, id: tile + i, mean: v.reduce((a, b) => a + b) / 64 }))
       .sort((a, b) => a.mean - b.mean);
@@ -177,9 +177,16 @@ function bake() {
       const addr = 2 * (id % 4096);
       const attr = 1024 * palette[id] + flips[id];
       banks[id >> 12].writeUInt16LE(pick + attr, addr);
-      if (best > 0) worst[id >> 12].push({ id, attr, addr, g, score: best * (g === 2 ? 0.24 : 1) });
+      if (best > 0) worst[id >> 12].push({ id, attr, addr, g, score: best });
     }
   }
+  const shore=fitShore(groups[2].map(id=>pix.subarray(id*64,id*64+64)),306);
+  shore.code.forEach((t,i)=>putTile(patterns,32*(tile+i),t,2));
+  groups[2].forEach((id,i)=>{
+    const addr=2*(id%4096),attr=1024*palette[id]+flips[id];
+    banks[id>>12].writeUInt16LE(tile+shore.ids[i]+attr,addr);
+    worst[id>>12].push({id,attr,addr,g:2,score:shore.errors[i]*0.35});
+  });
   // Each view replaces its worst matches with exact tiles during the map flip.
   for (let i = 0; i < 60; i++) {
     worst[i].sort((a, b) => b.score - a.score);
@@ -255,7 +262,7 @@ export function makeProject() {
     pal.push(
       0,
       ...Array.from({ length: 9 }, (_, i) => pal[shade(center, i + 1)]),
-      rgb(32, 112, 98), rgb(30, 135, 158),
+      rgb(40, 133, 100), rgb(32, 144, 164),
       ...Array.from({ length: 4 }, (_, i) => pal[20 + i * 2]),
     );
   }

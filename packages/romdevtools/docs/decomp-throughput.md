@@ -176,3 +176,25 @@ construction. To check that a slot executes, step it alone and watch
 `catalog({op:'status'})` reports `serverHealth.requestTelemetry`: per-session
 completed-call counts, error rates, recent errors and error-storm warnings.
 The counts reset when the server restarts.
+
+## Scenario verification
+
+Use `frame({op:"verifyRecompile",...})` with named scenarios for strict playback of an entire script. Write scripts that reach the desired game states, including the ending. Give each scenario a final reference frame and, where available, required values of named layout fields. For example, a cart with a field named `stage` can check the transition into the second stage.
+
+```js
+await frame({
+  op:"verifyRecompile", platform:"nes",
+  cart:"/absolute/port.wasc", reference:"/absolute/original.nes",
+  outputDir:"/absolute/new-run",
+  scenarios:[
+    {name:"attract",frames:1200},
+    {name:"stage two",frames:9000,input:"0:start:2,80:right:8880",end:{stage:2}}
+  ]
+})
+```
+
+Each scenario starts with fresh hosts. Input follows the same zero-based press schedule as ordinary verification. Results count frames stepped after load and give the first aligned frame and offset. For layouts requiring offset search, determine it with `findDiverge` first and pass the numeric `cartFrameOffset`. Choose either scenarios or the existing sampled verification options.
+
+Every aligned frame checks SHA-256 hashes of comparable regions and scalar fields, RGB in the reference rectangle, and the audio sample stream. Set `outputDir` to save a line per frame to `scenario-0.jsonl`, etc. Existing logs are protected. A mismatch stops the run and identifies the scenario, frame and channel. Unchanging state or silent reference audio makes an otherwise matching run inconclusive. Use the same input with `findDiverge` for byte or instruction detail.
+
+For a core with an exact PC bitmap, optionally pass `staticCoverage:{lo:32768,hi:65536,addresses:[32768,32770]}`. Supply the actual instruction starts found independently by your static analysis. The report counts distinct executed reference PCs inside the half-open window and identifies up to 32 missing addresses. Use a single unambiguous address space. Bank aliases cannot be distinguished by PC alone. An empty trace is inconclusive. A passing suite establishes agreement only for the chosen inputs, frames and measured channels.
