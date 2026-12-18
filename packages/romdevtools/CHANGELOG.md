@@ -4,6 +4,12 @@ All notable changes to `romdevtools`. Dates are release dates.
 (Published as `romdev-mcp` through 0.11.0; renamed to `romdevtools` in 0.13.0 -
 the `romdev-mcp` bin is kept as an alias.)
 
+## Unreleased
+
+### Atari 5200
+
+- Fork, assemble, run and debug Atari 5200 games with the on-demand `atari5200` plugin. Includes five playable ca65 starters, internal Altirra firmware, controller input, 6502 register snapshots and raw .a52 cartridge support up to 512 KiB.
+
 ## 0.171.1 - 2026-12-18
 
 ### Five playable genres on all 27 platforms

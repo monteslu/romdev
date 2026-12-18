@@ -5,6 +5,17 @@ const hex = n => "$" + n.toString(16).toUpperCase().padStart(8, "0");
 // Saturn's optional core exposes a snapshot independent of Yabause's
 // internal register layout. See plugins/saturn/core.sh for the ABI.
 export function getCPUState(host, platform, cpu = "main") {
+  if (platform === "atari5200") {
+    const mod=host.mod;
+    if (cpu!=="main" || !mod?._romdev_atari5200_regs_get) return null;
+    const ptr=mod._romdev_atari5200_regs_get();
+    if (!ptr) return null;
+    const [pc,a,x,y,sp,p]=mod.HEAPU32.subarray(ptr>>>2,(ptr>>>2)+6);
+    const byte=n=>"$"+n.toString(16).toUpperCase().padStart(2,"0");
+    return {pc,pcHex:"$"+pc.toString(16).toUpperCase().padStart(4,"0"),sp,
+      registers:{a:byte(a),x:byte(x),y:byte(y),p:byte(p)},
+      flags:{N:!!(p&128),V:!!(p&64),B:!!(p&16),D:!!(p&8),I:!!(p&4),Z:!!(p&2),C:!!(p&1),raw:byte(p)}};
+  }
   if (platform === "amiga" || platform === "mac") {
     const mod = host.mod;
     const snapshot = platform === "mac" ? mod?._romdev_mac_regs_get : mod?._romdev_amiga_regs_get;

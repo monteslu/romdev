@@ -3175,7 +3175,10 @@ Compiles **C89**, not C99/C11. Stick to:
     ps1: "Use b for Cross, y for Square, a for Circle and x for Triangle.",
     dreamcast: "Use b for A, a for B, y for X and x for Y.",
   }[platform];
-  const controls = platform==="mac" && template==="color" ? `## Play the game
+  const controls = platform==="atari5200" ? `## Play the game
+
+Use the D-pad and a (Fire 1). Release and press a to restart after a win or loss. See main.s and arcade.inc for the game and the hardware routines.
+` : platform==="mac" && template==="color" ? `## Play the game
 
 Use the D-pad to move the light. Hold b (Space) for a warm glow. Aurora uses the 32-bit screen and Color QuickDraw. See MENTAL_MODEL.md for palette and direct pixel examples.
 ` : platform==="mac" && CANONICAL_GENRES.includes(template) ? `## Play the game

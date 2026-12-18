@@ -66,7 +66,7 @@ export const firstSteps = [
   "Once loaded, take a PNG with " + nextActions.screenshot + ' or frame({"op":"stepAndShot","frames":60,"path":"/absolute/game.png"}).',
   "Record an MP4 with game sound using " + nextActions.video + " (8 seconds at 60 Hz). recordSession samples images and memory.",
   supportedSystems(),
-  'On demand: dreamcast, dos, psp, ps2, nds, saturn, amiga, mac. See platform({"op":"list","platform":"dos","slim":true}). Edit rules first. Build output=run to outputPath or .romdev/game.<ext>. Check with output=verifyDelivery, path and outputPath.',
+  'On demand: dreamcast, dos, psp, ps2, nds, saturn, amiga, mac, atari5200. See platform({"op":"list","slim":true}). Edit rules first. Build output=run to outputPath or .romdev/game.<ext>. Check with output=verifyDelivery, path and outputPath.',
   'Read just the target guide, e.g. platform({"op":"doc","platform":"nes","name":"mental_model","slim":true}). Use offset and limit for sections.',
   'Existing project? Read and run it first. New game? Use examples({"op":"list","platform":"nes","query":"gameplay idea"}) and fork one. Keep identifiers. After small edits use build({"output":"run","platform":"nes","path":"/absolute/project"}) for a screenshot. Fix errors first.',
   'Build with fork.testGameplay or play:{steps,review}. Check gameplay.passed or review.passed and review.diagnostics. For visual regression use review.baseline="record", then replay with those hashes.',

@@ -18,7 +18,15 @@ for (const id of ["ps1", "dreamcast", "saturn"]) {
 
 FACE_BUTTON_MAP.mac ??= { south: "b", east: "a", west: "y" };
 FACE_BUTTON_MAP.amiga ??= { south: "b" };
+FACE_BUTTON_MAP.atari5200 ??= { east:"a", south:"b" };
 const HARDWARE_LAYOUTS = {
+  atari5200: {
+    register:"POT0/POT1 ($E800/$E801), TRIG0 ($C010)",
+    protocol:"POKEY potentiometers and GTIA trigger",
+    readSequence:"Strobe POTGO ($E80B), allow the scan to finish, then read horizontal and vertical values. TRIG0 bit 0 is active low.",
+    note:"Use a for Fire 1, b for Fire 2 and the D-pad to steer.",
+    faceButtons:FACE_BUTTON_MAP.atari5200,
+  },
   mac: {
     register: "KeyMap ($174)",
     protocol: "GetKeys (A976)",
@@ -296,6 +304,7 @@ const HARDWARE_BITS = {
 // on a platform is a silent no-op. This map lets the agent ask "what's real
 // here" instead of probing.
 const PHYSICAL_BUTTONS = {
+  atari5200: ["up","down","left","right","east","south","start"],
   mac: ["up", "down", "left", "right", "south", "east", "west", "start", "select"],
   amiga: ["up", "down", "left", "right", "south"],
   n64: ["up", "down", "left", "right", "south", "west", "l", "r", "l2", "start"],

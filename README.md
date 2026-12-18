@@ -2,7 +2,7 @@
 
 [romdev.org](https://romdev.org/) · [Join the romdev Discord](https://discord.gg/y7fBeNWBrX)
 
-romdev is a tool server that lets a coding agent (or you) build, run, debug, reverse-engineer and recompile retro console games. It supports 27 game platforms including PICO-8, plus the wasmcart and jsgame runtimes. Every compiler, emulator core and analysis engine ships as WebAssembly through npm, so there is nothing else to install.
+romdev is a tool server that lets a coding agent (or you) build, run, debug, reverse-engineer and recompile retro console games. It supports 28 game platforms including PICO-8, plus the wasmcart and jsgame runtimes. Every compiler, emulator core and analysis engine ships as WebAssembly through npm, so there is nothing else to install.
 
 ```
 npx romdevtools
@@ -38,7 +38,7 @@ The tools work just as well called by hand or from scripts.
 
 ## Supported systems
 
-The table covers the base systems, Dreamcast and two runtimes. See [on-demand platform plugins](#on-demand-platform-plugins) for DOS, PSP, PS2, Nintendo DS, Sega Saturn, Amiga 500 and Macintosh II.
+The table covers the base systems, Dreamcast and two runtimes. See [on-demand platform plugins](#on-demand-platform-plugins) for DOS, PSP, PS2, Nintendo DS, Sega Saturn, Amiga 500, Macintosh II and Atari 5200.
 
 **Build** is writing a new game; **Hack** is modifying an existing one. Ratings describe how much friction to expect with romdev's current examples and libraries, not the hardware in the abstract. A dash means there is no romhack tooling beyond code analysis for that system yet.
 
@@ -75,7 +75,7 @@ To ship something quickly, start with Game Boy, Game Boy Color, Master System, G
 
 romdev includes 19 platforms in the base installation. Dreamcast starters, guides and debugging tools are always visible. Its first build fetches SuperH GCC. Running a game or calling `platform({op:"resolve",platform:"dreamcast"})` caches both the compiler and Flycast for offline use.
 
-DOS (`dos`), PSP (`psp`), PlayStation 2 (`ps2`), Nintendo DS (`nds`), Sega Saturn (`saturn`), Amiga 500 (`amiga`) and Macintosh II (`mac`) are public on-demand plugins. They appear in discovery immediately. The first fork, build, guide read or media load downloads and verifies the pinned package. Use `platform({op:"resolve",platform:"dos"})` to prefetch for offline work. No separate compiler, emulator or debugger installation is needed.
+DOS (`dos`), PSP (`psp`), PlayStation 2 (`ps2`), Nintendo DS (`nds`), Sega Saturn (`saturn`), Amiga 500 (`amiga`), Macintosh II (`mac`) and Atari 5200 (`atari5200`) are on-demand plugins. They appear in discovery immediately. The first fork, build, guide read or media load downloads and verifies the pinned package. Use `platform({op:"resolve",platform:"dos"})` to prefetch for offline work. No separate compiler, emulator or debugger installation is needed.
 
 Start with `platform({op:"list",platform:"dos",slim:true})`. For a new game, list examples for that system and fork the closest match. The fork result includes arguments for `build` to play and `exportRom` to write a file. Use romdev's `input` for controls and `frame` for screenshots and video. Keep one session from build through inspection.
 
@@ -92,6 +92,7 @@ For example IDs and offline cache settings see the [plugin guide](packages/romde
 | [DOS](plugins/dos/README.md) | Skywire, Star Ferry, Comet Run, Aurora, Night Orchard, Causeway 84, Lantern Logic, Solar Rally | C and NASM, includes and binary assets, VGA, PC speaker, AdLib, Sound Blaster, held keys and 16-bit disassembly |
 | [PSP](packages/romdevtools/scripts/psp/README.md) | Sunset Rush, Azure Ridge, Ember Ascent, Abyss Patrol, Coral Cup, Orbit Lock | Freestanding MIPS II C, fixed-address ELF, GLES presentation, input and PCM |
 | [PS2](plugins/ps2/README.md) | Orbit Run, Prism Relay, Ember Peak, Comet Patrol, Amber Sprint, Frost Rally, Ion Garden | Freestanding C ELF, software 3D on the EE, fixed GS framebuffer and PADMAN input |
+| [Atari 5200](plugins/atari5200/README.md) | Sunspire, Mist Wing, Firefly Code, Moon Volley, Dusk Sprint | ca65 assembly, raw .a52 cartridges, ANTIC playfields, GTIA players, POKEY sound and controls |
 | [Macintosh II](plugins/mac/README.md) | Night Signal, Aurora, Cloud Courier, Umbra Patrol, Lantern Key, Breakwater, Copper Pass | 68k MacBinary homebrew, monochrome and Color QuickDraw in Mini vMac WASM |
 | [Amiga 500](plugins/amiga/README.md) | Star Ferry, Cloud Courier, Umbra Patrol, Lantern Key, Breakwater, Copper Pass | Bootable ADF, Copper, four bitplanes, Paula audio |
 | [Sega Saturn](plugins/saturn/README.md) | Neon Pass, Cloud Reef, Aurora Wing, Sunline GP, Prism Bloom, Polar Cup | SH-2 C, VDP1 polygons, VDP2 bitmap, SCSP sound |
@@ -101,7 +102,7 @@ Try the [color Macintosh II version of Ridge](https://github.com/monteslu/retro-
 
 ## Examples, sound and docs per platform
 
-All 27 platforms have five playable examples covering shooters, platformers, puzzles, sports and racing. Fork a game with `examples({op:'fork', example:'nes/platformer', name, path})` and build that directory with `build({output:'run', platform:'nes', path})`. Use `platform({op:'doc', platform, name:'mental_model'})` for machine-specific guidance and `name:'troubleshooting'` for common pitfalls.
+All 28 platforms have five playable examples covering shooters, platformers, puzzles, sports and racing. Fork a game with `examples({op:'fork', example:'nes/platformer', name, path})` and build that directory with `build({output:'run', platform:'nes', path})`. Use `platform({op:'doc', platform, name:'mental_model'})` for machine-specific guidance and `name:'troubleshooting'` for common pitfalls.
 
 | Platform | Core | Compiler / SDK | Music engine |
 |---|---|---|---|
@@ -114,6 +115,7 @@ All 27 platforms have five playable examples covering shooters, platformers, puz
 | GBA | mGBA | libtonc, libgba (arm gcc) | maxmod |
 | Atari Lynx | handy | cc65 | Lynx audio |
 | Atari 2600 | stella2014 | dasm | 2-voice TIA |
+| Atari 5200 | a5200 with Altirra firmware | ca65 and ld65 | POKEY |
 | Atari 7800 | prosystem | cc65 | 2-voice TIA tracker |
 | PC Engine | geargrafx | cc65 | HuC6280 PSG |
 | MSX / MSX2 | blueMSX | SDCC | AY-3-8910 PSG |
@@ -143,7 +145,7 @@ The package you install is `romdevtools`. It depends on `romdev-*` packages that
 |---|---|
 | Server | [`romdevtools`](./packages/romdevtools): the tool server (MCP, HTTP, Agent Skill), examples, libraries, docs. Bins: `romdevtools`, `romdevtools-cli`, `romdev-mcp` (alias). |
 | Emulator cores (15) | `romdev-core-fceumm`, `-gambatte`, `-gpgx`, `-vice`, `-handy`, `-prosystem`, `-geargrafx`, `-bluemsx`, `-gametank`, `-bsnes`, `-fake08`, `-s32core`, `-parallel-n64`, `-beetle-psx-hw`, `-flycast` |
-| On-demand plugins (7) | `romdev-plugin-dos`, `romdev-platform-psp`, `romdev-plugin-ps2`, `romdev-plugin-nds`, `romdev-plugin-saturn`, `romdev-plugin-amiga`, `romdev-plugin-mac` |
+| On-demand plugins (8) | `romdev-plugin-dos`, `romdev-platform-psp`, `romdev-plugin-ps2`, `romdev-plugin-nds`, `romdev-plugin-saturn`, `romdev-plugin-amiga`, `romdev-plugin-mac`, `romdev-plugin-atari5200` |
 | Core runtime (2) | [`romdev-core-host`](./packages/romdev-core-host) (the libretro host, usable without the server) and [`romdev-core-runner`](./packages/romdev-core-runner) (an SDL window over it) |
 | Platform bundles (4) | `romdev-platform-snes`, `-gba`, `-atari2600`, `-sync32`: a core and compiler used by no other platform |
 | Toolchains (7) | `romdev-toolchain-cc65`, `-sdcc`, `-rgbds`, `-m68k-gcc`, `-mips-gcc` (also armips and mips-linux-gnu binutils), `-sh-gcc`, `-decomp-gcc` (KMC, EGCS and PS1 gcc for decomp projects) |

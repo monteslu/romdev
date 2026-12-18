@@ -1,0 +1,29 @@
+diff --git a/Makefile.common b/Makefile.common
+index 3bfaf4e..f23a635 100644
+--- a/Makefile.common
++++ b/Makefile.common
+@@ -37 +37 @@ SOURCES_C := \
+-ifneq ($(STATIC_LINKING), 1)
++ifeq ($(STATIC_LINKING), 1)
+diff --git a/libretro/libretro.c b/libretro/libretro.c
+index f0fc879..1539959 100644
+--- a/libretro/libretro.c
++++ b/libretro/libretro.c
+@@ -1543,0 +1544,11 @@ unsigned retro_api_version(void)
++#include "memory.h"
++#include "cpu.h"
++uint32_t *romdev_atari5200_regs_get(void)
++{
++   static uint32_t regs[6];
++   CPU_GetStatus();
++   regs[0] = regPC; regs[1] = regA; regs[2] = regX;
++   regs[3] = regY; regs[4] = regS; regs[5] = regP;
++   return regs;
++}
++
+@@ -1546 +1557 @@ void *retro_get_memory_data(unsigned id)
+-   return NULL;
++   return id == RETRO_MEMORY_SYSTEM_RAM ? memory : NULL;
+@@ -1551 +1562 @@ size_t retro_get_memory_size(unsigned id)
+-   return 0;
++   return id == RETRO_MEMORY_SYSTEM_RAM ? 0x4000 : 0;
