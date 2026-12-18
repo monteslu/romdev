@@ -1,6 +1,6 @@
 {
   "name": "romdevtools",
-  "version": "0.171.1",
+  "version": "0.172.0",
   "description": "Homebrew game development, debugging and reverse engineering for 27 platforms, including on-demand DOS, PSP, PS2, Nintendo DS, Saturn, Amiga 500 and Macintosh II. MCP, HTTP and Agent Skills.",
   "type": "module",
   "main": "src/mcp/server.js",

@@ -8,7 +8,7 @@ romdev is a tool server that lets a coding agent (or you) build, run, debug, rev
 npx romdevtools
 ```
 
-That starts the server on `http://127.0.0.1:7331`. It works the same on Linux, Windows and macOS (Node 24 or newer). Builds produce standard files such as `.nes`, `.gb`, `.bin`, `.sfc` and `.gba`. Hardware compatibility depends on the target and renderer. See the [0.171.1 release notes](packages/romdevtools/CHANGELOG.md#01711---2026-12-18) for five Macintosh II games and the guide to [Game Genie discovery by replay](packages/romdevtools/src/platforms/_guides/ROMHACKING_PLAYBOOK.md#discover-game-genie-redirects).
+That starts the server on `http://127.0.0.1:7331`. It works the same on Linux, Windows and macOS (Node 24 or newer). Builds produce standard files such as `.nes`, `.gb`, `.bin`, `.sfc` and `.gba`. Hardware compatibility depends on the target and renderer. See the [0.172.0 release notes](packages/romdevtools/CHANGELOG.md#01720---2026-12-18) for five Atari 5200 games and the guide to [Game Genie discovery by replay](packages/romdevtools/src/platforms/_guides/ROMHACKING_PLAYBOOK.md#discover-game-genie-redirects).
 
 Or just tell your coding agent you want to use https://romdev.org. The site has the setup steps for agents at [romdev.org/llms.txt](https://romdev.org/llms.txt).
 
