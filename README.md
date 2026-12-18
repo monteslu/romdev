@@ -22,9 +22,12 @@ const game = await encodeArt({
   intent: "homebrew", outputDir: "/absolute/new-flight"
 })
 await loadMedia(game.loadMedia)
+await frame({op:"stepAndShot", frames:90, inline:true})
 ```
 
 Use a new folder. Choose `atari2600` for the 3F cartridge, or switch to `sceneMode:"ridge"` for a rotating landscape. See [targets, controls and terrain options](packages/romdevtools/src/platforms/_guides/ASSETS.md#ridge-a-playable-rotating-landscape). The generators produce editable projects and playable binaries.
+
+For browser and worker integrations, see [loading a core from bytes](packages/romdev-core-host/README.md#browser--bytes-only-use). For recompiles, [run scripted scenarios](packages/romdevtools/docs/decomp-throughput.md#scenario-verification) to find the first frame where state, graphics or audio diverge.
 
 ## What it does
 

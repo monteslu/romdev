@@ -8,6 +8,8 @@ npx romdevtools
 
 The server listens on `http://127.0.0.1:7331` (`PORT` and `HOST` override it). Node 24 or newer. `ROMDEV_GPU=<PCI address>` (or one line in `$XDG_CONFIG_HOME/romdev/gpu`) keeps every GPU library on one GPU on a machine with two; `ROMDEV_HOST_WORKERS=0` runs every session's host in the server process instead of a process per session.
 
+On macOS, the install script checks the architecture of native GLES and Dawn binaries, including nested copies, and attempts to repair missing or incompatible builds. If install scripts were disabled, run `npm rebuild native-gles native-dawn` in your local installation with scripts enabled. For carts with both renderers, omit `wgpu` for automatic selection, pass `wgpu:false` for GL or `wgpu:true` to require WebGPU.
+
 ## On-demand systems
 
 All 28 game platforms offer `platformer`, `shmup`, `puzzle`, `sports` and `racing`. Combine a platform ID with a genre to fork a starter, such as `dos/racing`, `psp/shmup`, `ps2/puzzle`, `nds/sports` or `saturn/racing`.

@@ -1,5 +1,7 @@
 # Build map - which recipe builds which package
 
+For the 2D cores and toolchains listed in [browser-glue.mjs](../../../scripts/browser-glue.mjs), keep the Emscripten environments `node,web,worker` enabled. Browser callers supply `wasmBinary` directly. From the repository root, run `node --experimental-vm-modules scripts/check-browser-glue.mjs` to check the built payloads before publication.
+
 The build system is **centralized on purpose**: every upstream pin lives in one
 [`versions.json`](./versions.json) (loaded by [`_versions.sh`](./_versions.sh)),
 every `build-*.sh` recipe lives here in `scripts/`, and our patches are the only

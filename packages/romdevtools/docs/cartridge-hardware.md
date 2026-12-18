@@ -4,11 +4,13 @@ Surveyed December 17, 2026. The useful tricks fall into three groups. A mapper s
 
 ## Ridge and turntable cartridges
 
-The [Ridge projects](https://github.com/monteslu/retro-3d-ridge) use a shared terrain model with platform-specific display code. NES uses MMC5 extended attributes. SNES uses Super FX for sprite position interpolation. Atari 7800 uses SOUPER display lists in RAM, and Atari 2600 uses an 88 KiB 3F cartridge with a scanline kernel. Genesis and PC Engine use their stock video hardware. See the [per-system timing table](../src/platforms/_guides/ASSETS.md#ridge-a-playable-rotating-landscape) for all eight targets.
+The [Ridge projects](https://github.com/monteslu/retro-3d-ridge) use a shared terrain model with platform-specific display code. NES uses MMC5 extended attributes. SNES uses Super FX for sprite position interpolation. Atari 7800 uses SOUPER display lists in RAM, and Atari 2600 uses a 94 KiB 3F cartridge with a scanline kernel. Genesis and PC Engine use their stock video hardware. See the [per-system timing table](../src/platforms/_guides/ASSETS.md#ridge-a-playable-rotating-landscape) for all 20 builds across 18 platform IDs.
 
-The SNES uses six background palettes for mixed riverbank tiles and one each for land and water. The SPC700 clocks the score independently of tilemap DMA. Genesis uses four palettes and six YM2612 voices. [Compare the recordings](https://github.com/monteslu/retro-3d-ridge/releases/tag/v1.0.2).
+The SNES uses six background palettes for mixed riverbank tiles and one each for land and water. The SPC700 clocks the score independently of tilemap DMA. Genesis uses four palettes and six YM2612 voices. [Compare the recordings](https://github.com/monteslu/retro-3d-ridge/releases).
 
-Run `node --test --test-concurrency=1 test/ridge.test.js test/turntable.test.js` from packages/romdevtools to rebuild the cartridges, check the demos and play through all seven Ridge pickups on each system. The table below describes individual hardware probes and the separate walk-mode projects.
+[Sky Estuary](../src/platforms/_guides/ASSETS.md#forward-flight) uses the same idea for a forward flight path. Generate an editable project with `encodeArt({stage:"scene3d",sceneMode:"flight",platform:"nes",intent:"homebrew",outputDir:"/absolute/new-flight"})`. NES uses MMC5 tile selections for 504 views. On `atari2600`, a 92 KiB 3F cartridge reuses 168 views three times per zone. The console handles steering, shots, collisions and fuel as you play.
+
+With the on-demand systems installed, run `ROMDEV_RIDGE_ALL=1 node --test --test-concurrency=1 test/ridge.test.js test/ridge-expanded.test.js test/flight.test.js test/turntable.test.js` from packages/romdevtools to rebuild the cartridges, check the demos and play through all seven Ridge pickups on each system. The table below describes individual hardware probes and the separate walk-mode projects.
 
 ## Tests on the romdev cores
 
@@ -26,7 +28,7 @@ From packages/romdevtools run `node scripts/cartridge-probes.mjs` and `node --te
 | SNES / Snes9x | **Conditional**. DSP-1 cartridge refused by this build without dsp1b.data.rom or dsp1b.rom. | Keep the standard starter independent of separately supplied firmware. The probe retries automatically when data is available. Alternate bsnes core untested. |
 | PC Engine / Geargrafx | Passed [SF2 mapper](https://github.com/drhelius/Geargrafx/blob/main/src/media.cpp) in a 2.5 MiB HuCard. Selected two pages with $1FF1 and $1FF3. | Practical banked scenes. Transfer patterns into VDC memory. |
 | Atari 7800 / ProSystem | Passed [SuperGame](https://github.com/libretro/prosystem-libretro/blob/master/core/Cartridge.c) banks 3 and 5 with code in fixed bank 7. | The walk export uses the 144 KiB layout with eight banked views. MARIA reads five background spans plus at most four actors per zone. Newer BankSets hardware remains unverified. |
-| Atari 2600 / Stella2014 | Passed [F8](https://github.com/libretro/stella2014-libretro/blob/master/stella/src/emucore/Cart.cxx) 4 KiB bank switching. | Ridge uses 16 views with 3F bank switching and a sprite kernel. F8 provides no framebuffer or tiles. DPC+ appears in this build, but [ARM execution is conditional](https://github.com/libretro/stella2014-libretro/blob/master/stella/src/emucore/CartDPCPlus.cxx). No CDFJ claim. |
+| Atari 2600 / Stella2014 | Passed [F8](https://github.com/libretro/stella2014-libretro/blob/master/stella/src/emucore/Cart.cxx) 4 KiB bank switching. | Ridge uses 28 views with 3F bank switching and a sprite kernel. F8 provides no framebuffer or tiles. DPC+ appears in this build, but [ARM execution is conditional](https://github.com/libretro/stella2014-libretro/blob/master/stella/src/emucore/CartDPCPlus.cxx). No CDFJ claim. |
 | GBA / mGBA | Passed direct ARM read at $09000000, just beyond 16 MiB of ROM. | A normal cartridge has enough space for many full views. No special mapper needed. [Matrix](https://github.com/libretro/mgba/blob/master/src/gba/memory.c) support beyond the usual window was not exercised. |
 
 ## Other romdev targets checked in source

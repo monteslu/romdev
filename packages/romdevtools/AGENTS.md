@@ -306,7 +306,7 @@ Setting a scene up without environment variables: `commands` run over the debug 
 `frame({op:'flash'})` checks a stretch of play for photosensitive flashing in ONE call: it steps `frames` frames on the host's fixed clock, box-filters every frame down in linear light, and applies the WCAG 2.2 success criterion 2.3.1 limits and the Harding test's thresholds as the frames come. Never take a frame per request for this: a run of 1800 frames is one call.
 
 ```text
-loadMedia({platform:'wasmcart', path:'build/cart/carts/game.wasc', wgpu:false})   // GL; wgpu:true (default) for WebGPU
+loadMedia({platform:'wasmcart', path:'build/cart/carts/game.wasc', wgpu:false})   // GL on dual-renderer carts. Use wgpu:true to require WebGPU or omit for automatic selection.
 frame({op:'flash', frames:1800, warmup:2,
        commands:['level 3', 'boss'],                 // setup over the debug channel first (not checked)
        input:'0:start:2,120:right+a:600',            // frames count from this call's first frame, warmup included
@@ -346,7 +346,7 @@ Input over the range: `input` (a press schedule, as for timing) or `steps` (inpu
 `frame({op:'video'})` records a range of play to an mp4 in ONE call: H.264 at the host's native size and fixed rate, and AAC of the game audio from the same run, frame N's samples at frame N's time. Frames stream into ffmpeg through a pipe (no image files on disk); ffmpeg with libx264 must be on the server's PATH (or `ROMDEV_FFMPEG`). Never take a screenshot a frame to make a video.
 
 ```text
-loadMedia({platform:'wasmcart', path:'/abs/game.wasc', wgpu:false})          // GL; leave wgpu out for WebGPU
+loadMedia({platform:'wasmcart', path:'/abs/game.wasc', wgpu:false})          // GL on dual-renderer carts. Use wgpu:true to require WebGPU or omit for automatic selection.
 frame({op:'video', frames:3600, seed:1,                 // seed: reload the cart fresh as a deterministic replay
        input:'0:start:2,120:right+a:600',               // or steps, as for flash; warmup, commands, commandsAt too
        path:'/abs/out/lesson1.mp4',
