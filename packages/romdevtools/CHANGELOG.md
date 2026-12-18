@@ -4,6 +4,10 @@ All notable changes to `romdevtools`. Dates are release dates.
 (Published as `romdev-mcp` through 0.11.0; renamed to `romdevtools` in 0.13.0 -
 the `romdev-mcp` bin is kept as an alias.)
 
+## Unreleased
+
+- Fix blue bands in Atari 5200 Fox Hollow by reading each guardian from its own terrain row. Rebuild from a fresh fork to get the correction.
+
 ## 0.174.0 - 2026-12-18
 
 - Fork Fox Hollow with `examples({op:"fork",example:"nes/3d",name:"Fox Hollow",path:"/absolute/new-game"})`. This sixth genre is available on all 18 Ridge platforms. Each port uses its own native controls and camera timing. The replay checks a camera turn, and the NES test plays through victory, defeat and restart.

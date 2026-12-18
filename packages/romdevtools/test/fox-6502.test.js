@@ -74,6 +74,19 @@ for (const [platform, [score, season, lives, jump]] of Object.entries(systems)) 
       const built = await call("build", { ...fork.build, frames });
       assert.ok(built.ok, built.log);
       await check([0, 0, 3]);
+      if (platform === "atari5200") {
+        // The last guardian uses row 6. Row 7 falls outside the generated atlas.
+        const read = async (offset, length) => {
+          const { hex } = await call("memory", { op: "read", region: "system_ram", offset, length, inline: true });
+          return Buffer.from(hex, "hex");
+        };
+        const camera = await read(0x71, 4);
+        const rows = await read(0x3900, 128);
+        const addresses = Array.from({ length: 46 }, (_, i) => rows[i] + 256 * rows[i + 64]);
+        const first = camera[0] * 256 + camera[3] + 0x1e00 - 64;
+        assert.ok(addresses.includes(first + 6 * 64));
+        assert.ok(!addresses.includes(first + 7 * 64));
+      }
       const pace = ridgeTargets[platform].stepFrames;
       const move = (letter) => step(pace, { [buttons[letter]]: true });
       const reset = [step(4, { start: true }), step(20)];

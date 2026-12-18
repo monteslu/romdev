@@ -266,11 +266,8 @@ rows:
  lda bits,x
  and fhGuards
  beq nextGem
- ; The bat scan row starts $240 bytes beyond the crystal row.
+ ; The bat scan row starts $200 bytes beyond the crystal row.
  clc
- lda low,y
- adc #$40
- sta low,y
  lda high,y
  adc #2
  sta high,y
