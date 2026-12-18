@@ -92,10 +92,6 @@ test("approved platform packages install lazily and work on the original tool su
       assert.equal(entry.plugin.status,"offline",id);
       assert.equal(entry.plugin.installed,false,id);
       const {examples} = await call("examples",{op:"list",platform:id});
-      if (id==="mac") {
-        assert.deepEqual(examples.map(row=>row.example).sort(),["mac/color","mac/default"]);
-        continue;
-      }
       for (const genre of ["platformer","shmup","puzzle","sports","racing"]) {
         const game = examples.find(item=>item.example===id+"/"+genre);
         assert.equal(game?.genre,genre,id+"/"+genre);

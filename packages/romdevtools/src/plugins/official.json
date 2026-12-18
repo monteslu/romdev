@@ -552,8 +552,8 @@
     "api": 1,
     "coreName": "minivmac",
     "pkg": "romdev-plugin-mac",
-    "version": "0.2.0",
-    "integrity": "sha512-nBe9feWPqUkkKHUyBDymQojuFb4+EX9nN5bybxhDAGdqG5ohYUR1XDFAnBE8G0uVUTdn/lUbvE3RI+j3MWTsPQ==",
+    "version": "0.3.0",
+    "integrity": "sha512-o0GkanYSY5pfHo1aZjFf5R4aY6wb+6NYQAQpXSbf9cc2ygiAXi9CWjlpjpiuKSkTYFXl15XgF8FWlmN9zztf4g==",
     "extension": ".bin",
     "language": "c",
     "additionalLanguages": [
@@ -568,6 +568,56 @@
       "color": {
         "main": "color.c",
         "describe": "Aurora • steer a light in 32-bit Color QuickDraw."
+      },
+      "platformer": {
+        "main": "platformer.c",
+        "describe": "Cloud Courier • leap across six islands to reach the flag.",
+        "runtime": [
+          {
+            "src": "lib/arcade.h",
+            "dst": "arcade.h"
+          }
+        ]
+      },
+      "shmup": {
+        "main": "shmup.c",
+        "describe": "Umbra Patrol • intercept ten raiders above the moon.",
+        "runtime": [
+          {
+            "src": "lib/arcade.h",
+            "dst": "arcade.h"
+          }
+        ]
+      },
+      "puzzle": {
+        "main": "puzzle.c",
+        "describe": "Lantern Key • solve three cross-flipping lantern boards.",
+        "runtime": [
+          {
+            "src": "lib/arcade.h",
+            "dst": "arcade.h"
+          }
+        ]
+      },
+      "sports": {
+        "main": "sports.c",
+        "describe": "Breakwater • return the ball and score five goals.",
+        "runtime": [
+          {
+            "src": "lib/arcade.h",
+            "dst": "arcade.h"
+          }
+        ]
+      },
+      "racing": {
+        "main": "racing.c",
+        "describe": "Copper Pass • boost through ten gates before time runs out.",
+        "runtime": [
+          {
+            "src": "lib/arcade.h",
+            "dst": "arcade.h"
+          }
+        ]
       }
     }
   }

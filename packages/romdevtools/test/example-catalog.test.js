@@ -10,15 +10,9 @@ import { portInputToMask } from "romdev-core-host/types.js";
 import { getInputLayoutCore } from "../src/mcp/tools/input-layout.js";
 import { starterArchives } from "./helpers/starter-archives.js";
 
-const platforms = [
-  "dos", "psp", "ps2", "nds", "saturn", "amiga",
-  "atari2600", "atari7800", "c64", "dreamcast", "gametank", "gb", "gba",
-  "gbc", "genesis", "gg", "lynx", "msx", "n64", "nes", "pce", "pico8",
-  "ps1", "sms", "snes", "sync32",
-];
 const genres = ["shmup", "sports", "platformer", "puzzle", "racing"];
 
-test("genre libraries, Mac starters and every listed example fork with guides", {timeout:120000}, async t => {
+test("every registered platform has all five game genres and each starter forks with its guides", {timeout:120000}, async t => {
   const fixtures = await mkdtemp(path.join(tmpdir(),"romdev-starters-"));
   t.after(() => rm(fixtures,{recursive:true,force:true}));
   process.env.ROMDEV_PLUGIN_CATALOG ||= await starterArchives(fixtures);
@@ -35,7 +29,8 @@ test("genre libraries, Mac starters and every listed example fork with guides", 
   const catalog = JSON.parse(response.content[0].text).examples;
   for (const id of ["mac/default","mac/color"]) assert.ok(catalog.some(row=>row.example===id),id);
   const games = new Set(catalog.filter(row => row.kind === "game").map(row => row.example));
-  for (const p of platforms) {
+  const { CORES } = await import("../src/cores/registry.js");
+  for (const p of Object.keys(CORES)) {
     for (const g of genres) assert.ok(games.has(p + "/" + g), p + "/" + g);
   }
   const root = await mkdtemp(path.join(tmpdir(), "romdev-catalog-"));
@@ -48,6 +43,10 @@ test("genre libraries, Mac starters and every listed example fork with guides", 
     const receipt = JSON.parse(result.content[0].text);
     const testSpec = JSON.parse(await readFile(path.join(dir,"romdev-test.json"),"utf8"));
     assert.deepEqual(testSpec,{...receipt.testGameplay,path:"."});
+    if (example.startsWith("mac/") && genres.includes(example.split("/")[1])) {
+      assert.ok(files.includes("arcade.h"),example);
+      assert.equal(testSpec.play.review.checks[0].name,"Mac arcade response");
+    }
     if (example==="mac/color") {
       assert.match(await readFile(path.join(dir,"README.md"),"utf8"),/Aurora uses the 32-bit screen/);
       assert.equal(testSpec.play.review.checks[0].name,"Aurora moves and warms");

@@ -4,6 +4,13 @@ All notable changes to `romdevtools`. Dates are release dates.
 (Published as `romdev-mcp` through 0.11.0; renamed to `romdevtools` in 0.13.0 -
 the `romdev-mcp` bin is kept as an alias.)
 
+## 0.171.1 - 2026-12-18
+
+### Five playable genres on all 27 platforms
+
+- Macintosh II adds Cloud Courier, Umbra Patrol, Lantern Key, Breakwater and Copper Pass. The `romdev-plugin-mac@0.3.0` package also includes Night Signal and Aurora.
+- Each new game includes editable C source, an 8-bit QuickDraw helper, control hints and a gameplay replay. Catalog tests check all five genres against the registered platforms.
+
 ## 0.171.0 - 2026-12-18
 
 ### Macintosh II homebrew

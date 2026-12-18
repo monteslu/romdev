@@ -82,7 +82,7 @@ Read `platform({op:'doc', platform, name:'mental_model'})` for every system you 
 | On demand | DOS (`dos`), PSP (`psp`), PlayStation 2 (`ps2`), Nintendo DS (`nds`), Sega Saturn (`saturn`), Amiga 500 (`amiga`), Macintosh II (`mac`) | Public npm plugins with C starters. DOS also supports NASM. PSP requires a GPU. Check capabilities for the selected target. |
 | Native runtimes | wasmcart, jsgame | Load, step, screenshot, input, `frame({op:'verify'})`, `frame({op:'timing'|'flash'|'record'})`, the `wasm` tool, `pack`. |
 
-For Macintosh II, fork `mac/default` for Night Signal or `mac/color` for Aurora. Run `build(game.testGameplay)` for a 120-frame warmup and an input check. The plugin runs single-segment 68k MacBinary applications built by romdev. It provides a subset of QuickDraw without booting Mac OS. Use `#include "romdev_mac.h"` for 8-bit indexed, 16-bit RGB555 or 32-bit direct pixels.
+For Macintosh II, fork a color game such as `mac/platformer`, `mac/default` for Night Signal or `mac/color` for Aurora. Run `build(game.testGameplay)` for a 120-frame warmup and an input check. The plugin runs single-segment 68k MacBinary applications built by romdev. It provides a subset of QuickDraw without booting Mac OS. Use `#include "romdev_mac.h"` for 8-bit indexed, 16-bit RGB555 or 32-bit direct pixels.
 
 For Amiga, fork `amiga/default` or a genre starter. Use the returned `testGameplay` to allow 850 PAL frames for ADF boot. D-pad and b control joystick port 2. Inspect 68000 registers with `cpu({op:"read"})` and chip RAM via `system_ram`.
 
@@ -90,7 +90,7 @@ For Saturn, fork `saturn/default` for Neon Pass or a genre starter with `arcade.
 
 Dreamcast retains local examples and guides. Use `platform({op:"resolve",platform:"dreamcast"})` to prefetch the shared SuperH compiler and Flycast before going offline. Normal builds fetch the compiler automatically.
 
-Macintosh II offers `mac/default` and `mac/color`. The other 26 platforms offer `platformer`, `shmup`, `puzzle`, `sports` and `racing`. Combine a platform ID with a genre to fork a starter, such as `dos/racing`, `psp/shmup`, `ps2/puzzle`, `nds/sports` or `saturn/racing`. For DOS COM or MZ entry code, use `disasm({platform:"dos",target:"rom",path,inline:true})`. For live CS:IP use target `range` without a path. A first fork installs the pinned package. Use the returned `build` and `exportRom` arguments with the build tool. To prefetch, use `platform({op:"resolve",platform:"nds"})`. If offline, inspect `plugin.status` and its remedy.
+All 27 game platforms offer `platformer`, `shmup`, `puzzle`, `sports` and `racing`. Combine a platform ID with a genre to fork a starter, such as `dos/racing`, `psp/shmup`, `ps2/puzzle`, `nds/sports` or `saturn/racing`. For DOS COM or MZ entry code, use `disasm({platform:"dos",target:"rom",path,inline:true})`. For live CS:IP use target `range` without a path. A first fork installs the pinned package. Use the returned `build` and `exportRom` arguments with the build tool. To prefetch, use `platform({op:"resolve",platform:"nds"})`. If offline, inspect `plugin.status` and its remedy.
 
 For platformers on NES, GBC, Genesis and DOS, edit `game.h` first. Use `PICKUP_NAME`, `PICKUP_GOAL` and `RETURN_HOME` without renaming internal identifiers. Build after small edits. Verify controls, the objective, a stable ending, loss and restart with romdev's input and frame tools. Avoid forking a second project to diagnose a title transition.
 

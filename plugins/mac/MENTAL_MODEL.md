@@ -1,6 +1,8 @@
 # Macintosh II homebrew preview
 
-Fork mac/default. Build freestanding C or GNU 68k assembly with entry main. The plugin provides startup and packages a single PC-relative CODE 1 segment inside a MacBinary application. Use stack locals and constants. int is 16 bits, long and pointers are 32 bits. No libc, writable globals or OS heap.
+Start with `mac/platformer`, `mac/shmup`, `mac/puzzle`, `mac/sports` or `mac/racing` for a playable 8-bit color game. Edit scene, reset and play in main.c. The shared arcade.h handles input, drawing, sound and restart. Game state begins at $20000, round state at $20200, the drawing buffer at $40000 and a clean background at $50000. Use B for the action. Release B after a restart before playing.
+
+Fork `mac/default` for monochrome. Build freestanding C or GNU 68k assembly with entry main. The plugin provides startup and packages a single PC-relative CODE 1 segment inside a MacBinary application. Use stack locals and constants. int is 16 bits, long and pointers are 32 bits. No libc, writable globals or OS heap.
 
 Mini vMac starts the program at $10000 in 4 MiB RAM. Read ScrnBase as a big-endian pointer at $824. The 640×480 display starts at one bit per pixel, 80 bytes per row, high bit first. Use XOR to erase moving objects. The preview implements TickCount via unsigned long ticks(void), GetKeys via void keys(unsigned char *map) with a 16-byte buffer, SysBeep via void chime(void), and ExitToShell when main returns.
 

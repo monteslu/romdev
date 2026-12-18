@@ -8,7 +8,7 @@ romdev is a tool server that lets a coding agent (or you) build, run, debug, rev
 npx romdevtools
 ```
 
-That starts the server on `http://127.0.0.1:7331`. It works the same on Linux, Windows and macOS (Node 24 or newer). Builds produce standard files such as `.nes`, `.gb`, `.bin`, `.sfc` and `.gba`. Hardware compatibility depends on the target and renderer. See the [0.171.0 release notes](packages/romdevtools/CHANGELOG.md#01710---2026-12-18) for Macintosh II homebrew and the guide to [Game Genie discovery by replay](packages/romdevtools/src/platforms/_guides/ROMHACKING_PLAYBOOK.md#discover-game-genie-redirects).
+That starts the server on `http://127.0.0.1:7331`. It works the same on Linux, Windows and macOS (Node 24 or newer). Builds produce standard files such as `.nes`, `.gb`, `.bin`, `.sfc` and `.gba`. Hardware compatibility depends on the target and renderer. See the [0.171.1 release notes](packages/romdevtools/CHANGELOG.md#01711---2026-12-18) for five Macintosh II games and the guide to [Game Genie discovery by replay](packages/romdevtools/src/platforms/_guides/ROMHACKING_PLAYBOOK.md#discover-game-genie-redirects).
 
 Or just tell your coding agent you want to use https://romdev.org. The site has the setup steps for agents at [romdev.org/llms.txt](https://romdev.org/llms.txt).
 
@@ -92,7 +92,7 @@ For example IDs and offline cache settings see the [plugin guide](packages/romde
 | [DOS](plugins/dos/README.md) | Skywire, Star Ferry, Comet Run, Aurora, Night Orchard, Causeway 84, Lantern Logic, Solar Rally | C and NASM, includes and binary assets, VGA, PC speaker, AdLib, Sound Blaster, held keys and 16-bit disassembly |
 | [PSP](packages/romdevtools/scripts/psp/README.md) | Sunset Rush, Azure Ridge, Ember Ascent, Abyss Patrol, Coral Cup, Orbit Lock | Freestanding MIPS II C, fixed-address ELF, GLES presentation, input and PCM |
 | [PS2](plugins/ps2/README.md) | Orbit Run, Prism Relay, Ember Peak, Comet Patrol, Amber Sprint, Frost Rally, Ion Garden | Freestanding C ELF, software 3D on the EE, fixed GS framebuffer and PADMAN input |
-| [Macintosh II](plugins/mac/README.md) | Night Signal, Aurora | 68k MacBinary homebrew, monochrome and Color QuickDraw in Mini vMac WASM |
+| [Macintosh II](plugins/mac/README.md) | Night Signal, Aurora, Cloud Courier, Umbra Patrol, Lantern Key, Breakwater, Copper Pass | 68k MacBinary homebrew, monochrome and Color QuickDraw in Mini vMac WASM |
 | [Amiga 500](plugins/amiga/README.md) | Star Ferry, Cloud Courier, Umbra Patrol, Lantern Key, Breakwater, Copper Pass | Bootable ADF, Copper, four bitplanes, Paula audio |
 | [Sega Saturn](plugins/saturn/README.md) | Neon Pass, Cloud Reef, Aurora Wing, Sunline GP, Prism Bloom, Polar Cup | SH-2 C, VDP1 polygons, VDP2 bitmap, SCSP sound |
 | [Nintendo DS](plugins/nds/README.md) | Starfall, Cloudbound, Nova Wasp, Jet Mile, Reef Rally, Halo Grid | Freestanding C, dual displays, stylus and D-pad |
@@ -101,7 +101,7 @@ Try the [color Macintosh II version of Ridge](https://github.com/monteslu/retro-
 
 ## Examples, sound and docs per platform
 
-Alongside the two Macintosh II starters, 26 platforms have five playable examples covering shooters, platformers, puzzles, sports and racing. Fork a game with `examples({op:'fork', example:'nes/platformer', name, path})` and build that directory with `build({output:'run', platform:'nes', path})`. Use `platform({op:'doc', platform, name:'mental_model'})` for machine-specific guidance and `name:'troubleshooting'` for common pitfalls.
+All 27 platforms have five playable examples covering shooters, platformers, puzzles, sports and racing. Fork a game with `examples({op:'fork', example:'nes/platformer', name, path})` and build that directory with `build({output:'run', platform:'nes', path})`. Use `platform({op:'doc', platform, name:'mental_model'})` for machine-specific guidance and `name:'troubleshooting'` for common pitfalls.
 
 | Platform | Core | Compiler / SDK | Music engine |
 |---|---|---|---|

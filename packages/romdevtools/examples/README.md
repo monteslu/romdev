@@ -1,6 +1,6 @@
 # Examples
 
-The library covers 27 platforms with five playable genres on 26 of them, two Macintosh II starters and focused hardware demos. Choose a game with similar controls or mechanics and fork it into an empty directory. Run it once before changing the code.
+All 27 platforms include five playable genres, with additional hardware demos and specialized starters. Choose a game with similar controls or mechanics and fork it into an empty directory. Run it once before changing the code.
 
 ```js
 examples({op:"list", platform:"pico8"})
@@ -79,9 +79,9 @@ Each example fits the convention:
 
 romdev includes 19 platforms in the base installation. Dreamcast includes local starters and fetches Flycast and SuperH GCC on demand. DOS (`dos`), PSP (`psp`), PlayStation 2 (`ps2`), Nintendo DS (`nds`), Sega Saturn (`saturn`), Amiga 500 (`amiga`) and Macintosh II (`mac`) are public on-demand plugins. They appear in discovery immediately. The first fork, build, guide read or media load downloads and verifies the pinned package. Use `platform({op:"resolve",platform:"dos"})` to prefetch for offline work. No separate compiler, emulator or debugger installation is needed.
 
-Macintosh II offers `mac/default` and `mac/color`. The other 26 platforms offer `platformer`, `shmup`, `puzzle`, `sports` and `racing`. Combine a platform ID with a genre to fork a starter, such as `dos/racing`, `psp/shmup`, `ps2/puzzle`, `nds/sports` or `saturn/racing`.
+All 27 game platforms offer `platformer`, `shmup`, `puzzle`, `sports` and `racing`. Combine a platform ID with a genre to fork a starter, such as `dos/racing`, `psp/shmup`, `ps2/puzzle`, `nds/sports` or `saturn/racing`.
 
-For Macintosh II, fork `mac/default` for Night Signal or `mac/color` for Aurora. Run `build(game.testGameplay)` for a 120-frame warmup and an input check. The plugin runs single-segment 68k MacBinary applications built by romdev. It provides a subset of QuickDraw without booting Mac OS. Use `#include "romdev_mac.h"` for 8-bit indexed, 16-bit RGB555 or 32-bit direct pixels.
+For Macintosh II, fork a color game such as `mac/platformer`, `mac/default` for Night Signal or `mac/color` for Aurora. Run `build(game.testGameplay)` for a 120-frame warmup and an input check. The plugin runs single-segment 68k MacBinary applications built by romdev. It provides a subset of QuickDraw without booting Mac OS. Use `#include "romdev_mac.h"` for 8-bit indexed, 16-bit RGB555 or 32-bit direct pixels.
 
 Try `amiga/default` for Star Ferry. Run `build(game.testGameplay)` to allow 850 frames for PAL floppy boot and test the joystick.
 

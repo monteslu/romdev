@@ -10,13 +10,13 @@ The server listens on `http://127.0.0.1:7331` (`PORT` and `HOST` override it). N
 
 ## On-demand systems
 
-Macintosh II offers `mac/default` and `mac/color`. The other 26 platforms offer `platformer`, `shmup`, `puzzle`, `sports` and `racing`. Combine a platform ID with a genre to fork a starter, such as `dos/racing`, `psp/shmup`, `ps2/puzzle`, `nds/sports` or `saturn/racing`.
+All 27 game platforms offer `platformer`, `shmup`, `puzzle`, `sports` and `racing`. Combine a platform ID with a genre to fork a starter, such as `dos/racing`, `psp/shmup`, `ps2/puzzle`, `nds/sports` or `saturn/racing`.
 
 romdev includes 19 platforms in the base installation. Dreamcast starters, guides and debugging tools are always visible. Its first build fetches SuperH GCC. Running a game or calling `platform({op:"resolve",platform:"dreamcast"})` caches both the compiler and Flycast for offline use.
 
 DOS (`dos`), PSP (`psp`), PlayStation 2 (`ps2`), Nintendo DS (`nds`), Sega Saturn (`saturn`), Amiga 500 (`amiga`) and Macintosh II (`mac`) are public on-demand plugins. They appear in discovery immediately. The first fork, build, guide read or media load downloads and verifies the pinned package. Use `platform({op:"resolve",platform:"dos"})` to prefetch for offline work. No separate compiler, emulator or debugger installation is needed.
 
-For Macintosh II, fork `mac/default` for Night Signal or `mac/color` for Aurora. Run `build(game.testGameplay)` for a 120-frame warmup and an input check. The plugin runs single-segment 68k MacBinary applications built by romdev. It provides a subset of QuickDraw without booting Mac OS. Use `#include "romdev_mac.h"` for 8-bit indexed, 16-bit RGB555 or 32-bit direct pixels.
+For Macintosh II, fork a color game such as `mac/platformer`, `mac/default` for Night Signal or `mac/color` for Aurora. Run `build(game.testGameplay)` for a 120-frame warmup and an input check. The plugin runs single-segment 68k MacBinary applications built by romdev. It provides a subset of QuickDraw without booting Mac OS. Use `#include "romdev_mac.h"` for 8-bit indexed, 16-bit RGB555 or 32-bit direct pixels.
 
 For Amiga 500, fork `amiga/default` or a genre starter and call `build(game.testGameplay)`. The 850-frame preview covers cold boot from a raw 880 KiB ADF. Steer with the D-pad and use b to fire. Read the [Amiga guide](https://github.com/monteslu/romdev/tree/main/plugins/amiga) for controls and the build workflow.
 

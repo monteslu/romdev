@@ -43,6 +43,18 @@ export function starterTest(platform,template,path) {
     return {...run,frames:previewFrames(platform),play:{steps:[step(platform,24,"right","b")],
       review:{inline:false,checks:[{name:"Aurora moves and warms",region:{x:240,y:155,w:160,h:112},from:0,to:1,expect:"changed"}]}}};
   }
+  if (platform==="mac" && template!=="default") {
+    const key=(frames,...keys)=>step(platform,frames,...keys);
+    const steps={
+      platformer:[key(36,"right","b"),key(14)],
+      shmup:[key(52,"b")],
+      puzzle:[key(6,"b"),key(16)],
+      sports:[key(22,"down")],
+      racing:[key(76,"b")],
+    }[template];
+    if(steps)return {...run,frames:previewFrames(platform),play:{steps,review:{inline:false,
+      checks:[{name:"Mac arcade response",from:0,to:steps.length,expect:"changed"}]}}};
+  }
   if (platform==="mac") {
     return {...run,frames:previewFrames(platform),play:{steps:[step(platform,12,"b"),step(platform,30,"right")],
       review:{inline:false,checks:[{name:"ship leaves centre",region:{x:302,y:397,w:36,h:20},from:0,to:2,expect:"changed"}]}}};

@@ -8,7 +8,7 @@ Check `plugin.status` from `platform({op:"list",platform:"tiny8"})` before prefe
 
 ## From discovery to a game
 
-Macintosh II offers `mac/default` and `mac/color`. The other 26 platforms offer `platformer`, `shmup`, `puzzle`, `sports` and `racing`. Combine a platform ID with a genre to fork a starter, such as `dos/racing`, `psp/shmup`, `ps2/puzzle`, `nds/sports` or `saturn/racing`.
+All 27 game platforms offer `platformer`, `shmup`, `puzzle`, `sports` and `racing`. Combine a platform ID with a genre to fork a starter, such as `dos/racing`, `psp/shmup`, `ps2/puzzle`, `nds/sports` or `saturn/racing`.
 
 romdev includes 19 platforms in the base installation. Dreamcast starters, guides and debugging tools are always visible. Its first build fetches SuperH GCC. Running a game or calling `platform({op:"resolve",platform:"dreamcast"})` caches both the compiler and Flycast for offline use.
 
@@ -121,4 +121,4 @@ If your operator catalog changes, refresh saved skills from the restarted server
 
 The [Amiga 500 plugin](../../../../plugins/amiga/README.md) uses `makeM68kGccTools()` from the workspace to build a bootable ADF. Its local catalog test exercises the same plugin install and build path, plus joystick input, scoring, Paula audio and state restoration in PUAE.
 
-The [Macintosh II preview](../../../../plugins/mac/README.md) uses the same 68k compiler with a single CODE segment and a firmware-free Mini vMac WASM loader. It supports monochrome and 8-, 16- and 32-bit color with a subset of QuickDraw. Fork `mac/default` or `mac/color` to install the pinned Mini vMac package. It runs romdev MacBinary homebrew without a System disk.
+The [Macintosh II preview](../../../../plugins/mac/README.md) uses the same 68k compiler with a single CODE segment and a firmware-free Mini vMac WASM loader. It supports monochrome and 8-, 16- and 32-bit color with a subset of QuickDraw. Fork a genre starter such as `mac/puzzle`, or use `mac/default` or `mac/color` to install the pinned Mini vMac package. It runs romdev MacBinary homebrew without a System disk.

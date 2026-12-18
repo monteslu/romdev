@@ -3178,6 +3178,9 @@ Compiles **C89**, not C99/C11. Stick to:
   const controls = platform==="mac" && template==="color" ? `## Play the game
 
 Use the D-pad to move the light. Hold b (Space) for a warm glow. Aurora uses the 32-bit screen and Color QuickDraw. See MENTAL_MODEL.md for palette and direct pixel examples.
+` : platform==="mac" && CANONICAL_GENRES.includes(template) ? `## Play the game
+
+Use the D-pad and b (Space). See the first line of main.c for the objective and controls. Release b and press again after a win or loss. Edit main.c for rules and arcade.h for the 8-bit QuickDraw renderer.
 ` : platform==="mac" ? `## Play the game
 
 Allow 120 frames to draw the sky. Use left/right and b (Space) to shoot. Hit seven comets before three escape. Release and press b after a win or loss to restart.
