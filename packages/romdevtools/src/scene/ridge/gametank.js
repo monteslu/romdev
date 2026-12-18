@@ -1,3 +1,4 @@
+import { hollow6502 } from "./fox6502.js";
 import { readFileSync } from "node:fs";
 import { view, fox, heights, points, cell } from "./world.js";
 import { quantize } from "./ridge-tiles.js";
@@ -107,8 +108,8 @@ function bake() {
       }
   return image;
 }
-export function makeProject() {
-  let source = readFileSync(new URL("gametank.s", import.meta.url), "utf8");
+export function makeProject({ foxHollow = false } = {}) {
+  let source = hollow6502("gametank", readFileSync(new URL("gametank.s", import.meta.url), "utf8"), foxHollow);
   const table = (name, arr) => {
     source += "\n" + name + ":\n";
     for (let j = 0; j < arr.length; j += 16)

@@ -82,10 +82,27 @@ static void draw(void){
  for(int i=0;i<7;i++){
    if(found&(1<<i))gem(26+13*i-fine,10+(found==127?((frameNo+i)&3):0));
    else{
+#ifdef FOX_HOLLOW
+     if(hidden(i))continue;
+     const B *g=point(perch[i]);
+     if(i>=3){
+       int xx=px(g)-startX, yy=g[1]-startY-14+((frameNo>>2)&1);
+       if(!(g[2]&2)){
+         if(i==6){gem(xx,yy-6);gem(xx,yy+6);}
+         if(i<6||area==2){gem(xx-5,yy-4);gem(xx+5,yy-4);gem(xx,yy);}
+       }
+       continue;
+     }
+#else
      const B *g=point(spots[i+1]);
+#endif
      if(!(g[2]&2))gem(px(g)-startX,g[1]-startY-9+((frameNo>>3)&1));
    }
  }
+#ifdef FOX_HOLLOW
+ for(int i=0;i<hearts;i++)if(!shield||(tick&4))gem(280+13*i-fine,10);
+ if(ended())for(int i=0;i<6;i++)gem(120+14*i,hearts?30+(tick>>3&1):170);
+#endif
  x-=startX;y-=startY;
  int wet=!heights[pos]&&!jump;
  if(!(p[2]&1)){
@@ -119,17 +136,26 @@ static void draw(void){
 static void sound(U period){REG(0xb6)=period;volume=40;}
 int main(void){
  init();int previous=0;
+#ifdef FOX_HOLLOW
+ beginHollow();
+#endif
  pos=from=spots[0];expand(banks[0][0]);
  for(;;){
    U joy=REG(12);
    int fire=!(*(volatile B*)0xbfe001&128);
    int left=!!(joy&512),right=!!(joy&2),up=left^!!(joy&256),down=right^!!(joy&1);
+#ifdef FOX_HOLLOW
+ if(ended()&&!(fire&&down))left=right=up=down=fire=0;
+#endif
    if(jump)jump--;
    if(walk)walk--;
    if(fire&&(left||right)){
      yaw=(yaw+right-left)&31;
      expand(banks[yaw][0]);
    }else if(fire&&down){
+#ifdef FOX_HOLLOW
+     beginHollow();
+#endif
      pos=from=spots[0];walk=found=face=jump=0;
      if(yaw){yaw=0;expand(banks[0][0]);}
    }else{
@@ -141,13 +167,24 @@ int main(void){
          int dh=heights[next]-heights[pos];
          if(dh>=-40&&dh<(jump?40:15)){
            from=pos;pos=next;walk=8;
+#ifndef FOX_HOLLOW
            for(int i=0;i<7;i++)if(spots[i+1]==pos&&!(found&(1<<i))){
              found|=1<<i;sound(300-i*14);
            }
+#endif
          }
        }
      }
    }
+#ifdef FOX_HOLLOW
+   int event=hollow(pos,jump);
+   found=loot;
+   if(event)sound(event==2?800:300);
+   if(event==3||(fire&&down))for(int i=1;i<12;i++){
+     U c=palette[i];
+     REG(0x180+2*i)=area==1?(c&15)|((c&240)<<4)|((c>>4)&240):area==2?(c&3840)|((c&15)<<4)|((c>>4)&15):c;
+   }
+#endif
    previous=fire;
    if(!(tick&15))REG(0xa6)=melody[(tick>>4)&15];
    REG(0xa8)=14-(tick&15)/2;REG(0xb8)=volume;if(volume)volume-=2;

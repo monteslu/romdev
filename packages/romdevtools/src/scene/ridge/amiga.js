@@ -1,3 +1,4 @@
+import { foxProject } from "./fox-ports.js";
 import { match, joinEdges } from "./fit.js";
 import { readFile } from "node:fs/promises";
 import { view, fox, points, cell, heights } from "./world.js";
@@ -5,7 +6,7 @@ import { quantize } from "./ridge-tiles.js";
 
 // A shared planar atlas and ten bits per terrain tile keep all 32 views
 // resident in chip RAM. Pack X's ninth bit alongside the occlusion mask.
-export async function makeProject() {
+export async function makeProject(options) {
   const cells = Buffer.alloc(2048);
   let size = 0;
   heights.forEach((h, i) => {
@@ -93,7 +94,7 @@ export async function makeProject() {
     "\nspots: .word " +
     points.map(cell).join(",") +
     '\ncells: .incbin "cells.bin"\nheights: .incbin "heights.bin"\natlas: .incbin "atlas.bin"\nmaps: .incbin "maps.bin"\nposes: .incbin "poses.bin"\nactors: .incbin "actors.bin"\n';
-  return {
+  return foxProject(options, {
     sources: { "main.c": await read("amiga.c"), "assets.s": asm },
     files: {
       "maps.bin": maps,
@@ -106,5 +107,5 @@ export async function makeProject() {
     ext: "adf",
     language: "c",
     views: 32,
-  };
+  }, 24);
 }

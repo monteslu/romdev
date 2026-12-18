@@ -86,12 +86,24 @@ loop:
  jsr tick
  jsr location
  jsr screen
+.ifdef FOX_HOLLOW
+ ldx fhRound
+ lda fhSeason,x
+ sta $c018
+ ldx fhLives
+ lda fhFur,x
+ sta $c013
+.endif
  jsr draw
  jsr sound
  lda #$3e
  sta $d400
  jmp loop
 colors: .byte $0e,$36,$00,$00,$98,$c2,$ca,$1e,$82
+.ifdef FOX_HOLLOW
+fhSeason: .byte $ca,$2a,$9e
+fhFur: .byte 0,$42,$28,$36
+.endif
 input:
  lda #0
  sta buttons
@@ -250,6 +262,19 @@ rows:
  lda base
  adc crystalHi,x
  sta high,y
+.ifdef FOX_HOLLOW
+ lda bits,x
+ and fhGuards
+ beq nextGem
+ ; The bat scan row starts $240 bytes beyond the crystal row.
+ clc
+ lda low,y
+ adc #$40
+ sta low,y
+ lda high,y
+ adc #2
+ sta high,y
+.endif
 nextGem:
  dex
  bpl eachGem
@@ -267,11 +292,19 @@ nextGem:
 @hud:
  lda gems
  and bits,x
- bne :+
+ bne @doneHud
+.ifdef FOX_HOLLOW
+ lda bits,x
+ and fhGuards
+ beq :+
+ lda #252
+ bne @showHud
+:
+.endif
  lda #126
- bne :++
-: lda #255
-: sta $3a00,x
+ bne @showHud
+@doneHud: lda #255
+@showHud: sta $3a00,x
  dex
  bpl @hud
  ldx row

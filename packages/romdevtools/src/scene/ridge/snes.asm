@@ -102,6 +102,14 @@ restart:
  dex
  dex
  bpl .clean
+; @hollow
+ ; $70 season, $72 hearts, $74 guard mask, $76 invulnerability
+ lda #$0003
+ sta $72
+ lda #$006a
+ sta $74
+ inc $78
+; @end
  lda #$01f2
  sta $00
  sta $02
@@ -122,6 +130,16 @@ loop:
  bne restart
  inc $16
  jsr audio
+; @hollow
+ lda $72
+ bne .alive
+ jmp display
+.alive:
+ lda $76
+ beq .clear
+ dec $76
+.clear:
+; @end
  lda $06
  bne advance
  lda $0e
@@ -198,6 +216,37 @@ display:
  sep #$20
  jsr blank
  ; Overwrite the high 128 terrain tiles only on the map flip.
+; @hollow
+ ; A new season swaps all eight background palettes together.
+ lda $78
+ beq .paletteReady
+ stz $78
+ stz $2121
+ ldx $70
+ lda seasonPage,x
+ sta $4303
+ lda.b #colors
+ sta $4302
+ stz $4304
+ ldx #$2200
+ stx $4300
+ ldx #$0100
+ stx $4305
+ lda #$01
+ sta $420b
+ ldx #$1801
+ stx $4300
+ lda $22
+ sta $4304
+.paletteReady:
+ lda #$82
+ sta $2121
+ ldx $72
+ lda furLow,x
+ sta $2122
+ lda furHigh,x
+ sta $2122
+; @end
  lda $62
  beq .reuse
  stz $62
@@ -247,6 +296,12 @@ display:
  lda $2b
  sta $210e
  lda #$0f
+; @hollow
+ ldx $72
+ bne .lit
+ lda #$05
+.lit:
+; @end
  sta $2100
 .poll:
  lda $4212
@@ -317,6 +372,11 @@ move:
  lda bits,x
  bit $0c
  bne .done
+; @hollow
+ jsr touch
+ bcc .done
+ lda bits,x
+; @end
  ora $0c
  sta $0c
  inc $1a
@@ -471,6 +531,11 @@ gsu:
  db $b2,$61,$85,$96,$96,$96,$96,$51,$20,$16
  db $b4,$63,$85,$96,$96,$96,$96,$53,$20,$17
  db $00,$01
+; @hollow
+seasonPage: db colors>>8,autumn>>8,winter>>8
+furLow: db $00,$10,$9f,$3d
+furHigh: db $00,$00,$05,$09
+; @end
 
 draw:
  ldx #$0060
@@ -672,6 +737,9 @@ draw:
 .amber:
  lda #$3011
  sta $0202,x
+; @hollow
+ jsr ghost
+; @end
 .skipGem:
  inx
  inx
@@ -682,6 +750,93 @@ draw:
  cpx #$0064
  bcc .next
  rts
+; @hollow
+ghost:
+ ldy $56
+ lda bits,y
+ bit $0c
+ bne .out
+ bit $74
+ beq .out
+ lda $16
+ lsr
+ lsr
+ and #$000e
+ tay
+ lda $0200,x
+ clc
+ adc swoop,y
+ sta $0200,x
+ lda $56
+ cmp #$000c
+ beq .king
+ lda $16
+ lsr
+ lsr
+ lsr
+ and #$0001
+ ora #$302c
+ bra .set
+.king:
+ lda #$302e
+.set:
+ sta $0202,x
+.out:
+ rts
+swoop: dw $0000,$0002,$0004,$0002,$0000,$fffe,$fffc,$fffe
+touch:
+ cpx #$000c
+ bne .ordinary
+ lda $0c
+ cmp #$003f
+ bne .reject
+ jsr attack
+ bcc .reject
+ lda $70
+ cmp #$0002
+ beq .accept
+ inc $70
+ inc $78
+ stz $0c
+ lda #$0003
+ sta $72
+ lda #$0040
+ sta $1c
+ lda #$0055
+ ldy $70
+ cpy #$0001
+ beq .set
+ lda #$0075
+.set:
+ sta $74
+.reject:
+ clc
+ rts
+.ordinary:
+ lda bits,x
+ bit $74
+ bne attack
+.accept:
+ sec
+ rts
+attack:
+ lda $0a
+ bne .ok
+ lda $10
+ bit #$0080
+ bne .ok
+ lda $76
+ bne .hit
+ dec $72
+ lda #$0060
+ sta $76
+.hit:
+ clc
+ rts
+.ok:
+ sec
+ rts
+; @end
 audio:
  lda $1c
  beq .done

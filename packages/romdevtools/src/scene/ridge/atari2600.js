@@ -1,3 +1,4 @@
+import { hollow6502 } from "./fox6502.js";
 import { readFileSync } from "node:fs";
 import { terrain, forest, heights } from "./orchard.js";
 const { sin, cos, round, abs, max, min } = Math;
@@ -122,7 +123,7 @@ function landscape(angle) {
   });
   return { project, tones };
 }
-export function makeProject() {
+export function makeProject({ foxHollow = false } = {}) {
   const image = Buffer.alloc(44 * 2048);
   for (let a = 0; a < 28; a++) {
     const { project, tones } = landscape((a * Math.PI) / 14);
@@ -161,7 +162,7 @@ export function makeProject() {
   const lines = ["    processor 6502", "    org 0"];
   for (let i = 0; i < image.length; i += 32)
     lines.push("    .byte " + image.subarray(i, i + 32).join(","));
-  lines.push(readFileSync(new URL("atari2600.asm", import.meta.url), "utf8"));
+  lines.push(hollow6502("atari2600", readFileSync(new URL("atari2600.asm", import.meta.url), "utf8"), foxHollow));
   return {
     files: {},
     asm: lines.join("\n"),

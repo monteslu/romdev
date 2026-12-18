@@ -4,29 +4,29 @@ import { join } from "node:path";
 // Keep native templates away from the directory builder's assembler inputs.
 const templates = {
   gb: ["gbc.js", "gbc.asm", "fit.js", "ridge-tiles.js"],
-  gg: ["sms.js", "gbc.js", "sms.c", "ridge-tiles.js"],
-  sms: ["gbc.js", "sms.c", "ridge-tiles.js"],
-  msx: ["msx.c", "msx_crt0.s", "ridge-tiles.js"],
-  msx2: ["msx.js", "msx.c", "msx_crt0.s", "ridge-tiles.js"],
-  lynx: ["lynx.s", "lynx-actors.inc", "lynx-music.inc", "ridge-tiles.js"],
-  gba: ["gba.c", "gba-strip.s"],
-  amiga: ["amiga.c", "amiga.s", "fit.js", "ridge-tiles.js"],
-  gametank: ["gametank.s", "ridge-tiles.js"],
-  atari5200: ["atari5200.s", "c64-pce.s", "ridge-tiles.js"],
-  mac: ["mac.c"],
-  maccolor: ["mac.js", "maccolor.c"],
+  gg: ["fox-ports.js", "sms.js", "gbc.js", "sms.c", "ridge-tiles.js"],
+  sms: ["fox-ports.js", "gbc.js", "sms.c", "ridge-tiles.js"],
+  msx: ["fox-ports.js", "msx.c", "msx_crt0.s", "ridge-tiles.js"],
+  msx2: ["fox-ports.js", "msx.js", "msx.c", "msx_crt0.s", "ridge-tiles.js"],
+  lynx: ["fox6502.js", "lynx.s", "lynx-actors.inc", "lynx-music.inc", "ridge-tiles.js"],
+  gba: ["fox-ports.js", "gba.c", "gba-strip.s"],
+  amiga: ["fox-ports.js", "amiga.c", "amiga.s", "fit.js", "ridge-tiles.js"],
+  gametank: ["fox6502.js", "gametank.s", "ridge-tiles.js"],
+  atari5200: ["fox6502.js", "atari5200.s", "c64-pce.s", "ridge-tiles.js"],
+  mac: ["fox-ports.js", "mac.c"],
+  maccolor: ["fox-ports.js", "mac.js", "maccolor.c"],
 
-  atari2600: ["atari2600.asm"],
+  atari2600: ["fox6502.js", "atari2600.asm"],
   nes: ["nes-main.s", "nes-scroll.s", "nes-actors.s"],
-  atari7800: ["atari7800.cfg", "atari7800.s"],
+  atari7800: ["fox6502.js", "atari7800.cfg", "atari7800.s"],
   gbc: ["ridge-tiles.js", "gbc.asm"],
-  genesis: ["shore.js", "ridge-tiles.js", "genesis.c", "genesis.s"],
+  genesis: ["fox-ports.js", "shore.js", "ridge-tiles.js", "genesis.c", "genesis.s"],
   snes: ["ridge-tiles.js", "shore.js", "snes-music.js", "snes.asm"],
-  pce: ["c64-pce.js", "c64-pce.s", "pce.s"],
-  c64: ["c64-pce.js", "c64-pce.s", "c64.s"],
+  pce: ["fox6502.js", "c64-pce.js", "c64-pce.s", "pce.s"],
+  c64: ["fox6502.js", "c64-pce.js", "c64-pce.s", "c64.s"],
 };
 
-export async function exportRidgeSources(outputDir, platform, layout, terrain = {}) {
+export async function exportRidgeSources(outputDir, platform, layout, terrain = {}, foxHollow = false) {
   const dir = join(outputDir, ".ridge");
   await mkdir(dir);
   for (const name of [
@@ -37,6 +37,7 @@ export async function exportRidgeSources(outputDir, platform, layout, terrain = 
     "art.js",
     platform + ".js",
     ...templates[platform],
+    ...(platform === "nes" && foxHollow ? ["nes-fox.s"] : []),
   ]) {
     await copyFile(new URL(name, import.meta.url), join(dir, name));
   }
@@ -55,7 +56,7 @@ route();
 if (!process.argv[2]) throw Error("Use node .ridge/bake.js ../new-project");
 const out = resolve(process.argv[2]);
 await mkdir(out);
-const { files, sources, asm, cfg, banks } = await makeProject();
+const { files, sources, asm, cfg, banks } = await makeProject(${foxHollow ? "{foxHollow:true}" : ""});
 const native = sources ?? { [cfg ? "main.s" : "main.asm"]: asm };
 const entries = { ...files, ...native };
 if (banks) entries["ridge.banks"] = banks;

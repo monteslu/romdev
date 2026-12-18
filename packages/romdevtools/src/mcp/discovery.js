@@ -71,7 +71,7 @@ export const firstSteps = [
   'Read just the target guide, e.g. platform({"op":"doc","platform":"nes","name":"mental_model","slim":true}). Use offset and limit for sections.',
   'Existing project? Read and run it first. New game? Use examples({"op":"list","platform":"nes","query":"gameplay idea"}) and fork one. Keep identifiers. After small edits use build({"output":"run","platform":"nes","path":"/absolute/project"}) for a screenshot. Fix errors first.',
   'Build with fork.testGameplay or play:{steps,review}. Check gameplay.passed or review.passed and review.diagnostics. For visual regression use review.baseline="record", then replay with those hashes.',
-  'Benj Edwards BX3D: encodeArt stage scene3d, sceneMode ridge (rotate) or flight (NES/Atari 2600).',
+  'Benj Edwards BX3D: fork nes/3d (Fox Hollow) or encodeArt stage scene3d, sceneMode ridge or flight (NES/Atari 2600).',
   'Debug with cpu({"op":"read"}) and memory({"op":"regions"}). Convert PNG graphics with encodeArt, music with encodeAudio. Check fps with frame({"op":"timing","frames":120}).',
   'Test input({"op":"sequence","steps":[{"input":{"ports":[{"right":true}]},"frames":20}],"review":{"expect":["changed"],"inline":true}}). Check motion with review.track on a unique player pixel {x,y} and expect ["right"]. Verify victory, loss and restart. Try encodeArt({"stage":"pixel","intent":"homebrew","preset":"comet","inline":true}) or encodeAudio({"target":"gbc","preset":"glide"}).',
   'Drive input with ' + nextActions.play + '. Open playtest({}) for a human. Use host({"op":"play","seconds":60}) for live playback.',
@@ -210,14 +210,15 @@ export function searchTasks(query, platform, active) {
   const native = system === "wasmcart" || system === "jsgame";
   if (system) candidates.push(["platform",system + " hardware docs guide mental model",
     native ? {op:"docs",platform:"guide"} : {op:"doc",platform:system,name:"mental_model"}]);
-  const starter = !native && starterIntent(query) &&
+  const fox = Object.hasOwn(ridgeTargets,system) && /\b(?:fox hollow|3[- ]?d adventure|3[- ]?d platformer)\b/i.test(query);
+  const starter = !native && (starterIntent(query) || fox) &&
     !/\b(debug|trace|compile|verify|test|screenshot|video|record|capture|export|playtest|repair|fix)\b/i.test(query);
   const ranked = candidates.map(([tool, keywords, args]) => {
     const tags = new Set(words(keywords));
     let score = 0;
     for (const word of tokens) if (tags.has(word)) score += word === system ? 1 : 3;
     if (tokens.has(tool.toLowerCase())) score += 2;
-    if (starter && tool==="examples") score += 6;
+    if (starter && tool==="examples") score += fox ? 16 : 6;
     if (args.output==="verifyDelivery") {
       score = /\b(delivery|stale|checksum|sha256)\b/i.test(query) ||
         (/\b(verify|compare)\b/i.test(query) && /\b(file|saved|export|binary)\b/i.test(query)) ? 12 : 0;

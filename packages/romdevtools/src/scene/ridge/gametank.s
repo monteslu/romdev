@@ -166,6 +166,36 @@ loop:
  jsr crystals
  jsr shadow
  jsr actor
+.ifdef FOX_HOLLOW
+ lda #5
+ sta yy
+ ldx #3
+: txa
+ asl
+ asl
+ clc
+ adc #100
+ sta xx
+ jsr address
+ lda #$08
+ cpx fhLives
+ bcc :+
+ beq :+
+ lda #$88
+: sta (dst)
+ ldy #1
+ sta (dst),y
+ dex
+ bne :--
+ lda #90
+ sta xx
+ jsr address
+ ldy fhRound
+ lda #$3e
+: sta (dst),y
+ dey
+ bpl :-
+.endif
 wait:
  lda stamp
  sec
@@ -182,6 +212,9 @@ wait:
  jmp loop
 
 restart:
+.ifdef FOX_HOLLOW
+ jsr fhStart
+.endif
  stz angle
  stz rotation
  stz score
@@ -213,6 +246,12 @@ controls:
  lda pad
  and #32
  bne restart
+.ifdef FOX_HOLLOW
+ jsr fhTick
+ bne :+
+ rts
+:
+.endif
  lda air
  bne fly
  lda jump
@@ -319,6 +358,10 @@ advance:
  lda gemhi,x
  cmp cell+1
  bne next
+.ifdef FOX_HOLLOW
+ jsr fhTouch
+ bcc next
+.endif
  lda bits,x
  ora score
  sta score
@@ -510,12 +553,36 @@ onmap:
  lda (ptr),y
  and #2
  bne skip
+.ifdef FOX_HOLLOW
+ ldx idx
+ jsr fhDrift
+ clc
+ adc xx
+ sta xx
+.endif
 diamond:
- dec xx
- dec xx
- dec yy
- dec yy
+.ifdef FOX_HOLLOW
  ldx #0
+ ldy idx
+ lda bits,y
+ and fhGuards
+ beq :+
+ ldx #25
+: stx tmp
+.endif
+ dec xx
+ dec xx
+ dec yy
+ dec yy
+.ifdef FOX_HOLLOW
+ ldx tmp
+ clc
+ txa
+ adc #25
+ sta tmp
+.else
+ ldx #0
+.endif
 : jsr address
  ldy #0
 pixel:
@@ -527,11 +594,21 @@ pixel:
  cpy #5
  bne pixel
  inc yy
+.ifdef FOX_HOLLOW
+ cpx tmp
+.else
  cpx #25
+.endif
  bne :--
 skip:
  dec idx
+.ifdef FOX_HOLLOW
+ bmi :+
+ jmp crystal
+:
+.else
  bpl crystal
+.endif
  rts
 cut:
  .byte 0,0,$88,0,0
@@ -540,6 +617,14 @@ cut:
  .byte 0,$88,$3d,$88,0
  .byte 0,0,$88,0,0
 
+.ifdef FOX_HOLLOW
+ .byte $29,0,0,0,$29
+ .byte $2c,$2c,$2c,$2c,$2c
+ .byte $2d,7,$29,7,$2d
+ .byte 0,$2c,$2c,$2c,0
+ .byte $29,0,$29,0,$29
+.endif
+; HOLLOW
 ; Keep the contact point anchored during the jump. Split ripples
 ; expose the river underneath and hide the feet below the surface.
 shadow:

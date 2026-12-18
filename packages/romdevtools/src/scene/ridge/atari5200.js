@@ -1,10 +1,11 @@
+import { hollow6502 } from "./fox6502.js";
 import { view, points, cell, fox, heights } from "./world.js";
 import { quantize } from "./ridge-tiles.js";
 import { readFileSync } from "node:fs";
 
 const gems = points.slice(1).map(cell);
 // Four independent ANTIC 4 landscapes fit in a SuperCart bank.
-function landscape(out, angle) {
+function landscape(out, angle, foxHollow) {
   const { light, project } = view(angle, 60, true);
   const tiles = [];
   for (let row = 0; row < 44; row++)
@@ -23,7 +24,7 @@ function landscape(out, angle) {
       }
       tiles.push(t);
     }
-  quantize(tiles, 126).forEach((tile, i) => {
+  quantize(tiles, foxHollow ? 124 : 126).forEach((tile, i) => {
     for (let k = 0; k < 32; k++) {
       const v = tile[k] + ((k ^ (k >> 2)) & 1 ? 11 : -11);
       const color = v < 25 ? 0 : v < 70 ? 1 : v < 168 ? 2 : 3;
@@ -33,6 +34,14 @@ function landscape(out, angle) {
   tiles.forEach((t, i) => (out[64 + i] = t.id));
   out.set(Array(8).fill(0), 0xff0);
   out.set([0, 12, 63, 63, 63, 63, 12, 0], 0xff8);
+  if (foxHollow) {
+    // A winged sentry occupies two ANTIC characters. Its LMS row lives in
+    // the unused tail of each view and follows the camera like the crystal.
+    const bat = ["30000003","33000033","33311333","01333310","01322310","00333300","03100130","00000000"];
+    for (let y = 0; y < 8; y++)
+      for (let x = 0; x < 8; x++)
+        out[0xfe0 + (x >> 2)*8 + y] |= Number(bat[y][x]) << (6 - 2*(x & 3));
+  }
   for (let i = 0; i < 1024; i++) {
     const p = project[i];
     if (!p) continue;
@@ -51,14 +60,19 @@ function landscape(out, angle) {
     rows.add(row);
     const off = 0x1c00 + n * 64;
     out.copy(out, off, (row + 1) * 64, (row + 2) * 64);
+    if (foxHollow) {
+      const patrol = 0x1e00 + n * 64;
+      out.copy(out, patrol, off, off + 64);
+      out.set([252,253], patrol + Math.max(0, Math.min(62, Math.floor(p.x / 12) - 1)));
+    }
     out[off + Math.floor(p.x / 12)] = 255;
     out[0x1dc0 + n] = p.masks[1] & 6 ? 45 : row;
   });
 }
-export function makeProject() {
+export function makeProject({ foxHollow = false } = {}) {
   const views = Buffer.alloc(15 * 32768);
   for (let a = 0; a < 60; a++)
-    landscape(views.subarray(a * 8192, (a + 1) * 8192), a);
+    landscape(views.subarray(a * 8192, (a + 1) * 8192), a, foxHollow);
   const sprites = Buffer.alloc(24 * 128);
   for (let i = 0; i < 24; i++) {
     const data = fox(9, i >> 3, i & 7);
@@ -101,13 +115,13 @@ export function makeProject() {
     "\n";
   return {
     cfg,
-    asm,
+    asm: foxHollow ? "FOX_HOLLOW=1\n"+asm : asm,
     ext: "a52",
     files: {
       "views.bin": views,
       "fox.bin": sprites,
       "terrain.bin": Buffer.from(heights),
-      "ridge.inc": readFileSync(new URL("c64-pce.s", import.meta.url), "utf8"),
+      "ridge.inc": hollow6502("atari5200", readFileSync(new URL("c64-pce.s", import.meta.url), "utf8"), foxHollow),
     },
   };
 }

@@ -36,6 +36,13 @@ actors:
  lda #0
  sbc #0
  sta scbx+1
+.ifdef FOX_HOLLOW
+ ldx item
+ jsr fhDrift
+ clc
+ adc scbx
+ sta scbx
+.endif
  ldy #1
  lda (ptr),y
  sec
@@ -256,6 +263,15 @@ gem:
  sta image+1
  lda #$ef
  sta pens+1
+.ifdef FOX_HOLLOW
+ ldx item
+ lda bits,x
+ and fhGuards
+ beq :+
+ lda #$df
+ sta pens+1
+:
+.endif
  jmp sprite
 ripple:
  lda #<waves

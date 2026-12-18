@@ -1,3 +1,4 @@
+import { foxProject } from "./fox-ports.js";
 import { readFileSync } from "node:fs";
 import { view, fox, heights, points, cell } from "./world.js";
 import { font } from "./mac.js";
@@ -135,7 +136,7 @@ function bake() {
         poses.push(fox(size, action, dir).map((c) => [255, 0, 2, 1][c]));
   return Buffer.concat([Buffer.concat(tiles, 1048576), ...banks, ...poses]);
 }
-export function makeProject() {
+export function makeProject(options) {
   const table = (name, a, type = "B") =>
     "static const " + type + " " + name + "[]={" + Array.from(a) + "};\n";
   const data =
@@ -147,7 +148,7 @@ export function makeProject() {
       Array.from(colors, (n) => n || 0),
       "L",
     );
-  return {
+  return foxProject(options, {
     language: "c",
     ext: "bin",
     files: { "data.bin": bake() },
@@ -157,5 +158,5 @@ export function makeProject() {
         "utf8",
       ).replace("/*TABLES*/", data),
     },
-  };
+  }, 4, "mac");
 }

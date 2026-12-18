@@ -1,3 +1,4 @@
+import { hollow6502 } from "./fox6502.js";
 import { bake } from "./c64-pce.js";
 function easyFlash(count) {
   // CRT records in file order. Bootstrap in Ultimax ROMH, then copy the game
@@ -51,12 +52,12 @@ function easyFlash(count) {
   };
 }
 
-export function makeProject() {
+export function makeProject({ foxHollow = false } = {}) {
   const { files, main, game, table } = bake("c64");
   const { cfg, source } = easyFlash(61);
   return {
     files,
-    asm: [source, main, game, table].join("\n"),
+    asm: [source, foxHollow ? "FOX_HOLLOW=1" : "", main, hollow6502("c64", game, foxHollow), table].join("\n"),
     cfg,
     ext: "crt",
     views: 60,

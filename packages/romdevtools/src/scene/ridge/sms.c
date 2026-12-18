@@ -49,14 +49,22 @@ static void block(const u8 *p) __naked {
 static void push(void){
  __asm
  ld hl,#_sy
+#ifdef FOX_HOLLOW
+ ld bc,#0x1bbe
+#else
  ld bc,#0x18be
+#endif
  ld a,#0
  out (#0xbf),a
  ld a,#0x7f
  out (#0xbf),a
  otir
  ld hl,#_sx
+#ifdef FOX_HOLLOW
+ ld b,#54
+#else
  ld b,#48
+#endif
  ld a,#128
  out (#0xbf),a
  ld a,#0x7f
@@ -248,6 +256,26 @@ static void newView(u8 a){
  page=2+a;
 }
 
+#ifdef FOX_HOLLOW
+static const u8 tokens[]={
+ 0x81,0,0,0,0xc3,0x81,0x81,0,0xff,0xc3,0xc3,0,0xff,0x24,0x18,0,0x7e,0x5a,0x18,0,0x3c,0x18,0x18,0,0x18,0,0,0,0,0,0,0,
+ 0x3c,0x3c,0x3c,0x3c,0x42,0x42,0x42,0x42,0x81,0x81,0x81,0x81,0x99,0x99,0x99,0x81,0x99,0x99,0x99,0x81,0x81,0x81,0x81,0x81,0x42,0x42,0x42,0x42,0x3c,0x3c,0x3c,0x3c};
+static void season(void){
+ u8 i;
+ ctrl=0;ctrl=192;
+ for(i=0;i<sizeof colors/2;i++){
+   u8 c=colors[i];
+#ifdef GEAR
+   if(area==1&&!(i&1))c=(c>>4)|(c<<4);
+   if(area==2)c=i&1?(colors[i-1]>>4):((colors[i+1]<<4)|(c&15));
+#else
+   if(area==1)c=(c&48)|((c&3)<<2)|((c>>2)&3);
+   if(area==2)c=(c&3)|((c&12)<<2)|((c&48)>>2);
+#endif
+   data=c;
+ }
+}
+#endif
 static void populate(void){
  u8 i,mask,h,px,py,fx,fy;
  u16 j;
@@ -277,17 +305,32 @@ static void populate(void){
  sprite(fx-8,fy-4,102);sprite(fx,fy-4,103);
  }
  for(i=0;i<7;i++){
+#ifdef FOX_HOLLOW
+ j=perch[i];
+#else
  j=spots[i+1];
+#endif
  cx=((const u16 *)scene)[j]-cameraX;
  cy=((const u16 *)(scene+2048))[j]-cameraY;
  px=cx;py=cy;
+#ifdef FOX_HOLLOW
+ if(!hidden(i)&&cx>=8&&cx<260&&cy>=6&&cy<205&&!(scene[4096+j]&4)){
+   sprite(px-4,py-(i>=3?19:10)-(((frame+i*7)>>3)&1),i<3?104:i<6?106:area==2?106:107);
+   if(i==6&&area==2)sprite(px-4,py-12,107);
+ }
+#else
  if(!(gems&(1<<i))&&cx>=8&&cx<260&&cy>=6&&cy<205&&!(scene[4096+j]&4))sprite(px-4,py-12-(((frame+i*7)>>4)&1),104);
+#endif
 #ifdef GEAR
  sprite(52+i*10,28,(gems&(1<<i))?104:105);
 #else
  sprite(12+i*10,6,(gems&(1<<i))?104:105);
 #endif
  }
+#ifdef FOX_HOLLOW
+ for(i=0;i<hearts;i++)sprite(180+i*10,30,shield&&(frame&4)?105:104);
+ if(ended())for(i=0;i<4;i++)sprite(104+i*10,52+(frame>>4&1),hearts?107:106);
+#endif
  sy[count]=208;
  page=2+angle;
 }
@@ -316,9 +359,11 @@ static void walk(u8 keys){
  if(j>=1024||height[j]==255)return;
  if(!jump&&(height[j]>height[pos]+9||height[pos]>height[j]+9))return;
  pos=j;delay=8;stride^=1;
+#ifndef FOX_HOLLOW
  for(d=0;d<7;d++)if(j==spots[d+1]&&!(gems&(1<<d))){
  gems|=1<<d;ring=gems==127?48:10;
  }
+#endif
 }
 void main(void){
  u8 i,key;
@@ -333,9 +378,15 @@ void main(void){
  for(i=0;i<32;i++)block((const u8 *)(0x8000+((u16)i<<8)));
  dest(104*32+8192);
  for(i=0;i<64;i++)data=poses[8192+i];
+#ifdef FOX_HOLLOW
+ for(i=0;i<64;i++)data=tokens[i];
+#endif
  sound=0xff;
 reset:
  reg(1,128);
+#ifdef FOX_HOLLOW
+ beginHollow();season();
+#endif
  pos=spots[0];angle=gems=frame=jump=0;
  delay=heading=stride=phase=next=ring=0;old=48;last=255;
  newView(0);
@@ -348,6 +399,9 @@ reset:
  for(;;){
  key=(~joy)&63;
  if((key&48)==48){if((old&48)!=48)goto reset;}
+#ifdef FOX_HOLLOW
+ if(ended())key=0;
+#endif
  if(jump)jump--;
  if((key&16)&&!(old&16)&&!(key&32)&&!jump)jump=24;
  if(delay)delay--;
@@ -380,10 +434,18 @@ reset:
   stream();
   angle=next;
  }
+#ifdef FOX_HOLLOW
+ i=hollow(pos,jump);
+ if(i)ring=loot==127?48:10;
+ gems=loot;
+#endif
  populate();
  if(!phase)prepareEdges();
  music();
  wait();
+#ifdef FOX_HOLLOW
+ if(i==3)season();
+#endif
  if(!phase)patch();
  if(phase)reg(2,(angle&1)?255:253);
  if(last!=actor){dest(11264);block(poses+((u16)actor<<8));last=actor;}

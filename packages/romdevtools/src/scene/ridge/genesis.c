@@ -16,6 +16,17 @@ static const u32 items[]={
  0x00111100,0x01777710,0x17377371,0x17776671,0x01666661,0x00166610,0x00016100,0x00001000,
  0x00000000,0x00000000,0x00000000,0x00111100,0x01aaaa10,0x00111100,0x00000000,0x00000000,
  0x00000000,0x00000000,0x00000000,0x08000000,0x00888008,0x00000880,0x08880000,0x00000000};
+#ifdef FOX_HOLLOW
+static const u32 wings[]={
+ 0x10000001,0x12000021,0x12211221,0x01533510,0x00122100,0x00011000,0,0,
+ 0x00333300,0x03800830,0x38000083,0x38033083,0x38033083,0x38000083,0x03800830,0x00333300};
+static void season(void){
+ for(int i=0;i<16;i++){
+   u16 c=palette[i];
+   PAL_setColor(i,area==1?(c&0xf00)|((c&15)<<4)|((c>>4)&15):area==2?(c&15)|((c&240)<<4)|((c>>4)&240):c);
+ }
+}
+#endif
 static u16 sat[80*4],num;
 static void sprite(s16 x,s16 y,u16 tile){
  if(x<=-8||x>=320||y<=-8||y>=224)return;
@@ -87,6 +98,9 @@ int main(bool hard){
  VDP_setBGAAddress(0xc000);VDP_setBGBAddress(0xc000);
  PAL_setColors(0,palette,64,CPU);
  DMA_doDma(DMA_VRAM,(void*)items,0x91e0,48,2);
+#ifdef FOX_HOLLOW
+ DMA_doDma(DMA_VRAM,(void*)wings,0x9240,32,2);beginHollow();
+#endif
  JOY_init();
  fmInit();
  u16 key=0,tick=0,view=0,target=0,phase=1,found=0,hop=0,fx=0,face=0,walk=0,parity=0;
@@ -95,6 +109,10 @@ int main(bool hard){
   JOY_update();
   u16 prev=key;key=JOY_readJoypad(JOY_1);
   if((key&~prev)&BUTTON_START){pos=from=498;walk=found=face=hop=0;}
+#ifdef FOX_HOLLOW
+  if((key&~prev)&BUTTON_START){beginHollow();season();}
+  if(ended())key=key&BUTTON_START;
+#endif
   if(!phase && (key&(BUTTON_A|BUTTON_C))){target=(view+((key&BUTTON_C)?1:63))&63;phase=1;}
 
   u16 rot=((view+4)>>3)&7;
@@ -107,7 +125,11 @@ int main(bool hard){
    if(heights[next]!=255 && diff<=(hop?39:14) && diff>=-40){from=pos;pos=next;walk=8;parity^=1;}
   }
   if(walk)--walk;
+#ifdef FOX_HOLLOW
+  u16 event=hollow(pos,hop);if(event)fx=event==3?64:16;found=loot;
+#else
   for(u16 i=0;i<7;i++)if(!walk && pos==gems[i] && !(found&(1<<i))){found|=1<<i;fx=found==127?96:16;}
+#endif
   const Spot *spots=(const Spot*)(world+((u32)view<<15)+24064);
   const Spot *p=&spots[pos], *f=&spots[from],*near=walk>4?f:p;
   s16 x=p->x+(((f->x-p->x)*walk)>>3), y=p->y+(((f->y-p->y)*walk)>>3);
@@ -127,13 +149,28 @@ int main(bool hard){
    else if(lift)sprite(x-sx-4,y-sy-4,16);
   }
   for(u16 i=0;i<7;i++){
+#ifdef FOX_HOLLOW
+   const Spot *g=&spots[perch[i]];
+   if(!hidden(i)&&!(g->mask[1]&2)){
+     sprite(g->x-sx-4,g->y-sy-(i<3?11:18)+wave[(tick/4+i)%12],i<3?15:i<6?18:19);
+     if(i==6&&area==2)sprite(g->x-sx-4,g->y-sy-25,18);
+   }
+#else
    const Spot *g=&spots[gems[i]];
    if(!(found&(1<<i))&&!(g->mask[1]&2))sprite(g->x-sx-4,g->y-sy-13+wave[(tick/4+i)%12],15);
+#endif
    sprite(12+i*11,9+(found==127?wave[(tick/4+i)%12]:0),(found&(1<<i))?15:16);
   }
+#ifdef FOX_HOLLOW
+  for(u16 i=0;i<hearts;i++)sprite(270+i*12,9,shield&&(tick&4)?16:15);
+  if(ended())for(u16 i=0;i<6;i++)sprite(130+12*i,60+wave[(tick/4+i)%12],hearts?19:18);
+#endif
   sat[num*4-3]=0;
   music(tick++,fx,hop);if(fx)fx--;if(hop)hop--;
   VDP_waitVSync();
+#ifdef FOX_HOLLOW
+  if(event==3)season();
+#endif
   DMA_doDma(DMA_VRAM,(void*)(actors+frame*480UL),0x9000,240,2);
   DMA_doDma(DMA_VRAM,sat,0xf800,num*4,2);
   VDP_setHorizontalScroll(BG_A,-sx);VDP_setHorizontalScroll(BG_B,-sx);

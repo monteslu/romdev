@@ -1,10 +1,11 @@
+import { hollow6502 } from "./fox6502.js";
 import { bake } from "./c64-pce.js";
-export function makeProject() {
+export function makeProject({ foxHollow = false } = {}) {
   const { files, game, main, table } = bake("pce");
   let mem =
     "MEMORY { BOOT:start=$e000,size=$1ff6,file=%O,fill=yes; V:start=$fff6,size=10,file=%O;\n";
   let seg = "SEGMENTS { CODE:load=BOOT,type=ro; VEC:load=V,type=ro;\n";
-  let source = [game, main, table].join('\n.segment "CODE"\n');
+  let source = [hollow6502("pce", game, foxHollow), main, table].join('\n.segment "CODE"\n');
   for (let i = 0; i < 127; i++) {
     mem += "B" + i + ":start=$4000,size=8192,file=%O,fill=yes;\n";
 

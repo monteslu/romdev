@@ -1,3 +1,4 @@
+import { foxProject } from "./fox-ports.js";
 import { readFile } from "node:fs/promises";
 import { view, heights, points, cell } from "./world.js";
 import { handheldActors } from "./gbc.js";
@@ -186,11 +187,11 @@ function terrain(data, camera) {
     frame.forEach((t, i) => data.writeUInt16LE(t.word, base + 1536 + 2 * i));
   }
 }
-export function makeProject() {
-  return makeMode4();
+export function makeProject(options) {
+  return makeMode4(undefined,undefined,options);
 }
 
-export async function makeMode4(gearPalette, camera = (n) => view(n, 128, true)) {
+export async function makeMode4(gearPalette, camera = (n) => view(n, 128, true), options) {
   const banks = Buffer.alloc(4 << 20);
   terrain(banks, camera);
   const art = handheldActors(),
@@ -218,7 +219,7 @@ export async function makeMode4(gearPalette, camera = (n) => view(n, 128, true))
     "const unsigned int spots[]={" +
     points.map(cell).join(",") +
     "};\n";
-  return {
+  return foxProject(options, {
     language: "c",
     sources: {
       "main.c":
@@ -228,5 +229,5 @@ export async function makeMode4(gearPalette, camera = (n) => view(n, 128, true))
     ext: gearPalette ? "gg" : "sms",
     banks: banks,
 
-  };
+  }, 24);
 }

@@ -16,7 +16,7 @@ const targets = {
   snes: [256, 224, "sfc"],
 };
 
-const layouts = {
+export const layouts = {
   atari5200: "scene-supercart.cfg",
   nes: "scene-mmc5.cfg",
   atari7800: "scene-supergame.cfg",

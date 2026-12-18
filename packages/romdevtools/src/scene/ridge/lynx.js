@@ -1,3 +1,4 @@
+import { hollow6502 } from "./fox6502.js";
 import { readFileSync } from "node:fs";
 import { view, heights, points, cell } from "./world.js";
 import { quantize } from "./ridge-tiles.js";
@@ -145,7 +146,7 @@ export function landscape() {
   }
   return rom;
 }
-export function makeProject() {
+export function makeProject({ foxHollow = false } = {}) {
   const data = landscape();
   const dirs = Buffer.from(
     Array.from({ length: 48 }, (_, i) =>
@@ -158,7 +159,7 @@ export function makeProject() {
   points.slice(1).forEach((p, i) => gems.writeUInt16LE(cell(p), 2 * i));
   return {
     ext: "lnx",
-    sources: { "main.s": readFileSync(new URL("lynx.s", import.meta.url), "utf8") },
+    sources: { "main.s": hollow6502("lynx", readFileSync(new URL("lynx.s", import.meta.url), "utf8"), foxHollow) },
     files: {
       "music.inc": readFileSync(new URL("lynx-music.inc", import.meta.url), "utf8"),
       "actors.inc": readFileSync(new URL("lynx-actors.inc", import.meta.url), "utf8"),

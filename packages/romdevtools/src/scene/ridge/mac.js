@@ -1,3 +1,4 @@
+import { foxProject } from "./fox-ports.js";
 import { readFileSync } from "node:fs";
 import { terrain, forest, heights, points, cell } from "./orchard.js";
 import { fox } from "./world.js";
@@ -61,7 +62,7 @@ function poses() {
     }
   return data;
 }
-export function makeProject() {
+export function makeProject(options) {
   let views = 40;
   let array = (name, values, type = "B") =>
     "static const " +
@@ -92,7 +93,7 @@ export function makeProject() {
       ),
       "int",
     );
-  return {
+  return foxProject(options, {
     language: "c",
     ext: "bin",
     sources: {
@@ -101,7 +102,7 @@ export function makeProject() {
         data,
       ),
     },
-  };
+  }, 3, "mac");
 }
 
 export const font = [

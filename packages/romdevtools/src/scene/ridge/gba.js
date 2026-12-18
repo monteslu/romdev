@@ -1,3 +1,4 @@
+import { foxProject } from "./fox-ports.js";
 import { readFileSync } from "node:fs";
 import { view, heights, points, cell, fox } from "./world.js";
 
@@ -168,14 +169,14 @@ export function bake() {
   if (end > rom.length) throw Error("GBA overflow");
   return rom.subarray(0, (end + 3) & ~3);
 }
-export function makeProject() {
+export function makeProject(options) {
   const defs =
     "static const unsigned char height[]={" +
     heights +
     "};\nstatic const int gems[]={" +
     points.map(cell) +
     "};\n";
-  return {
+  return foxProject(options, {
     language: "c",
     ext: "gba",
     sources: {
@@ -188,5 +189,5 @@ export function makeProject() {
     },
     banks: bake(),
 
-  };
+  }, 12);
 }

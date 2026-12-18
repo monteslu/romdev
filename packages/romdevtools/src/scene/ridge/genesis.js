@@ -1,3 +1,4 @@
+import { foxProject } from "./fox-ports.js";
 import { fitShore, landscape, shoreValue, shoreIndex } from "./shore.js";
 import { readFile } from "node:fs/promises";
 import { quantize } from "./ridge-tiles.js";
@@ -44,7 +45,7 @@ function encode(src, limit, palette, patterns) {
   for (const a of src) a.id += first + palette * 8192;
   for (const a of code) patterns.push(Array.from(a,Math.round));
 }
-export async function makeProject() {
+export async function makeProject(options) {
   const out = Buffer.alloc(32768 * 64);
   for (let n = 0; n < 64; n++) {
     const { light, project } = view(n, 64, true);
@@ -136,7 +137,7 @@ export async function makeProject() {
       }
 
   const read = (name) => readFile(new URL(name, import.meta.url), "utf8");
-  return {
+  return foxProject(options, {
     sources: {
       "main.c": await read("genesis.c"),
       "assets.s": await read("genesis.s"),
@@ -150,5 +151,5 @@ export async function makeProject() {
     views: 64,
     controls:
       "D-pad walk, A/C rotate, B jump, Start restart. RetroPad y/b/a correspond to A/B/C. Collect seven gems.",
-  };
+  }, 24);
 }

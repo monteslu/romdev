@@ -31,6 +31,9 @@ init:
 : sta yaw,x
  dex
  bpl :-
+.ifdef FOX_HOLLOW
+ jsr fhStart
+.endif
  lda #$f2
  sta pos
  lda #1
@@ -39,6 +42,14 @@ init:
  sta lastview
  jmp bank
 tick:
+.ifdef FOX_HOLLOW
+ jsr fhTick
+ bne :+
+ lda buttons
+ and #64
+ sta buttons
+:
+.endif
  lda #0
  sta ptr
  lda buttons
@@ -236,6 +247,10 @@ collect:
  lda pos+1
  cmp gHi,x
  bne :+
+.ifdef FOX_HOLLOW
+ jsr fhTouch
+ bcc :+
+.endif
  lda bits,x
  and gems
  bne :+
@@ -373,6 +388,13 @@ hud: .byte 16,32,48,64,80,96,112
  cmp #SCREENW-256
  bcs hidden
 visible:
+.ifdef FOX_HOLLOW
+ ldx num
+ jsr fhDrift
+ clc
+ adc sx
+ sta sx
+.endif
  sec
  rts
 hidden:
@@ -382,3 +404,5 @@ hidden:
 bits: .byte 1,2,4,8,16,32,64,128
 delta: .byte 32,33,1,225,224,223,255,31
 sign: .byte 0,0,0,255,255,255,255,0
+
+; HOLLOW

@@ -129,9 +129,14 @@ loop:
 combo:
  lda restart
  bne joyset
+.ifdef FOX_HOLLOW
+ lda fhLives
+ beq fhReset
+.endif
  lda gems
  cmp #127
  bne :+
+fhReset:
  lda #64
  sta restart
  bne joyset
@@ -300,6 +305,27 @@ wait:
  lda actors
  sta $d015
  inc ticks
+.ifdef FOX_HOLLOW
+ ldx fhRound
+ lda fhGrass,x
+ sta $d023
+ ldx fhLives
+ lda fhBorder,x
+ sta $d020
+ ldx #6
+fhColor:
+ lda bits,x
+ and fhGuards
+ beq fhGold
+ lda #10
+ bne fhTint
+fhGold:
+ lda #7
+fhTint:
+ sta $d028,x
+ dex
+ bpl fhColor
+.endif
  lda ticks
  and #15
  bne :+
@@ -381,3 +407,8 @@ rowbit:
 .endrepeat
 joy: .byte 0,1,4,0,8,9,12,0,2,3,6,0,0,0,0,0
 .byte 16,17,32,0,24,25,40,0,18,19,34,0,0,0,0,0
+
+.ifdef FOX_HOLLOW
+fhGrass: .byte 13,8,3
+fhBorder: .byte 2,10,7,0
+.endif

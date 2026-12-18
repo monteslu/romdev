@@ -65,6 +65,9 @@ clear: stz $80,x
  lda #$b0
  sta page
 restart:
+.ifdef FOX_HOLLOW
+ jsr fhStart
+.endif
  stz angle
  stz score
  stz walk
@@ -89,6 +92,12 @@ loop:
  cmp #3
  bne :+
  jmp restart
+.ifdef FOX_HOLLOW
+:
+ jsr fhTick
+ bne :+
+ jmp draw
+.endif
 : lda leap
  beq :+
  dec leap
@@ -192,6 +201,15 @@ walking:
  inc walk
 draw:
  jsr camera
+.ifdef FOX_HOLLOW
+ ldx fhRound
+ lda fhSeason,x
+ sta $fdb9
+ sta $fdba
+ ldx fhLives
+ lda fhFur,x
+ sta $fdbd
+.endif
  ; Render on the inactive page, then flip at a fixed five-vblank cadence.
  jsr background
  jsr actors
@@ -258,6 +276,10 @@ locate:
  txa
  lsr
  tax
+.ifdef FOX_HOLLOW
+ jsr fhTouch
+ bcc @end
+.endif
  lda bits,x
  bit score
  bne @end
@@ -323,6 +345,11 @@ vblank:
 : plx
  pla
  rti
+; HOLLOW
+.ifdef FOX_HOLLOW
+fhSeason: .byte $46,$2e,$f9
+fhFur: .byte 0,$04,$2a,$2f
+.endif
 quadrants:
 .repeat 48,I
 .byte (I+6)/12

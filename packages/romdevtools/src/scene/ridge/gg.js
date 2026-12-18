@@ -31,7 +31,7 @@ function handheldView(n) {
   return { light, project: world.project };
 }
 
-export function makeProject() {
+export function makeProject(options) {
   const palette = rgb.flatMap((v) => [(v >> 8) | (v & 0xf0), v & 15]);
-  return makeMode4(palette, handheldView);
+  return makeMode4(palette, handheldView, options);
 }

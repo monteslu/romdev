@@ -52,7 +52,11 @@ static void chrome(B *s) {
   box(s, 74, 54, 15, 15, 0);
   box(s, 76, 56, 11, 11, 1);
   box(s, 237, 52, 166, 21, 9);
+#ifdef FOX_HOLLOW
+  text(s, 259, 55, "FOX HOLLOW", 0);
+#else
   text(s, 249, 55, "RIDGE  COLOR", 0);
+#endif
   box(s, 62, 78, 516, 324, 0);
 }
 static void hud(B *s, int score) {
@@ -61,8 +65,16 @@ static void hud(B *s, int score) {
   Rect r;
   SetRect(&r, 60, 406, 580, 438);
   PaintRect(&r);
+#ifdef FOX_HOLLOW
+  text(s,76,415,!hearts?"GAME OVER":score==127?"YOU WIN":area==2?"DUSK":area?"AUTUMN":"SPRING",0);
+#else
   text(s, 76, 415, score == 127 ? "ALL FOUND" : "CRYSTALS", 0);
+#endif
+#ifdef FOX_HOLLOW
+  text(s,438,415,ended()?"START AGAIN":hearts==3?"THREE LIVES":hearts==2?"TWO LIVES":"LAST LIFE",0);
+#else
   text(s, 438, 415, score == 127 ? "START AGAIN" : "B TO ROTATE", 0);
+#endif
   for (int i = 0; i < 7; i++)
     for (int j = -10; j <= 10; j++) {
       int d = (10 - (j < 0 ? -j : j)) * 3 / 4, x = 221 + 32 * i;
@@ -94,11 +106,32 @@ static void dot(int x, int y, int color) {
 static void draw(const View *v, int cell, int ox, int oy, int score, int pose,
                  int lift) {
   for (int i = 0; i < 7; i++)
+#ifdef FOX_HOLLOW
+    if (!hidden(i)) {
+#else
     if (!(score & (1 << i))) {
+#endif
+#ifdef FOX_HOLLOW
+      const Projection *g=&v->pt[perch[i]];
+#else
       const Projection *g = &v->pt[gems[i]];
+#endif
       int x = g->x - ox, y = g->y - oy;
       if (x < -6 || x > 265 || y < 0 || y > 182)
         continue;
+#ifdef FOX_HOLLOW
+      if(i>=3){
+        if(i==6)for(int j=-7;j<=7;j++){
+          int w=j*j/9;
+          dot(x-6+w,y-10+j,3);dot(x+6-w,y-10+j,3);
+        }
+        if(i!=6||area==2){
+          for(int j=-6;j<=6;j++)for(int k=-2;k<=2;k++)dot(x+j,y-12+k-(j<0?-j:j)/2,0);
+          dot(x-1,y-13,1);dot(x+1,y-13,1);
+        }
+        continue;
+      }
+#endif
       for (int j = -7; j <= 7; j++) {
         int d = (7 - (j < 0 ? -j : j)) * 3 / 4;
         if (g->mask[1] & (1 << ((10 - j) * 3 / 16)))
@@ -158,13 +191,22 @@ void main(void) {
   Rect from, to;
   SetRect(&to, 64, 80, 576, 400);
   int a = 0, cell = 498, dir = 0, jump = 0, score = 0, step = 0, old = -1;
+#ifdef FOX_HOLLOW
+  beginHollow();chime();
+#endif
   B map[16];
   for (;;) {
     L t = ticks();
     keys(map);
+#ifdef FOX_HOLLOW
+    if(ended())map[15]=map[6]=map[1]=0;
+#endif
     int pad = map[15], rot = ((a + 3) / 6) & 7;
     if (map[4] & 16) {
       a = jump = dir = step = score = 0;
+#ifdef FOX_HOLLOW
+      beginHollow();
+#endif
       cell = 498;
     } else if (map[6] & 2)
       a = (a + ((pad & 8) ? 47 : 1)) % 48;
@@ -176,17 +218,34 @@ void main(void) {
         cell = next;
         step ^= 1;
       }
+#ifndef FOX_HOLLOW
       for (int i = 0; i < 7; i++)
         if (gems[i] == cell && !(score & (1 << i))) {
           score |= 1 << i;
           chime();
         }
+#endif
     } else
       step = 0;
     if (jump)
       jump--;
     else if (map[1] & 32)
       jump = 5;
+#ifdef FOX_HOLLOW
+    if(jump==5)chime();
+    int event=hollow(cell,jump);
+    if(event){chime();old=-1;}
+    if((event==3&&!ended())||(map[4]&16)){
+      for (int i=112;i<256;i++){
+        L c=palette[i];
+        entries[i].rgb.red=(area==1?((c>>8)&255):c>>16)*257;
+        entries[i].rgb.green=(area==1?c>>16:area==2?(c&255):((c>>8)&255))*257;
+        entries[i].rgb.blue=(area==2?((c>>8)&255):(c&255))*257;
+      }
+      SetEntries(0,255,entries);
+    }
+    score=loot;
+#endif
     if (old != score) {
       hud(screen->baseAddr, score);
       old = score;

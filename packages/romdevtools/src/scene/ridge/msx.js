@@ -1,3 +1,4 @@
+import { foxProject } from "./fox-ports.js";
 import { readFileSync } from "node:fs";
 import { view, fox, heights, points, cell } from "./world.js";
 import { quantize } from "./ridge-tiles.js";
@@ -206,7 +207,7 @@ export function terrain(plus) {
   }
   return rom;
 }
-export function makeProject(plus = false) {
+export function makeProject(options, plus = false) {
   const dx = Array.from({ length: 60 }, (_, i) =>
     [4, 0, 6, 2].map(
       (d) => [32, 33, 1, -31, -32, -33, -1, 31][(d + Math.round(i / 7.5)) % 8],
@@ -221,7 +222,7 @@ export function makeProject(plus = false) {
     points.slice(1).map(cell) +
     "};\n" +
     readFileSync(new URL("msx.c", import.meta.url), "utf8");
-  return {
+  return foxProject(options, {
     language: "c",
     ext: "rom",
     sources: {
@@ -233,5 +234,5 @@ export function makeProject(plus = false) {
     },
     banks: terrain(plus),
 
-  };
+  }, 6, "msx");
 }

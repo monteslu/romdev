@@ -216,6 +216,14 @@ stones:
  sta $220d,y
  lda #$81
  sta $220e,y
+.ifdef FOX_HOLLOW
+ lda bits,x
+ and fhGuards
+ beq :+
+ lda #$80
+ sta $220e,y
+:
+.endif
 skip:
  ldx num
  dex
@@ -253,6 +261,24 @@ steady:
  jsr music
  inc ticks
  jsr blank
+.ifdef FOX_HOLLOW
+ ldx fhRound
+ lda #14
+ sta $402
+ stz $403
+ lda fhSeason,x
+ sta $404
+ lda #1
+ sta $405
+ ldx fhLives
+ lda #2
+ sta $402
+ lda #1
+ sta $403
+ lda fhFur,x
+ sta $404
+ stz $405
+.endif
  st0 #7
  lda cam
  sta a:$0002
@@ -296,6 +322,10 @@ spritepal: .word 0,1,$079,$1ff
  .res 24,0
  .word 0,1,$1b8,$1ff
  .res 24,0
+.ifdef FOX_HOLLOW
+fhSeason: .byte $eb,$37,$ff
+fhFur: .byte $00,$38,$78,$79
+.endif
 blank:
  lda a:$0000
  and #$20

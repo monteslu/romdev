@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 const sourceFile = (name) => readFileSync(new URL(name, import.meta.url), "utf8");
 import { render, heights, points, cell } from "./orchard.js";
 import { art } from "./art.js";
-export function makeProject() {
+export function makeProject({ foxHollow = false } = {}) {
   const banks = Buffer.alloc(60 * 16384),
     chr = Buffer.alloc(262144),
     tiles = new Map();
@@ -142,6 +142,36 @@ export function makeProject() {
   split(other, 16384 - id);
 
   art(chr);
+  if (foxHollow) {
+    const icons = [
+      "01211210/12222221/12322321/11222211/01222210/00122100/00011000/00000000",
+      "01111000/12222100/12332100/12222100/01112100/00001210/00000121/00000111",
+      "10000000/21000011/22101122/22212233/12222313/01222222/00112221/00010100",
+      "00000000/00000011/00001122/00112233/01222313/12222222/12212221/10100100",
+      "00000001/10010012/21221122/22222233/12222313/01222333/00112222/00012111",
+      "00001111/00112233/01223322/12231111/12310000/12310003/12310002/12310000",
+      "12310000/12310000/12310020/12310003/12310000/12310000/12311111/12222222",
+      "00011000/00011000/01133110/12333321/01233210/01222210/01211210/01000010",
+    ];
+    icons.forEach((rows, i) => tile(28+i, rows.replaceAll("/", "")));
+    // 5x7 lettering with a one-pixel dark shadow.
+    const glyphs = [
+      "0e11131519110e","040c040404040e","0e11010204081f","1e01010e01011e","02060a121f0202",
+      "1f10101e01011e","0e10101e11110e","1f010204080808","0e11110e11110e","0e11110f01010e",
+      "1111111515150a","0e11111111110e","11191513111111","1e11111e141211","11110a04040404",
+      "1f10101e10101f","1f040404040404","111111110a0a04",
+    ]; // 0-9 WONRYETV
+    glyphs.forEach((glyph,i) => {
+      const raw = new Uint8Array(64);
+      for (let y=0; y<7; y++) for (let x=0; x<5; x++) {
+        if (!(parseInt(glyph.slice(2*y,2*y+2),16) & (16>>x))) continue;
+        const p=y*8+x+1;
+        for (const d of [-1,1,8]) if (!raw[p+d]) raw[p+d]=1;
+        raw[p]=3;
+      }
+      tile(36+i, raw);
+    });
+  }
   let mem = "",
     seg = "",
     source = "";
@@ -182,12 +212,29 @@ export function makeProject() {
     points.slice(1).map((t) => cell(t) >> 8) +
     "\n";
   for (const f of ["main.s", "scroll.s", "actors.s"]) source += sourceFile("nes-" + f) + "\n";
+  if (foxHollow) {
+    // Insert at stable assembly labels so Ridge stays byte-for-byte unchanged.
+    const hook = (pattern, value) => {
+      if (!source.includes(pattern)) throw Error("Missing Fox Hollow hook " + pattern);
+      source = source.replace(pattern, value);
+    };
+    hook("start:\n", "start:\n jsr newGame\nnewWorld:\n");
+    hook("refresh:\n", " jsr worldInit\nrefresh:\n");
+    hook("jsr fanfare", "jsr song");
+    hook(": lda pad\n and #$40", ": lda ending\n beq :+\n jmp frame\n: lda pad\n and #$40");
+    hook("motion:\n", "motion:\n jsr hollowTick\n");
+    hook("jsr collect", "jsr pickup");
+    hook("gems:\n", "gems:\n jmp hollowDraw\n");
+    source += sourceFile("nes-fox.s");
+  }
   return {
     files: { "maps.bin": banks, "tiles.chr": chr },
     asm: source,
     cfg: "MEMORY {\n" + mem + "}\nSEGMENTS {\n" + seg + "}\n",
     ext: "nes",
     views: 60,
-    controls: "D-pad moves, A jumps, B turns, Left+B reverses, Start resets.",
+    controls: foxHollow
+      ? "D-pad walks, A jumps and stomps, B rotates, Left+B reverses, Start restarts. Find gold keys and return to the blue arch. Defeat the crowned bat in three jumps."
+      : "D-pad moves, A jumps, B turns, Left+B reverses, Start resets.",
   };
 }

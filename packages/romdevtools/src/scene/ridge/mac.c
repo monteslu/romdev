@@ -184,7 +184,11 @@ static void label(int x, int y, const char *s, int scale) {
 }
 static void hud(int score) {
   rect(64, 404, 512, 32, 0);
+#ifdef FOX_HOLLOW
+  label(75,414,!hearts?"GAME OVER":score==127?"YOU WIN":area==2?"DUSK":area?"AUTUMN":"SPRING",2);
+#else
   label(75, 414, score == 127 ? "VALLEY CLEAR" : "CRYSTALS", 2);
+#endif
   for (int i = 0; i < 7; i++) {
     for (int j = -8; j <= 8; j++) {
       int d = 8 - (j < 0 ? -j : j);
@@ -194,7 +198,11 @@ static void hud(int score) {
         stripe(screen, x - d + 2, 420 + j, d * 2 - 3, 0);
     }
   }
+#ifdef FOX_HOLLOW
+  label(439,414,ended()?"START AGAIN":hearts==3?"THREE LIVES":hearts==2?"TWO LIVES":"LAST LIFE",2);
+#else
   label(439, 414, "START RESET", 2);
+#endif
 }
 // Draw the menu and window directly into the monochrome framebuffer.
 static void chrome(void) {
@@ -214,7 +222,11 @@ static void chrome(void) {
   rect(78, 48, 20, 20, 1);
   rect(80, 50, 16, 16, 0);
   rect(258, 42, 124, 32, 0);
+#ifdef FOX_HOLLOW
+  rect(220,42,200,32,0);label(230,47,"FOX HOLLOW",3);
+#else
   label(276, 47, "RIDGE", 3);
+#endif
   rect(0, 0, 640, 27, 0);
   rect(0, 27, 640, 2, 1);
   label(63, 7, "B TURN   LEFT B REVERSE   A JUMP   PAD MOVE", 2);
@@ -223,8 +235,16 @@ static void chrome(void) {
 static void jewels(int a, int cell, int score, U *horizon) {
   int s = trig[a], c = trig[a + 10];
   for (int i = 0; i < 7; i++)
+#ifdef FOX_HOLLOW
+    if (!hidden(i)) {
+#else
     if (!(score & (1 << i))) {
+#endif
+#ifdef FOX_HOLLOW
+      int t=perch[i],dx=(t&31)-(cell&31),dz=(t>>5)-(cell>>5);
+#else
       int t = gems[i], dx = (t & 31) - (cell & 31), dz = (t >> 5) - (cell >> 5);
+#endif
       int x = 256 + ((c * dx - s * dz) >> 3);
       int z = (s * dx + c * dz) >> 4;
       int y =
@@ -235,6 +255,9 @@ static void jewels(int a, int cell, int score, U *horizon) {
         continue;
       for (int j = -12; j <= 12; j++) {
         int d = 12 - (j < 0 ? -j : j);
+#ifdef FOX_HOLLOW
+        if(i>=3&&(i!=6||area==2))d=(j<0?-j:j)>5?0:j<0?12:7;
+#endif
         int left = x - d;
         B *q = back + (y + j) * 64 + (left >> 3);
         L outer = (0xffffffffUL << (31 - 2 * d)) >> (left & 7);
@@ -257,6 +280,9 @@ static const int arc[] = {0, 18, 33, 40, 33, 18};
 // phase at $20000 as big-endian words for romdev playback checks.
 void main(void) {
   int a = 0, cell = 498, dir = 0, jump = 0, score = 0, step = 0;
+#ifdef FOX_HOLLOW
+  beginHollow();chime();
+#endif
   B map[16];
   U clip[33];
   openFox();
@@ -264,9 +290,15 @@ void main(void) {
   for (;;) {
     L t = ticks();
     keys(map);
+#ifdef FOX_HOLLOW
+    if(ended())map[15]=map[6]=map[1]=0;
+#endif
     int pad = map[15], rot = (a + 2) / 5;
     if (map[4] & 16) {
       a = jump = dir = step = 0;
+#ifdef FOX_HOLLOW
+      beginHollow();
+#endif
       cell = 498;
       if (score)
         hud(0);
@@ -281,6 +313,7 @@ void main(void) {
         cell = next;
         step ^= 1;
       }
+#ifndef FOX_HOLLOW
       for (int i = 0; i < 7; i++)
         if (gems[i] == cell && !(score & (1 << i))) {
           score |= 1 << i;
@@ -293,12 +326,18 @@ void main(void) {
             }
           chime();
         }
+#endif
     } else
       step = 0;
     if (jump)
       jump--;
     else if (map[1] & 32)
       jump = 5;
+#ifdef FOX_HOLLOW
+    if(jump==5)chime();
+    if(hollow(cell,jump)){score=loot;hud(score);chime();}
+    if(map[4]&16)hud(0);
+#endif
     ground(a, (cell & 31) - 16, (cell >> 5) - 16, clip);
     jewels(a, cell, score, clip);
     actor(heights[cell],

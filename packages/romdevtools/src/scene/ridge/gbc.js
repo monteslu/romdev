@@ -187,7 +187,7 @@ function bakeTerrain(n, light, base, data, coverage) {
   });
 }
 
-export async function makeProject(mono = null) {
+export async function makeProject(options, mono = null) {
   const data = Buffer.alloc(64 * 16384);
   const coverage=mono?null:new Uint8Array(768*512);
   for (let n = 0; n < 64; n++) {
@@ -223,7 +223,19 @@ export async function makeProject(mono = null) {
     (await readFile(new URL("gbc.asm", import.meta.url), "utf8")) + tables;
   for (let i = 0; i < 64; i++)
     asm += `\nSECTION "View${i}",ROMX[$4000],BANK[${i + 1}]\n INCBIN "world.bin",${i * 16384},16384\n`;
-  const terrain = mono ? {"patterns.bin":mono.encode(data)} : {"colors.bin":colors};
+  if(options?.foxHollow)asm="DEF FOX_HOLLOW EQU 1\n"+asm;
+  let inks = colors;
+  if (options?.foxHollow && !mono) {
+    // Keep river and fox inks stable. Shift grass to autumn and twilight.
+    const seasons = Buffer.alloc(128);
+    for (let i=0; i<64; i+=2) {
+      const v=colors.readUInt16LE(i), red=v&31, green=(v>>5)&31, blue=v>>10;
+      seasons.writeUInt16LE(i<8?v:green|(red<<5)|(blue<<10),i);
+      seasons.writeUInt16LE(i<8?v:red|(blue<<5)|(green<<10),64+i);
+    }
+    inks=Buffer.concat([colors,seasons]);
+  }
+  const terrain = mono ? {"patterns.bin":mono.encode(data)} : {"colors.bin":inks};
   return {
     files: { "world.bin": data, "actors.bin": actors, ...terrain },
     asm: mono ? "DEF DMG EQU 1\n" + asm : asm,

@@ -8,11 +8,18 @@ romdev is a tool server that lets a coding agent (or you) build, run, debug, rev
 npx romdevtools
 ```
 
-That starts the server on `http://127.0.0.1:7331`. It works the same on Linux, Windows and macOS (Node 24 or newer). Builds produce standard files such as `.nes`, `.gb`, `.bin`, `.sfc` and `.gba`. Hardware compatibility depends on the target and renderer. See the [0.173.0 release notes](packages/romdevtools/CHANGELOG.md#01730---2026-12-18) for editable 3D games and recompile scenarios and the guide to [Game Genie discovery by replay](packages/romdevtools/src/platforms/_guides/ROMHACKING_PLAYBOOK.md#discover-game-genie-redirects).
+That starts the server on `http://127.0.0.1:7331`. It works the same on Linux, Windows and macOS (Node 24 or newer). Builds produce standard files such as `.nes`, `.gb`, `.bin`, `.sfc` and `.gba`. Hardware compatibility depends on the target and renderer. See the [release notes](packages/romdevtools/CHANGELOG.md) for Fox Hollow and recompile scenarios and the guide to [Game Genie discovery by replay](packages/romdevtools/src/platforms/_guides/ROMHACKING_PLAYBOOK.md#discover-game-genie-redirects).
 
 Or just tell your coding agent you want to use https://romdev.org. The site has the setup steps for agents at [romdev.org/llms.txt](https://romdev.org/llms.txt).
 
 ## Make a 3D game on cartridge hardware
+
+**Fox Hollow** brings a 3D adventure to 18 systems. Turn the camera to find treasure, jump on guardians and clear three rounds. Try the NES version with a coding agent.
+
+```js
+const game = await examples({op:"fork", example:"nes/3d", name:"Fox Hollow", path:"/absolute/new-game"})
+await build(game.testGameplay)
+```
 
 Inspired by [Benj Edwards’ BX3D](https://www.bxfoundry.com/bx3d/), romdev bakes camera views into graphics the target can draw. The game handles your input, opponents and collisions as you play. Ask your agent to generate [Ridge](https://github.com/monteslu/retro-3d-ridge) or try a flight through a river canyon.
 

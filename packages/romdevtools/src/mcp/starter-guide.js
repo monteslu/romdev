@@ -26,6 +26,9 @@ export function starterIntent(query) {
 
 export function starterGuide(query, available) {
   if (!query) return;
+  if (available["3d"] && /\b(?:fox hollow|bx3d|ridge|3[- ]?d|rotating (?:camera|world|landscape))\b/i.test(query) &&
+      !/\b(?:racing|racer|driving|kart|lane|flight|shooter)\b/i.test(query))
+    return {template:"3d",advice:"Edit the native Fox Hollow game file. Keep its bank layout and .ridge generator. Test movement, rotation and jumping with the fork replay."};
   const rule = loops.find(([pattern]) => pattern.test(query));
   if (!rule) return;
   const [, choices, advice, direct] = rule;

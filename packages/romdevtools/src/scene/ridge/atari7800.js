@@ -1,3 +1,4 @@
+import { hollow6502 } from "./fox6502.js";
 import { readFileSync } from "node:fs";
 const sourceFile = (name) => readFileSync(new URL(name, import.meta.url), "utf8");
 import { view, fox, heights, points, cell } from "./world.js";
@@ -179,12 +180,12 @@ function bake() {
 
   return { "views.bin": image, "fixed.bin": fixed };
 }
-export function makeProject() {
+export function makeProject({ foxHollow = false } = {}) {
   let source =
     '.segment "HEADER"\n.byte 1,"ATARI7800       "\n.byte "RIDGE      "\n.res 21,0\n.byte 0,8,0,0,16,0,1,1\n';
   for (let i = 0; i < 31; i++)
     source += '.segment "V' + i + '"\n.incbin "views.bin", ' + i * 16384 + ",16384\n";
-  source += sourceFile("atari7800.s");
+  source += hollow6502("atari7800", sourceFile("atari7800.s"), foxHollow);
   const table = (name, arr) =>
     (source +=
       "\n" +

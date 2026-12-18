@@ -11,10 +11,10 @@ function pack(tile, bytes, at) {
       bytes[at + (j >> 3) * 2 + plane] |= ((shade >> plane) & 1) << (7 - (j & 7));
   }
 }
-export function makeProject() {
+export function makeProject(options) {
   const tiles = [];
   const shade = (v) => Math.max(0, Math.min(3, Math.round(v / 16)));
-  return handheld({
+  return handheld(options, {
     add(light) {
       for (let y = 0; y < 192; y += 8)
         for (let x = 0; x < 256; x += 8) {

@@ -2,6 +2,10 @@
 
 Surveyed December 17, 2026. The useful tricks fall into three groups. A mapper selects a small window into a large ROM. Extra video wiring such as MMC5 extended attributes changes what the video chip can fetch during display. A coprocessor can do work while the console CPU handles input and gameplay. Only the second mechanism directly increases the number of background patterns visible at once.
 
+## Fox Hollow
+
+Use `examples({op:"list",platform:"gb",query:"3D adventure"})` to find the native game. Each of the 18 Ridge platforms has a `3d` starter. The Mac starter uses color and MSX targets the first generation. Fork to a fresh directory and call `build` with the returned `testGameplay` to check a camera turn. Edit the native code to change the encounters and keep the generated landscape banks with the project. See the [asset guide](../src/platforms/_guides/ASSETS.md#fox-hollow-a-rotating-3d-adventure).
+
 ## Ridge and turntable cartridges
 
 The [Ridge projects](https://github.com/monteslu/retro-3d-ridge) use a shared terrain model with platform-specific display code. NES uses MMC5 extended attributes. SNES uses Super FX for sprite position interpolation. Atari 7800 uses SOUPER display lists in RAM, and Atari 2600 uses a 94 KiB 3F cartridge with a scanline kernel. Genesis and PC Engine use their stock video hardware. See the [per-system timing table](../src/platforms/_guides/ASSETS.md#ridge-a-playable-rotating-landscape) for all 20 builds across 18 platform IDs.
@@ -10,7 +14,7 @@ The SNES uses six background palettes for mixed riverbank tiles and one each for
 
 [Sky Estuary](../src/platforms/_guides/ASSETS.md#forward-flight) uses the same idea for a forward flight path. Generate an editable project with `encodeArt({stage:"scene3d",sceneMode:"flight",platform:"nes",intent:"homebrew",outputDir:"/absolute/new-flight"})`. NES uses MMC5 tile selections for 504 views. On `atari2600`, a 92 KiB 3F cartridge reuses 168 views three times per zone. The console handles steering, shots, collisions and fuel as you play.
 
-With the on-demand systems installed, run `ROMDEV_RIDGE_ALL=1 node --test --test-concurrency=1 test/ridge.test.js test/ridge-expanded.test.js test/flight.test.js test/turntable.test.js` from packages/romdevtools to rebuild the cartridges, check the demos and play through all seven Ridge pickups on each system. The table below describes individual hardware probes and the separate walk-mode projects.
+With the on-demand systems installed, run `ROMDEV_RIDGE_ALL=1 node --test --test-concurrency=1 test/example-catalog.test.js test/fox-*.test.js test/ridge.test.js test/ridge-expanded.test.js test/flight.test.js test/turntable.test.js` from packages/romdevtools to rebuild the cartridges, check the demos and play through all seven Ridge pickups on each system. The table below describes individual hardware probes and the separate walk-mode projects.
 
 ## Tests on the romdev cores
 

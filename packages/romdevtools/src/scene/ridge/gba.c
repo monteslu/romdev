@@ -71,7 +71,28 @@ static void paint(int yaw, int pos, int from, int walk, int face, int lift,
                      : y - 94;
   terrain((u32 *)screen, v->map, v->tiles, sx, sy);
   for (int i = 1; i <= 7; i++) {
+#ifdef FOX_HOLLOW
+    const Spot *g = spots + perch[i-1];
+    if(hidden(i-1) || (g->mask[6]&7))continue;
+    if(i>=4){
+      int bx=g->x-sx, by=g->y-sy-14+bounce[(time+i)%12];
+      if(i==7)for(int j=-7;j<=7;j++){
+        int w=j*j/9;
+        dot(bx-6+w,by+j,205);dot(bx+6-w,by+j,205);
+      }
+      if(i!=7 || area==2){
+        int size=i==7?2:1;
+        for(int j=-4*size;j<=4*size;j++){
+          int w=j<0?-j:j;
+          for(int k=-2*size;k<=2*size;k++)dot(bx+j,by+k-w/2,192);
+        }
+        dot(bx-1,by-1,205);dot(bx+1,by-1,205);
+      }
+      continue;
+    }
+#else
     const Spot *g = spots + gems[i];
+#endif
     if (!(score & (1 << (i - 1))) && !(g->mask[6] & 7))
       crystal(g->x - sx, g->y - sy - 7 + bounce[(time + i * 3) % 12], 1, 0);
   }
@@ -112,6 +133,10 @@ static void paint(int yaw, int pos, int from, int walk, int face, int lift,
   }
   for (int i = 0; i < 7; i++)
     crystal(7 + i * 10, 7, score & (1 << i), 1);
+#ifdef FOX_HOLLOW
+  for(int i=0;i<hearts;i++)crystal(200+i*10,7,!(shield&&(time&2)),1);
+  if(!hearts)for(int i=0;i<7;i++)crystal(80+i*12,40,0,0);
+#endif
   if (score == 127)
     for (int i = 0; i < 7; i++)
       crystal(x + 15 * (i - 3),
@@ -175,6 +200,9 @@ int main(void) {
   sound_init();
   for (int i = 0; i < 256; i++)
     pal_bg_mem[i] = ((const u16 *)0x08010000)[i];
+#ifdef FOX_HOLLOW
+  beginHollow();
+#endif
   REG_DISPCNT = 0x404;
   int yaw = 0, pos = 498, from = 498, walk = 0, face = 0, score = 0, hop = 0,
       t = 0, page = 1, fx = 0;
@@ -183,9 +211,15 @@ int main(void) {
     unsigned start = ticks;
     int k = ~REG_KEYS;
     if (k & KEY_START) {
+#ifdef FOX_HOLLOW
+      beginHollow();
+#endif
       pos = from = 498;
       walk = yaw = face = score = hop = fx = 0;
     }
+#ifdef FOX_HOLLOW
+    if(ended())k=0;
+#endif
     if (hop)
       hop--;
     if (fx)
@@ -214,17 +248,29 @@ int main(void) {
     }
     if (walk)
       walk -= 2;
+#ifdef FOX_HOLLOW
+    int event=hollow(pos,hop);
+    if(event)fx=12;
+    score=loot;
+#else
     for (int i = 0; i < 7; i++)
       if (!walk && pos == gems[i + 1] && !(score & (1 << i))) {
         score |= 1 << i;
         fx = 12;
       }
+#endif
     music(t, fx, jumping);
     screen = (u16 *)(0x06000000 + page * 0xa000);
     paint(yaw, pos, from, walk, face, (hop * (16 - hop)) >> 2, score, t);
     do {
       VBlankIntrWait();
     } while (ticks - start < 2);
+#ifdef FOX_HOLLOW
+    if(event==3 || (k&KEY_START))for(int i=0;i<192;i++){
+      u16 c=((const u16 *)0x08010000)[i];
+      pal_bg_mem[i]=area==1?(c&31744)|((c&31)<<5)|((c>>5)&31):area==2?(c&31)|((c&992)<<5)|((c>>5)&992):c;
+    }
+#endif
     REG_DISPCNT = 0x404 | (page << 4);
     page ^= 1;
     STATE[0] = yaw;

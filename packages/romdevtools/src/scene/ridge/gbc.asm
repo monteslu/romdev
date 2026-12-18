@@ -2,7 +2,11 @@ SECTION "Entry", ROM0[$100]
  nop
  jp Boot
  ds $134-@,0
+IF DEF(FOX_HOLLOW)
+ db "FOX HOLLOW"
+ELSE
  db "RIDGE"
+ENDC
  ds $143-@,0
 IF DEF(DMG)
  db 0,0,0,0,$19
@@ -55,6 +59,12 @@ ENDC
  ld de,$8080
  ld bc,16
  call Copy
+IF DEF(FOX_HOLLOW)
+ ld hl,Beasts
+ ld de,$8090
+ ld bc,32
+ call Copy
+ENDC
  ld hl,PushOam
  ld de,$ff80
  ld bc,PushOamEnd-PushOam
@@ -77,6 +87,15 @@ ENDC
 Reset:
  xor a
  ld [$c012],a
+IF DEF(FOX_HOLLOW)
+ ld [$c040],a ; zone
+ ld [$c042],a ; grace after hit
+ ld a,$ff
+ ld [$c043],a
+ ld a,3
+ ld [$c041],a ; lives
+ xor a
+ENDC
  ld [$c028],a
  ld [$c013],a
  ld [$c016],a
@@ -214,6 +233,42 @@ ELSE
  ldh [$ff4f],a
 ENDC
 Loop:
+IF DEF(FOX_HOLLOW)
+ call Hunt
+IF !DEF(DMG)
+ ld a,[$c043]
+ ld b,a
+ ld a,[$c040]
+ cp b
+ jr z,.sameSeason
+ ld [$c043],a
+ ld hl,Colors
+ or a
+ jr z,.season
+ ld hl,Colors+96
+ dec a
+ jr z,.season
+ ld hl,Colors+160
+.season
+ call WaitVBlank
+ ld a,$80
+ ldh [$ff68],a
+ ld b,64
+.ink
+ ld a,[hli]
+ ldh [$ff69],a
+ dec b
+ jr nz,.ink
+.sameSeason
+ENDC
+ ld a,[$c013]
+ cp 127
+ jr nz,.continue
+ xor a
+ ld [$c015],a
+ ld [$c016],a
+.continue
+ENDC
  call Draw
  call WaitVBlank
  ld a,[$c017]
@@ -260,6 +315,16 @@ ENDC
  call Pad
  bit 3,a
  jp nz,Reset
+IF DEF(FOX_HOLLOW)
+ ld b,a
+ ld a,[$c041]
+ or a
+ jp z,Loop
+ ld a,[$c013]
+ cp 127
+ jp z,Loop
+ ld a,b
+ENDC
  ld b,a
  ld a,[$c022]
  cpl
@@ -382,6 +447,7 @@ ENDC
  ld [$c011],a
  ld a,7
  ld [$c016],a
+IF !DEF(FOX_HOLLOW)
  ld c,7
 .check
  call Spot
@@ -409,6 +475,7 @@ ENDC
 .next
  dec c
  jr nz,.check
+ENDC
  jp Loop
 ; Run DMA from HRAM, keeping sprite updates atomic during VBlank.
 PushOam:
@@ -489,6 +556,49 @@ Spot:
  ld hl,bits
  add hl,de
  ld b,[hl]
+IF DEF(FOX_HOLLOW)
+ ; Three keys, three moving bats and a portal.
+ ld a,c
+ cp 7
+ jr nz,.key
+ ld hl,498
+ ret
+.key
+ cp 4
+ jr c,.index
+ sub 3
+.index
+ ld e,a
+ ld a,[$c040]
+ ld l,a
+ add a
+ add l
+ add e
+ dec a
+ add a
+ ld e,a
+ ld hl,Dens
+ add hl,de
+ ld a,[hli]
+ ld h,[hl]
+ ld l,a
+ ld a,c
+ cp 4
+ ret c
+ ld a,[$c018]
+ swap a
+ add c
+ and 3
+ ret z
+ cp 2
+ ret z
+ inc hl
+ cp 1
+ ret z
+ dec hl
+ dec hl
+ ret
+ELSE
  ld hl,spotLo
  add hl,de
  ld a,[hl]
@@ -497,6 +607,7 @@ Spot:
  ld h,[hl]
  ld l,a
  ret
+ENDC
 Lookup:
  ld a,h
  add $60
@@ -769,6 +880,18 @@ Draw:
  ld e,a
  jr .gem
 .world
+IF DEF(FOX_HOLLOW)
+ ld a,c
+ cp 7
+ jr nz,.visible
+ ld a,[$c013]
+ and 7
+ cp 7
+ ld d,0
+ ld e,0
+ jr nz,.gem
+.visible
+ENDC
  call Lookup
  ld a,[$c019]
  ld b,a
@@ -804,13 +927,170 @@ Draw:
  ld [hli],a
  ld a,d
  ld [hli],a
+IF DEF(FOX_HOLLOW)
+ ld a,c
+ cp 4
+ ld a,8
+ jr c,.tile
+ ld a,c
+ cp 7
+ ld a,9
+ jr nz,.tile
+ ld a,[$c040]
+ cp 2
+ ld a,10
+ jr nz,.tile
+ ld a,[$c018]
+ rrca
+ rrca
+ rrca
+ and 1
+ add 9
+.tile
+ ld [hli],a
+ ld a,1
+ ld [hli],a
+ dec c
+ jp nz,.light
+ ld hl,$c13c
+ ld c,3
+.life
+ ld a,[$c041]
+ cp c
+ ld a,20
+ jr nc,.heart
+ xor a
+.heart
+ ld [hli],a
+ ld a,c
+ add a
+ add a
+ add a
+ add 109
+ ld [hli],a
+ ld a,8
+ ld [hli],a
+ ld a,1
+ ld [hli],a
+ dec c
+ jr nz,.life
+ ld a,[$c040]
+ inc a
+ ld c,a
+ ld b,3
+.zone
+ ld a,c
+ or a
+ jr z,.off
+ dec c
+ ld a,30
+.off
+ ld [hli],a
+ ld a,b
+ add a
+ add a
+ add a
+ add 109
+ ld [hli],a
+ ld a,10
+ ld [hli],a
+ ld a,1
+ ld [hli],a
+ dec b
+ jr nz,.zone
+ELSE
  ld a,8
  ld [hli],a
  ld a,1
  ld [hli],a
  dec c
  jr nz,.light
+ENDC
  ret
+IF DEF(FOX_HOLLOW)
+Dens: dw 569,372,267,486,683,788,730,267,683
+Beasts:
+ db $81,$81,$c3,$81,$ff,$c3,$ff,$99,$7e,$5a,$3c,$24,$18,$18,0,0
+ db $3c,$3c,$7e,$42,$c3,$81,$db,$81,$db,$81,$c3,$81,$7e,$42,$3c,$3c
+Hunt:
+ ld a,[$c041]
+ or a
+ ret z
+ ld a,[$c013]
+ cp 127
+ ret z
+ ld hl,$c042
+ ld a,[hl]
+ or a
+ jr z,.hunt
+ dec [hl]
+.hunt
+ ld c,7
+.check
+ call Spot
+ ld a,[$c010]
+ cp l
+ jr nz,.next
+ ld a,[$c011]
+ cp h
+ jr nz,.next
+ ld hl,$c013
+ ld a,[hl]
+ and b
+ jr nz,.next
+ ld a,c
+ cp 7
+ jr nz,.item
+ ld a,[hl]
+ and 7
+ cp 7
+ ret nz
+ ld a,[$c040]
+ cp 2
+ jr z,.guard
+ inc a
+ ld [$c040],a
+ xor a
+ ld [hl],a
+ jp .sound
+.item
+ cp 4
+ jr c,.get
+.guard
+ ld a,[$c015]
+ or a
+ jr nz,.stomp
+ ld a,[$c042]
+ or a
+ jr nz,.next
+ ld a,96
+ ld [$c042],a
+ ld hl,$c041
+ dec [hl]
+ jr .sound
+.stomp
+ ld a,c
+ cp 7
+ jr nz,.get
+ ld b,127
+.get
+ ld a,[hl]
+ or b
+ ld [hl],a
+.sound
+ ld a,$80
+ ldh [$ff11],a
+ ld a,$c2
+ ldh [$ff12],a
+ ld a,$38
+ ldh [$ff13],a
+ ld a,$87
+ ldh [$ff14],a
+.next
+ dec c
+ jr nz,.check
+ ret
+ENDC
 Facing: db 1,3,0,2
 Poses: db 8,0,12,4
 Arc: db 0,2,4,5,7,8,10,11,12,13,14,14,15,15,16,16,16,16,16,15,15,14,14,13,12,11,10,8,7,5,4,2,0

@@ -116,6 +116,10 @@ const u8 palette[]={
 0,0,0x11,0,0x12,3,0x23,5,0x03,1,0x15,3,0x17,5,0x37,7,
 0x72,5,0x71,2,0x44,6,0x64,7,0x11,2,0x25,5,0x76,7,0x77,7};
 const u8 jewel[]={0,0,0,1,3,7,15,31,15,7,3,1,0,0,0,0,0,0,0,128,192,224,240,248,240,224,192,128,0,0,0,0};
+#ifdef FOX_HOLLOW
+const u8 bat[]={0,0,0,128,192,225,255,127,62,23,3,1,0,0,0,0,0,0,0,1,3,135,255,254,124,232,192,128,0,0,0,0};
+const u8 gate[]={7,12,24,48,48,48,49,49,49,49,48,48,48,24,12,7,224,48,24,12,12,12,140,140,140,140,12,12,12,24,48,224};
+#endif
 void init(void){
  u8 i,j;
  __asm di __endasm;
@@ -140,6 +144,9 @@ void init(void){
 #endif
  port(0x1b00);data=208;
  port(0x3800+384);stream(jewel,1);
+#ifdef FOX_HOLLOW
+ stream(bat,1);stream(gate,1);
+#endif
  psg=7;audio=0xb8;psg=15;audio=3;
 }
 void wait(void){
@@ -177,12 +184,27 @@ void jewels(void){
  a=arc[leap];
  for(i=0;i<6;i++)sprite(x-8,y-a-32+(i>=3?16:0),i*4+24*page,(i%3==0)?1:(i%3==1?9:15));
  for(i=0;i<7;i++){
+#ifdef FOX_HOLLOW
+ if(hidden(i))continue;
+ g=perch[i];
+#else
  if(score&(1<<i))continue;
  g=gems[i];
+#endif
  if(OCC[g+1024]&3)continue;
  x=X[g]-cx*4;y=Y[g]-cy*4;
- if(x>3&&x<125&&y>6&&y<96)sprite(x*2-8,y*2-14+(tick&1),48,PLUS?8:10);
+#ifdef FOX_HOLLOW
+ if(x>3&&x<125&&y>6&&y<96){
+   sprite(x*2-8,y*2-14+(tick&1),i<3?48:i<6?52:56,i<3?10:i<6?8:15);
+   if(i==6&&area==2)sprite(x*2-8,y*2-24,52,8);
  }
+#else
+ if(x>3&&x<125&&y>6&&y<96)sprite(x*2-8,y*2-14+(tick&1),48,PLUS?8:10);
+#endif
+ }
+#ifdef FOX_HOLLOW
+ if(ended())for(i=0;i<3;i++)sprite(96+i*24,28,hearts?56:52,hearts?15:8);
+#endif
  list[sn]=208;
 }
 void landscape(void){
@@ -193,18 +215,33 @@ void landscape(void){
  port(page?0x1c00:0x1800);
  for(i=0;i<24;i++){stream(map,1);map+=64;}
  port(page?0x1c00:0x1800);
+#ifdef FOX_HOLLOW
+ for(i=0;i<area+1;i++)data=255;
+ data=254;
+ for(i=0;i<hearts;i++)data=shield&&tick&1?254:255;
+ port((page?0x1c00:0x1800)+23);
+#endif
  for(i=0;i<7;i++)data=254+((score>>i)&1);
 }
 void reset(void){
+#ifdef FOX_HOLLOW
+ beginHollow();
+#endif
  cell=498;yaw=score=tick=walk=page=face=pulse=wet=sound=leap=0;
  BANK=1;
 }
 void update(void){
- u8 i,dir;u16 next;
+ u8 dir;u16 next;
+#ifndef FOX_HOLLOW
+ u8 i;
+#endif
  psg=14;pad=(~joy)&63;
  tick++;
  if(leap)leap--;
  if((pad&48)==48){reset();return;}
+#ifdef FOX_HOLLOW
+ if(ended())return;
+#endif
  if(pad&32){yaw=(yaw+(pad&4?59:1))%60;BANK=yaw+1;walk=0;return;}
  if((pad&16)&&!leap){leap=7;sound=2;}
  if(walk){walk=0;return;}
@@ -214,7 +251,9 @@ void update(void){
  next=cell+delta[yaw*4+dir];
  if(H[next]==255 || (u8)(H[next]-H[cell]+9)>18)return;
  cell=next;walk=1;wet=!H[cell];
+#ifndef FOX_HOLLOW
  for(i=0;i<7;i++)if(gems[i]==cell&&!(score&(1<<i))){score|=1<<i;sound=5;}
+#endif
 }
 // PSG melody, bass and counterpoint. Update between VRAM uploads.
 // Volume tapers over each sixteenth and pickups take over channel C.
@@ -247,6 +286,9 @@ void main(void){
  init();reset();wait();
  for(;;){
  update();
+#ifdef FOX_HOLLOW
+ if(hollow(cell,leap))sound=5;score=loot;
+#endif
  page^=1;
  actors();
  for(i=0;i<3;i++){
@@ -266,6 +308,15 @@ void main(void){
  reg(2,6+page);
 #if PLUS
  reg(4,page?11:3);reg(10,page);
+#ifdef FOX_HOLLOW
+ // The V9938 has programmable RGB inks. The TMS9918 keeps its fixed palette.
+ reg(16,2);
+ for(i=4;i<16;i+=2){
+   u8 rb=palette[i],g=palette[i+1];
+   color=area==1?(g<<4)|(rb&7):area==2?(rb&112)|g:rb;
+   color=area==1?rb>>4:area==2?rb&7:g;
+ }
+#endif
 #endif
  reg(1,0xc2);
  }

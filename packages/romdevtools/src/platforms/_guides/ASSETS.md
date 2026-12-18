@@ -16,6 +16,10 @@ The server runs on the same machine and shares the filesystem. Every tool that t
 - `encodeArt({stage:'quantize'})` maps a PNG onto the platform palette; `stage:'tiles'` packs native tile bytes (`tileOrder:'sprite'` for column-major multi-cell sprite order on Genesis and Lynx); `stage:'tilemap'` packs a full screen; `stage:'crop'` and `stage:'validate'` crop and check. `encodeArt({stage:'tiles'})` checks the input against the platform's master palette (+-8 per channel) and reports out-of-gamut colours in `warnings[]`.
 - `palette({source:'platformMaster', platform, format})`: `"png"` is a swatch sheet for remap dithering, `"lospec"` returns `{name, author, colors}` for LibreSprite or lospec.com, `"hex"` one `#RRGGBB` per line. `palette({source:'lospec'})` imports a Lospec palette. `palette({source:'live'})` reads the running game's palette.
 
+### Fox Hollow, a rotating 3D adventure
+
+For a 3D adventure, fork Fox Hollow with `examples({op:"fork",example:"nes/3d",name:"Fox Hollow",path:"/absolute/new-game"})`. Replace `nes` with any of the 18 Ridge platform IDs. Run `build` with the returned `testGameplay` to check camera movement. Read `controls` and `goal` for the port’s rules. Edit `sourceFile` for gameplay and keep the bank data alongside it. The three rounds share a landscape. The NES version has a three-hit bat boss. Smaller machines use simpler guardians.
+
 ### Ridge, a playable rotating landscape
 
 ```js

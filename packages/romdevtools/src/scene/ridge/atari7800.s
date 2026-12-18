@@ -111,6 +111,9 @@ init:
  dex
  bpl init
 restart:
+.ifdef FOX_HOLLOW
+ jsr fhStart
+.endif
  lda #0
  sta angle
  sta $8000
@@ -156,6 +159,12 @@ frame:
  and #1
  beq restart
  inc tick
+.ifdef FOX_HOLLOW
+ jsr fhTick
+ bne :+
+ jmp draw
+:
+.endif
  lda jump
  beq :+
  dec jump
@@ -288,6 +297,10 @@ collect:
  lda gemHi,x
  cmp pos+1
  bne next
+.ifdef FOX_HOLLOW
+ jsr fhTouch
+ bcc next
+.endif
  lda bitmask,x
  and gems
  bne next
@@ -470,6 +483,13 @@ onGround:
  sec
  sbc status
  sta z
+.ifdef FOX_HOLLOW
+ ldx index
+ jsr fhDrift
+ clc
+ adc z
+ sta z
+.endif
 gem:
  jsr locate
  lda #240
@@ -477,6 +497,15 @@ gem:
  iny
  lda #222
  sta (dst),y
+.ifdef FOX_HOLLOW
+ ldx index
+ lda bitmask,x
+ and fhGuards
+ beq :+
+ lda #190
+ sta (dst),y
+:
+.endif
  iny
  lda #208
  sta (dst),y
@@ -584,6 +613,14 @@ sync:
 blank:
  bit $28
  bpl blank
+.ifdef FOX_HOLLOW
+ ldx fhRound
+ lda fhSeason,x
+ sta $2a
+ ldx fhLives
+ lda fhFur,x
+ sta $36
+.endif
  lda #$27
  sta $2c
  lda #15
@@ -743,6 +780,11 @@ lerpHi:
 tune: .byte 7,7,9,12,14,17,21,28
 irq:
  rti
+; HOLLOW
+.ifdef FOX_HOLLOW
+fhSeason: .byte $c7,$27,$97
+fhFur: .byte $00,$42,$28,$36
+.endif
 colors:
  .byte $86,$98,$9c,0,$c2,$c4,$c6,0,$c4,$c7,$ca,0,$c6,$ca,$ce,0
  .byte $98,$c6,$cc,0,$00,$36,$0e,0,$32,$2a,$0e,0,$94,$ae,$0e,0

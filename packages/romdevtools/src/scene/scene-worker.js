@@ -9,7 +9,7 @@ if (mode === "flight") {
   const { route } = await import("./ridge/world.js");
   route();
   const { makeProject } = await import("./ridge/" + platform + ".js");
-  parentPort.postMessage(await makeProject());
+  parentPort.postMessage(await makeProject(workerData.options));
 } else if (platform === "nes") {
   const result = bakeTurntable(mesh, views);
   parentPort.postMessage(result, [result.maps.buffer, result.chr.buffer, result.nt.buffer]);

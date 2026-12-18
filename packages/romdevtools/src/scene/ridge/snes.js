@@ -205,7 +205,7 @@ function bake() {
 
   return { banks, patterns };
 }
-export function makeProject() {
+export function makeProject({ foxHollow = false } = {}) {
   const { banks, patterns } = bake();
   const map = Array.from({ length: 60 }, (_, i) => {
     const b = Buffer.alloc(32768);
@@ -282,11 +282,34 @@ export function makeProject() {
       "ffffff",
     ].map((s) => rgb(...s.match(/../g).map((t) => Math.min(248, parseInt(t, 16))))),
   );
+  if (foxHollow) {
+    // Two flapping wing poses, plus a white-eyed gate guardian.
+    for (const [pose, rows] of [
+      ["10000001","11000011","11122111","04233240","00244200","00111100","01000010","00000000"],
+      ["00000000","00000000","00022000","04233240","11244211","11111111","11000011","10000001"],
+      ["40000004","44044044","44444444","13311331","14144141","01133110","04111140","14000041"],
+    ].entries()) {
+      rows.forEach((row,y)=>[...row].forEach((pixel,x)=>put(icons,32*(28+pose),x,y,+pixel)));
+    }
+  }
   let text = "";
   function row(label, arr, type = "dw") {
     text += label + ": " + type + " " + Array.from(arr, (x) => x & 65535).join(",") + "\n";
   }
   row("colors", pal);
+  if (foxHollow) {
+    // Same low byte for each DMA source. The first palette also carries
+    // 12 sprite colours, so pad it out to the next 256-byte interval.
+    row("palettePad", Array(256 - pal.length).fill(0));
+    const tint = (name, transform) => row(name, pal.slice(0,128).map((word, i) => {
+      if (!(i % 16)) return 0;
+      const [r,g,b] = transform(word & 31, (word >> 5) & 31, word >> 10);
+      const channel = (x) => Math.round(Math.min(31, x));
+      return channel(r) + channel(g) * 32 + channel(b) * 1024;
+    }));
+    tint("autumn", (r,g,b) => [g * 0.96 + r * 0.28, g * 0.64 + b * 0.14, b * 0.9]);
+    tint("winter", (r,g,b) => [g * 0.7 + r * 0.3, g + 2, g * 0.85 + b * 0.46 + 3]);
+  }
   row("gems", points.slice(1).map(cell));
   row("bits", [1, 2, 4, 8, 16, 32, 64]);
   row("walk", heights, "db");
@@ -321,7 +344,7 @@ export function makeProject() {
   text += 'org $bd8000\nincbin "land.bin"\norg $bfffff\ndb $ff\n';
   return {
     files,
-    asm: sourceFile("snes.asm") + soundtrack() + text,
+    asm: sourceFile("snes.asm").replace(/; @hollow\n([\s\S]*?); @end\n/g, (_, code) => foxHollow ? code : "") + soundtrack() + text,
     ext: "sfc",
     views: 60,
     controls: "D-pad moves, A jumps, B or R turns, L reverses, Start resets.",

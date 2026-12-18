@@ -51,6 +51,12 @@ NoAir
     bne Pad
     jmp ResetState
 Pad
+    IFCONST FOX_HOLLOW
+    lda fhLives
+    bne ContinuePlay
+    rts
+ContinuePlay
+    ENDIF
     bit $4c
     bpl Press
     lda #0
@@ -186,6 +192,10 @@ Next
     lda GemsH,x
     cmp cell+1
     bne More
+    IFCONST FOX_HOLLOW
+    jsr fhTouch
+    bcc More
+    ENDIF
     lda Flags,x
     and bits
     bne More
@@ -235,6 +245,15 @@ Nearest
     ldx #6
 Consider
     lda Flags,x
+    IFCONST FOX_HOLLOW
+    cpx #6
+    bne Eligible
+    lda bits
+    cmp #63
+    bne Later
+    lda Flags,x
+Eligible
+    ENDIF
     and bits
     bne Later
     lda GoalX,x
@@ -262,6 +281,9 @@ Later
     dex
     bpl Consider
     rts
+    IFCONST FOX_HOLLOW
+; HOLLOW
+    ENDIF
 GoalX
     .byte 25,20,11,6,11,20,26
 GoalZ
@@ -479,6 +501,18 @@ Place
     lda #148
 GemInside
     sta gemX
+    IFCONST FOX_HOLLOW
+    ldx target
+    lda Flags,x
+    and fhGuards
+    beq Found
+    lda tick
+    and #32
+    beq Found
+    inc gemX
+    inc gemX
+    inc gemX
+    ENDIF
 Found
     lda #<Diamond
     clc
@@ -582,6 +616,24 @@ Right
 Spark
     lda #$1e
 Shine
+    IFCONST FOX_HOLLOW
+    ldx target
+    ldy fhLives
+    beq Fallen
+    pha
+    lda Flags,x
+    and fhGuards
+    beq NoBat
+    pla
+    lda #$48
+    bne SetInk
+NoBat
+    pla
+    jmp SetInk
+Fallen
+    lda #0
+SetInk
+    ENDIF
     sta $47
     sta WSYNC
     sta $6b
@@ -623,8 +675,18 @@ Burn
     lda #$90
     sta $49
     ldx score
+    IFCONST FOX_HOLLOW
+    ldy fhRound
+    lda Skies,y
+    sta $49
+    ENDIF
     lda Bar,x
     sta PF1
+    IFCONST FOX_HOLLOW
+    ldx fhLives
+    lda Bar,x
+    sta PF2
+    ENDIF
     lda #$1e
     sta $48
     sta WSYNC
@@ -641,6 +703,9 @@ Burn
     sta WSYNC
     lda #0
     sta PF1
+    IFCONST FOX_HOLLOW
+    sta PF2
+    ENDIF
     sta WSYNC
     sta WSYNC
     sta WSYNC
@@ -837,6 +902,7 @@ Tail
     sta $3f
     jsr Logic
     jsr Nearest
+
     lda #4
     sta $55
     ldx sound
@@ -870,6 +936,10 @@ Overscan
     jmp Frame
 Song
     .byte 5,7,10,14,16,21,25
+    IFCONST FOX_HOLLOW
+Skies
+    .byte $90,$30,$b0
+    ENDIF
 Bar
     .byte 0,128,192,224,240,248,252,254
 ReadHeight
@@ -917,6 +987,14 @@ ResetLoop
     sta $80,x
     dex
     bpl ResetLoop
+    IFCONST FOX_HOLLOW
+    lda #0
+    sta fhRound
+    lda #3
+    sta fhLives
+    lda #106
+    sta fhGuards
+    ENDIF
     lda #242
     sta cell
     lda #1

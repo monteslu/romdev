@@ -1,3 +1,4 @@
+import { foxTemplates, forkFox, foxSource } from "../starters/fox.js";
 import { courts, previewFrames, starterTest } from "../starters/replay.js";
 import { catchTiles } from "../starters/art.js";
 import { starterGuide } from "../starter-guide.js";
@@ -2651,6 +2652,8 @@ for (const plugin of plugins) {
     [id, { ...t, lang: t.language ?? plugin.language, ext: plugin.extension }]));
 }
 
+for (const [id, template] of Object.entries(foxTemplates)) TEMPLATES[id]["3d"] = template;
+
 // Reuse each target's supported C runtime, including the installed DOS SDK.
 // Keep the shared rules in the tools package so older SDKs can use them.
 for (const platform of Object.keys(courts)) {
@@ -2747,6 +2750,9 @@ export async function createProjectImpl({ platform, name, path: projPath, title,
   const __dirname = path.dirname(__filename);
   const plugin = pluginFor(platform);
   const REPO_ROOT = plugin ? await ensureInstalled(plugin) : path.resolve(__dirname, "..", "..", "..");
+  if (template === "3d" && Object.hasOwn(foxTemplates, platform)) {
+    return forkFox(platform,projPath,title ?? name,REPO_ROOT,verbose);
+  }
   // gbc gets its own tree now - color-aware scaffolds,
   // GBC-specific docs, distinct examples/gbc/templates/ + src/platforms/
   // gbc/lib/c/. Same Z80 + APU + most VRAM layout as GB, but BCPS/BCPD
@@ -3387,7 +3393,7 @@ async function _createGameCore({ platform, genre, name, path: projPath, title, o
       // controller port; the link cable would need custom serial code),
       // so their `sports` template is player-vs-AI. Everywhere else port 1
       // is a real second pad with AI fallback when none is plugged in.
-      const CANONICAL_GENRES = ["shmup", "platformer", "puzzle", "sports", "racing"];
+      const CANONICAL_GENRES = ["shmup", "platformer", "puzzle", "sports", "racing", "3d"];
       const platformTemplates = TEMPLATES[platform];
       // Platforms that ship genre scaffolds = those whose TEMPLATES entry
       // has at least one canonical genre key.
@@ -3435,7 +3441,7 @@ async function _createGameCore({ platform, genre, name, path: projPath, title, o
 // modifying a working game converts "get 15 things right" into "change 2
 // while 13 keep working", with a bisectable regression oracle.
 
-const CANONICAL_GENRES = ["shmup", "platformer", "puzzle", "sports", "racing"];
+const CANONICAL_GENRES = ["shmup", "platformer", "puzzle", "sports", "racing", "3d"];
 const HANDHELDS = new Set(["gb", "gbc", "gba", "gg", "lynx", "nds", "psp"]);
 
 // Mechanics inventory per genre - what an agent learns by forking each.
@@ -3557,7 +3563,7 @@ export function registerProjectTools(server, z, _sessionKey, {small = false} = {
             for (const id of Object.keys(t)) examples.push(exampleEntry(p, id, t[id]));
           }
           // Games first (the forkable starting points), references after.
-          examples.sort((a, b) => (a.kind === b.kind ? a.example.localeCompare(b.example) : a.kind === "game" ? -1 : 1));
+          examples.sort((a, b) => (a.kind === b.kind ? Number(a.genre==="3d") - Number(b.genre==="3d") || a.example.localeCompare(b.example) : a.kind === "game" ? -1 : 1));
           const guide = args.platform && TEMPLATES[args.platform] && starterGuide(args.query,TEMPLATES[args.platform]);
           if (guide) {
             const index = examples.findIndex(e => e.example === args.platform+"/"+guide.template);
@@ -3648,6 +3654,10 @@ export function registerProjectTools(server, z, _sessionKey, {small = false} = {
           // Default file = the template's `main` source (relative to
           // examples/<platform>/). An explicit `file` resolves the same way.
           const rel = args.file ?? tmpl.main;
+          if (template === "3d") {
+            const source = await foxSource(platform,rel);
+            return jsonContent({example:platform+"/3d",file:rel,...sourcePage(args,"source",source)});
+          }
           if (tmpl.orchard && ["game.h","art.h","main.c"].includes(rel)) {
             const source = await orchardSource(platform,rel);
             return jsonContent({example:platform+"/"+template,file:rel,...sourcePage(args,"source",source)});
