@@ -40,6 +40,7 @@ for (const [platform, route] of Object.entries(flights))
       });
     const project = await generate("first");
     const before = await readFile(project.loadMedia.path);
+    if (platform === "atari2600") assert.equal(before.length, 128 * 1024);
     const rebuilt = await call("build", project.build);
     assert.ok(before.equals(await readFile(rebuilt.outputPath)));
     await call("loadMedia", project.loadMedia);

@@ -25,10 +25,10 @@ git checkout -- \
   stella/src/emucore/TIA.hxx \
   libretro.cxx 2>/dev/null || true
 if ! git apply --recount --check "$PATCH_FILE" 2>/dev/null; then
-  if grep -q "ROMDEV_MEMORY_A26_TIA_REGS" libretro.cxx; then
+  if git apply --reverse --recount --check "$PATCH_FILE" 2>/dev/null; then
     echo "Patch already present; skipping apply."
   else
-    echo "FATAL: patch failed to apply and sentinel not present." >&2
+    echo "FATAL: patch failed to apply and reverse check failed." >&2
     exit 1
   fi
 else

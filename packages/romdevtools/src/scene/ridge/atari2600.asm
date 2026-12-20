@@ -571,7 +571,7 @@ Colors
     .byte $00,$34,$0e,$32,$38,0,0,0
     .byte $00,$34,$0e,$32,$38,0,0,0
     rend
-    org $17000
+    org $1f800
     rorg $1800
 Start
     sei
@@ -1040,5 +1040,5 @@ Meadow
     ds 1,$2c
     ds 6,$1e
     rend
-    org $177fc
+    org $1fffc
     .word Start,Start

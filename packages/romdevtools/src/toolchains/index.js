@@ -1,3 +1,4 @@
+import { inspect3F } from "../platforms/atari2600/cartridge.js";
 import { pluginFor } from "../plugins/catalog.js";
 import { pluginBuilder } from "../plugins/install.js";
 // Toolchain dispatcher: build a project for a given platform using the right
@@ -437,6 +438,15 @@ export async function buildForPlatform(args) {
       options: args.options,
       outputFormat: "f3",
     });
+    const issue = r.exitCode === 0 && r.binary && inspect3F(r.binary)?.warning;
+    if (issue) {
+      return {
+        ok: false, binary: null, listing: r.listing, symbols: r.symbols,
+        log: r.log + "\n" + issue,
+        issues: [{ severity: "error", stage: "dasm", message: issue }],
+        exitCode: 1, toolchain: "dasm",
+      };
+    }
     return {
       ok: r.exitCode === 0 && r.binary !== null,
       binary: r.binary,

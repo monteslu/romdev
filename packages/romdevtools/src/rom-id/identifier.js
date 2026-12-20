@@ -9,6 +9,7 @@
 //   identifyBytes(bytes, hint?) → IdentifyResult
 //   identifyZip(path) → IdentifyResult[] (one per ROM inside)
 
+import { inspect3F } from "../platforms/atari2600/cartridge.js";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import yauzl from "yauzl";
@@ -361,7 +362,15 @@ function guessByExtension(bytes, ext) {
   switch (e) {
     case ".a26":
     case ".bin": // ambiguous; size heuristic below
-      // Atari 2600 ROMs are 2, 4, 8, 16, or 32 KB.
+      {
+        const cart = inspect3F(bytes);
+        if (cart) return {
+          platform: "atari2600", format: ".a26", sizes: { total: bytes.length },
+          mapper: cart.mapper, confidence: 0.85,
+          notes: ["3F bank switching with a fixed 2 KiB bank", ...(cart.warning ? [cart.warning] : [])],
+        };
+      }
+      // Smaller ROMs also occur without a recognizable bank-switch signature.
       if ([2048, 4096, 8192, 16384, 32768].includes(bytes.length)) {
         return { platform: "atari2600", format: ".a26", sizes: { total: bytes.length }, confidence: 0.7 };
       }

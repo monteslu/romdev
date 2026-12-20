@@ -9,6 +9,10 @@
 When something's broken. Read MENTAL_MODEL.md first
 (via `platform({op:'doc', platform:"atari2600", name:"mental_model"})`).
 
+## A 3F game works in one emulator and hangs in Stella
+
+Check the cartridge length and reset vector with `cart({op:"identify",path:"/absolute/game.bin"})` and inspect the final four bytes. Some Stella versions round up the length, leaving the original fixed bank in the middle of the image. For an older 92 or 94 KiB project, move the fixed bank to file offset `$1f800` and vectors to `$1fffc`, leaving all lower bank numbers intact. Rebuild to 128 KiB and cold boot the exact exported ROM. Existing imported files stay unchanged.
+
 ## "Screen rolls / shimmers / wrong height"
 
 You wrote the wrong number of scanlines. NTSC is **EXACTLY** 262
@@ -199,3 +203,7 @@ instantly slammed to falling and the whole arc resolves inside one frame
   STA P_VY
 .vyok:
 ```
+
+### Stella reports CDF for a 3F cartridge
+
+Three ASCII `CDF` sequences in graphics or lookup tables can change automatic mapper detection. Inspect the offsets in the assembled image and adjust the data generator or table encoding. Confirm that Stella identifies the final unmodified file as 3F.

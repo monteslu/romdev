@@ -10,6 +10,17 @@ index 15c6d12..83f1144 100644
  #include "Version.hxx"
  
  #include "Stubs.hxx"
+@@ -1142,7 +1143,9 @@ bool retro_load_game(const struct retro_game_info *info)
+ {
+    enum retro_pixel_format fmt;
+
+-   if (!info || info->size >= 96*1024)
++   // romdev: the old frontend cutoff excluded the 128K and 256K
++   // cartridge layouts already recognized by Cartridge::autodetectType.
++   if (!info || !info->data || !info->size || info->size > 256*1024)
+       return false;
+
+    // Set color depth
 @@ -1253,11 +1254,48 @@ unsigned retro_api_version(void)
     return RETRO_API_VERSION;
  }

@@ -7,6 +7,8 @@ prebuilt WebAssembly and JS glue, and the main `romdevtools` package loads it on
 demand. You normally install `romdevtools` (`npx romdevtools`), not this package
 directly.
 
+The romdev build of Stella 2014 supports cartridge files up to 256 KiB, including power-of-two 3F images with the last 2 KiB fixed. The upstream frontend previously refused files of 96 KiB or larger.
+
 ## Upstream and license
 
 Bundles: **stella2014** (https://github.com/libretro/stella2014-libretro) and **dasm** (https://github.com/dasm-assembler/dasm).

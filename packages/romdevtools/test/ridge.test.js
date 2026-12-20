@@ -49,6 +49,7 @@ for (const platform of ["atari2600", "nes", "atari7800", "snes", "gbc", "pce", "
       assert.ok((await readFile(join(out, asset))).equals(await readFile(join(d.build.path, asset))));
     }
     const expected = await readFile(d.loadMedia.path);
+    if (platform === "atari2600") assert.equal(expected.length, 128 * 1024);
     const rebuilt = await call("build", d.build);
     assert.ok(rebuilt.ok, rebuilt.log);
     assert.ok(expected.equals(await readFile(rebuilt.outputPath)), "rebuild differs");

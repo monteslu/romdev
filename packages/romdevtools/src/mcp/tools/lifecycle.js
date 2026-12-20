@@ -1,3 +1,4 @@
+import { inspect3F } from "../../platforms/atari2600/cartridge.js";
 import { nextActions } from "../discovery.js";
 import { ensureCore, coresFor } from "../../cores/registry.js";
 import { existsSync, readFileSync } from "node:fs";
@@ -245,8 +246,11 @@ export function registerLifecycleTools(server, z, sessionKey) {
     // the differences are entirely what each game had overwritten by then.
     // Report the count so nobody has to infer it.
     const settleFrames = host.status.settleFramesUsed || 0;
+    const cart = platform === "atari2600"
+      ? inspect3F(bytes ?? await readFile(host.status.mediaPath ?? path)) : null;
     const payload = jsonContent({
       loaded: true,
+      ...(cart?.warning ? { cartridgeWarning: cart.warning } : {}),
       ...(!slotB ? { nextActions } : {}),
       platform,
       ...(slotB ? { slot: "b" } : {}),

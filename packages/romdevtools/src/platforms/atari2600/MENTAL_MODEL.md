@@ -5,6 +5,10 @@ romdev supports. Read this twice before you write code.
 
 For an editable 3F cartridge with a rotating landscape, use `encodeArt({stage:"scene3d",sceneMode:"ridge",platform:"atari2600",intent:"homebrew",outputDir:"/absolute/new-ridge"})`. See the [asset guide](../_guides/ASSETS.md).
 
+## Portable 3F cartridges
+
+Use power-of-two sizes up to 256 KiB. Switch the lower 2 KiB at `$1000` with `STA $3F`. Keep the last 2 KiB fixed at `$1800`. For a 128 KiB image starting at file offset zero, place the final bank at `org $1f800`, set `rorg $1800`, then use `rend` and `org $1fffc` for the reset and IRQ vectors. Fill gaps **before** the fixed bank. Padding the end can strand the vectors. Build, load and distribute the same bytes.
+
 ## The big idea
 
 **The 2600 has no frame buffer.** There's no VRAM. The TIA chip

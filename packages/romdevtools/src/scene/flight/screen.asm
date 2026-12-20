@@ -1,6 +1,6 @@
 ; Fixed 2 KiB. All writes to TIA through $40 mirrors except 3F select.
     rend
-    org $16800
+    org $1f800
     rorg $1800
 Start
     sei
@@ -428,5 +428,5 @@ Ice
     ds 3,$94
     ds 7,$3e
     rend
-    org $16ffc
+    org $1fffc
     .word Start,Start

@@ -72,7 +72,7 @@ The generator projects a height field from each camera angle. It bakes lighting,
 
 ### Forward flight
 
-Sky Estuary uses a fixed forward camera with lateral steering. The NES stores MMC5 tile choices for 504 views. The 92 KiB Atari 2600 build switches 3F banks of timed playfield data and reuses 168 views three times per zone. These are different adaptations inspired by [Benj Edwards’ BX3D](https://www.bxfoundry.com/bx3d/).
+Sky Estuary uses a fixed forward camera with lateral steering. The NES stores MMC5 tile choices for 504 views. The 128 KiB Atari 2600 build switches 3F banks of timed playfield data and reuses 168 views three times per zone. These are different adaptations inspired by [Benj Edwards’ BX3D](https://www.bxfoundry.com/bx3d/).
 
 ```js
 const game = await encodeArt({

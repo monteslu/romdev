@@ -7,6 +7,7 @@
 // expects so an "extract → patch → re-wrap → buildSource" cycle has zero
 // hand-written glue.
 
+import { inspect3F } from "../../platforms/atari2600/cartridge.js";
 import { readFile, writeFile, mkdir } from "node:fs/promises";
 import path from "node:path";
 import { jsonContent, safeTool } from "../util.js";
@@ -236,6 +237,7 @@ function extractC64(data) {
 }
 
 function extractAtari2600(data) {
+  const cart = inspect3F(data);
   const parts = {};
   if (data.length >= 6) {
     parts["body.bin"] = data.slice(0, data.length - 6);
@@ -249,7 +251,8 @@ function extractAtari2600(data) {
     manifest: {
       platform: "atari2600",
       bytes: data.length,
-      bankCount: data.length / 0x1000,
+      bankCount: cart?.bankCount ?? data.length / 0x1000,
+      ...(cart ? { mapper: cart.mapper, bankBytes: cart.bankBytes, warning: cart.warning } : {}),
       vectors: data.length >= 6 ? {
         nmi:   "$" + ((data[off + 1] << 8) | data[off + 0]).toString(16).toUpperCase().padStart(4, "0"),
         reset: "$" + ((data[off + 3] << 8) | data[off + 2]).toString(16).toUpperCase().padStart(4, "0"),

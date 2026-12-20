@@ -6,6 +6,10 @@ the `romdev-mcp` bin is kept as an alias.)
 
 ## Unreleased
 
+## 0.174.1 - 2026-12-19
+
+- Atari 2600 builds flag misplaced 3F reset banks and conflicting CDF signatures. The bundled Stella core now accepts cartridges up to 256 KiB. Ridge, Fox Hollow and Sky Estuary emit 128 KiB images that place the fixed bank after the padding. Regenerate older projects or move their fixed bank before rebuilding.
+
 - Fix blue bands in Atari 5200 Fox Hollow by reading each guardian from its own terrain row. Rebuild from a fresh fork to get the correction.
 
 ## 0.174.0 - 2026-12-18
