@@ -37,6 +37,8 @@ last=$28
 step=$29
 hidden=$2a
 wading=$3b
+groundView=$2d
+gait=$2e
 camHigh=$32
 goalHigh=$33
 savedX=$34
@@ -178,28 +180,74 @@ read:
  and #16
  beq :+
  jmp start
+: lda tmp
+ and #$20
+ beq :+
+ ldx view
+ cpx #60
+ bcc fly
+ lda groundView
+ jmp orient
+fly:
+ stx groundView
+ lda #60
+ cpx #10
+ bcc orient
+ cpx #50
+ bcs orient
+ lda #61
+ cpx #30
+ bcc orient
+ lda #62
+ jmp orient
 : lda pad
  and #$40
  beq motion
  ldx view
+ cpx #60
+ bcc groundTurn
+ lda tmp
+ and #$40
+ bne aerialStep
+ jmp motion
+aerialStep:
+ lda pad
+ and #2
+ beq aerialRight
+ dex
+ cpx #59
+ bne turned
+ ldx #62
+ bne turned
+aerialRight:
+ inx
+ cpx #63
+ bcc turned
+ ldx #60
+ bne turned
+groundTurn:
+ lda pad
+ and #2
+ beq clockwise
+ dex
+ bpl turned
+ ldx #59
+ bne turned
+clockwise:
+ inx
+ cpx #60
+ bcc turned
+ ldx #0
+turned:
+ txa
+orient:
+ ldx view
+ sta view
  lda facing
  clc
  adc directions,x
  sta facing
- lda pad
- and #2
- beq :+
- dec view
- dec view
-: inc view
  lda view
- cmp #255
- bne :+
- lda #59
-: cmp #60
- bcc :+
- lda #0
-: sta view
  tax
  sec
  lda facing
@@ -299,6 +347,7 @@ take:
 : adc #0
 : sta pos+1
  inc phase
+ inc gait
  lda #7
  sta walk
  jsr collect
@@ -340,9 +389,15 @@ dma:
  sta $2003
  lda #2
  sta $4014
+ ; Sprite poses live in the upper 256 KiB. Restore the low quadrant
+ ; immediately for the MMC5 extended background attributes.
+ lda #1
+ sta $5130
  lda pose
  sta $5121
  sta $3a
+ lda #0
+ sta $5130
  rts
 scroll:
  lda view

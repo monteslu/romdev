@@ -22,6 +22,8 @@ For a 3D adventure, fork Fox Hollow with `examples({op:"fork",example:"nes/3d",n
 
 For Benj Edwards’ BX3D-inspired graphics, use `encodeArt({stage:"scene3d",sceneMode:"ridge",platform:"genesis",intent:"homebrew",outputDir:"/absolute/new-ridge"})`. [Ridge](https://github.com/monteslu/retro-3d-ridge) runs on NES, SNES, Genesis, Game Boy, GBC, GBA, Master System, Game Gear, PC Engine, C64, Atari 2600/5200/7800, Lynx, GameTank, Amiga, MSX and Mac. Add `ridgeVariant:"msx2"` with msx or `"maccolor"` with mac. For a scrolling river shooter choose `sceneMode:"flight"` on NES or Atari 2600. Omit path and views. Use the returned controls, loadMedia and build arguments. The [asset guide](src/platforms/_guides/ASSETS.md) covers editable terrain and camera paths.
 
+On NES, choose `sceneMode:"sprint"` for a water race with ramps and a chase camera. Omit `path` and `views`. NES `walk`, `ridge` and `sprint` return an offline HTML inspector at `game.inspector`. For NES `walk`, set `tileBudget` to limit shared background patterns.
+
 For full recompile scenarios, pass `scenarios:[{name:"ending",frames:12000,input:"0:start:2"}]` with the cart and reference to `frame({op:"verifyRecompile",...})`. Use an input script that reaches your chosen end and assert the final layout fields with `end`. See [verification](docs/decomp-throughput.md#scenario-verification).
 
 For a rotating model, set `sceneMode:"turntable"` in the same call. Omit `path` and `views` for the Utah teapot on NES, SNES, Game Boy Color, Atari 7800, C64, Genesis or PC Engine. NES also accepts a static GLB.

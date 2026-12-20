@@ -25,18 +25,18 @@ export const layouts = {
 };
 const sceneTargets = new Set([...Object.keys(targets), "genesis", "pce"]);
 
-async function walking(platform, input, views) {
+async function walking(platform, input, views, tileBudget) {
   if (!Object.hasOwn(targets, platform) || ![8, 16, 32].includes(views))
     throw Error("scene3d walk needs atari7800, nes, c64, gbc or snes and 8, 16 or 32 views");
   if (platform === "atari7800" && views !== 8) throw Error("Atari 7800 SuperGame supports 8 views");
   const mesh = input ? await loadGlb(input) : island();
   const [width, height, ext] = targets[platform];
-  const scene = bake(mesh, views, width, height);
+  const scene = bake(mesh, views, width, height, platform === "nes");
   let project;
   if (platform === "nes") {
-    const { files, patterns } = nesAssets(scene, !input);
+    const assets = nesAssets(scene, !input, tileBudget);
     const { asm, cfg } = runtime(scene, await readFile(new URL("./pilot.s", import.meta.url), "utf8"));
-    project = { files, patterns, asm, cfg };
+    project = { ...assets, asm, cfg };
   } else project = await cartridge(platform, scene, !input);
   const controls =
     platform === "atari7800"
@@ -85,11 +85,15 @@ export async function compileScene({
   sceneMode = "walk",
   views,
   ridgeVariant,
+  tileBudget,
   cameraPath,
   terrain,
 }) {
   if (!outputDir || !path.isAbsolute(outputDir)) throw Error("scene3d needs a new absolute outputDir");
-  if (!["walk", "turntable", "ridge", "flight"].includes(sceneMode)) throw Error("Unknown sceneMode");
+  if (!["walk", "turntable", "ridge", "flight", "sprint"].includes(sceneMode)) throw Error("Unknown sceneMode");
+  if (tileBudget !== undefined && (platform !== "nes" || sceneMode !== "walk" ||
+      !Number.isInteger(tileBudget) || tileBudget < 1 || tileBudget > 16128))
+    throw Error("tileBudget requires NES walk and an integer in 1..16128");
   if (ridgeVariant && sceneMode !== "ridge") throw Error("ridgeVariant requires ridge");
   if (sceneMode !== "flight" && cameraPath !== undefined) throw Error("cameraPath requires flight");
   if (sceneMode !== "ridge" && terrain?.heightMap !== undefined) throw Error("heightMap requires ridge");
@@ -97,9 +101,18 @@ export async function compileScene({
     throw Error("terrain requires flight or ridge");
   if (sceneMode === "flight" && (!["nes", "atari2600"].includes(platform) || input != null || views != null))
     throw Error("Flight supports nes and atari2600. Omit path and views.");
+  if (sceneMode === "sprint" && (platform !== "nes" || input != null || views != null))
+    throw Error("Sprint requires NES. Omit path and views.");
   const options = { cameraPath, terrain };
   const project =
-    sceneMode === "flight"
+    sceneMode === "sprint"
+      ? {
+          ...(await bakeInWorker({ platform, mode: "sprint" })),
+          sceneMode, views: 72, elevations: 3, waterPhases: 12,
+          controls: "Up or A accelerates, Left/Right steer, Select toggles chase height. Center the ski on the red ramps.",
+          goal: "Clear nine of twelve gates on each of three laps.",
+        }
+      : sceneMode === "flight"
       ? {
           ...(await bakeInWorker({ platform, mode: "flight", options })),
           sceneMode,
@@ -110,7 +123,7 @@ export async function compileScene({
         ? await ridge(platform, input, views, ridgeVariant, terrain)
         : sceneMode === "turntable"
           ? await spinning(platform, input, views)
-          : await walking(platform, input, views ?? (platform === "atari7800" ? 8 : 32));
+          : await walking(platform, input, views ?? (platform === "atari7800" ? 8 : 32), tileBudget);
   const { files, asm, cfg, ext, sources, banks, language = "asm", ...metadata } = project;
   let result;
   if (sceneMode !== "ridge")
@@ -137,6 +150,13 @@ export async function compileScene({
     await exportFlight(outputDir, platform, options);
     info.generator = ".flight/bake.mjs";
   }
+  if (sceneMode === "sprint") {
+    const { exportSprint } = await import("./sprint/export.js");
+    await exportSprint(outputDir);
+    info.generator = ".sprint/bake.js";
+  }
+  if (platform === "nes" && ["walk", "ridge", "sprint"].includes(sceneMode))
+    info.inspector = path.join(outputDir, "inspector.html");
   const exports = {
     ...files,
     ...(sources ?? { [cfg ? "main.s" : "main.asm"]: asm }),
@@ -157,6 +177,10 @@ export async function compileScene({
     if (!result.ok) throw Error("scene3d build failed: " + result.log?.slice(-1400));
   }
   await writeFile(path.join(outputDir, rom), result.binary, { flag: "wx" });
+  if (info.inspector) {
+    const { inspectorHTML } = await import("./inspector.js");
+    await writeFile(info.inspector, await inspectorHTML(result.binary, sceneMode), { flag: "wx" });
+  }
   const model = metadata.ridgeVariant === "msx2" ? "MSX2" : "MSX";
   return {
     ...info,

@@ -41,11 +41,15 @@ for (const platform of ["atari2600", "nes", "atari7800", "snes", "gbc", "pce", "
     assert.ok(d.views >= 16 && d.controls && d.stepFrames && d.framesPerView);
     assert.equal(d.generator, ".ridge/bake.js");
     assert.match(await readFile(join(d.build.path, d.generator), "utf8"), /makeProject/);
-    if (platform === "snes" || platform === "genesis") {
+    if (platform === "nes") {
+      assert.equal(d.aerialViews, 3);
+      assert.equal(d.inspector, join(d.build.path, "inspector.html"));
+    }
+    if (["nes", "snes", "genesis"].includes(platform)) {
       // Re-bake offline using only the exported generator and its local imports.
       const out = join(root, "rebaked");
       await promisify(execFile)(process.execPath, [join(d.build.path, d.generator), out]);
-      const asset = platform === "snes" ? "main.asm" : "world.bin";
+      const asset = platform === "nes" ? "maps.bin" : platform === "snes" ? "main.asm" : "world.bin";
       assert.ok((await readFile(join(out, asset))).equals(await readFile(join(d.build.path, asset))));
     }
     const expected = await readFile(d.loadMedia.path);

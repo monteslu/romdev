@@ -219,7 +219,7 @@ show:
  asl
  asl
  clc
- adc #60
+ adc #72
  tax
  lda py
  sec
@@ -288,20 +288,20 @@ dry:
  bcs :+
  cmp #7
  bcc :+
- sta $2c8
- sta $2cc
+ sta $2dc
+ sta $2e0
  lda #2
- sta $2c9
- sta $2cd
+ sta $2dd
+ sta $2e1
  lda #0
- sta $2ca
+ sta $2de
  lda #64
- sta $2ce
+ sta $2e2
  lda px
- sta $2cf
+ sta $2e3
  sec
  sbc #8
- sta $2cb
+ sta $2df
 overWater:
 :
  lda #0
@@ -317,43 +317,53 @@ overWater:
  clc
  adc #9
 : tax
- stx slot
+ ; Two sprite banks per action. The first has three facings,
+ ; the second has two. A pose occupies 18 contiguous 8x8 patterns.
+ lda offsets,x
+ sta slot
  lda scale
  asl
- clc
- adc scale
+ asl
+ asl
+ asl
+ cpx #3
+ adc #0
+ sta pose
  ldx jump
  beq grounded
- clc
- adc #2
- pha
  lda py
  sec
  sbc arc,x
  sta py
- pla
- jmp feet
+ lda #12
+ cpx #17
+ bcs feet
+ lda #14
+ bne feet
 grounded:
+ lda walk
+ bne moving
+ lda timer
+ lsr
+ lsr
+ lsr
+ lsr
+ and #2
+ jmp feet
+moving:
+ lda gait
+ and #1
+ asl
+ asl
+ clc
+ adc #4
  ldx walk
  cpx #4
- adc #0
+ bcs feet
+ clc
+ adc #2
 feet:
- sta tmp
- asl
- asl
- clc
- adc tmp
- adc slot
- pha
- and #3
- tax
- lda offsets,x
- sta slot
- pla
- lsr
- lsr
- clc
- adc #1
+ ora pose
  sta pose
  ldx jump
  lda arc,x
@@ -376,9 +386,9 @@ feet:
  sta py
  lda slot
  clc
- adc #12
+ adc #15
  sta slot
- lda #5
+ lda #6
  sta row
  ldx #0
 looprow:
@@ -452,7 +462,7 @@ nextline:
  jmp looprow
 :
  rts
-offsets: .byte 64,79,94,109
+offsets: .byte 64,82,100,64,82
 arc: .byte 0,4,8,12,16,19,22,25,27,29,31,32,34,35,36,36,36,36,36,35,34,32,31,29,27,25,22,19,16,12,8,4,0
 
 ; Three asymmetric 8x8 sprites meet at the waterline. Priority behind the
@@ -474,20 +484,20 @@ ripples:
  cmp #225
  bcs skipRing
  ldx #0
-: sta $2d8,x
+: sta $2ec,x
  pha
  lda tmp
- sta $2d9,x
+ sta $2ed,x
  inc tmp
  lda #3
- sta $2da,x
+ sta $2ee,x
  txa
  asl
  clc
  adc px
  sec
  sbc #12
- sta $2db,x
+ sta $2ef,x
  pla
  inx
  inx

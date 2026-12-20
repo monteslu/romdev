@@ -323,7 +323,9 @@ pitch: .byte 171,124,82,29,253,225,213,189,169,142
 octave: .byte 25,25,25,25,24,24,24,24,24,24
 bass: .byte 172,0,83,0,124,0,44,0,172,0,83,0,124,0,124,0
 
-; Overlay capacity after fox, guard, shadow and ripple sprites is 14.
+; OAM after 30 guards and 18 fox sprites: four keys or a five-letter
+; banner, two bat halves, shadow/ripples and five HUD sprites.
+; The crown uses the fifth banner slot only while playing.
 hollowDraw:
  lda ending
  beq playing
@@ -334,16 +336,16 @@ hollowDraw:
  ldy #5
 : ldx #0
 : lda #58
- sta $2b4,x
+ sta $2c0,x
  lda banner,y
- sta $2b5,x
+ sta $2c1,x
  lda #1
- sta $2b6,x
+ sta $2c2,x
  txa
  asl
  clc
  adc #108
- sta $2b7,x
+ sta $2c3,x
  iny
  inx
  inx
@@ -366,9 +368,9 @@ keyLoop:
  jsr marker
  bcs nextKey
  lda #29
- sta $2b5,x
+ sta $2c1,x
  lda #1
- sta $2b6,x
+ sta $2c2,x
 nextKey:
  inc obj
  lda obj
@@ -424,22 +426,22 @@ monster:
  lda season
  cmp #2
  bne flap
- ldx #28
+ ldx #20
  ldy #1
  lda #32
  jsr pair
  lda py
  sec
  sbc #8
- sta $2e4
+ sta $2d0
  lda #35
- sta $2e5
+ sta $2d1
  lda #1
- sta $2e6
+ sta $2d2
  lda px
  sec
  sbc #4
- sta $2e7
+ sta $2d3
  jmp stats
 flap:
  lda timer
@@ -449,7 +451,7 @@ flap:
  and #1
  clc
  adc #30
- ldx #28
+ ldx #20
  ldy #0
  jsr pair
 stats:
@@ -489,20 +491,20 @@ stats:
  rts
 hudX: .byte 15,0,0,0,24,0,0,0,124,0,0,0,222,0,0,0,230
 pair:
- sta $2b5,x
- sta $2b9,x
+ sta $2c1,x
+ sta $2c5,x
  tya
- sta $2b6,x
+ sta $2c2,x
  ora #64
- sta $2ba,x
+ sta $2c6,x
  lda py
- sta $2b4,x
- sta $2b8,x
+ sta $2c0,x
+ sta $2c4,x
  lda px
- sta $2bb,x
+ sta $2c7,x
  sec
  sbc #8
- sta $2b7,x
+ sta $2c3,x
  rts
 marker:
  jsr project
@@ -515,11 +517,11 @@ marker:
  lda lanes,x
  tax
  lda py
- sta $2b4,x
+ sta $2c0,x
  lda px
  sec
  sbc #4
- sta $2b7,x
+ sta $2c3,x
  clc
  rts
 covered:

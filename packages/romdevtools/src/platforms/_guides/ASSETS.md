@@ -70,6 +70,24 @@ The generator projects a height field from each camera angle. It bakes lighting,
 - From the exported directory run `node .ridge/bake.js ../new-project` to regenerate native source and assets into a fresh folder. Then call `build({...game.build,path:"/absolute/new-project"})`. Keep the original generator folder for further edits. Rebaking uses the templates inside `.ridge`, so edits made only to the top-level native files stay in the original project.
 - For an arbitrary static GLB use the walk mode described below or the NES turntable.
 
+### NES water racing and scene inspection
+
+```js
+const game = await encodeArt({
+  stage:"scene3d", sceneMode:"sprint", platform:"nes",
+  intent:"homebrew", outputDir:"/absolute/new-race"
+})
+await loadMedia(game.loadMedia)
+```
+
+Hold A or Up for throttle, steer with Left and Right, and use Select to switch chase height. Center the ski on the red ramps. Pass nine gates per lap for three laps. The camera rises on takeoff. The 72 course views have three elevations and share 12 water phases. Omit `path` and `views`. To change the course, edit the exported `.sprint/channel.js`, run `node .sprint/bake.js ../new-course` from the project directory, then call `build({...game.build,path:"/absolute/new-course"})`.
+
+On NES Ridge, Select switches between 60 orbit angles and three overhead views. B cycles the current set. The compiler samples nine points per sprite cell to decide how much of the fox the terrain hides.
+
+NES walk accepts a static GLB or the default island. Set `tileBudget` to an integer from 1 to 16128 (default 16128). Compare `exactPatterns` with `patterns` to measure the reduction. If the unique tiles fit, they stay intact. Otherwise the compiler merges similar tiles, giving more weight to frequently used patterns. Smaller budgets can blur edges.
+
+For these three NES modes, open `game.inspector` in a browser. The offline file embeds the original exported ROM. Step through background maps, click a tile to highlight reuse and inspect the stored visibility data. The viewer approximates the palette and omits live sprites. Use romdev to playtest the actual cartridge. Rebuilding edited source leaves the original inspector unchanged.
+
 ### Forward flight
 
 Sky Estuary uses a fixed forward camera with lateral steering. The NES stores MMC5 tile choices for 504 views. The 128 KiB Atari 2600 build switches 3F banks of timed playfield data and reuses 168 views three times per zone. These are different adaptations inspired by [Benj Edwards’ BX3D](https://www.bxfoundry.com/bx3d/).

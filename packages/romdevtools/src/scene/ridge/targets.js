@@ -15,9 +15,10 @@ export const ridgeTargets = {
   },
   nes: {
     views: 60,
+    aerialViews: 3,
     stepFrames: 8,
     framesPerView: 4,
-    controls: "D-pad moves, A jumps, B turns, Left+B reverses, Start resets.",
+    controls: "D-pad moves, A jumps, B turns, Left+B reverses, Select toggles aerial mode, Start resets.",
   },
   snes: {
     views: 60,

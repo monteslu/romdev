@@ -1,4 +1,4 @@
-export function art(chr) {
+export function art(chr, expanded = false) {
   function dot(id, x, y, p) {
     for (let b = 0; b < 2; b++)
       chr[id * 16 + 8 * b + y] |= ((p >> b) & 1) << (7 - x);
@@ -43,26 +43,27 @@ export function art(chr) {
   for (let y = 0; y < 8; y++)
     for (let x = 0; x < 8; x++) dot(1, x, y, +gem[y][x]);
   for (let s = 0; s < 16; s++)
-    for (let action = 0; action < 3; action++)
+    for (let action = 0; action < (expanded ? 8 : 3); action++)
       for (let dir = 0; dir < 5; dir++) {
-        const h = 25 + s,
+        const h = (expanded ? 30 : 25) + s,
           frame = (3 * s + action) * 5 + dir,
-          b = (1 + (frame >> 2)) * 64 + 15 * (frame % 4);
+          height = expanded ? 48 : 40,
+          b = expanded ? 16384 + (s * 16 + action * 2 + (dir >= 3)) * 64 + 18 * (dir % 3) : (1 + (frame >> 2)) * 64 + 15 * (frame % 4);
         // Orthographic render of a jointed fox in local coordinates.
         const angle = (dir * Math.PI) / 4,
           c = Math.cos(angle),
           t = Math.sin(angle);
-        const zbuf = new Float32Array(960).fill(-100),
-          ink = new Uint8Array(960);
-        const jump = action === 2,
-          stride = action === 1;
+        const zbuf = new Float32Array(24 * height).fill(-100),
+          ink = new Uint8Array(24 * height);
+        const jump = expanded ? action >= 6 : action === 2,
+          stride = expanded ? [0, 0, 1, 0.32, -1, -0.32, 0.75, -0.6][action] : action === 1;
         function oval(x, y, z, rx, ry, rz, col) {
           const center = c * x + t * z,
             near = c * z - t * x;
-          for (let j = 40 - h; j < 40; j++)
+          for (let j = height - h; j < height; j++)
             for (let i = 0; i < 24; i++) {
               const u = ((i - 11.5) * 40) / h - center,
-                v = ((j - 39.5 + h) * 40) / h - y;
+                v = ((j - height + 0.5 + h) * 40) / h - y;
               const a = (t * t) / (rx * rx) + (c * c) / (rz * rz),
                 b = u * c * t * (1 / (rz * rz) - 1 / (rx * rx));
               const d =
@@ -85,19 +86,20 @@ export function art(chr) {
                     : col;
             }
         }
-        oval(-3, 30, -6, 3.8, 4.6, 4.5, 2);
-        oval(-5, 27, -9, 2.6, 3, 2.7, 3);
+        const sway = expanded ? 2.5 * stride + (action === 1 ? 2 : 0) : 0;
+        oval(-3 + sway, 30, -6, 3.8, 4.6, 4.5, 2);
+        oval(-5 + sway, 27, -9, 2.6, 3, 2.7, 3);
         for (const side of [-1, 1]) {
-          const leg = side * (stride ? 3.4 : 0.3);
+          const leg = side * (expanded ? 3.6 * stride : stride ? 3.4 : 0.3);
           oval(4 * side, 34, leg, 2.8, 4.3, 2.7, 1);
-          oval(4 * side, jump ? 35 : 37, leg + 1, 3.1, 2.1, 3.7, 1);
+          oval(4 * side, jump ? 35 : expanded && leg < -1 ? 35 : 37, leg + 1, 3.1, 2.1, 3.7, 1);
           oval(7 * side, jump ? 24 : 28, -leg, 2.4, 4.2, 2.7, 2);
           oval(8 * side, jump ? 21 : 31, -leg, 2.4, 2.6, 2.6, 3);
         }
         oval(0, 28, 0, 6.6, 7, 5, 2);
         oval(0, 28, 4, 4.5, 5, 1.7, 3);
         oval(0, 23, 0, 7, 2.2, 6, 1);
-        const bob = stride ? 1 : 0;
+        const bob = expanded ? (action === 1 || Math.abs(stride) === 1 ? 1 : 0) : stride ? 1 : 0;
         for (const side of [-1, 1]) {
           for (let j = 0; j < 10; j++)
             oval(
@@ -119,7 +121,7 @@ export function art(chr) {
         }
         oval(0, 17.7 + bob, 7.8, 4, 3.3, 2.8, 3);
         oval(0, 16.6 + bob, 10.4, 1.9, 1.35, 1.2, 1);
-        for (let y = 0; y < 40; y++)
+        for (let y = 0; y < height; y++)
           for (let x = 0; x < 24; x++) {
             const i = y * 24 + x;
             const outline =

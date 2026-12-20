@@ -105,7 +105,7 @@ export const heights = Uint8Array.from({ length: 1024 }, (_, i) => {
     ? 255
     : round(terrain(x, z) * 12);
 });
-export function render(n, bank, useReflections = false, coverage = null, samples = null) {
+export function render(n, bank, useReflections = false, coverage = null, samples = null, aerial = false, maskFilter = null) {
   const water = useReflections ? reflections : L;
   const a = (2 * PI * n) / 60,
     c = cos(a),
@@ -113,19 +113,22 @@ export function render(n, bank, useReflections = false, coverage = null, samples
   // Render two samples per axis before quantizing the shared CHR library.
   const depth = new Float32Array(1536 * 1024).fill(-100),
     light = new Float32Array(depth.length).fill(-1.4);
+  const wide = aerial ? 15.6 : 21.8, deep = aerial ? 15 : 12.5,
+    rise = aerial ? 6 : 12.1, tilt = aerial ? 0.003 : 0.012,
+    depthScale = aerial ? 1.8 : 0.94;
   function project(x, z, h) {
     const v = s * x + c * z,
       u = c * x - s * z;
     return [
-      round(384 + 21.8 * u * (1 + 0.012 * v)),
-      round(272 + 12.5 * v - 12.1 * h),
-      v + 0.94 * h,
+      round(384 + wide * u * (1 + tilt * v)),
+      round(272 + deep * v - rise * h),
+      v + depthScale * h,
       v,
     ];
   }
   for (let j = -456; j <= 456; j++) {
     const v = j / 20,
-      scale = 21.8 * (1 + 0.012 * v);
+      scale = wide * (1 + tilt * v);
     for (let px = 0; px < 1536; px++) {
       const u = (px * 0.5 - 0.25 - 384) / scale,
         x = c * u + s * v,
@@ -141,13 +144,13 @@ export function render(n, bank, useReflections = false, coverage = null, samples
         h =
           (1 - fz) * ((1 - fx) * H[k] + fx * H[k + 1]) +
           fz * ((1 - fx) * H[k + S] + fx * H[k + S + 1]),
-        y = round(2 * (272 + 12.5 * v - 12.1 * h) + 0.5);
+        y = round(2 * (272 + deep * v - rise * h) + 0.5);
       const nearest = k + (fx >= 0.5 ? 1 : 0) + (fz >= 0.5 ? S : 0);
       const ink = H[nearest] ? L[nearest] : -water[nearest];
       for (let row = y; row < y + 5 && row < 1024; row++) {
         if (row < 0) continue;
         const t = row * 1536 + px;
-        depth[t] = v + 0.94 * h;
+        depth[t] = v + depthScale * h;
         light[t] = ink;
       }
     }
@@ -156,9 +159,9 @@ export function render(n, bank, useReflections = false, coverage = null, samples
     const [ox, oy, d, v] = project(x, z, h),
       cx = ox * 2 + 0.5,
       base = oy * 2 + 0.5,
-      rx = 43.6 * r * (1 + 0.012 * v),
+      rx = 2 * wide * r * (1 + tilt * v),
       ry = rx * (0.99 + 0.18 * sin(x)),
-      cy = base - r * 68;
+      cy = base - r * (aerial ? 37 : 68);
     for (let y = max(0, round(cy - ry)); y < min(1024, base); y++)
       for (let i = max(0, floor(cx - rx)); i < min(1536, cx + rx); i++) {
         const u = (i - cx) / rx,
@@ -208,7 +211,7 @@ export function render(n, bank, useReflections = false, coverage = null, samples
   for (let i = 0; i < 1024; i++) {
     if (heights[i] === 255) continue;
     const [x, y, d, v] = project((i % 32) - 16, (i >> 5) - 16, heights[i] / 12);
-    const size = clamp(round(8 + v * 0.55), 0, 15);
+    const size = clamp(round(aerial ? 0 : 8 + v * 0.55), 0, 15);
     let clip = 0;
     while (
       clip < 32 &&
@@ -224,7 +227,8 @@ export function render(n, bank, useReflections = false, coverage = null, samples
       let mask = 0;
       for (let bit = 0; bit < 8; bit++) {
         const rise = 4 + bit * 8;
-        if (depth[(y - rise) * 3072 + 2 * (x + dx)] > d + 0.77 + rise * 0.069)
+        if (maskFilter ? maskFilter(depth, x + dx, y - rise, d + 0.77 + rise * (aerial ? 0.16 : 0.069))
+          : depth[(y - rise) * 3072 + 2 * (x + dx)] > d + 0.77 + rise * 0.069)
           mask |= 1 << bit;
       }
       bank[at++] = mask;

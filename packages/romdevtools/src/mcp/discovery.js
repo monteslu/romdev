@@ -71,7 +71,7 @@ export const firstSteps = [
   'Read just the target guide, e.g. platform({"op":"doc","platform":"nes","name":"mental_model","slim":true}). Use offset and limit for sections.',
   'Existing project? Read and run it first. New game? Use examples({"op":"list","platform":"nes","query":"gameplay idea"}) and fork one. Keep identifiers. After small edits use build({"output":"run","platform":"nes","path":"/absolute/project"}) for a screenshot. Fix errors first.',
   'Build with fork.testGameplay or play:{steps,review}. Check gameplay.passed or review.passed and review.diagnostics. For visual regression use review.baseline="record", then replay with those hashes.',
-  'Benj Edwards BX3D: fork nes/3d (Fox Hollow) or encodeArt stage scene3d, sceneMode ridge or flight (NES/Atari 2600).',
+  'Benj Edwards BX3D: fork nes/3d (Fox Hollow) or encodeArt stage scene3d, sceneMode ridge, sprint (NES water racer) or flight (NES/Atari 2600).',
   'Debug with cpu({"op":"read"}) and memory({"op":"regions"}). Convert PNG graphics with encodeArt, music with encodeAudio. Check fps with frame({"op":"timing","frames":120}).',
   'Test input({"op":"sequence","steps":[{"input":{"ports":[{"right":true}]},"frames":20}],"review":{"expect":["changed"],"inline":true}}). Check motion with review.track on a unique player pixel {x,y} and expect ["right"]. Verify victory, loss and restart. Try encodeArt({"stage":"pixel","intent":"homebrew","preset":"comet","inline":true}) or encodeAudio({"target":"gbc","preset":"glide"}).',
   'Drive input with ' + nextActions.play + '. Open playtest({}) for a human. Use host({"op":"play","seconds":60}) for live playback.',
@@ -97,6 +97,7 @@ const tasks = [
   ["platform", "cartwheel simulation replay checkpoint rollback branching scrub divergence minimize reload", {op:"doc",platform:"guide",name:"wasmcart"}],
   ["input", "automate scripted inputs sequence playtesting automated playtest test gameplay controls stuck visual review contact sheet", {op:"sequence",steps:[{frames:30,input:{ports:[{right:true}]}}],review:{expect:["changed"],inline:true}}],
   ["cheats", "cheat cheats game genie redirect lookup table pointer discovery experiment", {op:"discover",platform:"snes",path:"/absolute/game.sfc",strategy:"redirect",trials:8}],
+  ["encodeArt", "bx3d water jetski racer sprint reef rush jumps ramps tile inspector", {stage:"scene3d",sceneMode:"sprint",intent:"homebrew",platform:"nes",outputDir:"/absolute/sprint"}],
   ["encodeArt", "flight river shooter scrolling terrain sky estuary camera path", {stage:"scene3d",sceneMode:"flight",intent:"homebrew",platform:"nes",outputDir:"/absolute/flight"}],
   ["encodeArt", "benj edwards bx3d ridge fox rotating 3d adventure terrain hills souper", {stage:"scene3d",sceneMode:"ridge",intent:"homebrew",platform:"nes",outputDir:"/absolute/ridge"}],
   ["encodeArt", "teapot turntable rotating object 3d", {stage:"scene3d",sceneMode:"turntable",intent:"homebrew",platform:"nes",outputDir:"/absolute/teapot"}],
@@ -149,6 +150,7 @@ function taskExample(tool,args,system,score) {
   }
   if(args.stage==="scene3d" && system) {
     const supported=args.sceneMode==="ridge"?Object.hasOwn(ridgeTargets,system):
+      args.sceneMode==="sprint"?system==="nes":
       args.sceneMode==="flight"?["nes","atari2600"].includes(system):
       ["nes","snes","gbc","c64","atari7800"].includes(system) ||
       (args.sceneMode==="turntable" && ["genesis","pce"].includes(system));

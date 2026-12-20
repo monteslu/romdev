@@ -10,6 +10,8 @@ For a rotating model, set `sceneMode:"turntable"` in the same call. Omit `path` 
 
 For a playable rotating landscape, use `encodeArt({stage:"scene3d",sceneMode:"ridge",platform:"nes",intent:"homebrew",outputDir:"/absolute/new-ridge"})`. Omit `path` and `views`. Use the returned controls and see the [asset guide](../_guides/ASSETS.md) for terrain edits.
 
+On NES, choose `sceneMode:"sprint"` for a water race with ramps and a chase camera. Omit `path` and `views`. NES `walk`, `ridge` and `sprint` return an offline HTML inspector at `game.inspector`. For NES `walk`, set `tileBudget` to limit shared background patterns.
+
 ## CPU memory map ($0000-$FFFF)
 
 ```

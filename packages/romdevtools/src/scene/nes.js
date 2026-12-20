@@ -1,3 +1,4 @@
+import { fitPatterns } from "./patterns.js";
 import { pilot, gem, coast } from "./art.js";
 // MMC5 extended attributes select a 4 KiB CHR bank and palette per tile.
 // Reserve bank zero for 16 scales of the pilot plus the signal lights.
@@ -26,9 +27,10 @@ function sprites(chr) {
   tile((x, y) => Number(gem[y][x])).copy(chr, 96 * 16);
 }
 
-export function nesAssets({ frames, walk }, ocean) {
+export function nesAssets({ frames, walk }, ocean, tileBudget = 16128) {
   const chr = Buffer.alloc(262144),
     patterns = new Map(),
+    cells = [],
     banks = Buffer.alloc(8192 * frames.length);
   sprites(chr);
   for (const [n, { pixels, x, y, size, clip }] of frames.entries()) {
@@ -43,20 +45,22 @@ export function nesAssets({ frames, walk }, ocean) {
         return p & 3;
       });
       const key = bytes.toString("hex");
-      if (!patterns.has(key)) {
-        const index = 256 + patterns.size;
-        if (index >= 16384)
-          throw Error("Scene exceeds MMC5 pattern budget. Reduce views or simplify geometry.");
-        patterns.set(key, index);
-        bytes.copy(chr, index * 16);
-      }
-      const id = patterns.get(key);
-      bank[i] = id & 255;
-      bank[1024 + i] = (id >> 8) | (counts.indexOf(Math.max(...counts)) << 6);
+      if (!patterns.has(key)) patterns.set(key, {bytes, count:0});
+      const pattern = patterns.get(key);
+      pattern.count++;
+      cells.push({ pattern, offset:n * 8192 + i, palette:counts.indexOf(Math.max(...counts)) });
     }
     [x, y, size, clip, walk].forEach((data, k) => bank.set(data, 2048 + 1024 * k));
   }
-  return { files: { "scene.bin": banks, "tiles.chr": chr }, patterns: patterns.size };
+  const atlas = fitPatterns([...patterns.values()], tileBudget);
+  atlas.forEach((bytes, i) => bytes.copy(chr, (256 + i) * 16));
+  for (const { pattern, offset, palette } of cells) {
+    const id = pattern.id + 256;
+    banks[offset] = id & 255;
+    banks[offset + 1024] = (id >> 8) | (palette << 6);
+  }
+  return { files: { "scene.bin": banks, "tiles.chr": chr }, patterns: atlas.length,
+    exactPatterns: patterns.size, tileBudget };
 }
 
 // One switchable PRG bank per view. Mirror the unused half with padding,

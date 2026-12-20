@@ -17,7 +17,7 @@ const templates = {
   maccolor: ["fox-ports.js", "mac.js", "maccolor.c"],
 
   atari2600: ["fox6502.js", "atari2600.asm"],
-  nes: ["nes-main.s", "nes-scroll.s", "nes-actors.s"],
+  nes: ["coverage.js", "nes-main.s", "nes-scroll.s", "nes-actors.s"],
   atari7800: ["fox6502.js", "atari7800.cfg", "atari7800.s"],
   gbc: ["ridge-tiles.js", "gbc.asm"],
   genesis: ["fox-ports.js", "shore.js", "ridge-tiles.js", "genesis.c", "genesis.s"],

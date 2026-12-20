@@ -2,7 +2,10 @@ import { workerData, parentPort } from "node:worker_threads";
 import { bakeTurntable } from "./turntable-bake.js";
 const { platform, mesh, views, mode } = workerData;
 // The platform is checked against the closed set in compileScene before starting a worker.
-if (mode === "flight") {
+if (mode === "sprint") {
+  const { makeProject } = await import("./sprint/nes.js");
+  parentPort.postMessage(makeProject());
+} else if (mode === "flight") {
   const { makeProject } = await import("./flight/" + platform + ".mjs");
   parentPort.postMessage(makeProject(workerData.options));
 } else if (mode === "ridge") {

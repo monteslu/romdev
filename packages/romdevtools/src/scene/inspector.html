@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>romdev · Scene inspector</title>
+<style>
+*{box-sizing:border-box}body{background:#0b131e;color:#eff3fb;margin:auto;padding:3%;max-width:1220px;font:16px/1.5 system-ui}header,nav,label{display:flex;align-items:center;gap:12px;flex-wrap:wrap}header{justify-content:space-between;border-bottom:1px solid #374552}
+b,small,a{color:#6df5cf}h1{font-size:clamp(24px,4vw,42px);letter-spacing:-.04em;margin:.3em 0}nav{padding:18px 0}button{background:#27394b;color:inherit;border:1px solid #50627a;border-radius:7px;padding:7px 13px;cursor:pointer;font:inherit}button:hover{background:#435872}input{accent-color:#6df5cf}main{display:grid;grid-template-columns:minmax(0,1fr) 278px;gap:24px}canvas{image-rendering:pixelated;width:100%;display:block;background:#020915}#world{cursor:crosshair}aside{background:#152334;border-radius:12px;padding:17px;align-self:start}aside canvas{width:96px;margin:12px 0}pre{font:14px/1.65 monospace;white-space:pre-wrap}p,footer{color:#bdccdb}footer{margin:18px 0;overflow-wrap:anywhere;font-size:14px}output{font-variant-numeric:tabular-nums}input[type=range]{max-width:40vw} @media(max-width:760px){main{grid-template-columns:1fr}}
+</style>
+<header><h1>Scene inspector</h1><b id="kind"></b></header>
+<nav><button id="play">Play</button><button id="prev" aria-label="Previous view">←</button><label>View <input id="view" type="range" min="0" value="0"><output id="counter"></output></label><button id="next" aria-label="Next view">→</button>
+<label id="waves">Wave <input type="range" id="wave" min="0" max="11" value="0"></label>
+<label><input id="depth" type="checkbox">Depth</label><label><input id="grid" type="checkbox">Grid</label></nav>
+<main><section><canvas id="world" aria-label="Background map"></canvas>
+<p id="legend"></p></section><aside><small>MMC5 / PATTERN</small><canvas id="tile" width="8" height="8"></canvas><pre id="stats"></pre><button id="repeat">Find a shared tile</button><p>Click any cell to highlight every use of its pattern in this view. Offsets include the 16-byte header.</p></aside></main>
+<footer><b id="size"></b><br>Backgrounds decoded from the compiled cartridge. The palette is approximate. Sprites and live game logic run in the emulator.<br>SHA-256 <code>__HASH__</code> · <a href="https://romdev.org/">romdev.org</a></footer>
+<script>
+const mode="__MODE__", rom=Uint8Array.from(atob("__ROM__"),c=>c.charCodeAt(0));
+const $=id=>document.getElementById(id), ridge=mode==="ridge", sprint=mode==="sprint";
+const cols=ridge?96:32, rows=ridge?64:30, count=ridge?63:sprint?216:rom[4];
+const prg=rom[4]*16384, chr=16+prg, world=$("world"), ctx=world.getContext("2d");
+const width=world.width=cols*8, height=world.height=rows*8;
+const colors=(ridge?"288200 288200 5ce430 a4ff90 050505 5ce430 a4ff90 fff798 050505 3435b0 60a8ff a9edff 050505 a4ff90 79e3df 60a8ff":
+  sprint?"155fd7 409eff 8ae4ff fdfaff 155fd7 409eff 68ffd3 fdfaff 155fd7 006540 62e23e ffe588 155fd7 409eff e53120 fdfaff":
+  "60a8ff 1421ab 3452dc fffaff 60a8ff 006540 288200 5ce430 60a8ff 981523 d54300 ffa500 60a8ff 24188e 777777 fffaff").split(" ");
+const inks=colors.map(h=>[0,2,4].map(i=>parseInt(h.slice(i,i+2),16)));
+$("kind").textContent="romdev / NES / "+mode.toUpperCase();
+$("size").textContent=prg/1024+" KiB PRG · "+rom[5]*8+" KiB CHR";
+$("waves").style.display=sprint?"flex":"none";
+$("view").max=count-1;
+$("legend").textContent=sprint?"Views 1–72 follow the course. The next two sets look down from higher up. The gold line marks the depth used to hide distant buoys.":"Depth marks projected ground positions. Cyan means visible and coral means partially or fully covered.";
+const hex=n=>"$"+n.toString(16).toUpperCase().padStart(6,"0");
+let selected=Math.floor(rows/2)*cols+(cols>>1), timer;
+function cell(v,i,phase) {
+  const water=sprint&&i>=480;
+  const base=16+(ridge?v*16384:sprint?(water?phase*1024:65536+v*512):v*8192);
+  const attr=base+i+(ridge?6144:sprint?0:1024);
+  const lo=sprint?i&255:rom[base+i];
+  const id=lo+256*(rom[attr]&63)+(sprint&&!water?(1+v%3)*16384:0);
+  return {id,attr,lo:base+i,pattern:chr+id*16,pal:rom[attr]>>6};
+}
+function pixel(p,x,y) {
+  const a=p.pattern+y;
+  return inks[4*p.pal+((rom[a]>>(7-x))&1)+2*((rom[a+8]>>(7-x))&1)];
+}
+function cover(v) {
+  if (sprint) {
+    ctx.fillStyle="#ffcf42";
+    for(let x=0;x<32;x++){
+      const y=rom[16+65536+512*v+480+x];
+      if(y)ctx.fillRect(x*8,y,8,2);
+    }
+    return;
+  }
+  const start=16+v*(ridge?16384:8192);
+  for(let i=0;i<1024;i++){
+    if(rom[ridge?chr-8192+i:start+6144+i]===255)continue;
+    let x,y,hidden;
+    if(ridge){
+      const addr=rom[chr-7168+i]+256*rom[chr-6144+i];
+      const j=start+addr-32768, flags=rom[j+2];
+      x=rom[j]+256*(flags&3);y=rom[j+1]+256*((flags>>2)&1);
+      hidden=rom[j+3]|rom[j+4]|rom[j+5];
+    }else{
+      x=rom[start+2048+i];y=rom[start+3072+i];hidden=rom[start+5120+i];
+    }
+    ctx.fillStyle=hidden?"#ff5647":"#36ffff";
+    ctx.fillRect(x-1,y-1,3,3);
+  }
+}
+function render(find=false){
+  const v=+$("view").value, phase=+$("wave").value, counts=new Map();
+  $("counter").textContent=(v+1)+" / "+count;
+  const cells=Array.from({length:cols*rows},(_,i)=>cell(v,i,phase));
+  const frame=ctx.createImageData(width,height);
+  cells.forEach((p,i)=>{
+    counts.set(p.id,(counts.get(p.id)||0)+1);
+    for(let y=0;y<8;y++)for(let x=0;x<8;x++){
+      const at=4*((8*Math.floor(i/cols)+y)*width+(i%cols)*8+x);
+      frame.data.set(pixel(p,x,y),at);frame.data[at+3]=255;
+    }
+  });
+  ctx.putImageData(frame,0,0);
+  if(find){
+    const candidates=cells.map((p,i)=>i).filter(i=>counts.get(cells[i].id)>1);
+    selected=candidates.find(i=>i>selected)??candidates[0]??selected;
+  }
+  const p=cells[selected];
+  cells.forEach((q,i)=>{
+    const match=q.id===p.id;
+    if(!$("grid").checked&&!match)return;
+    ctx.strokeStyle=i===selected?"#ff7a32":match?"#ffec5c":"#ffffff42";
+    ctx.strokeRect(8*(i%cols)+.5,8*Math.floor(i/cols)+.5,7,7);
+  });
+  if($("depth").checked)cover(v);
+  const t=$("tile").getContext("2d");
+  for(let y=0;y<8;y++)for(let x=0;x<8;x++){
+    t.fillStyle="rgb("+pixel(p,x,y).join(",")+")";t.fillRect(x,y,1,1);
+  }
+  $("stats").textContent="Cell      "+selected%cols+", "+Math.floor(selected/cols)+"\nTile ID   "+p.id+"\nPalette   "+p.pal+"\nUses      "+counts.get(p.id)+"\nPatterns  "+counts.size+" in view\n\nLow byte  "+(sprint?"cell index":hex(p.lo))+"\nExRAM src "+hex(p.attr)+"\nCHR data  "+hex(p.pattern);
+}
+world.onclick=e=>{
+  selected=Math.floor(e.offsetX*cols/world.clientWidth)+cols*Math.floor(e.offsetY*rows/world.clientHeight);
+  render();
+};
+function move(d){
+  const v=+$("view").value, n=sprint?72:ridge?(v<60?60:3):count;
+  const start=sprint?72*Math.floor(v/72):ridge&&v>=60?60:0;
+  $("view").value=start+((v-start+n+d)%n);
+  render();
+}
+$("prev").onclick=()=>move(-1);$("next").onclick=()=>move(1);
+$("repeat").onclick=()=>render(true);
+$("play").onclick=()=>{
+  if(timer){clearInterval(timer);timer=null;$("play").textContent="Play";return;}
+  $("play").textContent="Pause";
+  timer=setInterval(()=>{if(sprint)$("wave").value=(+$("wave").value+1)%12;move(1)},120);
+};
+for(const id of ["view","depth","wave","grid"])$(id).oninput=()=>render();
+render();
+</script></html>

@@ -1,3 +1,4 @@
+import { covered } from "./ridge/coverage.js";
 // World X/Z coordinates use half-cell centers on a 32 by 32 grid.
 // Rasterize both the top-down height field and each camera's depth buffer.
 function normalize(mesh) {
@@ -93,7 +94,7 @@ function walkMap(depth) {
   return { walk, spots };
 }
 
-export function bake(input, views, width = 256, height = 240) {
+export function bake(input, views, width = 256, height = 240, footprint = false) {
   const mesh = normalize(input),
     budget = { left: 60000000 };
   const ground = raster(mesh, (x, y, z) => [x + 15.5, z + 15.5, y], 32, 32, budget).depth;
@@ -129,8 +130,12 @@ export function bake(input, views, width = 256, height = 240) {
       y[i] = Math.round(v);
       size[i] = Math.max(0, Math.min(15, Math.round(((v / height) * 240 - 56) / 10)));
       const h = Math.max(1, Math.round(((9 + size[i]) * height) / 240));
-      while (clip[i] < h && depth[(y[i] - clip[i]) * width + x[i]] > d + 0.55 + (clip[i] * 0.11 * 240) / height)
+      while (clip[i] < h) {
+        const row = y[i] - clip[i];
+        const limit = d + 0.55 + (clip[i] * 0.11 * 240) / height;
+        if (!(footprint ? covered(depth, width, x[i], row, limit) : depth[row * width + x[i]] > limit)) break;
         clip[i]++;
+      }
     }
     frames.push({ pixels, x, y, size, clip });
   }
