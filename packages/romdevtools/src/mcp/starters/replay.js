@@ -35,16 +35,16 @@ export function catchPlay(platform) {
   return {steps,review:{checks,inline:false}};
 }
 
-export const previewFrames=platform=>platform==="atari5200"?180:platform==="amiga"?850:platform==="mac"?120:60;
+export const previewFrames=platform=>platform==="atari800"?240:platform==="atari5200"?180:platform==="amiga"?850:platform==="mac"?120:60;
 
 export function starterTest(platform,template,path) {
   const run={output:"run",platform,path};
-  if (platform==="atari5200") {
-    const key=(frames,...keys)=>step(platform,frames,...keys);
+  if (platform==="atari5200" || platform==="atari800") {
+    const key=(frames,...keys)=>step(platform,frames,...keys.map(k=>platform==="atari800" && k==="a"?"b":k));
     const steps={platformer:[key(30,"right","a"),key(16)],shmup:[key(60,"a")],
       sports:[key(25,"up")],puzzle:[key(6,"a"),key(20)],racing:[key(60,"a")]}[template] ?? [key(24,"right")];
     return {...run,frames:previewFrames(platform),play:{steps,review:{inline:false,
-      checks:[{name:"5200 controller response",from:0,to:steps.length,expect:"changed"}]}}};
+      checks:[{name:platform+" controller response",from:0,to:steps.length,expect:"changed"}]}}};
   }
   if (platform==="mac" && template==="color") {
     return {...run,frames:previewFrames(platform),play:{steps:[step(platform,24,"right","b")],

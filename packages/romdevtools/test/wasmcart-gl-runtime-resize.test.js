@@ -23,9 +23,7 @@ import assert from "node:assert/strict";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 
-import { CartHost } from "wasmcart";
 import { WasmcartHost } from "../src/host/WasmcartHost.js";
-import { followGpuResize } from "../src/host/wasmcart-gpu-resize.js";
 
 // These need a real GL context; a machine without one skips (see wasmcart-gl.test.js).
 import { glStackAvailable } from "romdev-core-host/glOptionalDep.js";
@@ -153,19 +151,10 @@ test("a side over the limit is refused, once, and the size before it is kept", G
 // ── Controls: the same run on a host from before the fix must NOT show the
 // picture, or the tests above prove nothing. ────────────────────────────────
 
-const OLD_HOST = typeof CartHost.prototype._applyGpuResize !== "function";
-
-test("control: the pinned CartHost alone keeps its first frame (no picture at the new size)", { ...GUARD, ...(GUARD.skip || OLD_HOST ? {} : { skip: "this wasmcart follows a GPU resize itself" }) }, async () => {
-  // Take the fix off this one host: its CartHost is back to the pinned
-  // wasmcart's _applyResize. The fixture's 512x384 does not fit behind
-  // fb_ptr, so that one refuses the change and the frame stays 256x192 while
-  // the cart draws at 512x384.
+test("control: refusing the resize crops the next frame", GUARD, async () => {
   const h = await load();
-  const warn = console.warn;
-  console.warn = () => {};
   try {
-    assert.ok(Object.hasOwn(h.cart, "_applyResize"), "loadMedia installed the fix on this CartHost");
-    delete h.cart._applyResize;
+    h.cart._applyGpuResize = () => false;
     h.setInput({ ports: [{}] });
     h.stepFrames(2);
     resize(h, GROW);
@@ -177,7 +166,7 @@ test("control: the pinned CartHost alone keeps its first frame (no picture at th
     // red top bar and magenta far corner are outside the 256x192 frame
     assert.deepEqual({ redTop: isRed(at(f, 128, 4)), magenta: isMagenta(at(f, 251, 187)), greenLeft: isGreen(at(f, 4, 96)) },
       { redTop: false, magenta: false, greenLeft: true }, "a cropped corner of the 512x384 picture");
-  } finally { console.warn = warn; h.destroy(); }
+  } finally { h.destroy(); }
 });
 
 test("control: taking the numbers without resizing the redirect framebuffer crops the picture", GUARD, async () => {
@@ -196,18 +185,4 @@ test("control: taking the numbers without resizing the redirect framebuffer crop
     assert.notDeepEqual(picture(f, 512, 384), WHOLE(512, 384));
     assert.deepEqual({ redTop: isRed(at(f, 128, 4)), magenta: isMagenta(at(f, 251, 187)) }, { redTop: false, magenta: false });
   } finally { h.destroy(); }
-});
-
-test("followGpuResize leaves a CartHost that already follows GPU resizes alone", () => {
-  const own = function applyResize() { return "own"; };
-  const newer = { _applyResize: own, _applyGpuResize() { return true; } };
-  assert.equal(followGpuResize(newer), false);
-  assert.equal(newer._applyResize, own);
-  assert.equal(followGpuResize(null), false);
-  // a software cart on an older CartHost keeps the fb_ptr rule
-  const calls = [];
-  const older = { info: { gpuApi: 0, width: 4, height: 4 }, usesGL: false, usesWgpu: false, _applyResize(w, h) { calls.push([w, h]); return "software"; } };
-  assert.equal(followGpuResize(older), true);
-  assert.equal(older._applyResize(8, 8), "software");
-  assert.deepEqual(calls, [[8, 8]]);
 });

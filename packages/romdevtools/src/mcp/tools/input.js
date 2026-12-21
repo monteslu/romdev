@@ -10,9 +10,25 @@ import { readFields, parseStopWhen, stepUntil } from "./step-fields.js";
 import { runPolicy } from "./policy.js";
 import { parseLooks, LookRunner, looksSchema } from "./looks.js";
 
+// Atari800 polls RETRO_DEVICE_KEYBOARD. Its IDs follow SDL 1, while
+// input keys are USB HID usages. Reject unmapped keys before changing state.
+function atariKey(code) {
+  if (code >= 4 && code <= 29) return code + 93;
+  if (code >= 30 && code <= 38) return code + 19;
+  if (code >= 58 && code <= 69) return code + 224;
+  const id = {
+    39:48, 40:13, 41:27, 42:8, 43:9, 44:32, 45:45, 46:61, 47:91, 48:93,
+    49:92, 51:59, 52:39, 53:96, 54:44, 55:46, 56:47, 57:301, 72:19,
+    73:277, 74:278, 75:280, 76:127, 77:279, 78:281, 79:275, 80:276,
+    81:274, 82:273, 224:306, 225:304, 226:308, 228:305, 229:303, 230:307,
+  }[code];
+  if (!id) throw Error("Unsupported Atari keyboard scancode " + code);
+  return id;
+}
+
 /**
  * The keyboard half of a pad set: `keys` (SDL scancode names or numbers) on a
- * DOS or wasmcart host. Returns the fields to add to the host's setInput call and to
+ * DOS, Atari 8-bit or wasmcart host. Returns the fields to add to the host's setInput call and to
  * the result. Other hosts refuse keys (the C64 has pressKey/typeText),
  * and keys on a cart that never asked for the keyboard are reported, not
  * silently dropped: a binding that "never fires" because the cart lacks
@@ -22,13 +38,19 @@ function keysFor(host, keys, op) {
   const dos = host?.status?.platform === "dos" && typeof host?.mod?._romdev_dos_keyboard === "function";
   const wasmcart = host?.kind === "wasmcart" || typeof host?.setKeys === "function";
   if (keys != null && !Array.isArray(keys)) throw new Error(`input({op:'${op}'}): \`keys\` must be an array of key names (['space', 'w']) or scancode numbers.`);
-  if (!wasmcart && !dos) {
-    if (keys && keys.length) throw new Error(`input({op:'${op}'}): \`keys\` drive a wasmcart cart's keyboard or a DOS keyboard; this ${host?.kind || host?.status?.platform || "host"} has no keyboard here (C64: pressKey / typeText).`);
+  const atari = host?.status?.platform === "atari800";
+  if (!wasmcart && !dos && !atari) {
+    if (keys && keys.length) throw new Error(`input({op:'${op}'}): \`keys\` drive a wasmcart cart's keyboard, an Atari 8-bit keyboard or a DOS keyboard; this ${host?.kind || host?.status?.platform || "host"} has no keyboard here (C64: pressKey / typeText).`);
     return { input: {}, report: {} };
   }
   let codes;
   try { codes = keyScancodes(keys ?? []); } catch (e) { throw new Error(`input({op:'${op}'}): ${e.message}`); }
-  const wanted = dos ? true : typeof host.keyboardWanted === "function" ? host.keyboardWanted() : null;
+  if (atari) {
+    const held = codes.map(atariKey);
+    host.state.keysDown.clear();
+    for (const key of held) host.state.keysDown.add(key);
+  }
+  const wanted = atari || dos ? true : typeof host.keyboardWanted === "function" ? host.keyboardWanted() : null;
   const report = codes.length ? { keys: codes.map(keyName), scancodes: codes, keyboard: wanted } : {};
   if (codes.length && wanted === false) {
     report.note = "the cart did not set WC_FLAG_KEYBOARD: a real host sends it no keys either, so these keys reach nothing. Pads still work.";
@@ -542,8 +564,8 @@ export function registerInputTools(server, z, sessionKey) {
       // sequence
       trace: traceSchema(z),
       review: reviewSchema(z).optional().describe("sequence: check RGB changes per step (1–11 steps, 3600 frames max). expect one check per step. For direction checks track a unique #RRGGBB or {x,y} initial screen pixel by color centroid. Optional pixel region and inline or path for a PNG contact sheet."),
-      steps: z.array(z.any()).optional().describe("op=sequence: [{input:{ports:[...], keys?:['space']}, frames}] (keys: DOS or wasmcart; `keys` may also sit on the step itself). op=navigate: [{button, holdFrames?, maxWaitFrames?, settleFrames?}]. (Two distinct step shapes by op.)"),
-      keys: z.array(z.union([z.string(), z.number().int().min(0).max(255)])).optional().describe("op=set (DOS or wasmcart): keyboard keys held from the next frame on, SDL scancode names ('space', 'w', 'return', 'left', 'lshift', 'f1', ...) or USB HID scancode numbers; omitted = no key held. Released by the next set/sequence step that does not name them."),
+      steps: z.array(z.any()).optional().describe("op=sequence: [{input:{ports:[...], keys?:['space']}, frames}] (keys: DOS, atari800 or wasmcart; `keys` may also sit on the step itself). op=navigate: [{button, holdFrames?, maxWaitFrames?, settleFrames?}]. (Two distinct step shapes by op.)"),
+      keys: z.array(z.union([z.string(), z.number().int().min(0).max(255)])).optional().describe("op=set (DOS, atari800 or wasmcart): keyboard keys held from the next frame on, SDL scancode names ('space', 'w', 'return', 'left', 'lshift', 'f1', ...) or USB HID scancode numbers; omitted = no key held. Released by the next set/sequence step that does not name them."),
       fields: z.array(z.string()).optional().describe("op=sequence/policy: debug field names (policy: read at EVERY look and handed to the script; also returned at the end). op=sequence: debug field names (wasm({op:'debugState'}) names, e.g. ['cue.arrow', 'game.done']) read from the cart after the last frame run, returned as `fields:{name: value}` (a number, an array, or a bytes field's text). One request per decision for a bot: the step and the look together."),
       stopWhen: z.object({ field: z.string(), equals: z.any().optional(), atLeast: z.number().optional(), atMost: z.number().optional(), index: z.number().int().min(0).optional(), every: z.number().int().min(1).optional() }).optional().describe("op=sequence/policy: end the sequence (or the policy run) as soon as a debug field meets the condition ({field:'game.done', equals:1}; or atLeast / atMost; `index` picks an element of an array field; `every` = frames between checks, default 1). The result's `stopped` is {field, value, step, frameCount} or false, and framesRun counts the frames actually run."),
       commands: z.array(z.string()).optional().describe("op=policy: debug commands posted at EVERY look before the script runs, each answered before the next (one frame each, counted in framesRun and commandFrames and taken from the hold, so looks keep their cadence); each reply is the script's field 'cmd:<text>' (e.g. commands:['pirates_ai 0'] -> fields['cmd:pirates_ai 0'].yaw)."),
@@ -568,7 +590,7 @@ export function registerInputTools(server, z, sessionKey) {
     safeTool(async (args) => {
       switch (args.op) {
         case "set": {
-          if (!args.ports && args.keys && getHost(sessionKey)?.status?.platform === "dos") args.ports = [{}];
+          if (!args.ports && args.keys && ["dos","atari800"].includes(getHost(sessionKey)?.status?.platform)) args.ports = [{}];
           if (!args.ports) throw new Error("input({op:'set'}): `ports` is required.");
           return attachObserverFrame(jsonContent(inputSetCore(args, sessionKey)), getHost(sessionKey), "input set");
         }

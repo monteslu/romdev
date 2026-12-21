@@ -19,7 +19,15 @@ for (const id of ["ps1", "dreamcast", "saturn"]) {
 FACE_BUTTON_MAP.mac ??= { south: "b", east: "a", west: "y" };
 FACE_BUTTON_MAP.amiga ??= { south: "b" };
 FACE_BUTTON_MAP.atari5200 ??= { east:"a", south:"b" };
+FACE_BUTTON_MAP.atari800 ??= { south:"b" };
 const HARDWARE_LAYOUTS = {
+  atari800: {
+    register:"PORTA ($D300), TRIG0 ($D010), CONSOL ($D01F)",
+    protocol:"Digital joystick in port 1",
+    readSequence:"Read PORTA bits 0..3 for up, down, left, right. Read TRIG0 bit 0 for fire.",
+    note:"Active low. RetroPad b fires. CONSOL bits 0..2 read Start, Select and Option.",
+    faceButtons:FACE_BUTTON_MAP.atari800,
+  },
   atari5200: {
     register:"POT0/POT1 ($E800/$E801), TRIG0 ($C010)",
     protocol:"POKEY potentiometers and GTIA trigger",
@@ -304,6 +312,7 @@ const HARDWARE_BITS = {
 // on a platform is a silent no-op. This map lets the agent ask "what's real
 // here" instead of probing.
 const PHYSICAL_BUTTONS = {
+  atari800: ["up","down","left","right","south","start","select","l"],
   atari5200: ["up","down","left","right","east","south","start"],
   mac: ["up", "down", "left", "right", "south", "east", "west", "start", "select"],
   amiga: ["up", "down", "left", "right", "south"],

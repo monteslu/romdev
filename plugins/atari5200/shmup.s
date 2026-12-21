@@ -90,6 +90,6 @@ draw:
     sprite 3,bx,by,bolt
     lda by
     bne :+
-    sta $c003
+    sta GTIA_BASE+3
 :
     rts

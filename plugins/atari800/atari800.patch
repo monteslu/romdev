@@ -1,0 +1,22 @@
+diff --git a/Makefile.common b/Makefile.common
+index 685f037..faa2659 100644
+--- a/Makefile.common
++++ b/Makefile.common
+@@ -26 +26 @@ SOURCES_C += $(LIBRETRO_COMM_DIR)/streams/memory_stream.c
+-ifneq ($(STATIC_LINKING), 1)
++ifeq ($(STATIC_LINKING), 1)
+diff --git a/libretro/libretro-core.c b/libretro/libretro-core.c
+index ac97e93..e03291d 100644
+--- a/libretro/libretro-core.c
++++ b/libretro/libretro-core.c
+@@ -2130,0 +2131,10 @@ void retro_cheat_set(unsigned index, bool enabled, const char* code)
++
++#include "cpu.h"
++uint32_t *romdev_atari800_regs_get(void)
++{
++   static uint32_t regs[6];
++   CPU_GetStatus();
++   regs[0] = CPU_regPC; regs[1] = CPU_regA; regs[2] = CPU_regX;
++   regs[3] = CPU_regY; regs[4] = CPU_regS; regs[5] = CPU_regP;
++   return regs;
++}

@@ -242,7 +242,7 @@ export function ocean(f) {
       const slope = 0.45 * v + 0.34 * b + 0.21 * c;
       const patch = sin(0.08 * u + z * 0.19 - t + 0.64 * b) + cos(0.043 * u - z * 0.4 + v + t);
       const ray = (x - 174 + 7 * q + 7 * sh + 10 * slope) / (5 + 18 * d);
-      let l = 0.43 + 1.27 * d + 0.22 * patch + 0.22 * slope + 0.17 * sin(2.7 * z + v + b + t);
+      let l = 0.38 + 0.64 * d + 0.27 * patch + 0.24 * slope + 0.17 * sin(2.7 * z + v + b + t);
       l -= 0.56 * max(0, 1 - abs(x - 27) / 53) * sat(1 - 3 * d);
       l -= 0.55 * sat(1 - abs(x - 240) / 36) * sat(1 - 3.7 * d);
       // Ripples split the reflection into narrow shafts of light.
@@ -253,9 +253,9 @@ export function ocean(f) {
         sin(p + h * 0.74) + sin(h * 1.44 - p * 0.26 + t) + 0.43 * cos(h * 0.71 + p * 0.38 + t),
       );
       const lace = sat(1 - fold * 2.32);
-      l += sat((d - 0.22) * 1.47) * (1.13 * lace + 0.28 * sat(1 - fold * 1.26));
+      l += sat((d - 0.22) * 1.47) * (0.56 * lace + 0.20 * sat(1 - fold * 1.26));
       const swell = surface(x, y, t);
-      l += sat((d - 0.1) * 2) * (0.33 * swell + 0.96 * sat((swell - 0.84) * 4));
+      l += sat((d - 0.1) * 2) * (0.39 * swell + 0.86 * sat((swell - 0.92) * 3.5));
       lum[y * 256 + x] = sat(l / 4) * 4;
     }
   }

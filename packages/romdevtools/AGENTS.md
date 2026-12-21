@@ -85,8 +85,10 @@ Read `platform({op:'doc', platform, name:'mental_model'})` for every system you 
 | sync32 | an open RP2350-based console (Cortex-M33, `.s32`) | C carts against a function-pointer ABI, WASM toolchain, memory/cpu/palette inspection, five genre examples, cycle profiling. No PPU, OAM or tilemap. |
 | 3D consoles | Nintendo 64, PlayStation, Dreamcast | Build and run examples (GPU-rendered cores), disassembly, Rizin/Ghidra analysis, memory tools; N64 breakpoints and single-step; matching decompilation projects. |
 | Fantasy console | PICO-8 (FAKE-08) | `build` packages a `.p8` from Lua; `disasm({target:'source'})` reads the cart's Lua; `memory({region:'system_ram'})` is its 64 KB. CPU and tile inspectors do not apply. |
-| On demand | DOS (`dos`), PSP (`psp`), PlayStation 2 (`ps2`), Nintendo DS (`nds`), Sega Saturn (`saturn`), Amiga 500 (`amiga`), Macintosh II (`mac`), Atari 5200 (`atari5200`) | Public npm plugins with C starters except Atari 5200, which uses ca65 assembly. DOS also supports NASM. PSP requires a GPU. Check capabilities for the selected target. |
+| On demand | DOS (`dos`), PSP (`psp`), PlayStation 2 (`ps2`), Nintendo DS (`nds`), Sega Saturn (`saturn`), Amiga 500 (`amiga`), Macintosh II (`mac`), Atari 5200 (`atari5200`), Atari 8-bit computers (`atari800`) | Public npm plugins with C starters except the two Atari plugins, which use ca65 assembly. DOS also supports NASM. PSP requires a GPU. Check capabilities for the selected target. |
 | Native runtimes | wasmcart, jsgame | Load, step, screenshot, input, `frame({op:'verify'})`, `frame({op:'timing'|'flash'|'record'})`, the `wasm` tool, `pack`. |
+
+For Atari 8-bit computers, fork `atari800/platformer` or another genre. Build a 16 KiB `.car` with ca65. Allow 240 frames for boot, then use the D-pad and B for fire. The default machine is an NTSC 800XL. Load `.xex` programs or bootable `.atr` disks with their original extensions.
 
 For Atari 5200, fork `atari5200/platformer` for Sunspire or another genre. The ca65 project builds a 32 KiB `.a52` cartridge. Allow 180 frames for startup. Move with the D-pad and use A for Fire 1. Read `system_ram` at $82–$84 for score, lives and mode (1 playing, 2 lost, 3 won). Release and press A to restart after a win or loss.
 
@@ -98,7 +100,7 @@ For Saturn, fork `saturn/default` for Neon Pass or a genre starter with `arcade.
 
 Dreamcast retains local examples and guides. Use `platform({op:"resolve",platform:"dreamcast"})` to prefetch the shared SuperH compiler and Flycast before going offline. Normal builds fetch the compiler automatically.
 
-All 28 game platforms offer `platformer`, `shmup`, `puzzle`, `sports` and `racing`. Combine a platform ID with a genre to fork a starter, such as `dos/racing`, `psp/shmup`, `ps2/puzzle`, `nds/sports` or `saturn/racing`. For DOS COM or MZ entry code, use `disasm({platform:"dos",target:"rom",path,inline:true})`. For live CS:IP use target `range` without a path. A first fork installs the pinned package. Use the returned `build` and `exportRom` arguments with the build tool. To prefetch, use `platform({op:"resolve",platform:"nds"})`. If offline, inspect `plugin.status` and its remedy.
+All 29 game platforms offer `platformer`, `shmup`, `puzzle`, `sports` and `racing`. Combine a platform ID with a genre to fork a starter, such as `dos/racing`, `psp/shmup`, `ps2/puzzle`, `nds/sports` or `saturn/racing`. For DOS COM or MZ entry code, use `disasm({platform:"dos",target:"rom",path,inline:true})`. For live CS:IP use target `range` without a path. A first fork installs the pinned package. Use the returned `build` and `exportRom` arguments with the build tool. To prefetch, use `platform({op:"resolve",platform:"nds"})`. If offline, inspect `plugin.status` and its remedy.
 
 For platformers on NES, GBC, Genesis and DOS, edit `game.h` first. Use `PICKUP_NAME`, `PICKUP_GOAL` and `RETURN_HOME` without renaming internal identifiers. Build after small edits. Verify controls, the objective, a stable ending, loss and restart with romdev's input and frame tools. Avoid forking a second project to diagnose a title transition.
 

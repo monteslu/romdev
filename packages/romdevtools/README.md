@@ -12,11 +12,13 @@ On macOS, the install script checks the architecture of native GLES and Dawn bin
 
 ## On-demand systems
 
-All 28 game platforms offer `platformer`, `shmup`, `puzzle`, `sports` and `racing`. Combine a platform ID with a genre to fork a starter, such as `dos/racing`, `psp/shmup`, `ps2/puzzle`, `nds/sports` or `saturn/racing`.
+All 29 game platforms offer `platformer`, `shmup`, `puzzle`, `sports` and `racing`. Combine a platform ID with a genre to fork a starter, such as `dos/racing`, `psp/shmup`, `ps2/puzzle`, `nds/sports` or `saturn/racing`.
 
 romdev includes 19 platforms in the base installation. Dreamcast starters, guides and debugging tools are always visible. Its first build fetches SuperH GCC. Running a game or calling `platform({op:"resolve",platform:"dreamcast"})` caches both the compiler and Flycast for offline use.
 
-DOS (`dos`), PSP (`psp`), PlayStation 2 (`ps2`), Nintendo DS (`nds`), Sega Saturn (`saturn`), Amiga 500 (`amiga`), Macintosh II (`mac`) and Atari 5200 (`atari5200`) are on-demand plugins. They appear in discovery immediately. The first fork, build, guide read or media load downloads and verifies the pinned package. Use `platform({op:"resolve",platform:"dos"})` to prefetch for offline work. No separate compiler, emulator or debugger installation is needed.
+DOS (`dos`), PSP (`psp`), PlayStation 2 (`ps2`), Nintendo DS (`nds`), Sega Saturn (`saturn`), Amiga 500 (`amiga`), Macintosh II (`mac`), Atari 5200 (`atari5200`) and Atari 8-bit computers (`atari800`) are on-demand plugins. They appear in discovery immediately. The first fork, build, guide read or media load downloads and verifies the pinned package. Use `platform({op:"resolve",platform:"dos"})` to prefetch for offline work. No separate compiler, emulator or debugger installation is needed.
+
+For Atari 8-bit computers, fork `atari800/platformer` or another genre. Build a 16 KiB `.car` with ca65. Allow 240 frames for boot, then use the D-pad and B for fire. The default machine is an NTSC 800XL. Load `.xex` programs or bootable `.atr` disks with their original extensions.
 
 For Atari 5200, fork `atari5200/platformer` for Sunspire or another genre. The ca65 project builds a 32 KiB `.a52` cartridge. Allow 180 frames for startup. Move with the D-pad and use A for Fire 1. Read `system_ram` at $82–$84 for score, lives and mode (1 playing, 2 lost, 3 won). Release and press A to restart after a win or loss.
 
@@ -215,7 +217,7 @@ This package contains no emulator or compiler WebAssembly. Those ship in the `ro
 
 ## Dependencies
 
-The optional `romdev-plugin-dos`, `romdev-platform-psp`, `romdev-plugin-ps2`, `romdev-plugin-nds`, `romdev-plugin-saturn`, `romdev-plugin-amiga`, `romdev-plugin-mac` and `romdev-plugin-atari5200` packages are pinned in the [official catalog](src/plugins/official.json). Each supplies its own notices and build sources.
+The optional `romdev-plugin-dos`, `romdev-platform-psp`, `romdev-plugin-ps2`, `romdev-plugin-nds`, `romdev-plugin-saturn`, `romdev-plugin-amiga`, `romdev-plugin-mac`, `romdev-plugin-atari5200` and `romdev-plugin-atari800` packages are pinned in the [official catalog](src/plugins/official.json). Each supplies its own notices and build sources.
 
 Exact-pinned, so one install is a matched set:
 

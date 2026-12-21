@@ -189,7 +189,7 @@ export async function pluginBuilder(platform) {
   const mips = await import("../toolchains/mips-elf-gcc/gcc.js");
   const dependencies = Object.fromEntries(requirements(record).map(pin=>[pin.pkg,packageDir(pin)]));
   const tools = { makeArmGccTools, mips, dependencies };
-  if (platform === "atari5200") {
+  if (platform === "atari5200" || platform === "atari800") {
     const {runCa65,runLd65} = await import("../toolchains/cc65/cc65.js");
     Object.assign(tools,{runCa65,runLd65});
   }

@@ -1,3 +1,4 @@
+GTIA_BASE=$c000
 ; Atari 5200 arcade kernel. 160 x 192 four-color playfield plus four GTIA players.
 ; Fire 1 = RetroPad A. The CPU owns the display and audio (no BIOS interrupts).
 px=$80

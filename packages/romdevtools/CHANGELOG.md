@@ -4,6 +4,13 @@ All notable changes to `romdevtools`. Dates are release dates.
 (Published as `romdev-mcp` through 0.11.0; renamed to `romdevtools` in 0.13.0 -
 the `romdev-mcp` bin is kept as an alias.)
 
+## 0.176.0 - 2026-12-21
+
+- Updated wasmcart to 0.47.3. GPU cartridges now use the host’s built-in resolution handling for gameplay, screenshots and frame checks.
+
+- NES Reef Rush adds a larger rider, three airborne poses, a longer wake and a wider shadow. The ramp and water have more contrast.
+- Add Atari 8-bit computers as the `atari800` plugin. Fork five arcade games, build standard or banked CART images, and inspect 6502 state and memory. Load .car, .xex and bootable .atr files with 400/800, 800XL and 130XE profiles.
+
 ## 0.175.0 - 2026-12-20
 
 - Export Reef Rush on all 20 Ridge targets with `sceneMode:"sprint"`. Each project includes editable native source, course data and an offline generator.

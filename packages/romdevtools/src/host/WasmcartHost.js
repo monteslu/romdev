@@ -26,7 +26,6 @@ import { installTimestampFeature, TIMESTAMP_ADAPTER_OPTION, WgpuFrameTimer } fro
 import { GlFrameTimer } from "./gpu-timing/gl-timer.js";
 import { postDebugCommand, takeDebugReply } from "./debug-channel.js";
 import { keyScancodes, modifiersOf } from "./wasmcart-keys.js";
-import { followGpuResize } from "./wasmcart-gpu-resize.js";
 import { parseWasmMemoryLimits, memoryReport } from "./wasm-memory.js";
 
 // ── Headless GL for GL carts ─────────────────────────────────────────────────
@@ -514,9 +513,6 @@ export class WasmcartHost {
       throw Error("WebGPU requested but unavailable. Check native-dawn for the current architecture and the cart WebGPU imports, or omit wgpu to allow fallback.");
     }
     if (glBackend && this.cart.usesGL) this._gl = glBackend;
-    // A GPU cart may change its size while it runs: its GL frame follows
-    // (see wasmcart-gpu-resize.js; a no-op on a CartHost that already does).
-    followGpuResize(this.cart);
     this._memLimits = this._wasmBytes ? parseWasmMemoryLimits(this._wasmBytes) : null;
     this._wasmBytes = null; // only the limits are kept
     this._memAtLoad = this.wasmMemorySize();

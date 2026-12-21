@@ -2,8 +2,8 @@ import { quantize } from './ridge-tiles.js';
 import { channel } from './channel.js';
 import { courseView } from './bay.js';
 import { ocean, surface } from './nes-ocean.js';
-import { riderSprite, source, table } from './slalom.js';
-import { font } from './art.js';
+import { source, table } from './slalom.js';
+import { font, rider } from './art.js';
 export function makeProject() {
   const chr = Buffer.alloc(1048576),
     maps = Buffer.alloc(507904);
@@ -105,31 +105,56 @@ export function makeProject() {
       put(3 * 256 + i, (x, y) => {
         const v = ((i >> 3) & 3) * 8 + y - (i >> 5) - 11.5;
         const u = Math.abs((i & 7) * 8 + x - 31.5);
-        const edge = 28 + v * 0.34;
+        const edge = 27 + v * 0.42;
         if (Math.abs(v) > 11.5 || u > edge)
           return Math.abs(v) < 13 && u < edge + 1.5 ? 3 : Math.cos(x * 0.7 + y * 2 + i) > 0.6 ? 1 : 0;
         if (u > edge - 4) return Math.floor((v + 12) / 4) & 1 ? 0 : 3;
-        if (v > 8 || v < -9) return 3;
+        if (v > 9) return 1;
+        if (v > 7 || v < -9) return 3;
         if (u > edge - 6) return 0;
-        return Math.abs(v + 5 - u * 0.37) < 2.1 || Math.abs(v - 2 - u * 0.37) < 1.7 ? 3 : 2;
+        if (u > edge - 8) return 1;
+        return Math.abs(v + 6 - u * 0.33) < 1.9 || Math.abs(v - 0.5 - u * 0.33) < 1.7 ? 3 : 2;
       });
   for (let n = 0; n < 16; n++) {
-    const b = riderSprite(n, 24, 32);
-    for (let j = 0; j < 12; j++)
-      put(n * 12 + j, (x, y) => b[(((j / 3) | 0) * 8 + y) * 24 + (j % 3) * 8 + x]);
+    // 120 tiles in two sprite banks. Five riding poses, then tuck,
+    // extended hang and nose-down approach. Keep foam off the flying hull.
+    if (n < 8) {
+      const lean = n < 5 ? n - 2 : 0;
+      const tuck = [0,0,0,0,0,5,1,3][n];
+      for (let j = 0; j < 15; j++)
+        put(n * 15 + j, (x,y) => {
+          const v = y + Math.floor(j / 3) * 8;
+          const tilt = lean * (1 - v / 36) * 1.9;
+          const roll = n === 6 ? 0.21 : n === 5 ? 0.09 : n === 7 ? -0.05 : 0;
+          const u = x + (j % 3) * 8 - 11.5 - tilt - (v - 19) * roll;
+          const height = v - tuck - Math.round(u * (lean * 0.09 - roll));
+          if (height < 0) return 0;
+          const row = Math.floor(height * 29 / (38 - tuck));
+          const col = Math.round(11 + u * (row < 9 ? 0.98 : 0.87));
+          if (row >= 21 && row <= 24 && (col === 5 || col === 17)) return 3;
+          if (n === 5 && row >= 25 && row < 29 && Math.abs(col-11) < 5) {
+            return row === 26 ? 2 : 1;
+          }
+          const pixel = rider[row]?.[col];
+          if (!pixel || pixel === ' ') return 0;
+          if (row < 7 && col >= 10 && col <= 11 && row < 4) return 3;
+          if (row === 26 && col === 11) return 3;
+          return '0123f'.includes(pixel) ? 1 : 'ed'.includes(pixel) ? 2 : 3;
+        });
+    }
     // A full-width dock and the pylons occupy separate tiles in the same bank.
     for (let j = 0; j < 24; j++)
       put((4 + (n >> 1)) * 64 + 16 + (n & 1) * 24 + j, (x, y) => {
         let k = 0.23 + 0.77 * (Math.min(13, n) / 13) ** 1.6;
         const u = Math.abs(x + (j % 8) * 8 - 31.5) / k,
           v = (y + Math.floor(j / 8) * 8 - 11.5) / k;
-        const edge = 28 + v * 0.34;
+        const edge = 27 + v * 0.42;
         if (Math.abs(v) > 11.5 || u > edge) return 0;
         if (v > 9 || v < -10 || u > edge - 1) return 1;
         if (u > edge - 4) return Math.floor((v + 12) / 4) & 1 ? 1 : 3;
-        if (v > 7 || v < -8) return 3;
-        if (u > edge - 5.7) return 1;
-        return Math.abs(v + 5 - u * 0.37) < 2.1 || Math.abs(v - 2 - u * 0.37) < 1.7 ? 3 : 2;
+        if (v > 7 || v < -9) return 3;
+        if (u > edge - 8) return 1;
+        return Math.abs(v + 6 - u * 0.33) < 1.9 || Math.abs(v - 0.5 - u * 0.33) < 1.7 ? 3 : 2;
       });
     const h = 5 + n * 1.65;
     for (let j = 0; j < 8; j++)
@@ -141,7 +166,18 @@ export function makeProject() {
       });
   }
   // Small paired leading beacons and foam spray below the transom.
-  put(223, (x, y) => ((x - 3.5) ** 2 + (y - 3) ** 2 * 5 < 18 ? 1 : 0));
+  for (let j = 0; j < 3; j++)
+    put(224+j, (x,y) => {
+      const radius = ((x+j*8-11.5)/11)**2 + ((y-3)/3)**2;
+      return radius < 0.68 ? 1 : radius < 1 && (x+y)%3 ? 2 : 0;
+    });
+  for (let i=0; i<12; i++)
+    put(227+i,(x,y)=>{
+      const spray = Math.sin(i*41.3+x*9.7+y*33.1+x*y*1.63);
+      const edge = x - 0.79*y - 1 + Math.sin(y*0.61 + i*2.3);
+      if (Math.abs(edge)>2.6+spray || spray < -0.86) return 0;
+      return edge>1.4 ? 1 : spray<0.04 ? 2 : 3;
+    });
   put(214, (x, y) => (x < 1 || x > 6 || Math.abs(x - 3.5) > 1.5 + y / 4 ? 0 : y === 1 || y === 5 ? 3 : 2));
   for (let n = 0; n < 8; n++)
     put(215 + n, (x, y) => {
@@ -178,9 +214,9 @@ export function makeProject() {
   const asm =
     '.segment "HEADER"\n.byte $4e,$45,$53,$1a,32,128,$50,0,0,0,0,0,0,0,0,0\n.segment "WATER"\n.incbin "maps.bin"\n.segment "CHR"\n.incbin "water.chr"\n.segment "AUX"\n' +
     source('nes-race.s') +
-    table('pose', 32, (i) => Math.max(0, Math.min(6, Math.round((i - 8) * 0.375)))) +
-    table('impactRise', 21, (i) => Math.round(i * (20 - i) * 0.27)) +
-    table('impactSpread', 21, (i) => Math.round(9 + 1.5 * (20 - i))) +
+    table('pose', 32, (i) => Math.max(0, Math.min(4, Math.round((i - 8) / 4)))) +
+    table('impactRise', 21, (i) => Math.round(i * (20 - i) * 0.36)) +
+    table('impactSpread', 21, (i) => Math.round(13 + 1.9 * (20 - i))) +
     table('drift', 384, (i) => Math.round(views[i].a * 128) & 127) +
     table('azimuth', 384, (i) => Math.floor((i * 72) / 384)) +
     table('bearingBank', 216, (i) => 136 + Math.floor(i / 16)) +

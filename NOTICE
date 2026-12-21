@@ -619,6 +619,10 @@ package for its source, build instructions and third-party notices.
   romdev-plugin-mac    Mini vMac (GPL-2.0), libretro/libretro-minivmac revision
                        babdf7b53d361a7225858b68a8a64efe8b06f5e5
                        Source, patches and licenses included in the plugin.
+  romdev-plugin-atari800
+                       Atari800 (GPL-2.0), libretro/libretro-atari800 revision
+                       05debffb99f6c6dd51ba5206c08614bcda280762
+                       Source, patch and licenses included in the plugin.
   romdev-plugin-atari5200
                        a5200 (GPL-2.0), libretro/a5200 revision
                        40c6f2f1ad4a3145b328d5baaf010fae6c7e752b

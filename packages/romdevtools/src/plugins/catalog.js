@@ -28,7 +28,7 @@ const plugin = release.extend({
   extension: z.string().regex(/^\.[a-z0-9]+$/),
   language: stem, toolchain: stem, additionalLanguages: z.array(stem).optional(),
   disassembler: z.literal("ndisasm").optional(),
-  cpuState: z.enum(["dos-x86", "saturn-sh2", "amiga-m68k", "mac-m68k", "atari5200-6502"]).optional(),
+  cpuState: z.enum(["dos-x86", "saturn-sh2", "amiga-m68k", "mac-m68k", "atari5200-6502", "atari800-6502"]).optional(),
   hwRender: z.boolean().optional(), noderawfs: z.boolean().optional(),
   proxied: z.boolean().optional(),
   systemDir: file.optional(),
@@ -81,6 +81,7 @@ function register(rows, official) {
     const row = plugin.parse(data);
     requirements(row);
     if (row.disassembler && row.platform !== "dos") throw Error("NDISASM requires DOS");
+    if (row.cpuState === "atari800-6502" && row.platform !== "atari800") throw new Error("atari800-6502 requires Atari 8-bit");
     if (row.cpuState === "atari5200-6502" && row.platform !== "atari5200") throw new Error("atari5200-6502 requires Atari 5200");
     if (row.cpuState === "mac-m68k" && row.platform !== "mac") throw new Error("mac-m68k requires Mac");
     if (row.cpuState === "amiga-m68k" && row.platform !== "amiga") throw new Error("amiga-m68k requires Amiga");

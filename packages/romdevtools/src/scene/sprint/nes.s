@@ -181,23 +181,40 @@ loop:
  sec
  sbc #12
  sta xpos
+ ; Pitch the hull through launch, hang, and descent.
+ lda swDir
+ beq @riding
+ cmp #23
+ bcs @lift
+ cmp #10
+ bcc @dive
+ lda #6
+ bne @pose
+@lift:
+ lda #5
+ bne @pose
+@dive:
+ lda #7
+ bne @pose
+@riding:
  lda frame
- and #7
+@pose:
+ sta temp
  asl
  asl
+ asl
+ asl
+ sec
+ sbc temp
  sta base
- asl
- clc
- adc base
- sta base
- .repeat 12,j
+ .repeat 15,j
  lda xpos
  clc
  adc #(j .mod 3)*8
  sta $203+j*4
  lda swY
  clc
- adc #16+(j/3)*8
+ adc #8+(j/3)*8
  sta $200+j*4
  lda base
  clc
@@ -232,7 +249,7 @@ loop:
  sec
  sbc #8
  sta xpos
- ldx #48
+ ldx #60
  jsr pole
  ldx kind
  lda post
@@ -429,7 +446,7 @@ kicker:
  ; scanline, including at the low point of the bobbing animation.
  lda swY
  sec
- sbc #27
+ sbc #34
  cmp ypos
  bcs :+
  sta ypos
@@ -445,7 +462,7 @@ kicker:
  adc #144
  sta base
  ldy #0
- ldx #48
+ ldx #60
 @part:
  lda dockX,y
  clc
@@ -467,7 +484,7 @@ kicker:
  inx
  cpx #112
  bne :+
- ldx #184
+ ldx #180
 : iny
  cpy #24
  bne @part
@@ -559,16 +576,18 @@ spray:
 @foam:
  lda swDir
  beq @water
+ .repeat 3,j
  lda hull
- sec
- sbc #4
- sta $2b7
- lda #223
- sta $2b5
+ clc
+ adc #((8*j-12) & 255)
+ sta $2af+j*4
+ lda #224+j
+ sta $2ad+j*4
  lda #3
- sta $2b6
+ sta $2ae+j*4
  lda waterline
- sta $2b4
+ sta $2ac+j*4
+ .endrepeat
  rts
 @water:
  lda power
@@ -634,7 +653,7 @@ pole:
 impact:
  ldx impactAge
  bne :+
- rts
+ jmp trailFoam
 : lda impactSpread,x
  sta temp
  lda landingY
@@ -647,16 +666,16 @@ impact:
  sec
  sbc temp
  sbc #6
- sta $2df+j*8
+ sta $2e3+j*8
  lda landingX
  clc
  adc temp
- sta $2e3+j*8
+ sta $2e7+j*8
  lda row
- sta $2dc+j*8
+ sta $2e0+j*8
  clc
  adc #(j .mod 3)+1
- sta $2e0+j*8
+ sta $2e4+j*8
  txa
  lsr
  and #7
@@ -668,12 +687,12 @@ impact:
  clc
  adc #250
  .endif
- sta $2dd+j*8
  sta $2e1+j*8
+ sta $2e5+j*8
  lda #2
- sta $2de+j*8
- lda #$42
  sta $2e2+j*8
+ lda #$42
+ sta $2e6+j*8
  lda temp
  sec
  sbc #4
@@ -738,7 +757,7 @@ approachDock:
  sbc #232
  lsr
  sta temp
- lda #142
+ lda #144
  sec
  sbc temp
  sta swY
@@ -849,6 +868,69 @@ deckAttributes:
  .endrepeat
 @done:
  rts
+; The last eight OAM entries alternate between the splash and two
+; curling arms of foam. Drift the wake opposite the steering input.
+trailFoam:
+ lda power
+ beq @out
+ lda swDir
+ bne @out
+ lda swY
+ clc
+ adc #51
+ sta row
+ lda hull
+ sta temp
+ ldx #0
+@pair:
+ lda temp
+ sec
+ sbc frame
+ clc
+ adc #2
+ sta temp
+ sec
+ sbc spread,x
+ sta $2e3,x
+ lda temp
+ clc
+ adc spread,x
+ sec
+ sbc #8
+ sta $2e7,x
+ lda row
+ sta $2e0,x
+ clc
+ adc #1
+ sta $2e4,x
+ adc #6
+ sta row
+ lda clock
+ lsr
+ clc
+ adc seed,x
+ and #7
+ clc
+ adc #227
+ sta $2e1,x
+ eor #3
+ clc
+ adc #2
+ sta $2e5,x
+ lda #$42
+ sta $2e2,x
+ lda #2
+ sta $2e6,x
+ txa
+ clc
+ adc #8
+ tax
+ cpx #32
+ bne @pair
+@out:
+ rts
+spread: .byte 20,0,0,0,0,0,0,0,26,0,0,0,0,0,0,0,33,0,0,0,0,0,0,0,41
+seed: .byte 1,0,0,0,0,0,0,0,4,0,0,0,0,0,0,0,2,0,0,0,0,0,0,0,7
 pointerSide: .byte 0,6,242
 dirs:.byte 0,2,8,0
 tens:.byte 192,192,192,192,192,192,192,192,192,192,193,193,193

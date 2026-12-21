@@ -708,5 +708,94 @@
         ]
       }
     }
+  },
+  {
+    "platform": "atari800",
+    "displayName": "Atari 8-bit (400/800, XL/XE)",
+    "cpuState": "atari800-6502",
+    "api": 1,
+    "coreName": "atari800",
+    "pkg": "romdev-plugin-atari800",
+    "version": "0.1.0",
+    "integrity": "sha512-zDtybUNk2bWeomvWMhEHvuKPYjUpmRk9k8Mc0o9wRu3XhxhIZ5qxb4usue+oULL2Ppka+jqYG7UKgu/xeToiRA==",
+    "extension": ".car",
+    "language": "asm",
+    "toolchain": "atari800-ca65",
+    "coreOptions": {
+      "atari800_system": "800XL (64K)",
+      "atari800_ntscpal": "NTSC"
+    },
+    "templates": {
+      "platformer": {
+        "main": "platformer.s",
+        "describe": "Sunspire • leap between the bluffs to reach the hilltop pennant.",
+        "runtime": [
+          {
+            "src": "lib/arcade.inc",
+            "dst": "arcade.inc"
+          },
+          {
+            "src": "lib/platformer.inc",
+            "dst": "scenery.inc"
+          }
+        ]
+      },
+      "shmup": {
+        "main": "shmup.s",
+        "describe": "Mist Wing • shoot eight invaders before three escape.",
+        "runtime": [
+          {
+            "src": "lib/arcade.inc",
+            "dst": "arcade.inc"
+          },
+          {
+            "src": "lib/shmup.inc",
+            "dst": "scenery.inc"
+          }
+        ]
+      },
+      "sports": {
+        "main": "sports.s",
+        "describe": "Moon Volley • score three points in a seaside rally.",
+        "runtime": [
+          {
+            "src": "lib/arcade.inc",
+            "dst": "arcade.inc"
+          },
+          {
+            "src": "lib/sports.inc",
+            "dst": "scenery.inc"
+          }
+        ]
+      },
+      "puzzle": {
+        "main": "puzzle.s",
+        "describe": "Firefly Code • light all nine lamps within six moves.",
+        "runtime": [
+          {
+            "src": "lib/arcade.inc",
+            "dst": "arcade.inc"
+          },
+          {
+            "src": "lib/puzzle.inc",
+            "dst": "scenery.inc"
+          }
+        ]
+      },
+      "racing": {
+        "main": "racing.s",
+        "describe": "Dusk Sprint • steer through eight archways before three misses.",
+        "runtime": [
+          {
+            "src": "lib/arcade.inc",
+            "dst": "arcade.inc"
+          },
+          {
+            "src": "lib/racing.inc",
+            "dst": "scenery.inc"
+          }
+        ]
+      }
+    }
   }
 ]
