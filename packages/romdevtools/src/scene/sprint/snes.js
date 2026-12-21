@@ -1,7 +1,7 @@
 import { panorama } from './channel.js';
 import { track } from './bay.js';
 import { spray, wake } from './snes-spray.js';
-import { colors, skylineTile, oceanFrame, quadrant } from './snes-bay.js';
+import { colors, skylineTile, oceanFrame } from './snes-bay.js';
 
 import { meter, model, deck } from './sprint.js';
 import { quantize } from './ridge-tiles.js';

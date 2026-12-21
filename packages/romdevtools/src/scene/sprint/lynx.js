@@ -7,11 +7,7 @@ function crest(phase) {
     data[j * 31] = 31;
     for (let i = 0; i < 116; i++) {
       const x = i - 58,
-        y = (j - 29) * 2,
-        r = Math.hypot(x, y),
-        a = Math.atan2(x, y);
-      const v =
-        r - 7 - 3.2 * phase + Math.sin(5 * a + phase * 0.3) + 0.57 * Math.cos(12 * a + phase * 0.24);
+        y = (j - 29) * 2;
       const c = ring(x * 0.85, y * 0.78, phase);
       data[j * 31 + 1 + (i >> 2)] |= c << (6 - (i & 3) * 2);
     }

@@ -2,7 +2,7 @@ import { panorama } from './channel.js';
 import { track } from './bay.js';
 import { source } from './common.js';
 import { meter, deck, model } from './sprint.js';
-import { colors, waves, crest, wake, stroke } from './genesis-bay.js';
+import { colors, waves, wake, stroke } from './genesis-bay.js';
 const store = (buf, at, p) => {
   for (let i = 0; i < 64; i += 2) buf[at + (i >> 1)] = p[i] * 16 + p[i + 1];
 };

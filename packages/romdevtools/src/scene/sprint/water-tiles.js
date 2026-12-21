@@ -9,7 +9,6 @@ export { palette };
 export const table = (name, a) => 'const unsigned char ' + name + '[]={' + Array.from(a).join(',') + '};\n';
 const take = (src, w, x, y) =>
   Uint8Array.from({ length: 64 }, (_, k) => src[(y * 8 + (k >> 3)) * w + x * 8 + (k & 7)]);
-const clamp = (x, l, h) => Math.min(h, Math.max(x, l));
 // Lloyd passes recover elongated foam and glints that straddle tile
 // edges. Give the outermost texels greater weight to suppress seams.
 function train(samples, limit) {
@@ -93,8 +92,6 @@ export function bake(w, h, kind) {
       map = [];
     for (let y = 0; y < h / 8; y++)
       for (let x = 0; x < w / 8; x++) {
-        const j = y * (w / 8) + x;
-
         const t = take(img, w, x, y);
         if (y < (msx || gb ? rows : small ? 9 : 12)) sky.push(t);
         else water[msx && y >= 16 ? 1 : 0].push(t);

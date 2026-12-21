@@ -1,6 +1,6 @@
 // Bright droplets and specular glints sit above the half-add surface.
 export function spray(poses, tile) {
-  const { round, cos, sin, abs, PI } = Math;
+  const { round, cos, sin, abs } = Math;
   for (let i = 0; i < 8; i++) {
     tile(
       poses,
