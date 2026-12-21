@@ -25,11 +25,16 @@ export async function starterArchives(root) {
     for (const guide of ["MENTAL_MODEL.md","TROUBLESHOOTING.md"]) {
       await copy(path.join(guides,guide),id==="dos" ? path.join(guides,guide) : guide);
     }
+    // Match plugins/atari800/pack.mjs. The games and scenery are shared
+    // with the 5200, while the computer supplies its own arcade kernel.
+    const gameSource = file => id === "atari800" ? path.join("../atari5200",file) : file;
     for (const entry of Object.values(pin.templates)) {
       const main = path.join("examples",id,entry.main);
-      await copy(main,id==="dos" ? main : entry.main);
+      await copy(main,id==="dos" ? main : gameSource(entry.main));
       for (const file of entry.runtime ?? []) {
-        await copy(path.join(guides,file.src),id==="dos" ? path.join(guides,file.src) : path.basename(file.src));
+        const name = path.basename(file.src);
+        const input = name === "arcade.inc" ? name : gameSource(name);
+        await copy(path.join(guides,file.src),id==="dos" ? path.join(guides,file.src) : input);
       }
     }
     await copy("build.mjs","build.mjs");
