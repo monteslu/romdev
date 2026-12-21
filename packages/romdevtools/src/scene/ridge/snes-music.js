@@ -1,3 +1,5 @@
+import { pcmToBrr } from "../../platforms/snes/brr.js";
+
 // River Walk. The SPC700 reads a 128-step score at 120 BPM, independent of
 // map DMA. Voices 0–6 play the score. Voice 7 takes pickup cues from the CPU.
 export function soundtrack() {
@@ -41,25 +43,10 @@ export function soundtrack() {
     for (const b of [0, bar % 2 ? 7 : 6, 10]) tracks[4][bar * 16 + b] = 4096;
     for (const b of [4, 12]) tracks[5][bar * 16 + b] = 4096;
   }
-  // Filter-zero BRR. Normalize each block separately to preserve quiet tails.
+  // Use the same DSP-aware encoder as the C starters for cleaner quiet notes.
   function brr(length, sample, loop = true) {
-    const data = [];
-    for (let i = 0; i < length; i += 16) {
-      const block = Array.from({ length: 16 }, (_, j) => sample(i + j));
-      const shift = Math.max(
-        0,
-        Math.min(
-          12,
-          Math.ceil(Math.log2(Math.max(...block.map(Math.abs)) / 7)),
-        ),
-      );
-      const nibble = (x) =>
-        Math.max(-7, Math.min(7, Math.round(x / 2 ** shift))) & 15;
-      data.push(shift * 16 + (i + 16 === length ? (loop ? 3 : 1) : 0));
-      for (let j = 0; j < 16; j += 2)
-        data.push(nibble(block[j]) * 16 + nibble(block[j + 1]));
-    }
-    return data;
+    const pcm = Int16Array.from({ length }, (_, i) => Math.round(sample(i)));
+    return Array.from(pcmToBrr(pcm, { loop }).brr);
   }
   const tone = (harmonics) =>
     brr(64, (i) =>

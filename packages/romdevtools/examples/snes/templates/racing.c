@@ -178,8 +178,8 @@ static const u8 m7_tiles[6 * 64] = {
                                 * authority the R_MID ring needs, so every
                                 * inch of track is makeable flat out. */
 
-#define CAR_X 120              /* 16x16 car, screen-centered near the bottom */
-#define CAR_Y 188
+#define CAR_X 112              /* 32x32 car, screen-centered near the bottom */
+#define CAR_Y 174
 
 /* SRAM layout: [0]=magic "EC", [2]=best time (frames), [4]=best ^ 0xA5C3.
  * Magic is written LAST in best_save so a torn write never validates. */
@@ -303,7 +303,7 @@ static void upload_m7_vram(void) {
   u8 *row;
   for (r = 0; r < 8; r++)
     for (x = 0; x < 128; x++)
-      grass_rows[r][x] = (((r ^ x) & 7) != 0) ? T_GRASSA : T_GRASSB;
+      grass_rows[r][x] = (((r * 43 + x * 19 + r * x) & 31) > 7) ? T_GRASSA : T_GRASSB;
   for (r = 0; r < 128; r++) {
     in_ = inner_px[r];
     out = outer_px[r];
@@ -529,7 +529,19 @@ static void title_choices(void) {
   consoleDrawText(6, 5, "B - 2P RELAY DUEL");
 }
 
+/* Eight wide panels meet the Mode 7 horizon at line 56. Only display
+ * the skyline while racing so the menu text has a solid background. */
+static void skyline(u8 visible) {
+  u16 i, id;
+  for (i = 0; i < 9; i++) {
+    id = (i + 1) << 2;
+    oamSet(id, i << 5, 24, 0, 0, 0, 64 + (i & 3) * 4 + (i & 4) * 16, 1);
+    oamSetEx(id, OBJ_LARGE, visible ? OBJ_SHOW : OBJ_HIDE);
+  }
+}
+
 static void title_enter(u8 loading) {
+  skyline(0);
   clear_rows(0, 27);
   consoleDrawText(9, 1, GAME_TITLE);
   consoleDrawText(9, 2, "BEST"); draw_best(15, 2);
@@ -554,6 +566,7 @@ static void run_reset(void) {
 }
 
 static void ready_enter(void) {
+  skyline(0);
   run_reset();
   clear_rows(0, 6);
   consoleDrawText(1, 1, mode_2p ? (run_player ? "P2" : "P1") : "1P");
@@ -570,6 +583,7 @@ static void ready_enter(void) {
 }
 
 static void race_enter(void) {
+  skyline(1);
   clear_rows(4, 6);
   if (sound_ok) sfx_play(1);        /* green-light blip */
   state = ST_RACE;
@@ -582,6 +596,7 @@ static void result_enter(void) {
   if (mode_2p && t2 < winner_t) winner_t = t2;
   if (winner_t < best || best == 0) { best = winner_t; best_save(best); newbest = 1; }
 
+  skyline(0);
   full_text_screen();
   oamSetVisible(0, OBJ_HIDE);
   clear_rows(0, 27);
@@ -670,6 +685,7 @@ static void race_update(void) {
   u16 pad = padsCurrent(run_player);
   u8 a = (u8)(heading >> 8);
   u8 surf;
+  u16 panel;
 
   /* throttle / brake (8.8 speed) */
   if (pad & (KEY_A | KEY_B)) { if (spd < SPD_MAX) spd += ACCEL; }
@@ -686,6 +702,11 @@ static void race_update(void) {
     if (pad & KEY_RIGHT) heading += TURN;
   }
   a = (u8)(heading >> 8);
+
+  /* The ninth panel wraps across the left edge as the camera turns. */
+  for (panel = 0; panel < 8; panel++)
+    oamSetXY(4 + panel * 4, ((panel << 5) - a) & 255, 24);
+  oamSet(36, -(a & 31), (a & 31) ? 24 : 240, 0, 0, 0, 64 + ((a >> 5) & 3) * 4 + (a & 128) / 2, 1);
 
   /* surface response */
   surf = surface_at(a);
@@ -764,11 +785,11 @@ int main(void) {
   /* CGRAM: Mode 7 is 8bpp, the tile byte IS the palette index - so the
    * ground colours share the font palette's block. 0 = backdrop = the sky;
    * 1 stays white (text); 2..9 are the ground inks the tiles use. */
-  setPaletteColor(0, RGB5(23, 14, 23));   /* sky                  */
-  setPaletteColor(2, RGB5(5, 15, 14));     /* grass mid            */
-  setPaletteColor(3, RGB5(3, 10, 10));     /* grass dark           */
+  setPaletteColor(0, RGB5(8, 4, 12));   /* sky                  */
+  setPaletteColor(2, RGB5(6, 17, 14));     /* grass mid            */
+  setPaletteColor(3, RGB5(5, 16, 13));     /* grass dark           */
   setPaletteColor(4, RGB5(6, 6, 10));   /* asphalt              */
-  setPaletteColor(5, RGB5(9, 9, 14));   /* asphalt fleck        */
+  setPaletteColor(5, RGB5(7, 7, 11));   /* asphalt fleck        */
   setPaletteColor(6, RGB5(26, 5, 4));     /* kerb red             */
   setPaletteColor(7, RGB5(31, 31, 31));   /* kerb/finish white    */
   setPaletteColor(8, RGB5(30, 27, 6));    /* centre-line yellow   */
@@ -787,9 +808,8 @@ int main(void) {
   REG_M7C = 0x00; REG_M7C = 0x00;
   REG_M7D = 0x00; REG_M7D = 0x01;
 
-  /* OBJ: 16x16 car at VRAM $4000 (clear of the Mode 7 area). The car page
-   * is laid out for large sprites: quadrants at page tiles 0,1,16,17. */
-  oamInitGfxSet(&tilsprite, 1024, &palsprite, 32, 0, 0x4000, OBJ_SIZE8_L16);
+  /* 192 OBJ tiles at $4000, two palettes for car and skyline. */
+  oamInitGfxSet(&tilsprite, 6144, &palsprite, 64, 0, 0x4000, OBJ_SIZE8_L32);
 
   best = best_load();               /* battery SRAM - 0 on first boot */
   prev_pad0 = prev_padR = 0;

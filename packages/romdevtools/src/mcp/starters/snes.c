@@ -34,6 +34,7 @@ int main(void) {
     WaitForVBlank();
     ready=(sfx_init_song(song,sizeof(song))==0);
     WaitForVBlank();
+    if (ready) sfx_music_play();
     while (1) {
         pad=padsCurrent(0);
         advance_round(!!(pad&KEY_RIGHT)-!!(pad&KEY_LEFT),pad&(KEY_START|KEY_A));

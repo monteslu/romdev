@@ -93,11 +93,11 @@ start:
   mov $f2, #$11
   mov $f3, #$50
 
-  ; Voice 1 ADSR off, GAIN $5F
+  ; Voice 1 pluck with soft attack and decaying sustain
   mov $f2, #$15
-  mov $f3, #$00
+  mov $f3, #$bc
   mov $f2, #$16
-  mov $f3, #$00
+  mov $f3, #$52
   mov $f2, #$17
   mov $f3, #$5f
 
@@ -216,9 +216,9 @@ music_next_row:
   mov $f2, #$13          ; voice 1 PITCHH
   mov $f3, a
 
-  ; SRCN for voice 1 = 0 (reuse shoot.brr as instrument waveform)
+  ; SRCN 2 is the looping 32-sample instrument
   mov $f2, #$14
-  mov $f3, #$00
+  mov $f3, #$02
 
   ; Key-on voice 1 (bit 1 of KON $4C)
   mov $f2, #$4c

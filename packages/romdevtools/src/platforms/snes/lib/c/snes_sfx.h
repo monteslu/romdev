@@ -45,10 +45,9 @@
  *   apu_blob.asm        asar source for the whole payload (driver +
  *                       music engine + song table)
  *   spc_driver.asm      reference copy of the driver only
- *   shoot.brr           BRR-encoded "shoot" sample (also used as the
- *                       instrument waveform for music voice 1)
+ *   shoot.brr           BRR-encoded "shoot" sample for voice 0
  *   explosion.brr       BRR-encoded "explosion" sample
- *   sample_bank.bin     directory + samples assembled together
+ *   sample_bank.bin     directory + both cues + looping lead (SRCN 2)
  */
 
 #ifndef SNES_SFX_H

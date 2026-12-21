@@ -231,6 +231,10 @@ static void draw_hud_labels(void) {
 static void paint_level(void) {
   u8 r, c, g;
   u16 t;
+  static const u8 heights[32] = {
+    17,16,15,15,14,13,14,16,17,18,18,19,17,16,15,16,
+    17,17,16,14,13,12,13,15,16,15,14,14,16,17,18,18
+  };
   for (r = 0; r < 32; r++) {
     for (c = 0; c < 32; c++) {
       g = ground_row[c];
@@ -244,7 +248,7 @@ static void paint_level(void) {
         if (((r * 7 + c * 5) & 15) == 0) t = BG_CLOUD;
       }
       if (t == 0 || t == BG_CLOUD) {
-        u8 ridge = 14 + ((c >> 1) & 3);
+        u8 ridge = heights[c];
         if (r >= ridge) t = r == ridge ? 8 : 9;
         else if (r < 10) t = r < 2 ? 0 : 3 + (r >> 1);
         else if (t != BG_CLOUD) t = 7;

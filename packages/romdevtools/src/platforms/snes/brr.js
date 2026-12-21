@@ -42,12 +42,11 @@ function applyFilter(filter, p1, p2) {
   const p2h = p2 >> 1;
   switch (filter) {
     case 0: return 0;
-    case 1: // s += p1 + (-p1 >> 4)  →  ~p1 * 15/16
-      return p1 + ((-p1) >> 4);
-    case 2: // s += p1 + p1 + (p1*-3 >> 6) - p2h + (p2h >> 4)
-      return p1 + p1 + ((p1 * -3) >> 6) - p2h + (p2h >> 4);
-    case 3: // s += p1 + p1 + (p1*-13 >> 7) - p2h + (p2h*3 >> 4)
-      return p1 + p1 + ((p1 * -13) >> 7) - p2h + ((p2h * 3) >> 4);
+    // Prediction is added BEFORE the DSP doubles the new sample. Keep
+    // the shifts separate to match rounding on negative samples.
+    case 1: return (p1 >> 1) + ((-p1) >> 5);
+    case 2: return p1 + ((p1 * -3) >> 6) - p2h + (p2h >> 4);
+    case 3: return p1 + ((p1 * -13) >> 7) - p2h + ((p2h * 3) >> 4);
     default: return 0;
   }
 }

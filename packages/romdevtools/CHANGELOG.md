@@ -6,6 +6,9 @@ the `romdev-mcp` bin is kept as an alias.)
 
 ## Unreleased
 
+- Fix SNES BRR prediction for filters 1–3. Regenerate existing samples from PCM to correct distortion. The C starters now use separate instruments for music and effects, and Fox Hollow uses the same encoder.
+- Ember Circuit gets a 32-pixel car and a scrolling sunset skyline. Moon Harvest plays its score and Crag Caper has a new mountain backdrop.
+
 - PS2 Prism Relay adds a bankable twin-engine ship with animated exhaust, illuminated towers, and beveled rotating gates.
 
 ## 0.176.0 - 2026-12-21

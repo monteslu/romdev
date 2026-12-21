@@ -27,7 +27,7 @@ export function registerAudioTools(server, z, sessionKey) {
         blocks,
         samples,
         durationSeconds: samples / 32000,  // SPC700 native sample rate is 32 kHz
-        note: "BRR encoded with filter 0 (no prediction) and dynamic per-block shift. Upload starting at any 9-byte-aligned ARAM offset, then point your SPC driver's DSP voice at it.",
+        note: "BRR encoded with per-block DSP filter selection and dynamic shift. Upload starting at any 9-byte-aligned ARAM offset, then point your SPC driver's DSP voice at it.",
       };
       if (outputPath) {
         await mkdir(path.dirname(outputPath), { recursive: true });

@@ -14,9 +14,9 @@
  *   - SFX and music coexist on separate DSP voices (voice 0 vs 1),
  *     so triggering a shoot doesn't interrupt the melody.
  *
- * Pair with a real BRR instrument sample for proper music tone - the
- * bundled shoot.brr is short and percussive, so the arpeggio sounds
- * chirpy/8-bit. Replace via apu_blob.asm + scripts/build-apu-blob.js.
+ * Voice 1 uses a 32-sample BRR loop with a plucked envelope. To change
+ * its tone, run scripts/build-snes-bank.js with new harmonics and then
+ * scripts/build-apu-blob.js to include the bank in the upload.
  *
  * Sibling music_demo-data.asm provides the font stubs (same shape
  * as c-hello-data.asm).

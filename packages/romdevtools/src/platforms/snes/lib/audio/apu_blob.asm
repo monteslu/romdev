@@ -6,12 +6,13 @@
 ; ARAM layout produced:
 ;   $0200..$02xx    driver code   (~230 bytes - sfx + music engine)
 ;   $02xx..$0FFF    padding       (zero-filled by org)
-;   $1000..$2417    sample bank   (5656 bytes - directory + BRR samples)
+;   $1000..$2629    sample bank   (5674 bytes - directory + BRR samples)
 ;     of which:
-;       $1000..$100F  sample directory (4-byte entries × 2 samples + filler)
+;       $1000..$100F  sample directory (4-byte entries × 3 samples + filler)
 ;       $1100..$1807  shoot.brr      (1800 bytes)
-;       $1808..$261B  explosion.brr  (3600 bytes)
-;   $2618..$4FFF    padding       (zero-filled)
+;       $1808..$2617  explosion.brr  (3600 bytes)
+;       $2618..$2629  lead loop      (18 bytes)
+;   $262A..$4FFF    padding       (zero-filled)
 ;   $5000..$50xx    music data    (3 bytes per row × N rows, $00 terminator)
 ;
 ; The driver code below is duplicated from spc_driver.asm so this file
@@ -73,11 +74,11 @@ start:
   mov $f2, #$11
   mov $f3, #$50
 
-  ; Voice 1 ADSR off, GAIN $5F
+  ; Voice 1 pluck with soft attack and decaying sustain
   mov $f2, #$15
-  mov $f3, #$00
+  mov $f3, #$bc
   mov $f2, #$16
-  mov $f3, #$00
+  mov $f3, #$52
   mov $f2, #$17
   mov $f3, #$5f
 
@@ -166,7 +167,7 @@ music_next_row:
   mov $f3, a
 
   mov $f2, #$14
-  mov $f3, #$00
+  mov $f3, #$02
 
   mov $f2, #$4c
   mov $f3, #$02
@@ -193,19 +194,8 @@ base $1000
 incbin "sample_bank.bin"
 
 ; ── Music data at $5000 ────────────────────────────────────────────
-; file-offset $4E00 = ARAM $5000 - base $0200. sample_bank.bin is
-; 5656 bytes ($1618), so it ends at file offset $2417 (ARAM $2618).
-; Padding bytes from $2417..$4DFF will be zero-filled by the next org.
-;
-; Format: each row = [duration_ticks, pitch_lo, pitch_hi].
-; Tick rate is ~62.5 Hz, so duration $10 ≈ 256 ms (an eighth-note at
-; ~115 BPM). Terminator: a single $00 byte (duration 0) → loop.
-;
-; Melody is a 16-step ascending/descending C-major-ish run over a
-; non-looping BRR sample - the shoot.brr is short so each "note" is
-; really a re-trigger of the sample at a different playback rate.
-; It sounds like a chirpy chiptune arpeggio, which is exactly the
-; vibe we want for a minimum-viable music demo.
+; File offset $4E00 is ARAM $5000. Rows hold duration, pitch low, pitch high.
+; A zero duration loops the song. Voice 1 plays the dedicated BRR lead.
 org $4E00
 base $5000
 song:
