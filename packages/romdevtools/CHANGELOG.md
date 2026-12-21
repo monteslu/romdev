@@ -4,6 +4,10 @@ All notable changes to `romdevtools`. Dates are release dates.
 (Published as `romdev-mcp` through 0.11.0; renamed to `romdevtools` in 0.13.0 -
 the `romdev-mcp` bin is kept as an alias.)
 
+## Unreleased
+
+- PS2 Prism Relay adds a bankable twin-engine ship with animated exhaust, illuminated towers, and beveled rotating gates.
+
 ## 0.176.0 - 2026-12-21
 
 - Updated wasmcart to 0.47.3. GPU cartridges now use the host’s built-in resolution handling for gameplay, screenshots and frame checks.
