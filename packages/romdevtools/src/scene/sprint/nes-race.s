@@ -32,6 +32,7 @@ farX=$c4
 engineTick=$c7
 cruiseView=$c8
 selectLatch=$c9
+travelHalf=$ca
 init:
  lda #0
  ldx #38
@@ -42,6 +43,7 @@ init:
  sta swX
  sta ringX
  lda #0
+ sta travelHalf
  sta engineTick
  sta cruiseView
  sta selectLatch
@@ -202,9 +204,19 @@ translate:
  lda #$18
  sta $400f
 run:
- lda swAge
+ ; Integrate half-units every frame, preserving odd speeds while coasting.
+ ; Steering, flight, engine sound and input still run at full frame rate.
+ lda power
  clc
- adc power
+ adc travelHalf
+ lsr
+ tax
+ lda #0
+ rol
+ sta travelHalf
+ txa
+ clc
+ adc swAge
  bcs cross
  sta swAge
  jmp camera
@@ -267,6 +279,7 @@ place:
 : sta ringX
  lda #0
  sta swAge
+ sta travelHalf
  jmp camera
 finish:
  inc result

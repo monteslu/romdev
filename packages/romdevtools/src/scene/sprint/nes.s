@@ -378,7 +378,7 @@ score:
  jsr deckAttributes
  inc clock
  lda clock
- and #1
+ and #3
  bne :+
  inc wave
  lda wave

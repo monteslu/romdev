@@ -68,6 +68,10 @@ test("NES Sprint exports a reproducible race with chase and airborne views", { t
   }
   await check(1, step(150), step(14, { select: true }));
   await check(0, step(6), step(5, { select: true }), step(8));
-  await check(2, step(72, { a: true }));
+  await check(0, step(95, { a: true }));
+  const approach = await call("memory", { op: "read", region: "system_ram", offset: 0xaa, length: 3 });
+  const [distance, flight, gate] = Buffer.from(approach.hex, "hex");
+  assert.ok(distance >= 220 && distance < 240 && !flight && !gate);
+  await check(2, step(24, { a: true }));
   await check(0, step(33, { a: true }));
 });
