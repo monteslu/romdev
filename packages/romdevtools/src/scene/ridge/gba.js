@@ -119,7 +119,7 @@ export function bake() {
     const tile = Buffer.alloc(16);
     for (let a = group; a < group + 4; a++) {
       const samples = {};
-      const { project } = view(a, 128, true, null, samples);
+      const { project } = view(a, 128, true, null, samples, 1.34);
       const start = atlas + (a % 4) * 0x13800;
       rom.writeUInt32LE(0x08000000 + start, 0x10200 + 8 * a);
       rom.writeUInt32LE(0x08000000 + atlas + 4 * 0x13800, 0x10204 + 8 * a);

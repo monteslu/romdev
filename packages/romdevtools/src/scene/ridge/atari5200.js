@@ -6,7 +6,7 @@ import { readFileSync } from "node:fs";
 const gems = points.slice(1).map(cell);
 // Four independent ANTIC 4 landscapes fit in a SuperCart bank.
 function landscape(out, angle, foxHollow) {
-  const { light, project } = view(angle, 60, true);
+  const { light, project } = view(angle, 60, true, null, null, 1.6);
   const tiles = [];
   for (let row = 0; row < 44; row++)
     for (let col = 0; col < 64; col++) {

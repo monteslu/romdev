@@ -105,7 +105,36 @@ export const heights = Uint8Array.from({ length: 1024 }, (_, i) => {
     ? 255
     : round(terrain(x, z) * 12);
 });
-export function render(n, bank, useReflections = false, coverage = null, samples = null, aerial = false, maskFilter = null, filterFeet = false) {
+// A fixed-size bank must still contain every reachable cell. Enlarge the
+// centre, then ease into the outer landscape. Terrain, trees, visibility
+// samples and actor coordinates all use the same camera before tile fitting.
+function lens(half, zoom) {
+  const k = 1 / zoom;
+  // Extra room above the horizon keeps the fox inside the sprite area.
+  const source = t => {
+    const margin = half === 384 ? 1.10 : t < 0 ? 1.52 : 1.16;
+    const u = t * (k + (margin - k) * t ** 2);
+    // Never sample past the original landscape at the edges of a bank.
+    return abs(u) < 0.8 ? u : Math.sign(u) * (0.8 + 0.2 * Math.tanh((abs(u) - 0.8) * 5));
+  };
+  const forward = new Float32Array(half * 4 + 1);
+  for (let i = 0; i < forward.length; i++) {
+    let lo = -1, hi = 1;
+    for (let j = 0; j < 18; j++) {
+      const mid = (lo + hi) * 0.5;
+      if (source(mid) < i / (2 * half) - 1) lo = mid;
+      else hi = mid;
+    }
+    forward[i] = half * (1 + (lo + hi) * 0.5);
+  }
+  return {
+    project: p => forward[clamp(round(2 * p), 0, 4 * half)],
+    sample: Float32Array.from({length: half * 4}, (_, i) =>
+      half * source((i * 0.5 - 0.25 - half) / half)),
+  };
+}
+
+export function render(n, bank, useReflections = false, coverage = null, samples = null, aerial = false, maskFilter = null, filterFeet = false, zoom = 1) {
   const water = useReflections ? reflections : L;
   const a = (2 * PI * n) / 60,
     c = cos(a),
@@ -116,7 +145,9 @@ export function render(n, bank, useReflections = false, coverage = null, samples
   const lift = Number(aerial);
   const wide = 21.8 - lift * 6.2, deep = 12.5 + lift * 2.5,
     rise = 12.1 - lift * 6.1, tilt = 0.012 - lift * 0.009,
-    depthScale = 0.94 + lift * 0.86, clipSlope = 0.069 + 0.091 * lift;
+    depthScale = 0.94 + lift * 0.86, clipSlope = (0.069 + 0.091 * lift) / zoom;
+  const horizontal = zoom === 1 ? null : lens(384, zoom);
+  const vertical = zoom === 1 ? null : lens(256, zoom);
   function project(x, z, h) {
     const v = s * x + c * z,
       u = c * x - s * z;
@@ -127,11 +158,12 @@ export function render(n, bank, useReflections = false, coverage = null, samples
       v,
     ];
   }
+  const ceilSpan = Math.ceil(5 * zoom);
   for (let j = -456; j <= 456; j++) {
     const v = j / 20,
       scale = wide * (1 + tilt * v);
     for (let px = 0; px < 1536; px++) {
-      const u = (px * 0.5 - 0.25 - 384) / scale,
+      const u = (horizontal ? horizontal.sample[px] : px * 0.5 - 0.25 - 384) / scale,
         x = c * u + s * v,
         z = c * v - s * u;
       const ix = M + x * F,
@@ -145,10 +177,12 @@ export function render(n, bank, useReflections = false, coverage = null, samples
         h =
           (1 - fz) * ((1 - fx) * H[k] + fx * H[k + 1]) +
           fz * ((1 - fx) * H[k + S] + fx * H[k + S + 1]),
-        y = round(2 * (272 + deep * v - rise * h) + 0.5);
+        rawY = 272 + deep * v - rise * h;
+      if (vertical && (rawY < 0 || rawY >= 512)) continue;
+      const y = round(2 * (vertical ? vertical.project(rawY) : rawY) + 0.5);
       const nearest = k + (fx >= 0.5 ? 1 : 0) + (fz >= 0.5 ? S : 0);
       const ink = H[nearest] ? L[nearest] : -water[nearest];
-      for (let row = y; row < y + 5 && row < 1024; row++) {
+      for (let row = y; row < y + ceilSpan && row < 1024; row++) {
         if (row < 0) continue;
         const t = row * 1536 + px;
         depth[t] = v + depthScale * h;
@@ -163,10 +197,16 @@ export function render(n, bank, useReflections = false, coverage = null, samples
       rx = 2 * wide * r * (1 + tilt * v),
       ry = rx * (0.99 + 0.18 * sin(x)),
       cy = base - r * (68 - lift * 31);
-    for (let y = max(0, round(cy - ry)); y < min(1024, base); y++)
-      for (let i = max(0, floor(cx - rx)); i < min(1536, cx + rx); i++) {
-        const u = (i - cx) / rx,
-          w = (y - cy) / ry,
+    const left = horizontal ? floor(2 * horizontal.project((cx - rx) / 2)) : max(0, floor(cx - rx));
+    const right = horizontal ? 2 * horizontal.project((cx + rx) / 2) : min(1536, cx + rx);
+    const top = vertical ? floor(2 * vertical.project((cy - ry) / 2)) : max(0, round(cy - ry));
+    const bottom = vertical ? 2 * vertical.project(base / 2) : min(1024, base);
+    for (let y = top; y < bottom; y++)
+      for (let i = left; i < right; i++) {
+        const sx = horizontal ? 2 * horizontal.sample[i] + 768.5 : i;
+        const sy = vertical ? 2 * vertical.sample[y] + 512.5 : y;
+        const u = (sx - cx) / rx,
+          w = (sy - cy) / ry,
           k = 1536 * y + i;
         let t = 1 - u * u - w * w,
           p,
@@ -179,9 +219,9 @@ export function render(n, bank, useReflections = false, coverage = null, samples
             (0.51 * c + 0.35 * s) * u -
             (0.64 - 0.24 * s + 0.14 * c) * w;
           bright = clamp(0.74 + 4.04 * nd, 0.06, 4.97);
-        } else if (abs(i - cx) < 4.7 + 1.8 * r + 0.04 * (y - base) && y > cy) {
-          p = d + (base - y) * 0.042 + 0.23;
-          bright = i > cx ? 0.04 : 0.48;
+        } else if (abs(sx - cx) < 4.7 + 1.8 * r + 0.04 * (sy - base) && sy > cy) {
+          p = d + (base - sy) * 0.042 + 0.23;
+          bright = sx > cx ? 0.04 : 0.48;
         } else continue;
         if (p > depth[k]) {
           light[k] = bright;
@@ -211,7 +251,9 @@ export function render(n, bank, useReflections = false, coverage = null, samples
   let at = 12288;
   for (let i = 0; i < 1024; i++) {
     if (heights[i] === 255) continue;
-    const [x, y, d, v] = project((i % 32) - 16, (i >> 5) - 16, heights[i] / 12);
+    const [px, py, d, v] = project((i % 32) - 16, (i >> 5) - 16, heights[i] / 12);
+    const x = horizontal ? round(horizontal.project(px)) : px;
+    const y = vertical ? round(vertical.project(py)) : py;
     const size = clamp(round((1 - lift) * (8 + v * 0.55)), 0, 15);
     let clip = 0;
     while (

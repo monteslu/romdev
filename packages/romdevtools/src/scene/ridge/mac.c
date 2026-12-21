@@ -24,7 +24,7 @@ static int elevation(int a, int h) { return (h * relief(a) + 16) / 32; }
 // silhouettes that can stand between the camera and the fox.
 static void ground(int a, int px, int pz, U *horizon) {
   int pitch = relief(a);
-  int s = trig[a] * 5 / 4, c = trig[a + 10] * 5 / 4;
+  int s = trig[a], c = trig[a + 10];
   int x0 = px * 640 + 64 * 256 - 16 * c + 24 * s + 128,
       z0 = pz * 640 + 64 * 256 + 16 * s + 24 * c + 128;
   for (int i = 0; i <= 32; i++) {
@@ -255,8 +255,8 @@ static void jewels(int a, int cell, int score, U *horizon) {
 #else
       int t = gems[i], dx = (t & 31) - (cell & 31), dz = (t >> 5) - (cell >> 5);
 #endif
-      int x = 256 + ((c * dx - s * dz) >> 3);
-      int z = (s * dx + c * dz) >> 4;
+      int x = 256 + (((c * dx - s * dz) * 5L) >> 5);
+      int z = ((s * dx + c * dz) * 5L) >> 6;
       int y =
           182 + z - elevation(a, heights[t]) * 4 / 3 + (trig[(ram[2] * 3 + i * 7) % 40] >> 6);
       if (x < 16 || x > 495 || y < 14 || y > 305)

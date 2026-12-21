@@ -147,7 +147,7 @@ export function terrain(plus) {
   const coverage = new Uint8Array(768 * 512);
   for (let k = 0; k < count; k++) {
     const dst = rom.subarray((k + 1) * bank, (k + 2) * bank);
-    const { light, project } = view(k, count, true, coverage);
+    const { light, project } = view(k, count, true, coverage, null, 1.48);
     for (const [i, p] of project.entries())
       if (p) {
         dst[4096 + i] = clip(Math.round(p.x / 3), 255);

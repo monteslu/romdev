@@ -15,7 +15,7 @@ function bake() {
   const groups = [[], [], []];
   const pix = new Uint8Array(60 * 4096 * 64);
   for (let n = 0; n < 60; n++) {
-    const { light, project } = view(n, 60, true);
+    const { light, project } = view(n, 60, true, null, null, 1.44);
     const pixels = landscape(light, 512);
     const bank = Buffer.alloc(20480);
     banks.push(bank);

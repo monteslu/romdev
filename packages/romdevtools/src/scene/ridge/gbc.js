@@ -191,7 +191,7 @@ export async function makeProject(options, mono = null) {
   const data = Buffer.alloc(64 * 16384);
   const coverage=mono?null:new Uint8Array(768*512);
   for (let n = 0; n < 64; n++) {
-    const { light, project } = view(n, 64, true, coverage),
+    const { light, project } = view(n, 64, true, coverage, null, 1.7),
       base = n * 16384;
     if (mono) mono.add(light);
     else bakeTerrain(n, light, base, data, coverage);

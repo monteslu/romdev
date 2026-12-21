@@ -10,7 +10,7 @@ export function bake(platform) {
     out = Buffer.alloc(start + 60 * 16384);
   const tiles = new Map();
   for (let a = 0; a < 60; a++) {
-    const { light, project } = view(a),
+    const { light, project } = view(a, 60, false, null, null, 1.37),
       off = start + a * 16384;
     for (let i = 0; i < 1024; i++) {
       const p = project[i];

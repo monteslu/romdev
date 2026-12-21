@@ -3,7 +3,7 @@ import { render, heights, points, cell } from "./orchard.js";
 import { art } from "./art.js";
 export { heights, points, cell };
 
-export function view(angleIndex, viewCount = 60, useReflections = false, coverage = null, samples = null) {
+export function view(angleIndex, viewCount = 60, useReflections = false, coverage = null, samples = null, zoom = 1) {
   // Normalize before trigonometry so a full turn cannot round a half-pixel differently.
   angleIndex %= viewCount;
   if (angleIndex < 0) angleIndex += viewCount;
@@ -11,7 +11,7 @@ export function view(angleIndex, viewCount = 60, useReflections = false, coverag
   // Spend the opposite side of the orbit high above the valley. Keep the
   // initial heading low and ease in both directions through the wrap.
   const lift = Math.sin(Math.PI * angleIndex / viewCount) ** 4;
-  const light = render((60 * angleIndex) / viewCount, bank, useReflections, coverage, samples, lift, footprint, true);
+  const light = render((60 * angleIndex) / viewCount, bank, useReflections, coverage, samples, lift, footprint, true, zoom);
   let at = 12288;
   const project = Array.from(heights, (h) => {
     if (h === 255) return null;

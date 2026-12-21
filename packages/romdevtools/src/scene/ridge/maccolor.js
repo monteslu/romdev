@@ -77,7 +77,7 @@ function bake() {
   }
   for (let v = 0; v < views; v++) {
     const coverage = new Uint8Array(768 * 512);
-    const { light, project } = view(v, views, true, coverage);
+    const { light, project } = view(v, views, true, coverage, null, 1.4);
     const bank = Buffer.alloc(8192 + w * h * 2);
     banks.push(bank);
     project.forEach((p, i) => {

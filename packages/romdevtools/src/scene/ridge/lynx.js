@@ -67,7 +67,7 @@ export function landscape() {
   for (let v = 0; v < count; v++) {
     const dst = rom.subarray(32768 + v * 10240, 32768 + (v + 1) * 10240);
     const cov = new Uint8Array(768 * 512),
-      { light, project } = view(v, count, true, cov);
+      { light, project } = view(v, count, true, cov, null, 1.43);
     let j = 0x1af0;
     for (const p of project)
       if (p) {

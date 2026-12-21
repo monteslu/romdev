@@ -10,8 +10,16 @@ function landscape(angle) {
     s = sin(angle);
   const lift = sin(angle / 2) ** 4;
   const zoom = (v) => 30 / (30 - v * (1 - lift * 0.45));
-  const Y = (v, h) => 54 - lift * 3 + ((1.68 + 0.18 * lift) * v) / (1 - v / 110) - h * (3.08 - lift) * zoom(v);
-  const X = (u, v) => 20 + 1.13 * u * zoom(v);
+  // The TIA cannot scroll past either edge. Open up the centre of the
+  // playfield while keeping the walkable rim inside the sprite margins.
+  const Y = (v, h) => {
+    const t = ((1.68 + 0.18 * lift) * v) / (1 - v / 110) - h * (3.08 - lift) * zoom(v);
+    return 54 - lift * 3 + 1.36 * t / Math.sqrt(1 + 0.0011 * t * t);
+  };
+  const X = (u, v) => {
+    const t = u * zoom(v);
+    return 20 + 1.62 * t / Math.sqrt(1 + 0.0057 * t * t);
+  };
   const tones = new Float32Array(40 * 84);
   const depth = new Float32Array(40 * 84).fill(-100);
   for (let x = 0; x < 40; x++) {
@@ -35,7 +43,8 @@ function landscape(angle) {
     const v = j / 16,
       scale = zoom(v);
     for (let col = 0; col < 40; col++) {
-      const u = (col - 19.5) / (1.13 * scale);
+      const screen = col - 19.5;
+      const u = screen / (scale * Math.sqrt(1.62 ** 2 - 0.0057 * screen ** 2));
       const x = c * u + s * v,
         z = c * v - s * u;
       const h = terrain(x, z);
@@ -79,7 +88,7 @@ function landscape(angle) {
       v = s * x + c * z;
     const base = Y(v, h),
       mid = X(u, v),
-      radius = r * 1.32 * zoom(v);
+      radius = 0.58 * (X(u + r, v) - X(u - r, v));
     const top = max(21, base - radius * 6.1);
     for (let y = max(0, round(top)); y <= min(83, round(base)); y++) {
       const t = (y - top) / (base - top);

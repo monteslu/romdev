@@ -19,7 +19,7 @@ export async function makeProject(options) {
     poses = Buffer.alloc(32 * size),
     actors = Buffer.alloc(24 * 40 * 9);
   for (let n = 0; n < 32; n++) {
-    const { light, project } = view(n, 32, true);
+    const { light, project } = view(n, 32, true, null, null, 2.1);
     project.forEach((p, i) => {
       if (!p) return;
       const x = p.x >> 1;

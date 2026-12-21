@@ -4,12 +4,12 @@ All notable changes to `romdevtools`. Dates are release dates.
 (Published as `romdev-mcp` through 0.11.0; renamed to `romdevtools` in 0.13.0 -
 the `romdev-mcp` bin is kept as an alias.)
 
-## Unreleased
+## 0.175.0 - 2026-12-20
 
-- Export Reef Rush on all 20 Ridge targets with `sceneMode:"sprint"`, including editable native source, course data and an offline generator. Banked projects rebuild directly through romdev.
-- Ridge adds elevation during camera turns and more accurate terrain occlusion across the non-NES ports.
-
-- NES scene3d adds a playable Sprint water race, three overhead Ridge views, a larger animated fox and improved sprite occlusion. NES walk exports support weighted tile fitting with `tileBudget`. Walk, Ridge and Sprint include a standalone HTML cartridge inspector.
+- Export Reef Rush on all 20 Ridge targets with `sceneMode:"sprint"`. Each project includes editable native source, course data and an offline generator.
+- Ridge adds three overhead views and a larger animated fox on NES. Other targets gain camera elevation during turns. Terrain hides the fox more precisely, and 15 builds bring the landscape closer while keeping the outer crystals reachable.
+- Inspect NES Walk, Ridge and Sprint cartridges offline with `game.inspector`. Explore the stored maps, shared tiles and visibility data in a browser.
+- Set `tileBudget` on NES Walk exports to control how many background patterns the compiler uses for weighted tile fitting.
 
 ## 0.174.1 - 2026-12-19
 

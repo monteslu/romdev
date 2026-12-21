@@ -94,7 +94,7 @@ Carry any generated `sprint.banks` file with the native project. The project bui
 
 ### Camera and inspection
 
-Ridge rises over the valley during a turn, with a smaller arc on Atari 2600. On NES Ridge, Select switches between 60 orbit angles and three overhead views. B cycles the current set. The compiler samples nine points per sprite cell to decide how much of the fox the terrain hides.
+Ridge rises over the valley during a turn, with a smaller arc on Atari 2600. On wider maps the projection gives the center more space and compresses the edges. Check pickups near the perimeter as well as the starting view when editing terrain. On NES Ridge, Select switches between 60 orbit angles and three overhead views. B cycles the current set. The compiler samples nine points per sprite cell to decide how much of the fox the terrain hides.
 
 NES walk accepts a static GLB or the default island. Set `tileBudget` to an integer from 1 to 16128 (default 16128). Compare `exactPatterns` with `patterns` to measure the reduction. If the unique tiles fit, they stay intact. Otherwise the compiler merges similar tiles, giving more weight to frequently used patterns. Smaller budgets can blur edges.
 

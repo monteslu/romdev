@@ -39,3 +39,28 @@ test("Ridge compact fox fits the 24 by 40 pose block at every size", () => {
     }
   }
 });
+
+test("Closer cameras preserve the walkable rim, depth masks and seamless orbit", () => {
+  const center = 16 * 32 + 16;
+  for (const angle of [0, 15, 30, 45]) {
+    const plain = view(angle, 60).project;
+    for (const zoom of [1.34, 1.7, 2.1]) {
+      const camera = view(angle, 60, true, null, null, zoom);
+      const span = positions => {
+        const target = positions[center + (angle % 30 ? 32 : 1)];
+        return Math.abs(positions[center].x - target.x);
+      };
+      assert.ok(span(camera.project) > span(plain) * (zoom - 0.1));
+      for (const [i, p] of camera.project.entries()) {
+        assert.equal(Boolean(p), Boolean(plain[i]));
+        if (!p) continue;
+        assert.ok(p.x >= 24 && p.x < 744 && p.y >= 24 && p.y < 500);
+        assert.equal(p.masks.length, 3);
+      }
+    }
+  }
+  const orbit = angle => view(angle, 60, true, null, null, 1.7);
+  const first = orbit(0), last = orbit(60);
+  assert.deepEqual(first.project, last.project);
+  assert.ok(Buffer.from(first.light.buffer).equals(Buffer.from(last.light.buffer)));
+});
