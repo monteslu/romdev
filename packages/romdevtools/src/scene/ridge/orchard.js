@@ -105,7 +105,7 @@ export const heights = Uint8Array.from({ length: 1024 }, (_, i) => {
     ? 255
     : round(terrain(x, z) * 12);
 });
-export function render(n, bank, useReflections = false, coverage = null, samples = null, aerial = false, maskFilter = null) {
+export function render(n, bank, useReflections = false, coverage = null, samples = null, aerial = false, maskFilter = null, filterFeet = false) {
   const water = useReflections ? reflections : L;
   const a = (2 * PI * n) / 60,
     c = cos(a),
@@ -113,9 +113,10 @@ export function render(n, bank, useReflections = false, coverage = null, samples
   // Render two samples per axis before quantizing the shared CHR library.
   const depth = new Float32Array(1536 * 1024).fill(-100),
     light = new Float32Array(depth.length).fill(-1.4);
-  const wide = aerial ? 15.6 : 21.8, deep = aerial ? 15 : 12.5,
-    rise = aerial ? 6 : 12.1, tilt = aerial ? 0.003 : 0.012,
-    depthScale = aerial ? 1.8 : 0.94;
+  const lift = Number(aerial);
+  const wide = 21.8 - lift * 6.2, deep = 12.5 + lift * 2.5,
+    rise = 12.1 - lift * 6.1, tilt = 0.012 - lift * 0.009,
+    depthScale = 0.94 + lift * 0.86, clipSlope = 0.069 + 0.091 * lift;
   function project(x, z, h) {
     const v = s * x + c * z,
       u = c * x - s * z;
@@ -161,7 +162,7 @@ export function render(n, bank, useReflections = false, coverage = null, samples
       base = oy * 2 + 0.5,
       rx = 2 * wide * r * (1 + tilt * v),
       ry = rx * (0.99 + 0.18 * sin(x)),
-      cy = base - r * (aerial ? 37 : 68);
+      cy = base - r * (68 - lift * 31);
     for (let y = max(0, round(cy - ry)); y < min(1024, base); y++)
       for (let i = max(0, floor(cx - rx)); i < min(1536, cx + rx); i++) {
         const u = (i - cx) / rx,
@@ -188,7 +189,7 @@ export function render(n, bank, useReflections = false, coverage = null, samples
         }
       }
   }
-  if (samples) Object.assign(samples, { light, depth });
+  if (samples) Object.assign(samples, { light, depth, depthScale, clipSlope });
   const resolved = new Float32Array(768 * 512);
   for (let y = 0; y < 512; y++)
     for (let x = 0; x < 768; x++) {
@@ -211,11 +212,13 @@ export function render(n, bank, useReflections = false, coverage = null, samples
   for (let i = 0; i < 1024; i++) {
     if (heights[i] === 255) continue;
     const [x, y, d, v] = project((i % 32) - 16, (i >> 5) - 16, heights[i] / 12);
-    const size = clamp(round(aerial ? 0 : 8 + v * 0.55), 0, 15);
+    const size = clamp(round((1 - lift) * (8 + v * 0.55)), 0, 15);
     let clip = 0;
     while (
       clip < 32 &&
-      depth[(y - clip) * 3072 + x * 2] > d + 0.77 + clip * 0.069
+      (filterFeet && maskFilter
+        ? maskFilter(depth, x, y - clip, d + 0.77 + clip * clipSlope)
+        : depth[(y - clip) * 3072 + x * 2] > d + 0.77 + clip * 0.069)
     )
       clip++;
     const flags =
@@ -227,7 +230,7 @@ export function render(n, bank, useReflections = false, coverage = null, samples
       let mask = 0;
       for (let bit = 0; bit < 8; bit++) {
         const rise = 4 + bit * 8;
-        if (maskFilter ? maskFilter(depth, x + dx, y - rise, d + 0.77 + rise * (aerial ? 0.16 : 0.069))
+        if (maskFilter ? maskFilter(depth, x + dx, y - rise, d + 0.77 + rise * clipSlope)
           : depth[(y - rise) * 3072 + 2 * (x + dx)] > d + 0.77 + rise * 0.069)
           mask |= 1 << bit;
       }

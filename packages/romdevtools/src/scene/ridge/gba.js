@@ -150,16 +150,18 @@ export function bake() {
         const z =
           Math.sin(t) * ((i % 32) - 16) +
           Math.cos(t) * ((i >> 5) - 16) +
-          (0.94 * heights[i]) / 12;
+          (samples.depthScale * heights[i]) / 12;
         for (let col = 0; col < 12; col++) {
           let mask = 0;
           for (let h = 0; h < 32; h++) {
             const rise = h * 3 + 1;
-            if (
-              samples.depth[(s.y - rise) * 3072 + 2 * s.x + col * 6 - 33] >
-              z + 0.77 + rise * 0.069
-            )
-              mask |= 1 << h;
+            const at = (s.y - rise) * 3072 + 2 * s.x + col * 6 - 33;
+            const limit = z + 0.77 + rise * samples.clipSlope;
+            let hits = 0;
+            for (let dy = -3072; dy <= 3072; dy += 3072)
+              for (let dx = -2; dx <= 2; dx += 2)
+                if (samples.depth[at + dx + dy] > limit) hits++;
+            if (hits >= 5) mask |= 1 << h;
           }
           rom.writeUInt32LE(mask >>> 0, off + 8 + col * 4);
         }

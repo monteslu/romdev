@@ -4,8 +4,14 @@ import { art } from "./art.js";
 export { heights, points, cell };
 
 export function view(angleIndex, viewCount = 60, useReflections = false, coverage = null, samples = null) {
+  // Normalize before trigonometry so a full turn cannot round a half-pixel differently.
+  angleIndex %= viewCount;
+  if (angleIndex < 0) angleIndex += viewCount;
   const bank = Buffer.alloc(16384);
-  const light = render((60 * angleIndex) / viewCount, bank, useReflections, coverage, samples);
+  // Spend the opposite side of the orbit high above the valley. Keep the
+  // initial heading low and ease in both directions through the wrap.
+  const lift = Math.sin(Math.PI * angleIndex / viewCount) ** 4;
+  const light = render((60 * angleIndex) / viewCount, bank, useReflections, coverage, samples, lift, footprint, true);
   let at = 12288;
   const project = Array.from(heights, (h) => {
     if (h === 255) return null;
@@ -21,6 +27,14 @@ export function view(angleIndex, viewCount = 60, useReflections = false, coverag
     };
   });
   return { light, project };
+}
+// Each mask bit covers a complete sprite cell, not just its centre pixel.
+function footprint(depth, x, y, limit) {
+  let hits = 0;
+  for (const dy of [-3, 0, 3])
+    for (const dx of [-3, 0, 3])
+      if (x + dx >= 0 && x + dx < 768 && depth[(y + dy) * 3072 + 2 * (x + dx)] > limit) hits++;
+  return hits >= 5;
 }
 let chr;
 export function fox(size = 8, action = 0, dir = 0) {

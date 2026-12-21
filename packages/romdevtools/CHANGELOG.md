@@ -6,6 +6,9 @@ the `romdev-mcp` bin is kept as an alias.)
 
 ## Unreleased
 
+- Export Reef Rush on all 20 Ridge targets with `sceneMode:"sprint"`, including editable native source, course data and an offline generator. Banked projects rebuild directly through romdev.
+- Ridge adds elevation during camera turns and more accurate terrain occlusion across the non-NES ports.
+
 - NES scene3d adds a playable Sprint water race, three overhead Ridge views, a larger animated fox and improved sprite occlusion. NES walk exports support weighted tile fitting with `tileBudget`. Walk, Ridge and Sprint include a standalone HTML cartridge inspector.
 
 ## 0.174.1 - 2026-12-19

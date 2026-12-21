@@ -6,7 +6,7 @@ const { sin, cos, round, min, max, PI } = Math;
 const tau = 2 * PI;
 export function channel(buf, w, h, phase, rows, azimuth = heading(phase * 12), camera = null) {
   if (rows > h || buf.length !== w * h) throw Error('Invalid shoreline bounds');
-  const skyline = round(rows * (camera ? 0.40 - camera.lift * 0.075 : 0.54));
+  const skyline = round(rows * (camera ? 0.40 - camera.lift * 0.075 : 0.426 + 0.024 * sin(6 * tau * phase)));
   const t = tau * phase;
   for (let y = 0; y < rows; y++)
     for (let x = 0; x < w; x++) {
@@ -38,18 +38,24 @@ export function channel(buf, w, h, phase, rows, azimuth = heading(phase * 12), c
       // In the chase view the beaches wrap around the outer edge of
       // the frame. Looking down from a jump reveals more water.
       if (camera) depth *= 1.12 - camera.lift * 0.19;
+      else {
+        // The inside bank rushes past during a carve. Compress only the
+        // closest part so the beach doesn't flatten along the raster split.
+        depth *= 1.17 + 0.09 * sin(t * 5 + side);
+      }
       const reach = depth * 1.22;
       const foot = min(rows - 3, round(skyline + (rows - skyline) *
-        (camera && reach > 0.8 ? 0.8 + 0.18 * Math.tanh((reach - 0.8) / 0.18) : reach)));
+        (reach > 0.8 ? 0.8 + 0.18 * Math.tanh((reach - 0.8) / 0.18) : reach)));
       if (camera) camera.edge[x] = Math.max(camera.edge[x], foot);
-      const high = max(1, depth * rows * (0.31 + bluff * 0.78) * (camera ? 0.94 - camera.lift * 0.25 : 1));
+      const high = max(1, depth * rows * (0.31 + bluff * 0.78) * (camera ? 0.94 - camera.lift * 0.25 : 0.89));
       const top = round(foot - high * (1 + 0.065 * jag + 0.028 * sin(a * 324)));
-      const sand = max(1, round((1 - bluff) * high * 0.28));
+      const sand = max(1, round((1 - bluff) * high * (camera ? 0.28 : 0.36)));
       for (let y = max(0, top); y <= foot; y++) {
         const z = (foot - y) / high;
         const crease = cos(a * 81 + z * 2) + 0.34 * sin(a * 144 - z * 3) + 0.33 * sin(15 * z + sin(a * 33));
         const fissure = camera ? 0.55 * sin(z * 15 + a * 53 + 1.7 * sin(a * 19)) +
-          0.37 * cos(z * 29 - a * 31 + 1.3 * cos(a * 73)) : 0;
+          0.37 * cos(z * 29 - a * 31 + 1.3 * cos(a * 73)) :
+          0.5 * sin(z * 12 + a * 42 + 1.5 * sin(a * 11)) + 0.32 * cos(z * 21 - a * 35);
         let c;
         if (y > foot - sand) c = y == foot ? 9 : 13;
         else if (z > 0.74 + 0.07 * sin(a * 52)) c = crease + 0.8 * jag > 0.7 ? 12 : crease > -0.6 ? 11 : 10;
@@ -57,6 +63,18 @@ export function channel(buf, w, h, phase, rows, azimuth = heading(phase * 12), c
         buf[y * w + x] = c;
       }
       if (foot + 1 < rows) buf[(foot + 1) * w + x] = previous !== foot ? 8 : 6;
+      if (!camera) {
+        // Break the reflected cliff into rippled strips below its own
+        // waterline. Fade the reflection out before the independent sea.
+        const span = min(rows - foot - 1, round(high * 0.48));
+        for (let k = 2; k <= span; k++) {
+          const y = foot + k;
+          const wash = sin(y * 1.43 + x * 0.13 + t * 5) + 0.56 * sin(y * 2.3 - x * 0.04 + t * 7);
+          if (wash < k / span - 1) continue;
+          buf[y * w + x] = k < 4 && wash > 0.76 ? 8 :
+            wash > 0.95 ? 5 : k * 2 < span && bluff > 0.38 ? 2 : 4;
+        }
+      }
       previous = foot;
     }
   }

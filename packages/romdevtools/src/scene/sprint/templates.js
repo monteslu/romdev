@@ -1,0 +1,23 @@
+// Local generator dependencies for each offline export.
+export const templates = {
+  atari2600: ["art.js", "atari2600.asm", "atari2600.js", "atoll.json", "bay.js", "channel.js", "common.js", "gba-light.js", "gba-sky.js", "race.h", "ridge-tiles.js", "sea.js", "slalom.js", "slalom.s"],
+  sms: ["art.js", "atoll.json", "bay.js", "channel.js", "common.js", "gba-light.js", "gba-sky.js", "race.h", "ridge-tiles.js", "sea.js", "slalom.js", "slalom.s", "sms.c", "sms.js", "water-pad.c", "water-tiles.js"],
+  nes: ["art.js", "atoll.json", "bay.js", "channel.js", "common.js", "gba-light.js", "gba-sky.js", "nes-ocean.js", "nes-race.s", "nes.js", "nes.s", "race.h", "ridge-tiles.js", "sea.js", "slalom.js", "slalom.s"],
+  snes: ["art.js", "atoll.json", "bay.js", "channel.js", "common.js", "gba-light.js", "gba-sky.js", "race.h", "ridge-tiles.js", "sea.js", "slalom.js", "slalom.s", "snes-bay.js", "snes-music.js", "snes-spray.js", "snes.asm", "snes.js", "sprint.js"],
+  gbc: ["art.js", "atoll.json", "bay.js", "channel.js", "common.js", "gba-light.js", "gba-sky.js", "gbc.asm", "gbc.js", "race.h", "ridge-tiles.js", "sea.js", "slalom.js", "slalom.s", "water-tiles.js"],
+  atari7800: ["art.js", "atari7800.cfg", "atari7800.js", "atari7800.s", "atoll.json", "bay.js", "channel.js", "common.js", "gba-light.js", "gba-sky.js", "race.h", "ridge-tiles.js", "sea.js", "slalom.js", "slalom.s"],
+  pce: ["art.js", "atoll.json", "bay.js", "c64-pce.js", "channel.js", "common.js", "gba-light.js", "gba-sky.js", "pce.js", "pce.s", "race.h", "ridge-tiles.js", "sea.js", "slalom.js", "slalom.s"],
+  c64: ["art.js", "atoll.json", "bay.js", "c64-pce.js", "c64.js", "c64.s", "channel.js", "common.js", "gba-light.js", "gba-sky.js", "race.h", "ridge-tiles.js", "sea.js", "slalom.js", "slalom.s"],
+  genesis: ["amiga-tiles.js", "art.js", "atoll.json", "bay.js", "channel.js", "common.js", "gba-light.js", "gba-sky.js", "genesis-bay.js", "genesis.c", "genesis.js", "genesis.s", "race.h", "ridge-tiles.js", "sea.js", "slalom.js", "slalom.s", "sprint.js"],
+  gb: ["art.js", "atoll.json", "bay.js", "channel.js", "common.js", "gb.js", "gba-light.js", "gba-sky.js", "gbc.asm", "gbc.js", "race.h", "ridge-tiles.js", "sea.js", "slalom.js", "slalom.s", "water-tiles.js"],
+  amiga: ["amiga-tiles.js", "amiga.c", "amiga.js", "amiga.s", "art.js", "atoll.json", "bay.js", "coast.js", "common.js", "gba-light.js", "gba-sky.js", "inlet.h", "inlet.js", "m68k.h", "race.h", "sea.js"],
+  lynx: ["art.js", "atoll.json", "bay.js", "channel.js", "common.js", "gba-light.js", "gba-sky.js", "lynx-music.inc", "lynx.js", "lynx.s", "race.h", "ridge-tiles.js", "sea.js", "slalom.js", "slalom.s"],
+  gg: ["art.js", "atoll.json", "bay.js", "channel.js", "common.js", "gba-light.js", "gba-sky.js", "gg.js", "race.h", "ridge-tiles.js", "sea.js", "slalom.js", "slalom.s", "sms.c", "sms.js", "water-pad.c", "water-tiles.js"],
+  gba: ["art.js", "atoll.json", "coast.h", "coast.js", "common.js", "gba-bank.s", "gba-light.js", "gba-sky.js", "gba.c", "gba.js", "race.h", "sea.js"],
+  mac: ["art.js", "atoll.json", "bay.js", "coast.js", "common.js", "gba-light.js", "gba-sky.js", "inlet.h", "inlet.js", "m68k.h", "mac.c", "mac.js", "race.h", "sea.js"],
+  msx: ["art.js", "atoll.json", "bay.js", "channel.js", "common.js", "gba-light.js", "gba-sky.js", "msx.c", "msx.js", "msx_crt0.s", "race.h", "ridge-tiles.js", "sea.js", "slalom.js", "slalom.s", "water-pad.c", "water-tiles.js"],
+  msx2: ["art.js", "atoll.json", "bay.js", "channel.js", "common.js", "gba-light.js", "gba-sky.js", "msx.c", "msx.js", "msx2.js", "msx_crt0.s", "race.h", "ridge-tiles.js", "sea.js", "slalom.js", "slalom.s", "water-pad.c", "water-tiles.js"],
+  maccolor: ["art.js", "atoll.json", "bay.js", "coast.js", "common.js", "gba-light.js", "gba-sky.js", "inlet.h", "inlet.js", "m68k.h", "mac.c", "mac.js", "maccolor.js", "race.h", "sea.js"],
+  gametank: ["art.js", "atoll.json", "bay.js", "channel.js", "common.js", "gametank.js", "gametank.s", "gba-light.js", "gba-sky.js", "race.h", "ridge-tiles.js", "sea.js", "slalom.js", "slalom.s"],
+  atari5200: ["art.js", "atari5200.js", "atari5200.s", "atoll.json", "bay.js", "channel.js", "common.js", "gba-light.js", "gba-sky.js", "race.h", "ridge-tiles.js", "sea.js", "slalom.js", "slalom.s"],
+};

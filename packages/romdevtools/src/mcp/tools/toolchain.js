@@ -1403,7 +1403,7 @@ export async function readProjectDir(projPath, platform, opts = {}) {
 
   // Banked scene cartridges ship a linker layout alongside the source.
   const sceneConfig = {
-    gametank: files.some(f=>f.name==="ridge.banks") ? "game.cfg" : null,
+    gametank: files.some(f=>f.name==="ridge.banks" || f.name==="sprint.banks") ? "game.cfg" : null,
     atari5200: "scene-supercart.cfg",
     atari7800: files.some(f => f.name === "scene-souper.cfg") ? "scene-souper.cfg" : "scene-supergame.cfg",
     c64: "scene-easyflash.cfg",

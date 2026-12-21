@@ -611,7 +611,7 @@ export function registerSpritePipelineTools(server, z, _sessionKey) {
   server.tool(
     "encodeArt",
     "Encode a PNG into a platform's native art format, one tool keyed by `stage` - the PNG→tiles pipeline. " +
-    "Benj Edwards BX3D-inspired scene3d: sprint builds an NES water racer with three camera heights. ridge exports 20 playable builds across 18 platform IDs. flight builds a forward river shooter on NES or Atari 2600. Turntable spins the Utah teapot on NES/SNES/GBC/C64/7800/Genesis/PCE. NES also takes a custom GLB. " +
+    "Benj Edwards BX3D-inspired scene3d: sprint exports Reef Rush water racing and ridge exports a rotating adventure, each with 20 builds across 18 platform IDs. flight builds a forward river shooter on NES or Atari 2600. Turntable spins the Utah teapot on NES/SNES/GBC/C64/7800/Genesis/PCE. NES also takes a custom GLB. " +
     "scene3d bakes a static GLB (path, omit for island) into a playable NES MMC5, SNES Super FX, GBC MBC5, Atari 7800 SuperGame or C64 EasyFlash project and ROM in a new outputDir. " +
     "tiles/tilemap read `pngPath` (preferred - server reads it, no base64 token cost) or `pngBase64`, write to `outputDir` (or `inline`). " +
     "quantize/crop instead take `path` (source PNG) + `outputPath`. " +
@@ -628,7 +628,7 @@ export function registerSpritePipelineTools(server, z, _sessionKey) {
       preset: z.enum(spriteNames).optional().describe("stage pixel creates an animated sprite. Edit the returned pixels or colors."),
       pixels: z.array(z.array(z.string().regex(/^[.0-9a-fA-F]{1,128}$/)).min(1).max(128)).min(1).max(32).optional().describe("stage pixel: frames of equal-sized rows. Hex digits index colors, dot selects color 0."),
       colors: z.array(z.string().regex(/^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/)).min(1).max(16).optional().describe("stage pixel: #RRGGBB or #RRGGBBAA. Default color 0 is transparent."),
-      ridgeVariant: z.enum(["msx2","maccolor"]).optional().describe("With platform msx or mac respectively, select the upgraded display for ridge."),
+      ridgeVariant: z.enum(["msx2","maccolor"]).optional().describe("With platform msx or mac respectively, select the upgraded display for ridge or sprint."),
       cameraPath: z.array(z.number().min(-48).max(48)).min(4).max(12).optional().describe("Flight camera lateral offsets around a closed course, equally spaced."),
       terrain: z.object({heightMap:z.array(z.array(z.number().min(0).max(5)).min(2).max(32)).min(2).max(32).optional().describe("Ridge elevation grid across the play area, before cutting waterways."),seed:z.number().int().min(1).max(2147483646).optional(),relief:z.number().min(0).max(1.4).optional(),channel:z.number().min(.85).max(1.05).optional()}).strict().optional(),
       sceneMode: z.enum(["walk","turntable","ridge","flight","sprint"]).optional().describe("scene3d defaults to walk. For ridge, sprint and flight omit path and views. NES walk, ridge and sprint include an offline tile inspector. NES turntable defaults to 192 views and five tilts."),

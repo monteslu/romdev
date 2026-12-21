@@ -71,7 +71,7 @@ export const firstSteps = [
   'Read just the target guide, e.g. platform({"op":"doc","platform":"nes","name":"mental_model","slim":true}). Use offset and limit for sections.',
   'Existing project? Read and run it first. New game? Use examples({"op":"list","platform":"nes","query":"gameplay idea"}) and fork one. Keep identifiers. After small edits use build({"output":"run","platform":"nes","path":"/absolute/project"}) for a screenshot. Fix errors first.',
   'Build with fork.testGameplay or play:{steps,review}. Check gameplay.passed or review.passed and review.diagnostics. For visual regression use review.baseline="record", then replay with those hashes.',
-  'Benj Edwards BX3D: fork nes/3d (Fox Hollow) or encodeArt stage scene3d, sceneMode ridge, sprint (NES water racer) or flight (NES/Atari 2600).',
+  'Benj Edwards BX3D: fork nes/3d or encodeArt stage scene3d. Use ridge or sprint (20 builds each), flight (NES/Atari 2600).',
   'Debug with cpu({"op":"read"}) and memory({"op":"regions"}). Convert PNG graphics with encodeArt, music with encodeAudio. Check fps with frame({"op":"timing","frames":120}).',
   'Test input({"op":"sequence","steps":[{"input":{"ports":[{"right":true}]},"frames":20}],"review":{"expect":["changed"],"inline":true}}). Check motion with review.track on a unique player pixel {x,y} and expect ["right"]. Verify victory, loss and restart. Try encodeArt({"stage":"pixel","intent":"homebrew","preset":"comet","inline":true}) or encodeAudio({"target":"gbc","preset":"glide"}).',
   'Drive input with ' + nextActions.play + '. Open playtest({}) for a human. Use host({"op":"play","seconds":60}) for live playback.',
@@ -149,8 +149,7 @@ function taskExample(tool,args,system,score) {
     return {score,tool,example:{platform:"dos",target:"rom",path:"/absolute/game.com",length:32,inline:true}};
   }
   if(args.stage==="scene3d" && system) {
-    const supported=args.sceneMode==="ridge"?Object.hasOwn(ridgeTargets,system):
-      args.sceneMode==="sprint"?system==="nes":
+    const supported=["ridge","sprint"].includes(args.sceneMode)?Object.hasOwn(ridgeTargets,system):
       args.sceneMode==="flight"?["nes","atari2600"].includes(system):
       ["nes","snes","gbc","c64","atari7800"].includes(system) ||
       (args.sceneMode==="turntable" && ["genesis","pce"].includes(system));

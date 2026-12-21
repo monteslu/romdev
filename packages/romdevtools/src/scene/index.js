@@ -1,3 +1,4 @@
+import { raceInfo, exportSprint } from "./sprint/export.js";
 import { ridgeTargets } from "./ridge/targets.js";
 import { bakeInWorker } from "./worker.js";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
@@ -94,23 +95,24 @@ export async function compileScene({
   if (tileBudget !== undefined && (platform !== "nes" || sceneMode !== "walk" ||
       !Number.isInteger(tileBudget) || tileBudget < 1 || tileBudget > 16128))
     throw Error("tileBudget requires NES walk and an integer in 1..16128");
-  if (ridgeVariant && sceneMode !== "ridge") throw Error("ridgeVariant requires ridge");
+  if (ridgeVariant && !["ridge", "sprint"].includes(sceneMode)) throw Error("ridgeVariant requires ridge or sprint");
   if (sceneMode !== "flight" && cameraPath !== undefined) throw Error("cameraPath requires flight");
   if (sceneMode !== "ridge" && terrain?.heightMap !== undefined) throw Error("heightMap requires ridge");
   if (!["ridge", "flight"].includes(sceneMode) && terrain !== undefined)
     throw Error("terrain requires flight or ridge");
   if (sceneMode === "flight" && (!["nes", "atari2600"].includes(platform) || input != null || views != null))
     throw Error("Flight supports nes and atari2600. Omit path and views.");
-  if (sceneMode === "sprint" && (platform !== "nes" || input != null || views != null))
-    throw Error("Sprint requires NES. Omit path and views.");
+  const raceId = ridgeVariant ?? platform;
+  if (sceneMode === "sprint" && (!Object.hasOwn(ridgeTargets, raceId) ||
+      platform !== ({ msx2: "msx", maccolor: "mac" }[raceId] ?? raceId) || input != null || views != null))
+    throw Error("Sprint uses Ridge targets and variants. Omit path and views.");
   const options = { cameraPath, terrain };
   const project =
     sceneMode === "sprint"
       ? {
-          ...(await bakeInWorker({ platform, mode: "sprint" })),
-          sceneMode, views: 72, elevations: 3, waterPhases: 12,
-          controls: "Up or A accelerates, Left/Right steer, Select toggles chase height. Center the ski on the red ramps.",
-          goal: "Clear nine of twelve gates on each of three laps.",
+          ...(await bakeInWorker({ platform: raceId, mode: "sprint" })),
+          ...raceInfo(raceId), sceneMode,
+          ...(ridgeVariant ? { ridgeVariant } : {}),
         }
       : sceneMode === "flight"
       ? {
@@ -126,7 +128,7 @@ export async function compileScene({
           : await walking(platform, input, views ?? (platform === "atari7800" ? 8 : 32), tileBudget);
   const { files, asm, cfg, ext, sources, banks, language = "asm", ...metadata } = project;
   let result;
-  if (sceneMode !== "ridge")
+  if (sceneMode !== "ridge" && sceneMode !== "sprint")
     result = await buildForPlatform({
       platform,
       language,
@@ -151,8 +153,7 @@ export async function compileScene({
     info.generator = ".flight/bake.mjs";
   }
   if (sceneMode === "sprint") {
-    const { exportSprint } = await import("./sprint/export.js");
-    await exportSprint(outputDir);
+    await exportSprint(outputDir, raceId, layout);
     info.generator = ".sprint/bake.js";
   }
   if (platform === "nes" && ["walk", "ridge", "sprint"].includes(sceneMode))
@@ -164,7 +165,7 @@ export async function compileScene({
     ...(sceneMode === "turntable" && !input
       ? { "THREE-LICENSE.txt": await readFile(new URL("./THREE-LICENSE.txt", import.meta.url)) }
       : {}),
-    ...(banks ? { "ridge.banks": banks } : {}),
+    ...(banks ? { [sceneMode + ".banks"]: banks } : {}),
     "scene.json": JSON.stringify(info, null, 2),
   };
   for (const [name, data] of Object.entries(exports)) {

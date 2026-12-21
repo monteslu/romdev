@@ -2,10 +2,8 @@ import { quantize } from './ridge-tiles.js';
 import { channel } from './channel.js';
 import { courseView } from './bay.js';
 import { ocean, surface } from './nes-ocean.js';
-import { riderSprite, table } from './slalom.js';
+import { riderSprite, source, table } from './slalom.js';
 import { font } from './art.js';
-import { readFileSync } from 'node:fs';
-const source = file => readFileSync(new URL(file, import.meta.url), 'utf8');
 export function makeProject() {
   const chr = Buffer.alloc(1048576),
     maps = Buffer.alloc(507904);

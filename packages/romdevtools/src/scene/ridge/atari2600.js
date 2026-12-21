@@ -8,8 +8,9 @@ const { sin, cos, round, abs, max, min } = Math;
 function landscape(angle) {
   const c = cos(angle),
     s = sin(angle);
-  const zoom = (v) => 30 / (30 - v);
-  const Y = (v, h) => 54 + (1.68 * v) / (1 - v / 110) - h * 3.08 * zoom(v);
+  const lift = sin(angle / 2) ** 4;
+  const zoom = (v) => 30 / (30 - v * (1 - lift * 0.45));
+  const Y = (v, h) => 54 - lift * 3 + ((1.68 + 0.18 * lift) * v) / (1 - v / 110) - h * (3.08 - lift) * zoom(v);
   const X = (u, v) => 20 + 1.13 * u * zoom(v);
   const tones = new Float32Array(40 * 84);
   const depth = new Float32Array(40 * 84).fill(-100);
@@ -109,9 +110,11 @@ function landscape(angle) {
       let cover = 0;
       for (const dx of [-1, 0, 1]) {
         const col = Math.floor(px + dx * (v < -4 ? 0.56 : 1.07));
-        if (col >= 0 && col < 40 && depth[row * 40 + col] > v + 1.15) cover++;
+        if (col < 0 || col >= 40) continue;
+        for (let dy = -1; dy <= 1; dy++)
+          if (depth[(row + dy) * 40 + col] > v + 1.15) cover++;
       }
-      if (cover >= 2) mask |= 1 << bit;
+      if (cover >= 5) mask |= 1 << bit;
     }
     // The TIA can hide only whole player rows. Keep a continuous
     // silhouette above an occluding ridge instead of punching gaps.

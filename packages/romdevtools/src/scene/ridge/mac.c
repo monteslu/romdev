@@ -15,9 +15,15 @@ extern void chime(void);
 #define X0 64
 #define Y0 80
 
+// Ease into a steeper viewing angle on the far half of the orbit.
+// Apply the same vertical scale to the landscape, gems and player.
+static int relief(int a) { return 24 + (trig[a + 10] >> 5); }
+static int elevation(int a, int h) { return (h * relief(a) + 16) / 32; }
+
 // Render 33 front-to-back heightfield profiles and record the near
 // silhouettes that can stand between the camera and the fox.
 static void ground(int a, int px, int pz, U *horizon) {
+  int pitch = relief(a);
   int s = trig[a] * 5 / 4, c = trig[a + 10] * 5 / 4;
   int x0 = px * 640 + 64 * 256 - 16 * c + 24 * s + 128,
       z0 = pz * 640 + 64 * 256 + 16 * s + 24 * c + 128;
@@ -27,7 +33,7 @@ static void ground(int a, int px, int pz, U *horizon) {
     B *p = (B *)0x40000 + 41 * i + 41;
     for (int y = 49; top > 0; y--) {
       B k = land[((z >> 1) & 0x3f80) | ((x >> 8) & 127)];
-      int y1 = y - (k >> 3);
+      int y1 = y - (((k >> 3) * pitch + 16) >> 5);
       if (y == 25)
         horizon[i] = top * 8;
       if (y1 < top) {
@@ -98,19 +104,23 @@ static void actor(int h, int pose, int jump, U *clip) {
       q[-79] &= 0xe000ffffUL;
     }
   }
+  // Interpolate the near silhouette at 8-pixel spacing on the sprite.
+  U edge[8];
+  for (int i = 0; i < 8; i++) {
+    int left = 14 + i / 2;
+    int w = (i & 1) ? 3 : 1;
+    edge[i] = ((4 - w) * clip[left] + w * clip[left+1]) >> 2;
+  }
   L *out = (L *)back + 16 * y + 7;
   for (int j = 0; j < 40; j++, p += 4) {
     if (!jump && !h && j >= 36)
       break;
     L ml = p[0], mr = p[1];
-    if (y >= clip[15])
-      ml &= 65535UL;
-    if (y >= clip[16]) {
-      ml &= 0xffff0000UL;
-      mr &= 65535UL;
+    for (int i = 0; i < 4; i++) {
+      L strip = 0xff000000UL >> (8 * i);
+      if (y >= edge[i]) ml &= ~strip;
+      if (y >= edge[i + 4]) mr &= ~strip;
     }
-    if (y >= clip[17])
-      mr &= 0xffff0000UL;
     for (int k = 0; k < 2; k++) {
       out[0] = (out[0] & ~ml) | (p[2] & ml);
       out[1] = (out[1] & ~mr) | (p[3] & mr);
@@ -248,7 +258,7 @@ static void jewels(int a, int cell, int score, U *horizon) {
       int x = 256 + ((c * dx - s * dz) >> 3);
       int z = (s * dx + c * dz) >> 4;
       int y =
-          182 + z - heights[t] * 4 / 3 + (trig[(ram[2] * 3 + i * 7) % 40] >> 6);
+          182 + z - elevation(a, heights[t]) * 4 / 3 + (trig[(ram[2] * 3 + i * 7) % 40] >> 6);
       if (x < 16 || x > 495 || y < 14 || y > 305)
         continue;
       if (z >= 0 && y - 10 > horizon[(x + 8) >> 4])
@@ -340,7 +350,7 @@ void main(void) {
 #endif
     ground(a, (cell & 31) - 16, (cell >> 5) - 16, clip);
     jewels(a, cell, score, clip);
-    actor(heights[cell],
+    actor(elevation(a, heights[cell]),
           (((dir - (a + 2) / 5 + 1) & 7) / 2) + (jump ? 8 : step * 4),
           arc[jump], clip);
     // Start the framebuffer copy on a fresh display tick.

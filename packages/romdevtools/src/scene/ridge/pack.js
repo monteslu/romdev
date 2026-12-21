@@ -4,23 +4,29 @@ import { join } from "node:path";
 const banked = new Set(["sms", "gg", "gba", "gametank", "msx", "lynx"]);
 export async function packRidge(dir, platform, build) {
   if (!build.ok || !build.binary || !banked.has(platform)) return;
-  const file = join(dir, "ridge.banks");
-  const info = await stat(file).catch((e) => {
+  const inspect = name => stat(join(dir, name)).catch(e => {
     if (e.code !== "ENOENT") throw e;
   });
+  const [ridge, sprint] = await Promise.all([inspect("ridge.banks"), inspect("sprint.banks")]);
+  if (ridge && sprint) throw Error("Use only one scene bank file per project");
+  const info = sprint || ridge;
+  const file = join(dir, sprint ? "sprint.banks" : "ridge.banks");
   if (!info) return;
-  if (!info.isFile() || info.size > 32 * 1024 * 1024 || info.size < 16384) throw Error("Invalid ridge.banks");
+  if (!info.isFile() || info.size > 32 * 1024 * 1024 || info.size < 16384) throw Error("Invalid scene bank data");
   const data = await readFile(file),
     code = Buffer.from(build.binary);
   if (platform === "lynx") {
-    if (code.readUInt16LE(4) !== 2048 || code.readUInt16LE(271) !== 512 || code.length > 64 + 211 + 0x2e00)
+    const invalidLayout = sprint
+      ? code.length > 32768 || data.length !== 524288
+      : code.readUInt16LE(271) !== 512 || code.length > 64 + 211 + 0x2e00;
+    if (code.readUInt16LE(4) !== 2048 || invalidLayout)
       throw Error("Lynx boot layout");
     const rom = Buffer.concat([code.subarray(0, 64), data]);
     code.copy(rom, 64, 64);
     rom.fill(0, 10, 58);
-    rom.write("Ridge", 10);
+    rom.write(sprint ? "Reef Rush" : "Ridge", 10);
     rom.write("romdev", 42);
-    rom.writeUInt16LE(0x7e00, 273);
+    if (!sprint) rom.writeUInt16LE(0x7e00, 273);
     build.binary = rom;
   } else if (platform === "gametank") {
     if (code.length < 16384 || code.readUInt16LE(16380) < 0xc000) throw Error("Invalid GameTank fixed bank");

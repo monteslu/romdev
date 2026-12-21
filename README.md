@@ -34,7 +34,7 @@ await frame({op:"stepAndShot", frames:90, inline:true})
 
 Use a new folder. Choose `atari2600` for the 3F cartridge, or switch to `sceneMode:"ridge"` for a rotating landscape. See [targets, controls and terrain options](packages/romdevtools/src/platforms/_guides/ASSETS.md#ridge-a-playable-rotating-landscape). The generators produce editable projects and playable binaries.
 
-On NES, choose `sceneMode:"sprint"` for a water race with ramps and a chase camera. Omit `path` and `views`. NES `walk`, `ridge` and `sprint` return an offline HTML inspector at `game.inspector`. For NES `walk`, set `tileBudget` to limit shared background patterns.
+Choose `sceneMode:"sprint"` to export [Reef Rush](https://github.com/monteslu/retro-3d-jetski) on any of the 20 Ridge targets. Race five riders on GBA, Amiga or Mac, or weave through a solo gate course on the other systems. Both modes accept `ridgeVariant:"msx2"` on MSX and `ridgeVariant:"maccolor"` on Mac. Omit `path` and `views`. NES `walk`, `ridge` and `sprint` return an offline HTML inspector at `game.inspector`. For NES `walk`, set `tileBudget` to limit shared background patterns.
 
 For browser and worker integrations, see [loading a core from bytes](packages/romdev-core-host/README.md#browser--bytes-only-use). For recompiles, [run scripted scenarios](packages/romdevtools/docs/decomp-throughput.md#scenario-verification) to find the first frame where state, graphics or audio diverge.
 

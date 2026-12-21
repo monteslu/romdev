@@ -45,7 +45,7 @@ export function art(chr, expanded = false) {
   for (let s = 0; s < 16; s++)
     for (let action = 0; action < (expanded ? 8 : 3); action++)
       for (let dir = 0; dir < 5; dir++) {
-        const h = (expanded ? 30 : 25) + s,
+        const h = expanded ? 30 + s : 29 + Math.round(s * 11 / 15),
           frame = (3 * s + action) * 5 + dir,
           height = expanded ? 48 : 40,
           b = expanded ? 16384 + (s * 16 + action * 2 + (dir >= 3)) * 64 + 18 * (dir % 3) : (1 + (frame >> 2)) * 64 + 15 * (frame % 4);
@@ -86,13 +86,13 @@ export function art(chr, expanded = false) {
                     : col;
             }
         }
-        const sway = expanded ? 2.5 * stride + (action === 1 ? 2 : 0) : 0;
+        const sway = expanded ? 2.5 * stride + (action === 1 ? 2 : 0) : jump ? -2 : stride ? 3 : 0;
         oval(-3 + sway, 30, -6, 3.8, 4.6, 4.5, 2);
         oval(-5 + sway, 27, -9, 2.6, 3, 2.7, 3);
         for (const side of [-1, 1]) {
           const leg = side * (expanded ? 3.6 * stride : stride ? 3.4 : 0.3);
           oval(4 * side, 34, leg, 2.8, 4.3, 2.7, 1);
-          oval(4 * side, jump ? 35 : expanded && leg < -1 ? 35 : 37, leg + 1, 3.1, 2.1, 3.7, 1);
+          oval(4 * side, jump ? 35 : leg < -1 ? 35 : 37, leg + 1, 3.1, 2.1, 3.7, 1);
           oval(7 * side, jump ? 24 : 28, -leg, 2.4, 4.2, 2.7, 2);
           oval(8 * side, jump ? 21 : 31, -leg, 2.4, 2.6, 2.6, 3);
         }

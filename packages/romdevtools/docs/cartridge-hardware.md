@@ -6,6 +6,10 @@ Surveyed December 17, 2026. The useful tricks fall into three groups. A mapper s
 
 Use `examples({op:"list",platform:"gb",query:"3D adventure"})` to find the native game. Each of the 18 Ridge platforms has a `3d` starter. The Mac starter uses color and MSX targets the first generation. Fork to a fresh directory and call `build` with the returned `testGameplay` to check a camera turn. Edit the native code to change the encounters and keep the generated landscape banks with the project. See the [asset guide](../src/platforms/_guides/ASSETS.md#fox-hollow-a-rotating-3d-adventure).
 
+## Water racing
+
+`encodeArt({stage:"scene3d",sceneMode:"sprint",platform:"snes",intent:"homebrew",outputDir:"/absolute/new-race"})` builds a playable Reef Rush project. Each Ridge target has a corresponding race. Use `game.loadMedia` and `game.build` from the result. See the [asset guide](../src/platforms/_guides/ASSETS.md#reef-rush-water-racing) for variants, course edits and bank layouts.
+
 ## Ridge and turntable cartridges
 
 The [Ridge projects](https://github.com/monteslu/retro-3d-ridge) use a shared terrain model with platform-specific display code. NES uses MMC5 extended attributes. SNES uses Super FX for sprite position interpolation. Atari 7800 uses SOUPER display lists in RAM, and Atari 2600 uses a 128 KiB 3F cartridge with a scanline kernel. Genesis and PC Engine use their stock video hardware. See the [per-system timing table](../src/platforms/_guides/ASSETS.md#ridge-a-playable-rotating-landscape) for all 20 builds across 18 platform IDs.
