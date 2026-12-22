@@ -6,9 +6,7 @@ require_cmd emcc
 require_cmd git
 require_cmd make
 
-# Upstream pin lives in scripts/versions.json (toolchains.cc65). The pin is the
-# post-V2.19 commit cc3c40c - that's the first commit to add the W65C02 CPU the
-# GameTank SDK targets, so it (not the V2.19 tag) is what we build and ship.
+# Keep the pin in scripts/versions.json at or after cc3c40c for the GameTank SDK's W65C02 target.
 CC65_DIR="$BUILD_DIR/cc65/src"
 # The built WASM + share tree ship in the romdev-toolchain-cc65 binary package
 # (romdevtools loads them from there via wasmDir()). That package is a sibling
@@ -18,7 +16,7 @@ OUT="$CC65_PKG/wasm"
 SHARE="$CC65_PKG/share/cc65"
 PATCH_FILE="$PROJECT_DIR/$(pin_get toolchains.cc65 patch)"
 
-fetch_pinned toolchains.cc65 "$CC65_DIR" || true
+fetch_pinned toolchains.cc65 "$CC65_DIR"
 
 cd "$CC65_DIR"
 

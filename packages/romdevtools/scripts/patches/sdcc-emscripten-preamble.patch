@@ -1,0 +1,25 @@
+--- a/src/SDCCmain.c
++++ b/src/SDCCmain.c
+@@ -2906,6 +2906,14 @@
+       unsigned L;
+       if (port->c_preamble && (L = strlen (port->c_preamble))!=0)
+         {
++#ifdef __EMSCRIPTEN__
++          // Emscripten's pipe returns EAGAIN when the preamble is drained.
++          // A seekable MEMFS file gives flex the EOF it expects.
++          yyin = tmpfile ();
++          wassert (yyin);
++          fputs (port->c_preamble, yyin);
++          rewind (yyin);
++#else
+           int p[2];
+           FILE *preamble;
+ #ifdef _WIN32
+@@ -2918,6 +2926,7 @@
+           fprintf (preamble, port->c_preamble);
+           fclose (preamble);
+           yyin = fdopen (p[0], "r");
++#endif
+           wassert (yyin);
+           yyparse ();
+           fclose (yyin);

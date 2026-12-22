@@ -1,6 +1,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
+import { makeGccToolchain } from "../src/toolchains/common/gcc-toolchain.js";
+import { build as buildPSP } from "../scripts/psp/build.mjs";
 import { build as buildPS2 } from "../../../plugins/ps2/build.mjs";
 import * as mips from "../src/toolchains/mips-elf-gcc/gcc.js";
 import { build as buildDS } from "../../../plugins/nds/build.mjs";
@@ -51,4 +53,27 @@ test("PS2 links multiple EE objects into one executable and preserves the single
   assert.equal(elf.readUInt32LE(24), 0x100000);
   const starter = await build({ source: await readFile(new URL("../../../plugins/ps2/prism.c", import.meta.url), "utf8") });
   assert.equal(starter.ok, true, starter.log);
+});
+
+test("PSP compiles variable division with an Allegrex-compatible divide guard", async () => {
+  const result = await buildPSP({
+    source: "volatile int d = 3; int main(void) { return 81 / d; }",
+  }, { mips });
+  assert.equal(result.ok, true, result.log);
+  assert.ok(result.binary.length > 0);
+});
+
+test("SuperH cc1 has enough stack for the Saturn starter without a retry", async () => {
+  // Exercise the local release artifact before the optional package is on npm.
+  const sh = makeGccToolchain({
+    pkg: "romdev-toolchain-sh-gcc", label: "sh-elf-gcc", localDir: import.meta.dirname,
+    glue: { cc1: "cc1.mjs" }, cc1Flags: ["-mb", "-m2"],
+  });
+  const source = await readFile(new URL("../../../plugins/saturn/main.c", import.meta.url), "utf8");
+  const r = await sh.runCc1({
+    source: '#line 1 "main.c"\n' + source,
+    options: ["-quiet", "-Og", "-fno-inline", "-ffreestanding", "-fno-pic", "-fno-builtin"],
+  });
+  assert.equal(r.exitCode, 0, r.log);
+  assert.match(r.asmSource, /_main:/);
 });

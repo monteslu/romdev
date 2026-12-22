@@ -3,8 +3,7 @@
 #
 # What ships: tcc816.wasm + tcc816.js that compile C source to wla-dx
 # assembly for the 65816 CPU. tcc-65816 doesn't assemble or link - that
-# pipeline needs the companion wla-65816 + wlalink (build-wladx.sh,
-# pending). End-to-end SNES C builds via tcc require all three.
+# pipeline needs the companion wla-65816 + wlalink (build-wladx.sh).
 #
 # Source: github.com/alekmaul/tcc - a maintained PVSnesLib fork of
 # Fabrice Bellard's TinyCC (~19k lines of C). Builds clean with emcc
@@ -41,3 +40,10 @@ mkdir -p "$OUT"
 cp tcc816.js tcc816.wasm "$OUT/"
 echo "tcc816 staged at $OUT"
 ls -la "$OUT"
+
+# Prefer the packaged copy at runtime. Keep it in sync with the local fallback.
+PKG="$PROJECT_DIR/../romdev-platform-snes"
+if [ -d "$PKG" ]; then
+  mkdir -p "$PKG/wasm"
+  cp "$OUT"/tcc816.{js,wasm} "$PKG/wasm/"
+fi

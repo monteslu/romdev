@@ -56,17 +56,20 @@ Toolchain recipes fetch `toolchains.<name>`, build to WASM, and stage into
 most toolchain recipes do NOT yet copy into their shipping package automatically -
 the `romdev-toolchain-*/wasm/` copy is synced separately. (Worth unifying: give
 each toolchain recipe the same `PKG_OUT` copy step the core recipes have;
-`build-sdcc.sh` has it.)
+`build-sdcc.sh` and `build-rgbds.sh` have it.)
 
 | Toolchain | Recipe | Ships in |
 |---|---|---|
 | cc65 (ca65/cc65/ld65/da65) | `build-cc65.sh` | `romdev-toolchain-cc65` |
-| SDCC | `build-sdcc.sh` (+ `build-z80-binutils-wasm.sh`), patch `sdcc-sdasgb-32bit-addresses.patch` | `romdev-toolchain-sdcc` |
+| SDCC | `build-sdcc.sh` (+ `build-z80-binutils-wasm.sh`), patches `sdcc-sdasgb-32bit-addresses.patch` and `sdcc-emscripten-preamble.patch` | `romdev-toolchain-sdcc` |
 | RGBDS | `build-rgbds.sh` | `romdev-toolchain-rgbds` |
 | m68k GCC + sjasm (its GNU as also assembles Genesis Motorola-syntax sources, through `src/toolchains/m68k-asm/`) | `build-m68k-wasm-tools.sh`, `build-sjasm.sh` (toolchain built by `build-m68k-toolchain.sh`) | `romdev-toolchain-m68k-gcc` |
 | asar (65816) | `build-asar.sh` | `romdev-platform-snes` |
 | tcc816, wla-dx | `build-tcc816.sh`, `build-wladx.sh` | `romdev-platform-snes` |
 | dasm | `build-dasm.sh` | `romdev-platform-atari2600` |
+| sh-elf-gcc for Dreamcast and Saturn | `build-sh-toolchain.sh`, `build-sh-wasm-tools.sh` | `romdev-toolchain-sh-gcc` |
+| mips-elf-gcc for N64, PS1, PSP and PS2 | `build-mips-toolchain.sh`, `build-mips-wasm-tools.sh` | `romdev-toolchain-mips-gcc` |
+| Cortex-M33 hard-float libgcc | `build-arm-libgcc-v8m.sh` | `romdev-platform-sync32` |
 | arm-none-eabi-gcc | `build-arm-wasm-tools.sh` (toolchain by `build-arm-toolchain.sh`) | `romdev-platform-gba` |
 | libtonc / libgba / maxmod | `build-libtonc.sh`, `build-libgba.sh`, `build-maxmod.sh` | GBA SDK libs (linked, ship as source/lib) |
 | IDO 5.3 / 7.1 (N64 decomp compilers; ido-static-recomp C, patch `ido-static-recomp-wasm.patch`) | `build-ido.sh` | `romdev-toolchain-ido` (private: IDO is proprietary and never published; a checkout builds it locally) |
@@ -93,13 +96,33 @@ Built once, consumed by the recipes above - they have no satellite package:
 
 - `build-bison.sh`, `build-flex.sh`, `build-mcpp.sh` - host build tools.
 - `build-m68k-toolchain.sh`, `build-arm-toolchain.sh` - native cross-toolchains
-  the `*-wasm-tools` recipes wrap (newlib patches: `newlib-4.4.0-m68k-*.patch`).
+  the `*-wasm-tools` recipes wrap (newlib patches: `newlib-4.6.0-m68k-*.patch`).
 - `build-genesis-libres.sh` - Genesis SGDK resource compiler bits.
 - `build-sdcc-native-debug.sh` - a native SDCC for local debugging, not shipped.
 
 ## Orchestration
 
-`build-all.sh` runs the toolchain recipes in order. Per-recipe usage is in each
+`build-all.sh` covers a subset of the smaller tools. For a game GCC refresh,
+use a fresh `ROMDEV_BUILD_DIR` and a bounded `JOBS` value. With Emscripten
+active, run these commands from the romdevtools package.
+
+```bash
+set -e
+for arch in arm m68k mips sh; do
+  bash "scripts/build-$arch-toolchain.sh"
+  bash "scripts/build-$arch-wasm-tools.sh"
+  bash scripts/stage-gcc-runtime.sh "$arch"
+done
+bash scripts/build-arm-libgcc-v8m.sh
+BINUTILS_SRC="$ROMDEV_BUILD_DIR/arm-toolchain/src/binutils-$(node -p 'require("./scripts/versions.json").heavy_toolchains.binutils.version')" bash scripts/build-z80-binutils-wasm.sh
+node scripts/build-sdk-seeds.mjs
+```
+
+Retest the bundled starters and optional plugins, refresh the SuperH package
+integrity in `src/plugins/official.json`, then run `node scripts/binary-manifest.mjs --write`.
+The byte-matching decompilation toolchains have independent pins.
+
+Per-recipe usage is in each
 script's header. To re-pin an upstream, edit [`versions.json`](./versions.json) -
 never a `build-*.sh`. Emscripten itself is pinned in `build-image/Dockerfile`
 (WASM isn't bit-reproducible across emcc versions, so an emsdk bump is deliberate).

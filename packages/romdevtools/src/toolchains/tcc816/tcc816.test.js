@@ -1,7 +1,7 @@
 // tcc-65816 → 65816 assembly smoke test.
 //
-// We don't yet ship wla-65816 + wlalink, so this only verifies the
-// compile→.s step. The full C-to-SNES-ROM pipeline is pending.
+// This checks the assembly output. The snes-c tests exercise the full
+// pipeline through wla-65816 and wlalink.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# STAGE 2 of the N64/PS1 C tier: compile the sh-elf toolchain components
+# STAGE 2 of the Dreamcast C tier: compile the sh-elf toolchain components
 # (cc1, sh-elf-as, sh-elf-ld, sh-elf-objcopy, sh-elf-objdump) to WASM
 # via emcc. Mirrors build-m68k-wasm-tools.sh exactly.
 #
@@ -13,6 +13,7 @@
 #       5) stage to src/toolchains/sh-elf-gcc/wasm/ + the package
 set -euo pipefail
 . "$(dirname "$0")/_lib.sh" 2>/dev/null || true
+. "$(dirname "$0")/_versions.sh"
 command -v emcc >/dev/null || { echo "emcc required (source emsdk_env.sh)"; exit 1; }
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -32,7 +33,9 @@ PKG_OUT="$PROJECT_DIR/../romdev-toolchain-sh-gcc/wasm"
 mkdir -p "$WASM_PREFIX" "$OUT" "$PKG_OUT"
 
 GMP_VER=6.3.0; MPFR_VER=4.2.1; MPC_VER=1.3.1; ISL_VER=0.24
-GCC_VER=14.2.0; BINUTILS_VER=2.42
+GCC_VER="$(pin_version heavy_toolchains.gcc)"; BINUTILS_VER="$(pin_version heavy_toolchains.binutils)"
+# cc1 includes zlib.h even with LTO disabled. Populate a fresh SDK cache.
+emcc --use-port=zlib -E -x c /dev/null -o /dev/null
 TARGET=sh-elf
 
 cd "$SRC_DIR"
@@ -162,7 +165,8 @@ fi
 # knobs injected via LDFLAGS - NOT `emcc <built>` directly, because the tool's
 # object list (libbackend.a + the per-language objects for cc1, etc.) is known
 # only to the Makefile. Output goes straight to the staging dir.
-KNOBS_BASE="-O2 -g0 -s MODULARIZE=1 -s EXPORT_ES6=1 -s ALLOW_MEMORY_GROWTH=1 -s INITIAL_MEMORY=268435456 -s EXIT_RUNTIME=1 -s INVOKE_RUN=0 -s ENVIRONMENT=node -s EXPORTED_RUNTIME_METHODS=callMain,FS"
+# GCC can exceed Emscripten’s default stack during optimization. Match ARM.
+KNOBS_BASE="-O2 -g0 -s MODULARIZE=1 -s EXPORT_ES6=1 -s ALLOW_MEMORY_GROWTH=1 -s INITIAL_MEMORY=268435456 -s STACK_SIZE=8388608 -s EXIT_RUNTIME=1 -s INVOKE_RUN=0 -s ENVIRONMENT=node -s EXPORTED_RUNTIME_METHODS=callMain,FS"
 
 relink() { # <build-subdir> <make-target> <out-name> <export-name>
   local sub="$1" tgt="$2" out="$3" exp="$4"

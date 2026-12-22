@@ -14,8 +14,8 @@ directly.
 
 ## Upstream and license
 
-Bundles: **SDCC 4.4.0** (https://sdcc.sourceforge.net) and **GNU binutils
-2.42** (z80-elf target).
+Bundles: **SDCC 4.6.0** (https://sdcc.sourceforge.net) and **GNU binutils
+2.47** (z80-elf target).
 
 **License:** SDCC: GPL-2.0-or-later; its runtime libraries are GPL with a
 linking exception, so linking them does not place conditions on a compiled
@@ -27,6 +27,7 @@ the romdev repo, and the repo's `NOTICE` has the full third-party inventory.
 
 **Built by:** `packages/romdevtools/scripts/build-sdcc.sh` and
 `build-z80-binutils-wasm.sh`. The `sdcc-sdasgb-32bit-addresses.patch` patch lets
-sdasgb address all 512 MBC5 banks. See
+sdasgb address all 512 MBC5 banks. The `sdcc-emscripten-preamble.patch`
+patch lets the Z80 lexer read built-in declarations from an in-memory file. See
 [BUILD_MAP.md](https://github.com/monteslu/romdev/blob/main/packages/romdevtools/scripts/BUILD_MAP.md)
 for the recipe-to-package map.

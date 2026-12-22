@@ -505,7 +505,7 @@ calling instead of guessing from header comments.
 
 When you call `build({output:'rom'})`:
 
-1. `cc1-m68k` (gcc 14.2.0 C frontend, WASM) compiles your `.c` →
+1. `cc1-m68k` (gcc 14.4.0 C frontend, WASM) compiles your `.c` →
    `.s` assembly.
 2. `m68k-elf-as` (binutils, WASM) assembles each `.s` → `.o`.
 3. `m68k-elf-as` also assembles `rom_header.c` (via cc1 → as) →

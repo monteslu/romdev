@@ -9,7 +9,7 @@ directly.
 
 ## Upstream and license
 
-Bundles: **RGBDS**, https://github.com/gbdev/rgbds.
+Bundles: **RGBDS 1.0.4**, https://github.com/gbdev/rgbds.
 
 **License:** MIT
 

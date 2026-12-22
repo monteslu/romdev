@@ -15,14 +15,15 @@
 # Output: the built libgcc.a is staged into romdev-platform-sync32/share.
 set -euo pipefail
 . "$(dirname "$0")/_lib.sh"
+. "$(dirname "$0")/_versions.sh"
 require_cmd make
 require_cmd gcc
 require_cmd gawk
 require_cmd makeinfo
 require_cmd wget
 
-BINUTILS_VER=2.42
-GCC_VER=14.2.0
+BINUTILS_VER="$(pin_version heavy_toolchains.binutils)"
+GCC_VER="$(pin_version heavy_toolchains.gcc)"
 TARGET=arm-none-eabi
 # The exact multilib the SDK's CFLAGS select: -mcpu=cortex-m33 -mthumb
 # -mfloat-abi=hard -mfpu=fpv5-sp-d16 resolves to thumb/v8-m.main+fp/hard.
@@ -31,18 +32,18 @@ ARCH_FLAGS="-mthumb -march=armv8-m.main+fp -mfloat-abi=hard"
 ROOT="$BUILD_DIR/arm-libgcc-v8m"
 SRC_DIR="$ROOT/src"
 PREFIX="$ROOT/install"
-NCPU="$(nproc)"
+NCPU="${JOBS:-$(nproc)}"
 mkdir -p "$SRC_DIR" "$PREFIX"
 
 cd "$SRC_DIR"
 # Same upstreams and versions as build-arm-toolchain.sh - the compiler that
 # builds this libgcc must match the one that compiles carts.
 [ -d "binutils-$BINUTILS_VER" ] || {
-  [ -f "binutils-$BINUTILS_VER.tar.xz" ] || wget -q "https://ftp.gnu.org/gnu/binutils/binutils-$BINUTILS_VER.tar.xz"
+  fetch_pinned_tarball heavy_toolchains.binutils "binutils-$BINUTILS_VER.tar.xz"
   tar xf "binutils-$BINUTILS_VER.tar.xz"
 }
 [ -d "gcc-$GCC_VER" ] || {
-  [ -f "gcc-$GCC_VER.tar.xz" ] || wget -q "https://ftp.gnu.org/gnu/gcc/gcc-$GCC_VER/gcc-$GCC_VER.tar.xz"
+  fetch_pinned_tarball heavy_toolchains.gcc "gcc-$GCC_VER.tar.xz"
   tar xf "gcc-$GCC_VER.tar.xz"
   (cd "gcc-$GCC_VER" && ./contrib/download_prerequisites)
 }
@@ -74,7 +75,7 @@ fi
 
 # ── libgcc for that multilib ──
 cd "$ROOT/build-gcc"
-make -j"$NCPU" all-target-libgcc
+make -j"$NCPU" all-target-libgcc CFLAGS_FOR_TARGET="-g -O2 -ffile-prefix-map=$ROOT=/romdev"
 make install-target-libgcc
 
 LIB="$(find "$PREFIX" -name libgcc.a | head -1)"
@@ -96,6 +97,6 @@ mkdir -p "$OUT"
 cp "$LIB" "$OUT/libgcc.a"
 # Strip debug info: this archive is SHIPPED, and nobody debugs into libgcc from
 # a cart. 9.8MB -> 1.2MB, which puts it below the GBA package's own libgcc.
-"$PREFIX/bin/$TARGET-strip" --strip-debug "$OUT/libgcc.a"
+"$PREFIX/bin/$TARGET-strip" -D --strip-debug "$OUT/libgcc.a"
 echo "libgcc.a (armv8-m.main+fp/hard) staged at $OUT"
 "$PREFIX/bin/$TARGET-nm" "$OUT/libgcc.a" 2>/dev/null | grep -c "T __aeabi" | xargs echo "  __aeabi helpers:"

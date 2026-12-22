@@ -43,3 +43,18 @@ test("buildSnesC pvsneslib:true (default): bare main() links against PVSnesLib r
   // Real projects override hdr.asm in their own source tree.
   assert.match(name, /snes-sdk|SNES/i, "expected PVSnesLib hdr.asm NAME field, got: " + JSON.stringify(name));
 });
+
+test("tcc816 and WLA-DX preserve direct-page indirect addressing in __asmraw__", async () => {
+  const r = await buildSnesC({
+    source: `
+      int main(void) {
+        __asmraw__(lda ($20),y);
+        __asmraw__(sta ($24,x));
+        return 0;
+      }
+    `,
+    pvsneslib: false,
+  });
+  assert.equal(r.ok, true, r.log);
+  assert.ok(Buffer.from(r.binary).includes(Buffer.from([0xb1, 0x20, 0x81, 0x24])));
+});

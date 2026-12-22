@@ -5,6 +5,19 @@ import path from "node:path";
 import {pack} from "./scripts/catalog.mjs";
 import {build, readProject} from "./build.mjs";
 
+test("both DOS assembly tools match the pinned NASM release", async () => {
+  const recipe = await readFile(new URL("./scripts/build.sh", import.meta.url), "utf8");
+  const [,version] = recipe.match(/releasebuilds\/([0-9.]+)\/nasm-/);
+  for (const name of ["nasm","ndisasm"]) {
+    const output = [];
+    const print = line => output.push(line);
+    const factory = (await import(`./wasm/${name}.js`)).default;
+    const tool = await factory({print, printErr:print});
+    assert.equal(tool.callMain(["-v"]), 0);
+    assert.ok(output.join("\n").includes(`${name.toUpperCase()} version ${version} `), output.join("\n"));
+  }
+});
+
 test("flat COM assembly, errors and image size", async () => {
   const code = await build({source:"bits 16\norg 100h\nmov ax,4c00h\nint 21h"});
   assert.deepEqual([...code.binary],[184,0,76,205,33]);
@@ -246,7 +259,7 @@ int main(void) {
     const flat = await call("disasm",{...listing("rom"),path:exitFile});
     assert.equal(flat.origin,256);
     assert.match(flat.asm,/00000100 +B8004C +mov ax,0x4c00/);
-    assert.match(flat.asm,/int 0x21/);
+    assert.match(flat.asm,/int byte 0x21/);
     const raw = await call("disasm",{...listing("bytes"),base64:exit.toString("base64"),startAddress:32768});
     assert.match(raw.asm,/00008000 +B8004C/);
     const mz = Buffer.alloc(53);
@@ -256,7 +269,7 @@ int main(void) {
     const exe = await call("disasm",{...listing("rom"),path:exitFile});
     assert.equal(exe.fileOffset,48);
     assert.equal(exe.origin,0);
-    assert.match(exe.asm,/int 0x21/);
+    assert.match(exe.asm,/int byte 0x21/);
     await writeFile(exitFile,mz.subarray(0,20));
     await assert.rejects(call("disasm",{...listing("rom"),path:exitFile}),/Truncated DOS/);
     await assert.rejects(call("disasm",{target:"decompile",platform,path:exitFile}),/DOS supports/);

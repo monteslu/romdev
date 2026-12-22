@@ -12,7 +12,6 @@
 #      t65816.c from stage 1. Then a separate emcc pass builds wlalink.
 #
 # Produces: src/toolchains/wladx/wasm/{wla-65816,wlalink}.{js,wasm}
-# Roughly 625 KB total. Verified byte-identical SNES ROM output vs native.
 set -euo pipefail
 . "$(dirname "$0")/_lib.sh"
 require_cmd emcc
@@ -65,3 +64,10 @@ cp "$NATIVE_BUILD/wlalink.js"     "$OUT/wlalink.js"
 cp "$NATIVE_BUILD/wlalink.wasm"   "$OUT/wlalink.wasm"
 echo "wla-dx staged at $OUT"
 ls -la "$OUT"
+
+# Prefer the packaged copy at runtime. Keep it in sync with the local fallback.
+PKG="$PROJECT_DIR/../romdev-platform-snes"
+if [ -d "$PKG" ]; then
+  mkdir -p "$PKG/wasm"
+  cp "$OUT"/{wla-65816,wlalink}.{js,wasm} "$PKG/wasm/"
+fi

@@ -4,8 +4,12 @@ All notable changes to `romdevtools`. Dates are release dates.
 (Published as `romdev-mcp` through 0.11.0; renamed to `romdevtools` in 0.13.0 -
 the `romdev-mcp` bin is kept as an alias.)
 
-## 0.177.1 - Unreleased
+## 0.178.0 - 2026-12-22
 
+- Refresh game compilers for ARM, MIPS, 68000 and SuperH to GCC 14.4.0, binutils 2.47 and newlib 4.6. Rebuild the SDK libraries and refresh SGDK. Historical toolchains for matching decompilations keep their existing versions.
+- Update the 6502 tools to cc65 `568b49d4` and DASM 2.20.18, the SNES tools to tcc816 `2949c7af` and WLA-DX 10.8, and the Game Boy and Z80 tools to RGBDS 1.0.4, SDCC 4.6.0 and binutils 2.47. Existing `ez80_z80` builds still work.
+- Increase the compiler stack so Saturn’s Neon Pass starter compiles on the first try. The PSP plugin 0.3.1 generates Allegrex-compatible integer division guards. DOS plugin 0.5.0 bundles NASM and NDISASM 3.02.
+- Rebuild from source after updating. Compiler changes can move symbols and change ROM sizes even when the game looks and plays the same.
 - Fix C64 drive 8 reporting “DEVICE NOT PRESENT” when booting a `.d64` with the bundled Open ROMs. Standard KERNAL saves now survive exporting the disk and loading it in a fresh session.
 - Reject short or oversized disk images before writing any sectors to the mounted 35-track disk.
 

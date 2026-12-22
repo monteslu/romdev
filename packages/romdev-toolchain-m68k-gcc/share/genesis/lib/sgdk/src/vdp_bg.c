@@ -5,7 +5,7 @@
 #include "vdp_bg.h"
 
 #include "tools.h"
-#include "string.h"
+#include "sgdk_string.h"
 #include "dma.h"
 #include "vdp_tile.h"
 
@@ -388,10 +388,8 @@ void VDP_drawTextBGFill(VDPPlane plane, const char* str, u16 x, u16 y, u16 len)
     const char* src;
 
     src = str;
-    // copy str
-    while ((*dst++ = *src++));
-    // revert '\0' terminator
-    --dst;
+    // copy str (truncated to len, fixedStr can't hold more)
+    while (((dst - fixedStr) < len) && *src) *dst++ = *src++;
 
     u16 strSize = dst - fixedStr;
     // remaining space to fill ?
@@ -508,4 +506,27 @@ bool VDP_drawImageEx(VDPPlane plane, const Image *image, u16 basetile, u16 x, u1
     if (loadpal) PAL_setPaletteColors((basetile >> 9) & 0x30, palette, CPU);
 
     return TRUE;
+}
+
+void VDP_drawNumEx(VDPPlane plane, s32 value, u16 basetile, u16 x, u16 y, TransferMethod tm)
+{
+    char str[16];
+
+    intToStr(value, str, 1);
+    
+    VDP_drawTextEx(plane, str, basetile, x, y, tm);
+}
+
+void VDP_drawNumBG(VDPPlane plane, s32 value, u16 x, u16 y)
+{
+    char str[16];
+
+    intToStr(value, str, 1);
+
+    VDP_drawTextBG(plane, str, x, y);
+}
+
+void VDP_drawNum(s32 value, u16 x, u16 y)
+{
+    VDP_drawNumBG(text_plan, value, x, y);
 }

@@ -30,7 +30,7 @@ pipeline.
 
 ## Upstream and license
 
-Bundles: **gcc 14.2.0, binutils 2.42 and newlib 4.4.0** for m68k-elf, and
+Bundles: **gcc 14.4.0, binutils 2.47 and newlib 4.6.0** for m68k-elf, and
 **SGDK** (https://github.com/Stephane-D/SGDK) with its `sjasm` and `bintos`
 tools.
 
@@ -49,7 +49,7 @@ the romdev repo, and the repo's `NOTICE` has the full third-party inventory.
 
 **Built by:** `packages/romdevtools/scripts/build-m68k-wasm-tools.sh` (the
 native stage is `build-m68k-toolchain.sh`, with newlib patches
-`newlib-4.4.0-m68k-ldbl-eq-dbl.patch` and
-`newlib-4.4.0-m68k-bare-metal-system.patch`) and `build-sjasm.sh`. See
+`newlib-4.6.0-m68k-ldbl-eq-dbl.patch` and
+`newlib-4.6.0-m68k-bare-metal-system.patch`) and `build-sjasm.sh`. See
 [BUILD_MAP.md](https://github.com/monteslu/romdev/blob/main/packages/romdevtools/scripts/BUILD_MAP.md)
 for the recipe-to-package map.

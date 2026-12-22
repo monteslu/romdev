@@ -1,10 +1,10 @@
 // sdcc - bundled Z80 family C compiler + assembler + linker.
 //
-// Wraps SDCC 4.5.0 compiled to WASM. Targets z80 (SMS / GG). Game Boy uses
+// Wraps SDCC compiled to WASM. Targets z80 (SMS / GG / MSX). Game Boy uses
 // RGBDS for asm; the SDCC sm83 port is bundled for the GB/GBC C path.
 //
 // Pipeline:
-//   1. sdcc.wasm    - C → relocatable (.rel)  (-mz80 / -mez80_z80, etc)
+//   1. sdcc.wasm    - C → relocatable (.rel)  (-mz80 / -mez80, etc)
 //   2. sdasz80.wasm - .s → .rel               (assembly path)
 //   3. sdld.wasm    - .rel + .lib → .ihx      (Intel hex)
 //   4. ihx → raw bin → per-platform ROM wrapper (handled by buildForPlatform)
@@ -47,6 +47,9 @@ const sdccBase  = () =>
   }));
 const sdccGlue  = (file) => path.join(sdccBase(), "wasm", file);
 const shareDir  = () => path.join(sdccBase(), "share", "sdcc");
+
+// SDCC 4.6 renamed the eZ80 target and its runtime library.
+const sdccPort = port => port === "ez80_z80" ? "ez80" : port;
 
 /**
  * Map our platform ids to sdcc -m flag values + per-port lib directory.
@@ -110,6 +113,7 @@ export async function runSdcpp(args) {
     "-I", "/work",
     `-D__SDCC`,
     `-D__SDCC_${port}`,
+    ...(port === "ez80_z80" ? ["-D__SDCC_ez80"] : []),
     ...options,
     "/work/main.c",
     "/work/main.i",
@@ -153,7 +157,7 @@ export async function runSdccCompile(args) {
   // satisfy). The .i text is piped in via FS.init(stdinFn, ...) inside
   // the worker. Output is .asm; sdasz80 turns it into .rel.
   const sdccArgv = [
-    `-m${port}`,
+    `-m${sdccPort(port)}`,
     "--c1mode",
     "-o", "/work/main.asm",
     ...options,
@@ -262,7 +266,6 @@ export async function runSdasgb(args) {
 export async function runSdld(args) {
   const {
     objects,
-    port,
     libraries = [],
     codeLoc = 0x0000,
     dataLoc = 0xC000,
@@ -274,6 +277,7 @@ export async function runSdld(args) {
   for (const [name, text] of Object.entries(objects)) {
     inputFiles.push(textFile("/work/" + name, text));
   }
+  const port = sdccPort(args.port);
   // crt0: read from disk in the parent, ship its bytes to the worker.
   if (crt0) {
     inputFiles.push(textFile("/work/crt0.rel", crt0));

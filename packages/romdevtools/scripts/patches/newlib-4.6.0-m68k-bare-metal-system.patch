@@ -11,7 +11,7 @@ implementation that would pull in libgloss syscalls we also don't have.
 
 --- a/newlib/configure.host
 +++ b/newlib/configure.host
-@@ -755,7 +755,12 @@ case "${host}" in
+@@ -765,7 +765,12 @@
  	newlib_cflags="${newlib_cflags} -DNO_EXEC -DABORT_PROVIDED -DSMALL_MEMORY -DMISSING_SYSCALL_NAMES"
  	;;
    m68k-unknown-elf)
@@ -24,4 +24,4 @@ implementation that would pull in libgloss syscalls we also don't have.
 +	newlib_cflags="${newlib_cflags} -DHAVE_RENAME -DNO_EXEC -DMISSING_SYSCALL_NAMES -DABORT_PROVIDED"
  	syscall_dir=
  	;;
-   mcore-*-*)
+   m68k-atari-elf)

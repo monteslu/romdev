@@ -67,7 +67,7 @@ Templates ship in `examples/{gb,gbc}/templates/`:
 | `hello_sprite` | LCD init + 16-byte tile upload + 4-color OBJ palette + sprite slot 0 + d-pad movement. ~80 lines, tested end-to-end. |
 | `tile_engine` | 20×18 BG map render from a `room[]` array + collision + multi-room transitions via doors. ~200 lines. Covers the top-down dungeon-crawler / room-puzzle shape. |
 
-## SDCC 4.4.0 quirks
+## SDCC build settings
 
 **Read first: [`SDCC_GOTCHAS.md`](./SDCC_GOTCHAS.md).** Short doc -
 mostly covers C89 syntax requirements. The "register allocator crash

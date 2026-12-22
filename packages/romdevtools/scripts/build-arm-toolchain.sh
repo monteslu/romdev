@@ -13,9 +13,9 @@
 # newlib-config knobs change.
 #
 # Pinned versions (matches m68k toolchain for consistency):
-#   binutils  2.42       (Jan 2024)
-#   gcc       14.2.0     (Aug 2024)
-#   newlib    4.4.0      (Dec 2023)
+#   binutils  2.47       (Jul 2026)
+#   gcc       14.4.0     (Jun 2026)
+#   newlib    4.6.0      (Jan 2026)
 #
 # Target: arm-none-eabi (bare-metal ARM, no host OS).
 # GBA-specific CPU flags baked into gcc defaults:
@@ -39,14 +39,15 @@
 #     boards with a debug host) that the GBA doesn't have.
 set -euo pipefail
 . "$(dirname "$0")/_lib.sh"
+. "$(dirname "$0")/_versions.sh"
 require_cmd make
 require_cmd gcc
 require_cmd gawk
 require_cmd makeinfo
 
-BINUTILS_VER=2.42
-GCC_VER=14.2.0
-NEWLIB_VER=4.4.0.20231231
+BINUTILS_VER="$(pin_version heavy_toolchains.binutils)"
+GCC_VER="$(pin_version heavy_toolchains.gcc)"
+NEWLIB_VER="$(pin_version heavy_toolchains.newlib)"
 TARGET=arm-none-eabi
 
 ROOT="$BUILD_DIR/arm-toolchain"
@@ -59,18 +60,15 @@ cd "$SRC_DIR"
 
 # ── Fetch + extract ─────────────────────────────────────────────────
 if [ ! -d "binutils-$BINUTILS_VER" ]; then
-  [ -f "binutils-$BINUTILS_VER.tar.xz" ] || \
-    wget -q "https://ftp.gnu.org/gnu/binutils/binutils-$BINUTILS_VER.tar.xz"
+  fetch_pinned_tarball heavy_toolchains.binutils "binutils-$BINUTILS_VER.tar.xz"
   tar xf "binutils-$BINUTILS_VER.tar.xz"
 fi
 if [ ! -d "gcc-$GCC_VER" ]; then
-  [ -f "gcc-$GCC_VER.tar.xz" ] || \
-    wget -q "https://ftp.gnu.org/gnu/gcc/gcc-$GCC_VER/gcc-$GCC_VER.tar.xz"
+  fetch_pinned_tarball heavy_toolchains.gcc "gcc-$GCC_VER.tar.xz"
   tar xf "gcc-$GCC_VER.tar.xz"
 fi
 if [ ! -d "newlib-$NEWLIB_VER" ]; then
-  [ -f "newlib-$NEWLIB_VER.tar.gz" ] || \
-    wget -q "ftp://sourceware.org/pub/newlib/newlib-$NEWLIB_VER.tar.gz"
+  fetch_pinned_tarball heavy_toolchains.newlib "newlib-$NEWLIB_VER.tar.gz"
   tar xf "newlib-$NEWLIB_VER.tar.gz"
 fi
 

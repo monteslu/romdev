@@ -1,6 +1,6 @@
 {
   "name": "romdev-permuter",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Plain-JS port of decomp-permuter: PERM macros, randomization passes, the objdump-diff scorer and the compile.sh contract, with candidate evaluation in node worker threads and disassembly through WASM binutils.",
   "type": "module",
   "main": "src/index.js",
@@ -29,7 +29,7 @@
   "dependencies": {
     "libsodium-wrappers": "0.8.4",
     "romdev-pycparser": "0.1.0",
-    "romdev-toolchain-mips-gcc": "0.1.3"
+    "romdev-toolchain-mips-gcc": "0.1.4"
   },
   "repository": {
     "type": "git",

@@ -2,27 +2,21 @@
 # Build the sh-elf cross-toolchain (binutils + gcc + newlib + libgcc)
 # natively, into build/sh-toolchain/install/. STAGE 1 of the Dreamcast C tier.
 #
-# Mirrors build-m68k-toolchain.sh exactly (same bootstrap reason: gcc must run
-# its in-progress native xgcc to build libgcc, so STAGE 1 is native; STAGE 2
-# re-compiles cc1/as/ld to WASM via build-mips-wasm-tools.sh).
-#
-# Target: sh-elf, big-endian default (Dreamcast SH-4). SH-4 is little-endian, m4-single FP (DC ABI)
-# is reached from the SAME toolchain with -EL -mabi=32. libdragon (N64) and
-# PSn00bSDK (PS1) build on top in STAGE 3.
-#
-# Pins (modern libdragon / PsyQ-free practice):
-#   binutils 2.42   gcc 14.2.0   newlib 4.4.0
+# Build native xgcc first for libgcc. build-sh-wasm-tools.sh builds
+# the WebAssembly frontend and assembler/linker separately.
+# Dreamcast uses little-endian SH-4 with single-precision floating point.
 # Host deps: gawk texinfo libgmp-dev libmpfr-dev libmpc-dev libisl-dev
 # ~30-60 min, ~5 GB disk.
 set -euo pipefail
 . "$(dirname "$0")/_lib.sh" 2>/dev/null || true
+. "$(dirname "$0")/_versions.sh"
 command -v make >/dev/null || { echo "make required"; exit 1; }
 command -v gcc >/dev/null || { echo "gcc required"; exit 1; }
 command -v makeinfo >/dev/null || { echo "makeinfo (texinfo) required"; exit 1; }
 
-BINUTILS_VER=2.42
-GCC_VER=14.2.0
-NEWLIB_VER=4.4.0.20231231
+BINUTILS_VER="$(pin_version heavy_toolchains.binutils)"
+GCC_VER="$(pin_version heavy_toolchains.gcc)"
+NEWLIB_VER="$(pin_version heavy_toolchains.newlib)"
 TARGET=sh-elf
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -34,7 +28,7 @@ NCPU="${JOBS:-$(nproc)}"
 mkdir -p "$SRC_DIR" "$PREFIX"
 cd "$SRC_DIR"
 
-# GCC 15 defaults to C23, where `static_assert` is a keyword; binutils 2.42's
+# GCC 15 defaults to C23, where `static_assert` is a keyword; binutils 2.47's
 # opcodes/mips-formats.h uses `static_assert` as an identifier (typedef name).
 # Force gnu11 for the HOST-compiler builds so it parses. (Doesn't affect the
 # generated MIPS code - only how the toolchain itself is compiled.)
@@ -43,16 +37,15 @@ export CXXFLAGS="-std=gnu++11 ${CXXFLAGS:-}"
 
 # ── Fetch + extract ─────────────────────────────────────────────────
 if [ ! -d "binutils-$BINUTILS_VER" ]; then
-  [ -f "binutils-$BINUTILS_VER.tar.xz" ] || wget -q "https://ftp.gnu.org/gnu/binutils/binutils-$BINUTILS_VER.tar.xz"
+  fetch_pinned_tarball heavy_toolchains.binutils "binutils-$BINUTILS_VER.tar.xz"
   tar xf "binutils-$BINUTILS_VER.tar.xz"
 fi
 if [ ! -d "gcc-$GCC_VER" ]; then
-  [ -f "gcc-$GCC_VER.tar.xz" ] || wget -q "https://ftp.gnu.org/gnu/gcc/gcc-$GCC_VER/gcc-$GCC_VER.tar.xz"
+  fetch_pinned_tarball heavy_toolchains.gcc "gcc-$GCC_VER.tar.xz"
   tar xf "gcc-$GCC_VER.tar.xz"
 fi
 if [ ! -d "newlib-$NEWLIB_VER" ]; then
-  [ -f "newlib-$NEWLIB_VER.tar.gz" ] || wget -q "ftp://sourceware.org/pub/newlib/newlib-$NEWLIB_VER.tar.gz" || \
-    wget -q "https://sourceware.org/pub/newlib/newlib-$NEWLIB_VER.tar.gz"
+  fetch_pinned_tarball heavy_toolchains.newlib "newlib-$NEWLIB_VER.tar.gz"
   tar xf "newlib-$NEWLIB_VER.tar.gz"
 fi
 
@@ -82,10 +75,6 @@ if [ ! -x "$PREFIX/bin/$TARGET-gcc" ]; then
 fi
 
 # ── 3. newlib (target C library, built with the new gcc) ────────────
-# newlib 4.4.0's libgloss/mips board-support uses pre-C23 idioms (implicit
-# function decls, int↔pointer assignments) that GCC 14+/C23 treats as ERRORS.
-# Demote them to warnings for the TARGET compiler so libc/libm build. (We don't
-# ship libgloss's board glue - libdragon/PSn00bSDK provide their own crt0.)
 # -ffile-prefix-map: newlib's assert() strings bake __FILE__ into .rodata, so
 # without this the BUILDER'S absolute source path ships inside libc.a. Rewrite
 # it to a stable prefix that carries no information about this machine.

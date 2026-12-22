@@ -58,8 +58,8 @@ of each file). Summary:
 
 | Patch | Why | What breaks without it |
 |---|---|---|
-| `newlib-4.4.0-m68k-bare-metal-system.patch` | newlib's m68k-elf default combines `-DHAVE_SYSTEM` with `-DMISSING_SYSCALL_NAMES`, a contradiction (HAVE_SYSTEM expects `system()` to work, MISSING_SYSCALL_NAMES says there are no syscalls). Replaces with `-DNO_EXEC`. | newlib's `stdlib/system.c` fails to build for bare-metal m68k. |
-| `newlib-4.4.0-m68k-ldbl-eq-dbl.patch` | Sets `_LDBL_EQ_DBL=1` for m68k-elf so libm/complex don't reference long-double-only functions (`coshl`, `sinhl`, `expl`, ...) that m68k `math.h` hides. | libm link errors on undefined `*l` long-double math symbols. |
+| `newlib-4.6.0-m68k-bare-metal-system.patch` | newlib's m68k-elf default combines `-DHAVE_SYSTEM` with `-DMISSING_SYSCALL_NAMES`, a contradiction (HAVE_SYSTEM expects `system()` to work, MISSING_SYSCALL_NAMES says there are no syscalls). Replaces with `-DNO_EXEC`. | newlib's `stdlib/system.c` fails to build for bare-metal m68k. |
+| `newlib-4.6.0-m68k-ldbl-eq-dbl.patch` | Sets `_LDBL_EQ_DBL=1` for m68k-elf so libm/complex don't reference long-double-only functions (`coshl`, `sinhl`, `expl`, ...) that m68k `math.h` hides. | libm link errors on undefined `*l` long-double math symbols. |
 
 ---
 
@@ -86,6 +86,7 @@ rizin bump fixes the cast, retest and delete this note.
 
 ## Family 4 - SDCC (1 patch, GB / GBC toolchain)
 
+- **`sdcc-emscripten-preamble.patch`** gives SDCC 4.6 a seekable temporary file for target built-ins. The scanner needs EOF when the preamble ends. Emscripten pipes can return EAGAIN instead.
 - **`sdcc-sdasgb-32bit-addresses.patch`** - `sdasgb` sets 24-bit addresses (`exprmasks(3)`), and a switchable ROM
   bank n is linked at `n << 16 | 0x4000`, so from bank 256 up the linker wrapped banks onto 0-255 (data for bank 300
   landed in bank 44, bank 511 overwrote 255). MBC5 has 512 banks (8 MB). The patch makes the gb assembler use

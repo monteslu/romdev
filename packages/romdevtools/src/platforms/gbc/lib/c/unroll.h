@@ -1,10 +1,9 @@
 /* ── unroll.h - manual loop-unrolling macros for SDCC sm83 ──────────
  * Auto-staged into every gb/gbc C build.
  *
- * SDCC 4.4.0 sm83 crashes on a wide family of `for (i ...) { ... f(i,
- * ...); ... }` patterns (see SDCC_GOTCHAS.md #1-#9). The reliable
- * workaround is manual unrolling - write N explicit statements
- * instead of a loop. These macros automate that.
+ * These macros are optional. The bundled compiler has enough stack
+ * for ordinary loops. Unroll only after measuring the trade-off between
+ * code size and cycles.
  *
  * Usage:
  *

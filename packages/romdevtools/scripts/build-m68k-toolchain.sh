@@ -15,9 +15,9 @@
 #
 # Pinned versions (current as of 2026-05-26, matches modern SGDK / marsdev
 # practice):
-#   binutils  2.42       (Jan 2024)
-#   gcc       14.2.0     (Aug 2024)
-#   newlib    4.4.0      (Dec 2023)
+#   binutils  2.47       (Jul 2026)
+#   gcc       14.4.0     (Jun 2026)
+#   newlib    4.6.0      (Jan 2026)
 #
 # Host deps (Debian/Ubuntu) - see BUILDING.md "Host dependencies":
 #   apt-get install gawk texinfo libgmp-dev libmpfr-dev libmpc-dev libisl-dev
@@ -25,21 +25,22 @@
 # Build is ~30-60 minutes on a modern multi-core box. ~5 GB disk used.
 #
 # Patches applied to newlib (in scripts/patches/):
-#   - newlib-4.4.0-m68k-ldbl-eq-dbl.patch:   sets _LDBL_EQ_DBL=1 for m68k
+#   - newlib-4.6.0-m68k-ldbl-eq-dbl.patch:   sets _LDBL_EQ_DBL=1 for m68k
 #     so libm/complex doesn't reference missing long-double math fns.
-#   - newlib-4.4.0-m68k-bare-metal-system.patch: swaps -DHAVE_SYSTEM for
+#   - newlib-4.6.0-m68k-bare-metal-system.patch: swaps -DHAVE_SYSTEM for
 #     -DNO_EXEC in the m68k-unknown-elf stanza so system.c doesn't call
 #     a missing _system() syscall.
 set -euo pipefail
 . "$(dirname "$0")/_lib.sh"
+. "$(dirname "$0")/_versions.sh"
 require_cmd make
 require_cmd gcc
 require_cmd gawk
 require_cmd makeinfo
 
-BINUTILS_VER=2.42
-GCC_VER=14.2.0
-NEWLIB_VER=4.4.0.20231231
+BINUTILS_VER="$(pin_version heavy_toolchains.binutils)"
+GCC_VER="$(pin_version heavy_toolchains.gcc)"
+NEWLIB_VER="$(pin_version heavy_toolchains.newlib)"
 TARGET=m68k-elf
 
 ROOT="$BUILD_DIR/m68k-toolchain"
@@ -53,23 +54,20 @@ cd "$SRC_DIR"
 
 # ── Fetch + extract ─────────────────────────────────────────────────
 if [ ! -d "binutils-$BINUTILS_VER" ]; then
-  [ -f "binutils-$BINUTILS_VER.tar.xz" ] || \
-    wget -q "https://ftp.gnu.org/gnu/binutils/binutils-$BINUTILS_VER.tar.xz"
+  fetch_pinned_tarball heavy_toolchains.binutils "binutils-$BINUTILS_VER.tar.xz"
   tar xf "binutils-$BINUTILS_VER.tar.xz"
 fi
 if [ ! -d "gcc-$GCC_VER" ]; then
-  [ -f "gcc-$GCC_VER.tar.xz" ] || \
-    wget -q "https://ftp.gnu.org/gnu/gcc/gcc-$GCC_VER/gcc-$GCC_VER.tar.xz"
+  fetch_pinned_tarball heavy_toolchains.gcc "gcc-$GCC_VER.tar.xz"
   tar xf "gcc-$GCC_VER.tar.xz"
 fi
 if [ ! -d "newlib-$NEWLIB_VER" ]; then
-  [ -f "newlib-$NEWLIB_VER.tar.gz" ] || \
-    wget -q "ftp://sourceware.org/pub/newlib/newlib-$NEWLIB_VER.tar.gz"
+  fetch_pinned_tarball heavy_toolchains.newlib "newlib-$NEWLIB_VER.tar.gz"
   tar xf "newlib-$NEWLIB_VER.tar.gz"
   # Apply our patches
   cd "newlib-$NEWLIB_VER"
-  patch -p1 < "$PATCH_DIR/newlib-4.4.0-m68k-ldbl-eq-dbl.patch"
-  patch -p1 < "$PATCH_DIR/newlib-4.4.0-m68k-bare-metal-system.patch"
+  patch -p1 < "$PATCH_DIR/newlib-4.6.0-m68k-ldbl-eq-dbl.patch"
+  patch -p1 < "$PATCH_DIR/newlib-4.6.0-m68k-bare-metal-system.patch"
   cd ..
 fi
 
@@ -134,14 +132,14 @@ if [ ! -f "$PREFIX/$TARGET/lib/libc.a" ]; then
       --disable-libgloss \
       --with-cpu=m68000
   fi
-  make -j"$NCPU"
+  make -j"$NCPU" CFLAGS_FOR_TARGET="-O2 -ffile-prefix-map=$SRC_DIR=/newlib"
   make install
 fi
 
 # ── 4. gcc stage 2 - libgcc + crtbegin/crtend against newlib ──
 if [ ! -f "$PREFIX/lib/gcc/$TARGET/$GCC_VER/libgcc.a" ]; then
   cd "$ROOT/build-gcc"
-  make -j"$NCPU" all-target-libgcc
+  make -j"$NCPU" all-target-libgcc CFLAGS_FOR_TARGET="-g -O2 -ffile-prefix-map=$ROOT=/romdev"
   make install-target-libgcc
 fi
 

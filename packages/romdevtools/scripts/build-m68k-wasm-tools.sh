@@ -25,6 +25,7 @@
 #   7. Stage final artifacts to src/toolchains/m68k-elf-gcc/wasm/.
 set -euo pipefail
 . "$(dirname "$0")/_lib.sh"
+. "$(dirname "$0")/_versions.sh"
 require_cmd emcc
 
 if [ -z "${EMSDK:-}" ]; then
@@ -47,25 +48,22 @@ OUT="$PROJECT_DIR/src/toolchains/m68k-elf-gcc/wasm"
 NCPU="${JOBS:-$(nproc)}"
 
 
-# Pinned dep versions matching what gcc-14.2.0's download_prerequisites uses.
+# Pinned dep versions matching what gcc-14.4.0's download_prerequisites uses.
 GMP_VER=6.3.0
 MPFR_VER=4.2.1
 MPC_VER=1.3.1
 ISL_VER=0.24
-GCC_VER=14.2.0
-BINUTILS_VER=2.42
+GCC_VER="$(pin_version heavy_toolchains.gcc)"
+BINUTILS_VER="$(pin_version heavy_toolchains.binutils)"
+# cc1 includes zlib.h even with LTO disabled. Populate a fresh SDK cache.
+emcc --use-port=zlib -E -x c /dev/null -o /dev/null
 
 mkdir -p "$SRC_DIR" "$WASM_PREFIX" "$OUT"
 cd "$SRC_DIR"
 
 # gcc/binutils sources (stage 1 extracts the same trees here).
-for tarball in \
-  "https://ftp.gnu.org/gnu/binutils/binutils-$BINUTILS_VER.tar.xz" \
-  "https://ftp.gnu.org/gnu/gcc/gcc-$GCC_VER/gcc-$GCC_VER.tar.xz" \
-; do
-  fn="${tarball##*/}"
-  [ -f "$fn" ] || wget -q "$tarball"
-done
+fetch_pinned_tarball heavy_toolchains.binutils "binutils-$BINUTILS_VER.tar.xz"
+fetch_pinned_tarball heavy_toolchains.gcc "gcc-$GCC_VER.tar.xz"
 [ -d "binutils-$BINUTILS_VER" ] || tar xf "binutils-$BINUTILS_VER.tar.xz"
 [ -d "gcc-$GCC_VER" ] || tar xf "gcc-$GCC_VER.tar.xz"
 
@@ -230,7 +228,7 @@ wrap_tool() {
   echo "  wrapping $target -> $out_name.{mjs,wasm}"
   ( cd "$dir" && rm -f "$target" "$target.wasm" && \
     emmake make "$target" \
-      LDFLAGS="-O2 -g0 -s MODULARIZE=1 -s EXPORT_NAME=$export_name -s EXPORT_ES6=1 -s ALLOW_MEMORY_GROWTH=1 -s INITIAL_MEMORY=134217728 -s EXIT_RUNTIME=1 -s INVOKE_RUN=0 -s ENVIRONMENT=node -s EXPORTED_RUNTIME_METHODS=[\"callMain\",\"FS\"]" )
+      LDFLAGS="-O2 -g0 -s MODULARIZE=1 -s EXPORT_NAME=$export_name -s EXPORT_ES6=1 -s ALLOW_MEMORY_GROWTH=1 -s INITIAL_MEMORY=134217728 -s STACK_SIZE=8388608 -s EXIT_RUNTIME=1 -s INVOKE_RUN=0 -s ENVIRONMENT=node -s EXPORTED_RUNTIME_METHODS=[\"callMain\",\"FS\"]" )
   # The glue embeds one literal "<target>.wasm" reference - rename it to the
   # staged basename so locateFile resolves next to the .mjs.
   sed "s/${target}\.wasm/${out_name}.wasm/g" "$dir/$target" > "$PKG_OUT/$out_name.mjs"

@@ -240,7 +240,7 @@
       "kind": "git",
       "url": "https://github.com/cc65/cc65.git",
       "ref": "master",
-      "commit": "cc3c40c54e51b2d9a22b63c85c418a2b11763377",
+      "commit": "568b49d4794efd9e65b376452a2ea2883dde4363",
       "license": "zlib",
       "patch": "scripts/patches/cc65-reproducible-debug-info.patch",
       "platforms": [
@@ -254,17 +254,19 @@
     },
     "sdcc": {
       "kind": "tarball",
-      "url": "https://downloads.sourceforge.net/project/sdcc/sdcc/4.4.0/sdcc-src-4.4.0.tar.bz2",
-      "ref": "4.4.0",
-      "version": "4.4.0",
-      "sha256": "ae8c12165eb17680dff44b328d8879996306b7241efa3a83b2e3b2d2f7906a75",
+      "url": "https://downloads.sourceforge.net/project/sdcc/sdcc/4.6.0/sdcc-src-4.6.0.tar.bz2",
+      "ref": "4.6.0",
+      "version": "4.6.0",
+      "sha256": "5fd6a93e5997ce01756868fe35e441095cfb637894a80c262514a634094973b6",
       "license": "GPL-2.0",
       "patch": "scripts/patches/sdcc-sdasgb-32bit-addresses.patch",
+      "preamblePatch": "scripts/patches/sdcc-emscripten-preamble.patch",
       "platforms": [
         "gb",
         "gbc",
         "sms",
-        "gg"
+        "gg",
+        "msx"
       ]
     },
     "asar": {
@@ -280,8 +282,8 @@
     "dasm": {
       "kind": "git",
       "url": "https://github.com/dasm-assembler/dasm.git",
-      "ref": "master",
-      "commit": "5b0b83b2ad33920bdf126e2001f366b3a5a8c34b",
+      "ref": "v2.20.18",
+      "commit": "e629d260b92dd8d2b5c2ff11cbbc6265ebb46946",
       "license": "GPL-2.0",
       "platforms": [
         "atari2600"
@@ -290,8 +292,8 @@
     "rgbds": {
       "kind": "git",
       "url": "https://github.com/gbdev/rgbds.git",
-      "ref": "master",
-      "commit": "075f132d77b23d07ce66e0e5ad7ac1bf45e60d00",
+      "ref": "v1.0.4",
+      "commit": "f7b8207322aa9e3714ef0d98d01989f320103026",
       "license": "MIT",
       "platforms": [
         "gb",
@@ -301,8 +303,8 @@
     "tcc816": {
       "kind": "git",
       "url": "https://github.com/alekmaul/tcc.git",
-      "ref": "master",
-      "commit": "cc076f049282b7f8ca46b15c437db97d9224e763",
+      "ref": "main",
+      "commit": "2949c7afa86f42427e4c5163281d601fffb299c0",
       "license": "LGPL-2.1",
       "platforms": [
         "snes"
@@ -311,8 +313,8 @@
     "wladx": {
       "kind": "git",
       "url": "https://github.com/vhelin/wla-dx.git",
-      "ref": "master",
-      "commit": "cdcd8e2e6b3501c8e1388350fd9b35d9a4bf2371",
+      "ref": "v10.8",
+      "commit": "887e74809d26d4f58130e62ae525f1c29790b490",
       "license": "GPL-2.0",
       "platforms": [
         "snes"
@@ -344,7 +346,7 @@
       "kind": "git",
       "url": "https://github.com/Stephane-D/SGDK.git",
       "ref": "master",
-      "commit": "3f6cd7f49ce369d882af0dd0fc247cba10097bb0",
+      "commit": "d63c5bd24088bf4ef0cdb8ff371e0399ad6023fb",
       "license": "MIT",
       "note": "Sega Genesis SDK. We build its sjasm (Z80 assembler) + bintos (Z80-blob->m68k embed) tools to WASM (build-sjasm.sh) and compile the SGDK runtime + sound drivers from source.",
       "platforms": [
@@ -394,7 +396,9 @@
       "commit": "ac3419e24f024dc41a737837b3934103a58e7bbd",
       "license": "GPL-2.0",
       "patch": "scripts/patches/egcs-1.1.2-wasm.patch",
-      "platforms": ["n64"],
+      "platforms": [
+        "n64"
+      ],
       "note": "EGCS 1.1.2 (gcc 2.91.66) for mips-linux, the compiler N64 decomp projects build their iQue (China) versions with: driver, cccp and cc1, built to WASM by build-decomp-gcc.sh egcs into romdev-toolchain-decomp-gcc (wasm/egcs-1.1.2/)."
     },
     "old_gcc": {
@@ -403,7 +407,9 @@
       "ref": "master",
       "commit": "b74211c9d959e9724802f3177c8229cd67202c87",
       "license": "GPL-2.0",
-      "platforms": ["psx"],
+      "platforms": [
+        "psx"
+      ],
       "note": "decompals' build recipes and patches for the old gccs PS1 decomp projects compile with (gcc-2.x-psx); build-decomp-gcc.sh psx applies its gcc-2.6.3-psx steps."
     },
     "psx_gcc_263": {
@@ -413,7 +419,9 @@
       "sha256": "66529b6ced4ccc580ec365809c1abed856d948283deff656801dec14f47d081a",
       "license": "GPL-2.0",
       "patch": "scripts/patches/psx-gcc-2.6.3-wasm.patch",
-      "platforms": ["psx"],
+      "platforms": [
+        "psx"
+      ],
       "note": "gcc 2.6.3 source, the tarball old-gcc's gcc-2.6.3-psx recipe builds (the cc1 PS1 decomp projects pin as cc1-psx-26). Built to WASM (gcc driver, cc1, cpp) by build-decomp-gcc.sh psx into romdev-toolchain-decomp-gcc (wasm/psx-gcc-2.6.3/)."
     },
     "egcs_binutils": {
@@ -423,7 +431,9 @@
       "commit": "d31f57d600e7d35289cb5494569b64f57570b2fb",
       "license": "GPL-2.0",
       "patch": "scripts/patches/egcs-binutils-2.9.5-wasm.patch",
-      "platforms": ["n64"],
+      "platforms": [
+        "n64"
+      ],
       "note": "The binutils 2.9.5 assembler paired with EGCS 1.1.2; built to WASM by build-decomp-gcc.sh egcs. The reference assembler is an x86_64 Linux binary using glibc obstacks; the patch lays obstack chunks and frags out and sizes new chunks as there, so gas splits frags (and folds label differences in .mdebug stabs) at the same places."
     },
     "slinky_cli": {
@@ -433,7 +443,9 @@
       "version": "0.5.0",
       "sha256": "98da2e6f564251e800cc8e4bd7fc813b61a71c4f4f117b7b84e0032ab921ec5f",
       "license": "MIT",
-      "platforms": ["n64"],
+      "platforms": [
+        "n64"
+      ],
       "note": "decompals' linker-script generator, the release N64 decomp projects download as tools/slinky/slinky-cli. Built to WASM (wasm32-unknown-emscripten) by build-decomp-rust-tools.sh; ships in romdev-toolchain-decomp-gcc (wasm/tools/)."
     },
     "pigment64": {
@@ -443,7 +455,9 @@
       "version": "0.6.3",
       "sha256": "e2b2365687c1d80398066f0cd6db8ef586644218b4727efe067d1958a2e75e9b",
       "license": "MIT",
-      "platforms": ["n64"],
+      "platforms": [
+        "n64"
+      ],
       "note": "decompals' PNG to N64 texture converter (tools/pigment64/pigment64 in decomp projects). Built to WASM by build-decomp-rust-tools.sh; ships in romdev-toolchain-decomp-gcc (wasm/tools/)."
     },
     "crunch64_cli": {
@@ -453,7 +467,9 @@
       "commit": "223aefbf5ef83009f143c843a10eb3c5e086778c",
       "version": "0.6.1",
       "license": "MIT",
-      "platforms": ["n64"],
+      "platforms": [
+        "n64"
+      ],
       "note": "decompals' N64 compression library (gzip/yay0/yaz0/mio0) behind a CLI; the same crunch64 release decomp projects' Python ROM compressors call. Built to WASM by build-decomp-rust-tools.sh; ships in romdev-toolchain-decomp-gcc (wasm/tools/)."
     },
     "psx_decomp_tools": {
@@ -462,7 +478,9 @@
       "ref": "master",
       "commit": "ea06850554ed29156cbabb1c7975c809b4cfef89",
       "license": "AGPL-3.0",
-      "platforms": ["psx"],
+      "platforms": [
+        "psx"
+      ],
       "note": "A PS1 decomp project's own setup tools, built from the project tree at this commit and shipped under neutral names: psx-str from tools/<name>_str (Rust string encoder, cpp | <name>_str process | iconv) by build-decomp-rust-tools.sh, psx-disk from tools/<name>-disk (CD image extractor) and psx-assets from tools/<name>-assets (asset extract/build) (Go) by build-decomp-go-tools.sh, each from a rewritten copy that carries none of the game's names (src/decomp-go-wasip1/gen-source.mjs, src/psx-str/gen-source.mjs). Ship in romdev-toolchain-decomp-gcc (wasm/tools/)."
     },
     "go_toolchain": {
@@ -471,7 +489,9 @@
       "version": "1.27.1",
       "sha256": "63d339f0da5ab53635a56f2490a7984dfe12dfcff22ad749f63edaf590168445",
       "license": "BSD-3-Clause",
-      "platforms": ["psx"],
+      "platforms": [
+        "psx"
+      ],
       "note": "Official Go toolchain, a build-time dependency only (like cargo/emcc): build-decomp-go-tools.sh unpacks it under build/ and compiles Go tools with GOOS=wasip1 GOARCH=wasm. Module dependencies come from the tools' go.sum through proxy.golang.org (GOFLAGS=-mod=readonly)."
     },
     "rabbitizer_1_16_2": {
@@ -481,7 +501,12 @@
       "commit": "724a49a5b4dbfb99f1a9e6992e63964fd29c90c8",
       "version": "1.16.2",
       "license": "MIT",
-      "platforms": ["n64", "psx", "ps2", "psp"],
+      "platforms": [
+        "n64",
+        "psx",
+        "ps2",
+        "psp"
+      ],
       "note": "MIPS instruction decoder (C library) that spimdisasm 1.42.4 calls through its Python extension. Built to WASM by build-rabbitizer.sh; ships in romdev-rabbitizer (wasm/rabbitizer-1.16.2.wasm) behind a JS binding that mirrors the Python module API."
     },
     "rabbitizer_1_14_3": {
@@ -491,7 +516,12 @@
       "commit": "d5804fa488474830a47fbf9f3693048ec1e45589",
       "version": "1.14.3",
       "license": "MIT",
-      "platforms": ["n64", "psx", "ps2", "psp"],
+      "platforms": [
+        "n64",
+        "psx",
+        "ps2",
+        "psp"
+      ],
       "note": "MIPS instruction decoder (C library) that spimdisasm 1.39.3 calls through its Python extension. Built to WASM by build-rabbitizer.sh; ships in romdev-rabbitizer (wasm/rabbitizer-1.14.3.wasm) behind a JS binding that mirrors the Python module API."
     },
     "rabbitizer_1_13_0": {
@@ -501,7 +531,12 @@
       "commit": "1df4709dcc927d9d9cc5859a6e7eb98e864f8468",
       "version": "1.13.0",
       "license": "MIT",
-      "platforms": ["n64", "psx", "ps2", "psp"],
+      "platforms": [
+        "n64",
+        "psx",
+        "ps2",
+        "psp"
+      ],
       "note": "MIPS instruction decoder (C library) that spimdisasm 1.35.0 calls through its Python extension. Built to WASM by build-rabbitizer.sh; ships in romdev-rabbitizer (wasm/rabbitizer-1.13.0.wasm) behind a JS binding that mirrors the Python module API."
     },
     "ido_static_recomp": {
@@ -547,23 +582,29 @@
     },
     "binutils": {
       "kind": "tarball",
-      "version": "2.42",
+      "version": "2.47",
       "license": "GPL-3.0",
-      "note": "binutils-2.42. Built to WASM for THREE targets: m68k-elf (Genesis: build-m68k-wasm-tools.sh), arm-none-eabi (GBA: build-arm-wasm-tools.sh), and z80-elf (SMS/GG/MSX/GB/GBC disassembly+reassembly: build-z80-binutils-wasm.sh \u2014 one z80-elf serves both Z80 and gbz80 via -march/-m). Each ships as/ld/objcopy/objdump."
+      "note": "Game development targets m68k-elf, arm-none-eabi, mips-elf, sh-elf and z80-elf (including gbz80). Matching decompilation tools use separate pins.",
+      "url": "https://ftp.gnu.org/gnu/binutils/binutils-2.47.tar.xz",
+      "sha256": "154ab23b60070e8f27013c22977f1129425d67d1e8acd6e13010e617811e4cff"
     },
     "gcc": {
       "kind": "tarball",
-      "version": "UNVERIFIED-from-build-script",
-      "license": "GPL-3.0"
+      "version": "14.4.0",
+      "license": "GPL-3.0",
+      "url": "https://ftp.gnu.org/gnu/gcc/gcc-14.4.0/gcc-14.4.0.tar.xz",
+      "sha256": "752b6f567beac83159c77a7680b1316bdd784738bff9a9d070112c09da90f6d9"
     },
     "newlib": {
       "kind": "tarball",
-      "version": "4.4.0",
+      "version": "4.6.0.20260123",
       "license": "BSD-style (mixed)",
       "patches": [
-        "scripts/patches/newlib-4.4.0-m68k-bare-metal-system.patch",
-        "scripts/patches/newlib-4.4.0-m68k-ldbl-eq-dbl.patch"
-      ]
+        "scripts/patches/newlib-4.6.0-m68k-bare-metal-system.patch",
+        "scripts/patches/newlib-4.6.0-m68k-ldbl-eq-dbl.patch"
+      ],
+      "url": "https://sourceware.org/pub/newlib/newlib-4.6.0.20260123.tar.gz",
+      "sha256": "6ff27e3bf022666f43f7802255be680eeff722ac181b1725d21e2e8318604ee3"
     }
   },
   "analysis": {

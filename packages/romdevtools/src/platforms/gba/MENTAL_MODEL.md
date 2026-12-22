@@ -245,7 +245,7 @@ fine without it.
 
 When you call `build({output:'rom', platform:"gba", language:"c"})`:
 
-1. `cc1-arm` (gcc 14.2.0 C frontend, WASM) compiles your `.c` → `.s`
+1. `cc1-arm` (gcc 14.4.0 C frontend, WASM) compiles your `.c` → `.s`
    ARM assembly (Thumb-interwork mode, `-mcpu=arm7tdmi`).
 2. `arm-none-eabi-as` (binutils, WASM) assembles each `.s` → `.o`.
 3. `arm-none-eabi-ld` (binutils, WASM) links user `.o` + bundled
@@ -260,7 +260,7 @@ Loadable via mGBA (`loadMedia`).
 ## What's NOT bundled
 
 - **`agbcc` (the legacy GBA compiler).** romdev's GBA C path is **modern
-  `arm-none-eabi-gcc` 14.2.0** only. Byte-exact GBA decompilation projects
+  `arm-none-eabi-gcc` 14.4.0** only. Byte-exact GBA decompilation projects
   that build with agbcc + a custom `ld_script.txt` therefore cannot be
   rebuilt to a matching retail ROM inside romdev.
   That's a hard limit, not a missing feature - see "romdev's build model" below.

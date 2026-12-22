@@ -15,7 +15,7 @@ export async function pack(dir) {
   }));
   const catalog = path.resolve(dir,"catalog.json");
   const files = new Set(release.files.map(file => file.path));
-  for (const file of ["dosbox_libretro.js","dosbox_libretro.wasm","nasm.js","nasm.wasm","ndisasm.js","ndisasm.wasm","NASM-LICENSE","smlrc.js","smlrc.wasm","SMALLERC-LICENSE"]) {
+  for (const file of ["dosbox_libretro.js","dosbox_libretro.wasm","nasm.js","nasm.wasm","ndisasm.js","ndisasm.wasm","NASM-LICENSE","ZLIB-LICENSE","smlrc.js","smlrc.wasm","SMALLERC-LICENSE"]) {
     if (!files.has("wasm/" + file)) throw new Error("Missing " + file + ". Run npm run build first.");
   }
   for (const file of ["source/dosbox.tar.gz","source/common.tar.gz","source/nasm.tar.xz","source/smallerc/v0100/smlrc.c","source/smallerc/v0100/fp.c","source/smallerc/v0100/cgx86.c","source/smallerc/v0100/cgmips.c","source/smallerc/license.txt","source/libco-wasm.c","scripts/build.sh","scripts/patches/romdev.patch","scripts/patches/romdev-dos.h"]) {

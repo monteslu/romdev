@@ -19,10 +19,8 @@ as the first move when a change "did nothing."
 Default is **C** via SDCC's sm83 port (the same SDCC that powers SMS/GG/MSX). For hand-tuned asm, pass `language:"asm"` to route through RGBDS. The C
 path uses `__sfr __at 0xFFNN` to bind GB I/O regs; the helper header
 `gb_hardware.h` (copied into a forked project) defines LCDC/STAT/SCY/SCX/LY/BGP/OBP0/OBP1/
-etc. for both DMG and CGB. Note: SDCC 4.4.0 codegen quirk: `for (;;) { switch + write
-to __sfr }` crashes the register allocator - use `do { ... } while (1)` and
-table-lookup writes instead. (The GB/GBC SDCC gotchas list has the full set of
-sm83 codegen footguns: https://github.com/monteslu/romdev/blob/main/packages/romdevtools/src/platforms/gb/lib/c/SDCC_GOTCHAS.md.)
+etc. for both DMG and CGB. The bundled SDCC 4.6 supports writing these registers
+inside a switch in the main loop. See [SDCC build tips](lib/c/SDCC_GOTCHAS.md).
 
 ## MCP debug & inspection tooling
 

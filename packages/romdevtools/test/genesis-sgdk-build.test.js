@@ -39,3 +39,24 @@ test("buildGenesisC sgdk:false: bare main() still works (minimum-viable path)", 
   assert.equal(r.ok, true, "minimal build failed at " + r.stage + ":\n" + r.log);
   assert.equal(r.runtime, "minimal");
 });
+
+test("SGDK runtime links numeric text and both string header names", async () => {
+  const r = await buildGenesisC({
+    source: `
+#include <genesis.h>
+#include <sgdk_string.h>
+#include <string.h>
+
+int main(bool hard) {
+    char score[12];
+    intToStr(-42, score, 1);
+    VDP_drawTextBGFill(BG_A, score, 0, 0, 2);
+    VDP_drawNum(-42, 0, 1);
+    while (1) SYS_doVBlankProcess();
+}
+`,
+    sgdk: true,
+  });
+  assert.equal(r.ok, true, r.log);
+  assert.equal(r.sdkEditIgnored, undefined);
+});

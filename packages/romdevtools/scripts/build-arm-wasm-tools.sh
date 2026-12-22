@@ -33,6 +33,7 @@
 #   7. Stage final artifacts under src/toolchains/arm-none-eabi-gcc/wasm/.
 set -euo pipefail
 . "$(dirname "$0")/_lib.sh"
+. "$(dirname "$0")/_versions.sh"
 require_cmd emcc
 
 if [ -z "${EMSDK:-}" ]; then
@@ -51,17 +52,20 @@ WASM_PREFIX="$ROOT/wasm-deps"
 # installed to: the tools are relinked from the build dirs, and romdev passes
 # every include and library path.
 MAP="-ffile-prefix-map=$ROOT=/romdev"
-NATIVE_PREFIX="$ROOT/install"
 OUT="$PROJECT_DIR/src/toolchains/arm-none-eabi-gcc/wasm"
 NCPU="${JOBS:-$(nproc)}"
 TARGET=arm-none-eabi
 
-if [ ! -x "$NATIVE_PREFIX/bin/$TARGET-gcc" ]; then
-  echo "Stage 1 not done - run build-arm-toolchain.sh first." >&2
+GCC_VER="$(pin_version heavy_toolchains.gcc)"
+BINUTILS_VER="$(pin_version heavy_toolchains.binutils)"
+# cc1 includes zlib.h even with LTO disabled. Populate a fresh SDK cache.
+emcc --use-port=zlib -E -x c /dev/null -o /dev/null
+if [ ! -x "$SRC_DIR/gcc-$GCC_VER/configure" ] || [ ! -x "$SRC_DIR/binutils-$BINUTILS_VER/configure" ]; then
+  echo "Missing source trees - run build-arm-toolchain.sh first." >&2
   exit 1
 fi
 
-# Pinned dep versions matching gcc-14.2.0's download_prerequisites.
+# Pinned dep versions matching gcc-14.4.0's download_prerequisites.
 GMP_VER=6.3.0
 MPFR_VER=4.2.1
 MPC_VER=1.3.1
@@ -151,7 +155,7 @@ fi
 if [ ! -f "$ROOT/build-wasm-gcc/gcc/cc1" ]; then
   cd "$ROOT"; mkdir -p build-wasm-gcc; cd build-wasm-gcc
   if [ ! -f Makefile ]; then
-    emconfigure "$SRC_DIR/gcc-14.2.0/configure" \
+    emconfigure "$SRC_DIR/gcc-$GCC_VER/configure" \
       CFLAGS="-O2 $MAP" CXXFLAGS="-O2 $MAP" \
       --target="$TARGET" \
       --prefix=/romdev \
@@ -231,7 +235,7 @@ fi
 if [ ! -f "$ROOT/build-wasm-binutils/gas/as-new" ]; then
   cd "$ROOT"; mkdir -p build-wasm-binutils; cd build-wasm-binutils
   if [ ! -f Makefile ]; then
-    emconfigure "$SRC_DIR/binutils-2.42/configure" \
+    emconfigure "$SRC_DIR/binutils-$BINUTILS_VER/configure" \
       CFLAGS="-O2 $MAP" CXXFLAGS="-O2 $MAP" \
       --target="$TARGET" \
       --prefix=/romdev \

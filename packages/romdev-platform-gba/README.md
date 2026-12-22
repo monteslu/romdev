@@ -28,7 +28,7 @@ pipeline.
 ## Upstream and license
 
 Bundles: **mGBA** (https://github.com/libretro/mgba) and **arm-none-eabi gcc
-14.2.0 with binutils 2.42 and newlib 4.4.0**.
+14.4.0 with binutils 2.47 and newlib 4.6.0**.
 
 **License:**
 

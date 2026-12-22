@@ -69,8 +69,9 @@ export async function build({ source, sourceName, sources, includes, binaryInclu
   for (const [name, text] of inputs) {
     let assembly = text;
     if (name.endsWith(".c")) {
+      // Allegrex lacks MIPS II TEQ. Use a branch and BREAK for division guards.
       const compiled = await runCc1mips({ source:text, headers:includes, endian:"little",
-        options:["-march=mips2", "-msoft-float", "-G0", "-mno-abicalls", "-ffreestanding", "-fno-pic", "-O2", "-quiet"] });
+        options:["-march=mips2", "-mdivide-breaks", "-msoft-float", "-G0", "-mno-abicalls", "-ffreestanding", "-fno-pic", "-O2", "-quiet"] });
       log += compiled.log;
       if (!compiled.asmSource || compiled.exitCode) return { ok:false, log:name + ": " + log };
       assembly = compiled.asmSource;

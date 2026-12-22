@@ -12,7 +12,8 @@ fetch() {
   if [[ $url == *.tar.xz ]]; then name="${dst##*/}.tar.xz"; fi
   local file="$BASE/source/$name"
   mkdir -p "$BASE/source"
-  if [[ ! -f "$file" ]]; then
+  # Cache names stay stable across upgrades. Replace stale sources only after verification.
+  if [[ ! -f "$file" ]] || ! echo "$sha  $file" | sha256sum --check --status -; then
     curl --fail --location --retry 2 "$url" -o "$WORK/source"
     echo "$sha  $WORK/source" | sha256sum --check -
     mv "$WORK/source" "$file"
@@ -38,11 +39,14 @@ EMCC_CFLAGS="-O1 -sDISABLE_EXCEPTION_CATCHING=1 -Wno-register -Wno-narrowing" \
   make -j"$EMCC_CORES" platform=emscripten WITH_IPX=0 CC=emcc CXX=em++ AR=emar
 bash "$BASE/scripts/link.sh"
 
-fetch https://www.nasm.us/pub/nasm/releasebuilds/2.16.03/nasm-2.16.03.tar.xz \
-  1412a1c760bbd05db026b6c0d1657affd6631cd0a63cddb6f73cc6d4aa616148 "$WORK/nasm"
+fetch https://www.nasm.us/pub/nasm/releasebuilds/3.02/nasm-3.02.tar.xz \
+  87336eba53b4acfe917424ab5d500d2b0054d9f5148d35c2273ccf2cfb712f0d "$WORK/nasm"
 cd "$WORK/nasm"
-emconfigure ./configure --host=wasm32-unknown-emscripten
-emmake make -j"$EMCC_CORES" asm/nasm.o disasm/ndisasm.o libnasm.a CFLAGS=-O1
+# Use the zlib objects in the pinned NASM source archive.
+emconfigure ./configure --host=wasm32-unknown-emscripten --without-zlib
+# Pin nasmlib/ver.c __DATE__ to the NASM release archive timestamp.
+SOURCE_DATE_EPOCH=1782704677 \
+emmake make -j"$EMCC_CORES" asm/nasm.o disasm/ndisasm.o libasm.a libdis.a libnasm.a CFLAGS=-O1
 bash "$BASE/scripts/link-nasm.sh"
 
 # Ship the compiler sources and license, excluding upstream executables.

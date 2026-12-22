@@ -76,7 +76,7 @@ Run on a real SMS-mode emulator to confirm.
 ## "SDCC crashes during compile (dbuf_append_str NULL / aopGet)"
 
 That assertion comes from an undersized WASM stack in SDCC, not from
-codegen; the bundled SDCC 4.4.0 links with an 8 MB stack, which removes
+codegen; the bundled SDCC links with an 8 MB stack, which removes
 the known cases. If you still hit one:
 
 - Wrap aggressive `for (;;) { switch + __sfr write }` loops in

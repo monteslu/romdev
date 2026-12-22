@@ -5,7 +5,7 @@ building an SMS ROM with romdev."
 
 ## Language: C is the default
 
-SDCC 4.4.0 + the bundled SMS-specific crt0 (`c/sms_crt0.s`) give you a
+SDCC 4.6.0 + the bundled SMS-specific crt0 (`c/sms_crt0.s`) give you a
 clean C development path. `build({output:'rom', platform:"sms", source: <C>})`
 auto-injects the crt0 so your `main()` runs as the cartridge reset
 handler with a proper vector table + IM 1 + SP=$DFF0.
@@ -18,7 +18,7 @@ ASM is also first-class - pass a `.s` source and it routes through
 sdasz80. The asm snippets below are the canonical implementations the
 C helpers wrap.
 
-### SDCC 4.4.0 quirks
+### SDCC build settings
 
 SDCC sm83/z80 is **C89-only** - no inline `for (int i = 0; ...)`, no
 mid-block declarations, no compound literals. The pre-flight linter

@@ -15,7 +15,7 @@
 #include "maths.h"
 #include "bmp.h"
 #include "timer.h"
-#include "string.h"
+#include "sgdk_string.h"
 #include "snd/sound.h"
 #include "snd/xgm.h"
 #include "dma.h"
@@ -1032,7 +1032,7 @@ void SYS_die(char *err, ...)
     SYS_setInterruptMaskLevel(7);
     VDP_init();
     VDP_setBackgroundColor(63);
-    VDP_drawText("A fatal error occured!", 9, 2);
+    VDP_drawText("A fatal error occurred!", 9, 2);
     VDP_drawText("cannot continue...", 11, 3);
 
     u8 y = 5;

@@ -11,7 +11,7 @@ const out = path.resolve(process.argv[3]);
 const here = import.meta.dirname;
 const checkout = path.resolve(process.env.ROMDEV_BUILD_DIR ?? path.join(here,"../../build"),"ppsspp");
 const name = "romdev-platform-psp";
-const version = "0.3.0";
+const version = "0.3.1";
 const archive = path.join(out, name + "-" + version + ".tgz");
 // The unpacked preview keeps its core under wasm/. This also lets an
 // operator update the examples without rebuilding PPSSPP.

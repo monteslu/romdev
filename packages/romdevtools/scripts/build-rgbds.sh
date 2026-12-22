@@ -17,7 +17,7 @@ fetch_pinned toolchains.rgbds "$RGBDS_DIR"
 cd "$RGBDS_DIR"
 rm -rf emscripten-build
 emcmake cmake -B emscripten-build -DCMAKE_BUILD_TYPE=Release
-cmake --build emscripten-build -j"$(nproc)"
+cmake --build emscripten-build --target rgbasm rgblink rgbfix -j"$(nproc)"
 
 # RGBDS' CMake outputs are bare CommonJS Emscripten. Relink with our flags.
 for prog in rgbasm rgblink rgbfix; do
@@ -37,3 +37,9 @@ for prog in rgbasm rgblink rgbfix; do
   cp "emscripten-build/src/${prog}.mod.wasm" "$OUT/${prog}.wasm"
 done
 echo "RGBDS staged at $OUT"
+
+PKG_DIR="$PROJECT_DIR/../romdev-toolchain-rgbds"
+if [ -d "$PKG_DIR" ]; then
+  mkdir -p "$PKG_DIR/wasm"
+  cp "$OUT"/{rgbasm,rgblink,rgbfix}.{js,wasm} "$PKG_DIR/wasm/"
+fi

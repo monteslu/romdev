@@ -25,6 +25,7 @@ SGDK_DIR="$BUILD_DIR/sgdk/src"
 OUT="$PROJECT_DIR/../romdev-toolchain-m68k-gcc/wasm"
 
 fetch_pinned toolchains.sgdk "$SGDK_DIR"
+mkdir -p "$OUT"
 
 # ── sjasm ────────────────────────────────────────────────────────────────
 # Windows-targeted source; neutralize targetver.h (pulls SDKDDKVer.h) and
@@ -48,6 +49,5 @@ emcc \
   -s EXPORT_NAME=createBintos \
   -o "$OUT/bintos.js"
 
-mkdir -p "$OUT"
 echo "sjasm.wasm + bintos.wasm staged at $OUT"
 ls -la "$OUT"

@@ -14,9 +14,9 @@ import { z } from "zod";
 
 import { registerTools } from "../src/mcp/tools/index.js";
 
-async function startClient() {
+async function startClient(key) {
   const server = new McpServer({ name: "snes-c-e2e", version: "0.0.1" }, { capabilities: { tools: {} } });
-  registerTools(server, z);
+  registerTools(server, z, key);
   const [ct, st] = InMemoryTransport.createLinkedPair();
   const client = new Client({ name: "snes-c-e2e-client", version: "0.0.1" }, { capabilities: {} });
   await Promise.all([server.connect(st), client.connect(ct)]);
@@ -28,8 +28,14 @@ function toJSON(res) {
   return JSON.parse(res.content[0].text);
 }
 
-test("buildSource({platform:'snes', language:'c'}) (default pvsneslib) → loadable LoROM ROM", async () => {
-  const client = await startClient();
+test("buildSource({platform:'snes', language:'c'}) (default pvsneslib) → loadable LoROM ROM", async t => {
+  const { clearHost, getHost } = await import("../src/mcp/state.js");
+  const key = "snes-c-returns";
+  const client = await startClient(key);
+  t.after(async () => {
+    await clearHost(key);
+    await client.close();
+  });
   // R18 default: pvsneslib:true → idiomatic SNES C, PVSnesLib runtime linked.
   // Output is ≥ 32KB (PVSnesLib hdr.asm declares ROMBANKS 8 = 256KB allotted).
   const build = toJSON(await client.callTool({
@@ -37,7 +43,14 @@ test("buildSource({platform:'snes', language:'c'}) (default pvsneslib) → loada
     arguments: { output: "rom", 
       platform: "snes",
       language: "c",
-      source: "int counter = 7; int main(void) { counter += 1; return counter; }",
+      source: `
+        int scaled(int n) { return (n * 9) / 4; }
+        int main(void) {
+          volatile int *out = (volatile int *)0x7f0000;
+          if (out) *out = scaled(-123);
+          for (;;) {}
+        }
+      `,
     },
   }));
   assert.equal(build.ok, true, "snes C build failed:\n" + build.log);
@@ -50,11 +63,14 @@ test("buildSource({platform:'snes', language:'c'}) (default pvsneslib) → loada
   }));
   assert.equal(load.loaded, true, "loadMedia failed: " + JSON.stringify(load));
   assert.equal(load.platform, "snes");
-  // Step a few frames to confirm snes9x didn't reject the cart on boot.
+  // The WRAM pointer has a zero low word. Its bank must survive a null
+  // check, and the signed division must truncate toward zero.
   const step = toJSON(await client.callTool({
     name: "frame", arguments: { op: "step",  frames: 4 },
   }));
   assert.ok(step.framesRun >= 4, "stepFrames returned " + JSON.stringify(step));
+  const bytes = getHost(key).readMemory("system_ram", 0x10000, 2);
+  assert.equal(Buffer.from(bytes).readInt16LE(), -276);
 });
 
 test("SNES racing presents the road while samples upload and starts a time trial", {timeout:60000}, async t => {

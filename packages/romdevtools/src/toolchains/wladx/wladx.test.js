@@ -88,3 +88,23 @@ test("wlalink: link the assembled .o into a 32 KB LoROM SNES ROM", async () => {
   const name = Buffer.from(r.binary.subarray(0x7FC0, 0x7FC0 + 8)).toString("ascii");
   assert.equal(name, "HELLO   ", "ROM header NAME field: " + JSON.stringify(name));
 });
+
+test("wlalink resolves a LoROM pointer across banks", async () => {
+  const source = HELLO_ASM.replace("BANKSTOTAL 1", "BANKSTOTAL 2").replace("BANKS 1", "BANKS 2") + `
+.BANK 0 SLOT 0
+.ORG $100
+.dw Asset
+.db :Asset
+.BANK 1 SLOT 0
+.ORG $1234
+Asset:
+.db $ab
+`;
+  const asm = await runWla65816({ source });
+  assert.equal(asm.exitCode, 0, asm.log);
+  const r = await runWlalink({ objects: { "main.o": asm.object }, linkfile: LINKFILE, options: [] });
+  assert.equal(r.exitCode, 0, r.log);
+  assert.equal(r.binary.length, 65536);
+  assert.deepEqual([...r.binary.subarray(0x100, 0x103)], [0x34, 0x92, 1]);
+  assert.equal(r.binary[0x8000 + 0x1234], 0xab);
+});

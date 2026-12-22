@@ -39,7 +39,7 @@ set -euo pipefail
 require_cmd gcc
 require_cmd make
 
-SDCC_VERSION="4.4.0"
+SDCC_VERSION="$(pin_get toolchains.sdcc version)"
 SRC_DIR="$BUILD_DIR/sdcc/sdcc-${SDCC_VERSION}"
 DEBUG_BUILD_DIR="$BUILD_DIR/sdcc-debug"
 TARBALL="$BUILD_DIR/sdcc/sdcc-src-${SDCC_VERSION}.tar.bz2"
@@ -50,7 +50,7 @@ if [ ! -f "$TARBALL" ]; then
   exit 1
 fi
 
-if [ ! -d "$DEBUG_BUILD_DIR" ]; then
+if [ ! -d "$DEBUG_BUILD_DIR/sdcc-${SDCC_VERSION}" ]; then
   mkdir -p "$DEBUG_BUILD_DIR"
   echo "Extracting fresh SDCC source into $DEBUG_BUILD_DIR ..."
   tar -xjf "$TARBALL" -C "$DEBUG_BUILD_DIR"
@@ -61,17 +61,22 @@ fi
 
 cd "$DEBUG_BUILD_DIR/sdcc-${SDCC_VERSION}"
 
-# Same elf() shim the production build needs on modern gcc.
-sed -i 's/^\(extern[[:space:]]*VOID[[:space:]]*\)elf();/\1elf(int);/' \
-  sdas/linksrc/aslink.h 2>/dev/null || true
-
 if [ ! -f .debug-configured ]; then
-  echo "Configuring sdcc for debug build (-O0 -g, sm83 + z80 + ez80_z80 only)..."
+  echo "Configuring sdcc for debug build (-O0 -g, sm83 + z80 + ez80 only)..."
   CFLAGS="-O0 -g3 -ggdb" CXXFLAGS="-O0 -g3 -ggdb" \
     ./configure \
       --enable-z80-port \
-      --enable-gbz80-port \
-      --enable-ez80_z80-port \
+      --enable-sm83-port \
+      --enable-ez80-port \
+      --disable-r2ka-port \
+      --disable-r4k-port \
+      --disable-r5k-port \
+      --disable-r6k-port \
+      --disable-z80n-port \
+      --disable-r800-port \
+      --disable-mos65c02-port \
+      --disable-f8-port \
+      --disable-f8l-port \
       --disable-mcs51-port \
       --disable-r2k-port \
       --disable-r3ka-port \

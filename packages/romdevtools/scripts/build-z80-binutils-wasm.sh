@@ -14,7 +14,7 @@
 #
 # Output → romdev-toolchain-sdcc/wasm/z80-elf-{as,ld,objcopy,objdump}.{mjs,wasm}
 #
-# Reuses the binutils-2.42 source tree the m68k/arm toolchain builds fetch.
+# Reuses the binutils-2.47 source tree the m68k/arm toolchain builds fetch.
 # Requires: EMSDK sourced (emconfigure / emmake / emcc on PATH).
 set -euo pipefail
 
@@ -24,9 +24,9 @@ source "$EMSDK/emsdk_env.sh" >/dev/null 2>&1
 HERE="$(cd "$(dirname "$0")" && pwd)"
 PKG_OUT="$HERE/../../romdev-toolchain-sdcc/wasm"
 BUILD="${BUILD_DIR:-$HERE/../../../.z80build}"
-# binutils-2.42 source (shared with the m68k/arm toolchain builds). Point this at
-# the unpacked binutils-2.42 dir (e.g. .../m68k-toolchain/src/binutils-2.42).
-SRC="${BINUTILS_SRC:?set BINUTILS_SRC to the binutils-2.42 source dir}"
+# binutils-2.47 source (shared with the m68k/arm toolchain builds). Point this at
+# the unpacked binutils-2.47 dir (e.g. .../m68k-toolchain/src/binutils-2.47).
+SRC="${BINUTILS_SRC:?set BINUTILS_SRC to the binutils-2.47 source dir}"
 
 mkdir -p "$BUILD"; cd "$BUILD"
 
@@ -71,7 +71,7 @@ fi
 # Re-link each tool as a MODULARIZE / EXPORT_ES6 factory and stage it. The glue
 # embeds ONE literal "<tool>.wasm" reference - rename it to the package basename
 # so locateFile resolves next to the staged .mjs.
-NCPU="$(nproc)"
+NCPU="${JOBS:-$(nproc)}"
 wrap_tool() {
   local subdir="$1" target="$2" out_name="$3" export_name="$4"
   echo "  wrapping $subdir/$target → $out_name.{mjs,wasm}"

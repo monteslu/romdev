@@ -2,7 +2,7 @@
 
 MIPS toolchains compiled to WebAssembly, for romdev's N64 and PS1 work:
 
-- **mips-elf gcc 14.2.0 and binutils 2.42** (`cc1`, `mips-elf-as`,
+- **mips-elf gcc 14.4.0 and binutils 2.47** (`cc1`, `mips-elf-as`,
   `mips-elf-ld`, `mips-elf-objcopy`, `mips-elf-objdump`): the C builds and
   disassembly for N64 (R4300, big-endian) and PS1 (R3000, little-endian). One
   toolchain emits both byte orders with `-EB` / `-EL`.

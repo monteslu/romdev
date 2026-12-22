@@ -11,18 +11,19 @@
 # PSn00bSDK (PS1) build on top in STAGE 3.
 #
 # Pins (modern libdragon / PsyQ-free practice):
-#   binutils 2.42   gcc 14.2.0   newlib 4.4.0
+#   binutils 2.47   gcc 14.4.0   newlib 4.6.0
 # Host deps: gawk texinfo libgmp-dev libmpfr-dev libmpc-dev libisl-dev
 # ~30-60 min, ~5 GB disk.
 set -euo pipefail
 . "$(dirname "$0")/_lib.sh" 2>/dev/null || true
+. "$(dirname "$0")/_versions.sh"
 command -v make >/dev/null || { echo "make required"; exit 1; }
 command -v gcc >/dev/null || { echo "gcc required"; exit 1; }
 command -v makeinfo >/dev/null || { echo "makeinfo (texinfo) required"; exit 1; }
 
-BINUTILS_VER=2.42
-GCC_VER=14.2.0
-NEWLIB_VER=4.4.0.20231231
+BINUTILS_VER="$(pin_version heavy_toolchains.binutils)"
+GCC_VER="$(pin_version heavy_toolchains.gcc)"
+NEWLIB_VER="$(pin_version heavy_toolchains.newlib)"
 TARGET=mips-elf
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -34,7 +35,7 @@ NCPU="${JOBS:-$(nproc)}"
 mkdir -p "$SRC_DIR" "$PREFIX"
 cd "$SRC_DIR"
 
-# GCC 15 defaults to C23, where `static_assert` is a keyword; binutils 2.42's
+# GCC 15 defaults to C23, where `static_assert` is a keyword; binutils 2.47's
 # opcodes/mips-formats.h uses `static_assert` as an identifier (typedef name).
 # Force gnu11 for the HOST-compiler builds so it parses. (Doesn't affect the
 # generated MIPS code - only how the toolchain itself is compiled.)
@@ -43,16 +44,15 @@ export CXXFLAGS="-std=gnu++11 ${CXXFLAGS:-}"
 
 # ── Fetch + extract ─────────────────────────────────────────────────
 if [ ! -d "binutils-$BINUTILS_VER" ]; then
-  [ -f "binutils-$BINUTILS_VER.tar.xz" ] || wget -q "https://ftp.gnu.org/gnu/binutils/binutils-$BINUTILS_VER.tar.xz"
+  fetch_pinned_tarball heavy_toolchains.binutils "binutils-$BINUTILS_VER.tar.xz"
   tar xf "binutils-$BINUTILS_VER.tar.xz"
 fi
 if [ ! -d "gcc-$GCC_VER" ]; then
-  [ -f "gcc-$GCC_VER.tar.xz" ] || wget -q "https://ftp.gnu.org/gnu/gcc/gcc-$GCC_VER/gcc-$GCC_VER.tar.xz"
+  fetch_pinned_tarball heavy_toolchains.gcc "gcc-$GCC_VER.tar.xz"
   tar xf "gcc-$GCC_VER.tar.xz"
 fi
 if [ ! -d "newlib-$NEWLIB_VER" ]; then
-  [ -f "newlib-$NEWLIB_VER.tar.gz" ] || wget -q "ftp://sourceware.org/pub/newlib/newlib-$NEWLIB_VER.tar.gz" || \
-    wget -q "https://sourceware.org/pub/newlib/newlib-$NEWLIB_VER.tar.gz"
+  fetch_pinned_tarball heavy_toolchains.newlib "newlib-$NEWLIB_VER.tar.gz"
   tar xf "newlib-$NEWLIB_VER.tar.gz"
 fi
 
@@ -81,22 +81,23 @@ if [ ! -x "$PREFIX/bin/$TARGET-gcc" ]; then
 fi
 
 # ── 3. newlib (target C library, built with the new gcc) ────────────
-# newlib 4.4.0's libgloss/mips board-support uses pre-C23 idioms (implicit
-# function decls, int↔pointer assignments) that GCC 14+/C23 treats as ERRORS.
-# Demote them to warnings for the TARGET compiler so libc/libm build. (We don't
-# ship libgloss's board glue - libdragon/PSn00bSDK provide their own crt0.)
-# -ffile-prefix-map: newlib's assert() strings bake __FILE__ into .rodata, so
-# without this the BUILDER'S absolute source path ships inside libc.a. Rewrite
-# it to a stable prefix that carries no information about this machine.
-NEWLIB_TARGET_CFLAGS="-Wno-implicit-function-declaration -Wno-int-conversion -Wno-return-mismatch -Wno-implicit-int -ffile-prefix-map=$SRC_DIR=/newlib"
-if [ ! -f "$PREFIX/$TARGET/lib/libc.a" ]; then
-  rm -rf build-newlib; mkdir build-newlib; cd build-newlib
-  "$SRC_DIR/newlib-$NEWLIB_VER/configure" \
-    --target="$TARGET" --prefix="$PREFIX" \
-    --disable-nls --disable-multilib
-  make -j"$NCPU" CFLAGS_FOR_TARGET="$NEWLIB_TARGET_CFLAGS"; make install
-  cd "$SRC_DIR"
-fi
+# Console startup code replaces libgloss. Its generic MIPS HAL requires
+# CP0 definitions that don't apply to these consoles. Build both byte orders.
+NEWLIB_TARGET_CFLAGS="-O2 -ffile-prefix-map=$SRC_DIR=/newlib"
+for endian in be el; do
+  dest="$PREFIX"
+  flags="-EB"
+  if [ "$endian" = el ]; then dest="$PREFIX/el"; flags="-EL"; fi
+  if [ ! -f "$dest/$TARGET/lib/libc.a" ]; then
+    mkdir -p "build-newlib-$endian"; cd "build-newlib-$endian"
+    "$SRC_DIR/newlib-$NEWLIB_VER/configure" \
+      --target="$TARGET" --prefix="$dest" \
+      --disable-nls --disable-multilib --disable-libgloss
+    make -j"$NCPU" CFLAGS_FOR_TARGET="$NEWLIB_TARGET_CFLAGS $flags" ASFLAGS_FOR_TARGET="$flags"
+    make install
+    cd "$SRC_DIR"
+  fi
+done
 
 # ── 4. libgcc (needs newlib headers) ────────────────────────────────
 # libgcc keeps its DWARF (the configure default -g -O2), and DWARF records the
