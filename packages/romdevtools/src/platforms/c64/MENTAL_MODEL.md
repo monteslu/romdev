@@ -294,14 +294,17 @@ disk IS the save, so romdev exposes the LIVE mounted `.d64` for save/restore
 
 These work on the standard 35-track 1541 `.d64` (174848 bytes).
 
-**A game's OWN in-emulator `SAVE` works too.** When a running program does a
-KERNAL `SAVE` to drive 8, VICE commits it into the live disk image (true-drive
-GCR write-back) - so after the game saves, `state({op:'exportDisk', path})`
-captures a `.d64` that includes the new file, and you can re-load it later to
-resume. (The on-disk filename is stored in PETSCII; romdev's reader decodes it.)
-So the normal flow is just: run the game, let it save, `exportDisk` to persist.
-`putDiskFile`/`importDisk` are for *injecting* a save from outside (a save a
-player made elsewhere), not a requirement for the game's own saves.
+**Save from inside a game.** Boot the game from a writable `.d64` in drive 8.
+With the bundled Open ROMs, VICE handles standard KERNAL file operations
+through its IEC bus device. No separate 1541 firmware is needed for these
+operations. Custom fastloaders that execute code on the drive need true
+drive emulation and compatible firmware.
+
+Check the return value of `cbm_save("SCORE", 8, data, size)` before exporting
+the disk. Zero means success. After the save finishes, use `state({op:"exportDisk",
+path:"save.d64"})`. To verify persistence, boot the exported image in a fresh
+session and read the file with `cbm_load("SCORE", 8, buffer)`. A bare `.prg`
+does not provide a writable floppy.
 
 ## Frame heartbeat
 

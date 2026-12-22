@@ -19,7 +19,7 @@
     "romdev-core-parallel-n64/wasm/parallel_n64_libretro.wasm": "1c730144cebf007f5950ebfe4d284b096b1488d1b9b849d4f2c3fa12093eeb98",
     "romdev-core-prosystem/wasm/prosystem_libretro.wasm": "92107211127358557ad322d42e2cbdd1a40208e3a8f91235dbd290c3f0ed6903",
     "romdev-core-s32core/wasm/s32core_libretro.wasm": "9f42673ba67f1f2b845f6c0d87de8bb1d2a38cc8aa57295efbe5ec1cda12a921",
-    "romdev-core-vice/wasm/vice_x64_libretro.wasm": "6787f4faad8a2d6fef9ff5cedd955c78fad6a5a2954948a36bb95ed50bc3c669",
+    "romdev-core-vice/wasm/vice_x64_libretro.wasm": "2a5b16b434479f8fbf776f63923539e710cc99f88a31ad7d359a07270c3d68cb",
     "romdev-platform-atari2600/wasm/dasm.wasm": "93d85efcef7cacee33f2a1fdd6cc437e3c9bf3afa676469e982c7c1b4cb890f7",
     "romdev-platform-atari2600/wasm/stella2014_libretro.wasm": "6653a36069b67b20443985234574e0a3b65a5a17d1cdc6bc14333869d8ecafee",
     "romdev-platform-gba/share/gba/lib/arm-archives/libc.a": "64b7d7a1d5a673900b090b405cc3f628b8450cecea7fcf1745119731f0cca962",

@@ -23,6 +23,13 @@ The files are named after Commodore's part numbers (`kernal-901227-03.bin` and
 friends) because VICE resolves ROM images by those exact names. The contents are
 Open ROMs; see `roms/README.md`.
 
+### Disk saves
+
+Boot a writable 35-track `.d64` to use standard KERNAL LOAD and SAVE on
+drive 8. When 1541 and 1541-II firmware are absent, VICE serves the mounted
+image over the IEC bus. Export the disk after saving to keep the changes.
+Custom drive code still requires a compatible drive ROM.
+
 ### Using your own ROMs
 
 Open ROMs is a reimplementation, not a bit-exact clone - upstream's BASIC is
@@ -41,7 +48,7 @@ upstream version is pinned in `packages/romdevtools/scripts/versions.json` in th
 romdev repo, and the repo's `NOTICE` has the full third-party inventory.
 
 **Built by:** `packages/romdevtools/scripts/build-vice.sh` with patches
-`vice-romdev-memory-regions.patch` and `vice-no-embedded-roms.patch` (undefines
+`vice-romdev-memory-regions.patch`, `vice-d64-iec.patch` and `vice-no-embedded-roms.patch` (undefines
 `USE_EMBEDDED`, so no Commodore ROM is compiled in). See
 [BUILD_MAP.md](https://github.com/monteslu/romdev/blob/main/packages/romdevtools/scripts/BUILD_MAP.md)
 for the recipe-to-package map.

@@ -35,6 +35,13 @@ if [ -f "$PATCH_FILE" ]; then
   fi
 fi
 
+# Apply after the memory exports so an already patched VICE tree also gets
+# the import size guard before any sectors can be written.
+# Serve standard disk images over the IEC bus when 1541 firmware is absent.
+if ! grep -q 'Romdev: Open ROMs' vice/src/autostart.c; then
+  git apply "$SCRIPT_DIR/patches/vice-d64-iec.patch"
+fi
+
 # Drop VICE's embedded ROM set. vice-libretro compiles Commodore's
 # KERNAL/BASIC/CHARGEN into the core; those are "Copyright C by Commodore
 # Business Machines" (VICE's own README) with no redistribution grant, so a
@@ -65,7 +72,7 @@ cp "$RDBG_SRC/romdev_debug.h" "$VICE_DIR/libretro/romdev_debug.h"
 echo "Building VICE x64 archive..."
 emmake make platform=emscripten EMUTYPE=x64 clean 2>/dev/null || true
 find . -maxdepth 3 -name "*_libretro*.a" -delete 2>/dev/null || true
-emmake make platform=emscripten EMUTYPE=x64 -j"$(nproc)"
+emmake make platform=emscripten EMUTYPE=x64 -j"${EMCC_CORES:-$(nproc)}"
 
 # Compile the shared romdev_debug.c + archive it so its exports link in.
 emcc -c -O2 "$RDBG_SRC/romdev_debug.c" -o "$VICE_DIR/romdev_debug.o"

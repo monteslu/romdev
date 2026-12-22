@@ -1,0 +1,38 @@
+diff --git a/vice/src/autostart.c b/vice/src/autostart.c
+index ee48f95..5672f17 100644
+--- a/vice/src/autostart.c
++++ b/vice/src/autostart.c
+@@ -50,4 +50,5 @@
+ #include "diskimage.h"
+ #include "drive.h"
++#include "drive/iec.h"
+ #include "driveimage.h"
+ #include "fileio.h"
+@@ -2178,4 +2179,16 @@ int autostart_autodetect(const char *file_name, const char *program_name,
+     }
+-
++
++    /* Romdev: Open ROMs do not match the stock KERNAL trap signatures.
++       With no 1541 firmware use VICE's IEC bus device for both LOAD and
++       subsequent SAVE. Set it before autostart snapshots the drive state. */
++    const char *ext = strrchr(file_name, '.');
++    if (ext && !util_strcasecmp(ext, ".d64")
++        && iec_drive_rom_check_loaded(DRIVE_TYPE_1541) < 0
++        && iec_drive_rom_check_loaded(DRIVE_TYPE_1541II) < 0) {
++        set_true_drive_emulation_mode(0, unit);
++        set_device_traps_state(unit, 0);
++        set_bus_device_state(1, unit);
++    }
++
+     /* make sure to init TDE and traps status before each autostart */
+     init_drive_emulation_state(unit, drive);
+diff --git a/libretro/libretro-core.c b/libretro/libretro-core.c
+--- a/libretro/libretro-core.c
++++ b/libretro/libretro-core.c
+@@ -8837,5 +8837,5 @@
+    unsigned int track, sector, spt, off = 0;
+    (void)drive;
+-   if (data == NULL || len == 0) return 0;
++   if (data == NULL || len != ROMDEV_DISK_MAXLEN) return 0;
+    image = romdev_live_image(unit);
+    if (image == NULL || image->media.fsimage == NULL) return 0;

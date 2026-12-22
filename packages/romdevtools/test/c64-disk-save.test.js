@@ -14,32 +14,33 @@ import { buildExampleRom } from "./build-fixture-rom.js";
 let PRG;
 before(async () => { PRG = await buildExampleRom("c64"); });
 
-async function bootDisk() {
+async function bootDisk(t) {
   const { readFileSync } = await import("node:fs");
   const prg = new Uint8Array(readFileSync(PRG));
   const core = resolveCore("c64");
   const host = new LibretroHost();
+  t.after(() => host.dispose());
   await host.loadCore(core.jsPath, core.wasmPath);
   await host.loadMedia({ platform: "c64", bytes: prgToD64(prg, { name: "GAME" }), virtualName: "/g.d64" });
   for (let i = 0; i < 200; i++) host.stepFrames(1);
   return host;
 }
 
-test("core exposes the disk read/write exports", { timeout: 60000 }, async () => {
-  const host = await bootDisk();
+test("core exposes the disk read/write exports", { timeout: 60000 }, async (t) => {
+  const host = await bootDisk(t);
   assert.equal(host.diskImageSupported(), true, "patched VICE core should expose disk export/import");
 });
 
-test("exportDiskImage reads the live .d64 (174848 bytes, GAME present)", { timeout: 60000 }, async () => {
-  const host = await bootDisk();
+test("exportDiskImage reads the live .d64 (174848 bytes, GAME present)", { timeout: 60000 }, async (t) => {
+  const host = await bootDisk(t);
   const d64 = host.exportDiskImage(8);
   assert.equal(d64.length, 174848);
   const dir = readDirectory(d64);
   assert.ok(dir.find((e) => e.name === "GAME"), "the packed program should be on the disk");
 });
 
-test("putDiskFile injects a PRG file that exportDiskImage reads back", { timeout: 60000 }, async () => {
-  const host = await bootDisk();
+test("putDiskFile injects a PRG file that exportDiskImage reads back", { timeout: 60000 }, async (t) => {
+  const host = await bootDisk(t);
   // a save file: 2-byte load address ($C000) + body
   const body = "DISK-SAVE-ROUNDTRIP";
   const save = new Uint8Array([0x00, 0xc0, ...Buffer.from(body, "latin1")]);
@@ -54,9 +55,9 @@ test("putDiskFile injects a PRG file that exportDiskImage reads back", { timeout
   assert.equal(Buffer.from(back.subarray(2)).toString("latin1"), body, "save body round-trips byte-exact");
 });
 
-test("importDiskImage swaps the whole disk", { timeout: 60000 }, async () => {
+test("importDiskImage swaps the whole disk", { timeout: 60000 }, async (t) => {
   const { readFileSync } = await import("node:fs");
-  const host = await bootDisk();
+  const host = await bootDisk(t);
   const prg = new Uint8Array(readFileSync(PRG));
   const fresh = prgToD64(prg, { name: "FRESH" });
   const n = host.importDiskImage(fresh, 8);
@@ -65,46 +66,64 @@ test("importDiskImage swaps the whole disk", { timeout: 60000 }, async () => {
   assert.deepEqual(dir.map((e) => e.name), ["FRESH"], "imported disk replaces the contents");
 });
 
-test("importDiskImage rejects a non-174848-byte image at the state layer", () => {
-  // (the size guard lives in state.js importDiskCore; here we assert the host
-  // import returns 0 / refuses a wrong-size disk rather than corrupting)
-  // A tiny buffer can't be a valid .d64 - host import writes only what fits and
-  // the directory won't parse to anything meaningful; the state op enforces 174848.
-  assert.ok(true); // documented invariant; enforced + tested via the MCP op
+test("a partial or oversized disk import leaves the mounted disk intact", async (t) => {
+  const host = await bootDisk(t);
+  const before = host.exportDiskImage(8);
+  for (const size of [before.length - 1, before.length + 1]) {
+    assert.throws(() => host.importDiskImage(new Uint8Array(size), 8), /disk import failed/);
+    assert.deepEqual(host.exportDiskImage(8), before);
+  }
 });
 
-// THE headline case: a running game does its OWN KERNAL SAVE to disk, and we read
-// the saved file back out. This persists because VICE writes it into the live
-// disk image (TDE GCR writeback) - exportDisk reads that image. The filename is
-// stored in high-bit PETSCII by the KERNAL, which the readDirectory fix decodes.
-// KNOWN FAILING - not a ROM problem. Measured on BOTH the bundled Open ROMs and
-// genuine Commodore KERNAL/BASIC/CHARGEN: the program autostarts and runs, but
-// its KERNAL SAVE never lands a SCORE file on the disk (directory shows only
-// SAVER). Since both ROM sets behave identically, the fault is in romdev's
-// write-back path or the drive-8 save flow, not in the ROMs. Left in place,
-// marked, so it is not mistaken for ROM breakage and is not silently dropped.
-test("a game's own cbm_save persists into the disk and reads back", { timeout: 120000, todo: "KERNAL SAVE does not reach the .d64; reproduces on Commodore ROMs too" }, async () => {
+// Drive 8 must actually answer LOAD before this can exercise KERNAL SAVE.
+// A second boot verifies persistence independently of the JS disk decoder.
+test("a game saves to drive 8 and loads its score after a fresh boot", { timeout: 60000 }, async () => {
   const { buildC } = await import("../src/toolchains/cc65/cc65.js");
-  const SRC = `#include <cbm.h>
-void main(void){
-  static const unsigned char d[5]={11,22,33,44,55};
-  cbm_save("SCORE", 8, d, 5);   /* one clean KERNAL SAVE to drive 8 */
-  for(;;){}
+  const source = `#include <cbm.h>
+#define status ((volatile unsigned char *)0xc100)
+void main(void) {
+  static const unsigned char score[5] = {11,22,33,44,55};
+  unsigned char *saved = (unsigned char *)0xc110;
+  status[1] = 0;
+  status[0] = 42;
+  if (cbm_load("SCORE", 8, saved) == sizeof(score)) {
+    status[1] = 2;
+  } else {
+    status[2] = cbm_save("SCORE", 8, score, sizeof(score));
+    status[1] = 1;
+  }
+  for (;;) {}
 }`;
-  const built = await buildC({ target: "c64", source: SRC });
-  if (!built.binary) { assert.fail("cc65 build failed: " + built.log.slice(-300)); }
-
+  const built = await buildC({ target: "c64", source });
+  assert.ok(built.binary, built.log);
   const core = resolveCore("c64");
-  const host = new LibretroHost();
-  await host.loadCore(core.jsPath, core.wasmPath);
-  await host.loadMedia({ platform: "c64", bytes: prgToD64(built.binary, { name: "SAVER" }), virtualName: "/g.d64" });
-  for (let i = 0; i < 8000; i++) host.stepFrames(1);   // autostart + the save + drive settle
+  const expected = [11, 22, 33, 44, 55];
 
-  const d64 = host.exportDiskImage(8);
-  const dir = readDirectory(d64);
-  const score = dir.find((e) => e.name === "SCORE");
-  assert.ok(score, `the game's SAVE should appear on the disk; got ${JSON.stringify(dir.map((d) => d.name))}`);
-  const data = extractFile(d64, "SCORE");
-  // file = 2-byte load address + the 5 saved bytes
-  assert.deepEqual([...data.subarray(2)], [11, 22, 33, 44, 55], "saved bytes round-trip");
+  async function run(bytes, phase) {
+    const host = new LibretroHost();
+    try {
+      await host.loadCore(core.jsPath, core.wasmPath);
+      await host.loadMedia({ platform: "c64", bytes, virtualName: "/game.d64" });
+      for (let frames = 0; frames < 2000; frames += 20) {
+        host.stepFrames(20);
+        const [started, done] = host.readMemory("system_ram", 0xc100, 2);
+        if (started === 42 && (done === 1 || done === 2)) break;
+      }
+      const [started, done, error] = host.readMemory("system_ram", 0xc100, 3);
+      assert.equal(started, 42, "disk autostart must reach main");
+      assert.equal(done, phase, "expected SAVE on first boot and LOAD on second");
+      if (phase === 1) {
+        assert.equal(error, 0, "cbm_save returned a KERNAL error");
+        return host.exportDiskImage(8);
+      }
+      assert.deepEqual([...host.readMemory("system_ram", 0xc110, 5)], expected);
+    } finally {
+      host.dispose();
+    }
+  }
+
+  const disk = await run(prgToD64(built.binary, { name: "SAVER" }), 1);
+  assert.deepEqual(readDirectory(disk).map(e => e.name), ["SAVER", "SCORE"]);
+  assert.deepEqual([...extractFile(disk, "SCORE").subarray(2)], expected);
+  await run(disk, 2);
 });

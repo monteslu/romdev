@@ -33,7 +33,7 @@ staging), and copies into the shipping package's `wasm/`.
 | Genesis / SMS / GG | genesis_plus_gx | `build-genesis-plus-gx.sh` | `genesis-plus-gx-romdev-memory-regions.patch` | `romdev-core-gpgx` |
 | Atari 7800 | prosystem | `build-prosystem.sh` | `prosystem-romdev-memory-regions.patch` | `romdev-core-prosystem` |
 | Lynx | handy | `build-handy.sh` | `handy-romdev-watchpoint.patch` | `romdev-core-handy` |
-| C64 | vice (x64) | `build-vice.sh` | `vice-romdev-memory-regions.patch` | `romdev-core-vice` |
+| C64 | vice (x64) | `build-vice.sh` | `vice-romdev-memory-regions.patch`, `vice-d64-iec.patch`, `vice-no-embedded-roms.patch` | `romdev-core-vice` |
 | PC Engine | geargrafx | `build-geargrafx.sh` | `geargrafx-romdev-memory-regions.patch` | `romdev-core-geargrafx` |
 | MSX | bluemsx | `build-bluemsx.sh` | `bluemsx-romdev-memory-regions.patch`, `bluemsx-emscripten-build.patch` | `romdev-core-bluemsx` |
 | Atari 2600 | stella2014 | `build-stella2014.sh` | `stella2014-romdev-memory-regions.patch` | `romdev-platform-atari2600` |

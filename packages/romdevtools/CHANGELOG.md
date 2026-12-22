@@ -4,6 +4,11 @@ All notable changes to `romdevtools`. Dates are release dates.
 (Published as `romdev-mcp` through 0.11.0; renamed to `romdevtools` in 0.13.0 -
 the `romdev-mcp` bin is kept as an alias.)
 
+## 0.177.1 - Unreleased
+
+- Fix C64 drive 8 reporting “DEVICE NOT PRESENT” when booting a `.d64` with the bundled Open ROMs. Standard KERNAL saves now survive exporting the disk and loading it in a fresh session.
+- Reject short or oversized disk images before writing any sectors to the mounted 35-track disk.
+
 ## 0.177.0 - 2026-12-21
 
 - Update the PSP plugin to PPSSPP 2.0.1. Both interpreters now handle the conditional trap instruction that the bundled MIPS compiler emits after division. The 3D renderer uses the portable vertex decoder in WebAssembly.
