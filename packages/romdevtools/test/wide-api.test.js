@@ -202,3 +202,37 @@ test("failure guidance reports the earliest failed frame and deduplicates repeat
   assert.equal(info.nextSteps.length, 3);
   assert.match(info.nextSteps.join(" "), /hudWidth.*culling.*vertical/);
 });
+
+test("PS1 GTE locations guide inspection without generating unsafe automatic edits", async () => {
+  const b = Buffer.alloc(2064);
+  b.write("PS-X EXE");
+  b.writeUInt32LE(0x80010000, 24);
+  b.writeUInt32LE(16, 28);
+  [0x48c8d000, 0x48c9c000, 0x4a180001, 0x4a280030].forEach((v, i) =>
+    b.writeUInt32LE(v, 2048 + 4 * i),
+  );
+  const { gteLeads } = await import("../src/analysis/wide/gte.js");
+  const sites = gteLeads(b, {}).sites;
+  assert.deepEqual(
+    sites.map((t) => t.op),
+    ["H", "OFX", "RTPS", "RTPT"],
+  );
+  assert.equal(sites[2].cpu, 0x80010008);
+  assert.deepEqual(gteLeads(b, { start: 2052, length: 4 }, true).sites, [
+    { op: "OFX", offset: 2052 },
+  ]);
+});
+
+test("controller replays accept partial stick input and explicitly release both ports", async () => {
+  const { replayInput } = await import("../src/analysis/wide/capture.js");
+  const input = {
+    ports: [{ b: true, axes: { lx: -0.4 } }, { axes: { rt: 1 } }],
+  };
+  const { steps } = timeline({ steps: [{ frames: 9, input }, { frames: 10 }] });
+  assert.deepEqual(replayInput(steps[0].input), input);
+  assert.deepEqual(replayInput(steps[1].input), {
+    ports: [{ axes: {} }, { axes: {} }],
+  });
+  input.ports[0].axes.lx = 2;
+  assert.throws(() => timeline({ steps: [{ frames: 1, input }] }));
+});

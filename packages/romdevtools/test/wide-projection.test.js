@@ -196,3 +196,31 @@ test("optional UI and culling fields use independent transforms and preserve pac
     /center/,
   );
 });
+
+test("an early run of fixed point or inverse hits cannot hide the direct Dreamcast ratio", () => {
+  const bytes = Buffer.alloc(256);
+  for (let i = 0; i < 120; i += 4) bytes.writeInt32LE(3072, i);
+  bytes.writeFloatLE(0.75, 120);
+  bytes.writeFloatLE(4 / 3, 248);
+  const r = scanProjection(bytes, { platform: "dreamcast", limit: 1 });
+  assert.equal(r.candidates[0].offset, 248);
+});
+test("cartridge titles identify a selected image across N64 byte orders", () => {
+  const bytes = Buffer.alloc(80);
+  bytes.writeUInt32BE(0x80371240);
+  bytes.write("RACING TEST", 32);
+  bytes.write("NABE", 59);
+  bytes[63] = 2;
+  for (const input of [
+    bytes,
+    Buffer.from(bytes).swap16(),
+    Buffer.from(bytes).swap32(),
+  ]) {
+    const r = scanProjection(input, { platform: "n64" });
+    assert.deepEqual(r.cartridge, {
+      title: "RACING TEST",
+      code: "NABE",
+      revision: 2,
+    });
+  }
+});

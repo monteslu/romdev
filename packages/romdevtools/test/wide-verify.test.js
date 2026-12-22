@@ -125,3 +125,12 @@ test("fine zoom on a native PSP frame fails even at the same display resolution"
   assert.equal(result.verified, false);
   assert.ok(result.cropHint > 0);
 });
+test("identical anamorphic output reports unchanged pixels and a stretched HUD", () => {
+  const r = verifyWide(before, before, {
+    anamorphic: true,
+    hud: [{ x: 35, y: 80, width: 32, height: 24 }],
+  });
+  assert.equal(r.verified, false);
+  assert.ok(r.reasons.some((s) => s.includes("Unchanged")));
+  assert.equal(r.hud[0].sameRaster, true);
+});

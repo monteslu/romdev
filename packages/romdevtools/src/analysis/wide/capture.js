@@ -9,6 +9,10 @@ export const digest = (bytes) =>
   createHash("sha256").update(bytes).digest("hex");
 
 // Open each replay independently. Never restore a state from a different build.
+export function replayInput(input) {
+  // LibretroHost otherwise retains the previous axes when they are omitted.
+  return { ports: [0, 1].map((i) => ({ axes: {}, ...input?.ports[i] })) };
+}
 export async function captureWide({
   platform,
   path,
@@ -43,7 +47,7 @@ export async function captureWide({
     let frame = 0;
     const shots = [];
     for (const step of steps) {
-      host.setInput(step.input ?? { ports: [{}] });
+      host.setInput(replayInput(step.input));
       for (let i = 0; i < step.frames; i++) {
         host.stepFrames(1);
         host.state.audioRing.length = 0;

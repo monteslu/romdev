@@ -1,3 +1,4 @@
+import { checkPspInput } from "./psp.js";
 import { open } from "node:fs/promises";
 
 // One plain ISO9660 volume. Paths stay inside the image and are never
@@ -99,7 +100,49 @@ function validate(bytes, platform) {
   );
 }
 
-export async function readDiscExecutable(path, platform) {
+export function ps1Payload(raw, length, mode) {
+  const out = Buffer.alloc(length);
+  for (let i = 0; i < Math.ceil(length / sector); i++) {
+    const p = i * 2448;
+    check(raw[p + 15] === mode, "Unexpected PS1 CD sector mode");
+    if (mode === 2)
+      check(
+        !(raw[p + 18] & 32) &&
+          raw.readUInt32LE(p + 16) === raw.readUInt32LE(p + 20),
+        "Expected PS1 MODE2 Form 1 sectors",
+      );
+    const start = p + (mode === 2 ? 24 : 16);
+    raw.copy(out, i * sector, start, start + sector);
+  }
+  return out;
+}
+
+async function ps1Chd(path) {
+  const { openChd } = await import("./chd.js");
+  const { info, readRaw } = await openChd(path);
+  const first = info.match(
+    /TRACK:1 TYPE:MODE([12])_RAW SUBTYPE:\w+ FRAMES:(\d+) PREGAP:0\b/,
+  );
+  check(
+    first && /Tag='CHT2'/.test(info) && Number(first[2]) <= 550000,
+    "PS1 CHD requires a MODE1_RAW or MODE2_RAW first track without pregap",
+  );
+  let calls = 0;
+  return {
+    size: Number(first[2]) * sector,
+    async read(offset, length) {
+      check(
+        ++calls <= 12 && offset % sector === 0,
+        "Invalid PS1 CHD extent or too many lookups",
+      );
+      const raw = await readRaw(offset / sector, Math.ceil(length / sector));
+      return ps1Payload(raw, length, Number(first[1]));
+    },
+  };
+}
+
+export async function readDiscExecutable(path, platform, { chd = false } = {}) {
+  check(!chd || platform === "ps1", "ISO CHD lookup supports PS1 only");
   check(
     ["ps1", "ps2", "psp"].includes(platform),
     "ISO9660 boot lookup supports ps1, ps2 and psp",
@@ -111,12 +154,14 @@ export async function readDiscExecutable(path, platform) {
       stat.isFile() && stat.size >= sector * 17,
       "Expected a regular ISO9660 image",
     );
-    let bound = stat.size;
+    const cd = chd ? await ps1Chd(path) : null;
+    let bound = cd?.size ?? stat.size;
     async function read(offset, length) {
       check(
         length > 0 && offset + length <= bound,
         "Truncated ISO9660 image or invalid extent",
       );
+      if (cd) return cd.read(offset, length);
       const b = Buffer.alloc(length);
       let pos = 0;
       while (pos < length) {
@@ -165,6 +210,8 @@ export async function readDiscExecutable(path, platform) {
         !(entry.flags & 2) && !entry.special && entry.length <= max,
         "Expected a bounded contiguous ISO9660 file",
       );
+      if (platform === "psp" && entry.length >= 4)
+        checkPspInput(await read(entry.offset, 4));
       return {
         bytes: await read(entry.offset, entry.length),
         name: parts.join("/"),
@@ -175,7 +222,7 @@ export async function readDiscExecutable(path, platform) {
       platform === "psp"
         ? ["PSP_GAME", "SYSDIR", "EBOOT.BIN"]
         : bootPath((await lookup(["SYSTEM.CNF"], 65536)).bytes, platform);
-    const result = await lookup(parts, 64 * 1024 * 1024);
+    const result = await lookup(parts, (chd ? 16 : 64) * 1024 * 1024);
     validate(result.bytes, platform);
     return result;
   } finally {

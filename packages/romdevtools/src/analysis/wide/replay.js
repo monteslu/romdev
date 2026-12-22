@@ -11,11 +11,24 @@ const frame = z.number().int().min(1).max(3600);
 const buttons = z
   .object(
     Object.fromEntries(
-      "a b x y up down left right l r l2 r2 start select"
+      "a b x y up down left right l r l2 r2 l3 r3 start select"
         .split(" ")
         .map((k) => [k, z.boolean().optional()]),
     ),
   )
+  .extend({
+    axes: z
+      .object({
+        lx: z.number().min(-1).max(1).optional(),
+        ly: z.number().min(-1).max(1).optional(),
+        rx: z.number().min(-1).max(1).optional(),
+        ry: z.number().min(-1).max(1).optional(),
+        lt: z.number().min(0).max(1).optional(),
+        rt: z.number().min(0).max(1).optional(),
+      })
+      .strict()
+      .optional(),
+  })
   .strict();
 const schedule = z
   .array(

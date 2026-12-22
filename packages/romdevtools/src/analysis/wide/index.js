@@ -1,3 +1,5 @@
+import { gteLeads } from "./gte.js";
+import { checkPspInput, pspScanNote } from "./psp.js";
 import { mkdir, writeFile } from "node:fs/promises";
 import { extname, resolve } from "node:path";
 import { z } from "zod";
@@ -36,6 +38,19 @@ const search = {
   limit: z.number().int().min(1).max(64).optional(),
 };
 const schedule = {
+  repeatBaseline: z.boolean().optional(),
+  probes: z
+    .array(
+      z
+        .object({
+          frame: z.number().int().positive(),
+          hud: z.array(data).max(16).optional(),
+          edges: z.array(data).max(16).optional(),
+        })
+        .strict(),
+    )
+    .max(6)
+    .optional(),
   steps: z.array(data).max(128).optional(),
   frames: z.number().int().positive().optional(),
   checkpoints: z.array(z.number()).max(6).optional(),
@@ -58,6 +73,7 @@ const actions = z.discriminatedUnion("action", [
       ...platformOptions,
       ...search,
       disc: z.boolean().optional(),
+      chd: z.boolean().optional(),
       live: z.boolean().default(false),
     })
     .strict(),
@@ -81,6 +97,7 @@ const actions = z.discriminatedUnion("action", [
       ...selection,
       ...patchOptions,
       disc: z.boolean().optional(),
+      chd: z.boolean().optional(),
     })
     .strict(),
   z
@@ -92,6 +109,7 @@ const actions = z.discriminatedUnion("action", [
       ...search,
       sourceHash: hash.optional(),
       targets: selection.targets.optional(),
+      groups: z.array(selection.targets).min(1).max(4).optional(),
       options: data.optional(),
     })
     .strict(),
@@ -118,13 +136,28 @@ const writable = new WeakMap();
 let busy = false;
 
 async function source(path, opts) {
-  if (!opts.disc) return { bytes: await read(path), path };
+  if (!opts.disc) {
+    const bytes = await read(path);
+    if (opts.platform === "psp") checkPspInput(bytes);
+    return { bytes, path };
+  }
+  if (opts.platform === "dreamcast") {
+    const { readDreamcastExecutable } = await import("./dreamcast.js");
+    const { bytes, name, offset, lba, sectorSize } =
+      await readDreamcastExecutable(file.parse(path), { chd: opts.chd });
+    return {
+      bytes,
+      path: "1ST_READ.BIN",
+      disc: { name, offset, lba, sectorSize, length: bytes.length },
+    };
+  }
   if (opts.eeBase !== undefined)
     throw Error("Use eeElf for a PS2 disc executable.");
   const { readDiscExecutable } = await import("./iso.js");
   const { bytes, name, offset } = await readDiscExecutable(
     file.parse(path),
     opts.platform,
+    { chd: opts.chd },
   );
   return {
     bytes,
@@ -135,6 +168,8 @@ async function source(path, opts) {
 
 function inspect(bytes, opts, live = false) {
   const r = scanProjection(bytes, opts);
+  if (opts.platform === "ps1") r.gte = gteLeads(bytes, opts, live);
+  if (opts.platform === "psp") r.note = pspScanNote(r);
   r.candidates = r.candidates.map(({ guards, edits, ...t }) => {
     const cpu = live
       ? null
@@ -142,7 +177,13 @@ function inspect(bytes, opts, live = false) {
           bytes,
           opts.platform,
           t.offset,
-          t.kind === "matrix" ? 64 : t.format === "i16" ? 2 : 4,
+          t.format === "mipsPair"
+            ? 8
+            : t.kind === "matrix"
+              ? 64
+              : t.format === "i16"
+                ? 2
+                : 4,
         );
     return cpu === null ? t : { ...t, cpu };
   });
@@ -248,6 +289,7 @@ async function buildVariant(bytes, opts, dir, label, originalPath) {
     manifestPath,
     targets: manifest.targets,
     variantHash: digest(variant),
+    ...(manifest.cartridge ? { cartridge: manifest.cartridge } : {}),
     verified: false,
     checksum: manifest.checksum,
   };
@@ -289,12 +331,29 @@ async function measure(
   const job = { platform, dir, ...timeline(plan) };
   if (!options || typeof options !== "object")
     throw Error("Expected verification options");
+  const probes = new Map();
+  for (const { frame, ...probe } of plan.probes ?? []) {
+    if (!job.frames.includes(frame) || probes.has(frame))
+      throw Error("Use one probe set per requested checkpoint.");
+    probes.set(frame, probe);
+  }
   const before = await replay({
     ...job,
     path,
     label: "before",
     expected: sourceHash,
   });
+  const unstable = [];
+  if (plan.repeatBaseline) {
+    const repeat = await replay({
+      ...job,
+      path,
+      label: "control",
+      expected: sourceHash,
+    });
+    for (const [i, shot] of repeat.entries())
+      if (shot.hash !== before[i].hash) unstable.push(shot.frame);
+  }
   const rows = [];
   for (const [i, v] of variants.entries()) {
     const label = "wide-" + (i + 1);
@@ -310,10 +369,16 @@ async function measure(
         const check = await compareFrames(
           before[j].file,
           shot.file,
-          options,
+          { ...options, ...probes.get(shot.frame) },
           dir,
           label + "-" + shot.frame,
         );
+        if (unstable.includes(shot.frame)) {
+          check.verified = false;
+          check.reasons.push(
+            "Baseline replay differs. Check input timing or nondeterminism before attributing changes to the patch.",
+          );
+        }
         pairs.push({ after: shot, check });
       }
       const matched = pairs.every((p) => p.check.verified);
@@ -321,6 +386,12 @@ async function measure(
         ...v,
         pairs,
         ...nextSteps(pairs, options.strict),
+        changedFrames: pairs
+          .filter((p, j) => p.after.hash !== before[j].hash)
+          .map((p) => p.after.frame),
+        passingFrames: pairs
+          .filter((p) => p.check.verified)
+          .map((p) => p.after.frame),
         matched,
         verified: !!options.strict && matched,
       });
@@ -334,6 +405,7 @@ async function measure(
   return {
     before,
     variants: rows,
+    ...(plan.repeatBaseline ? { unstableFrames: unstable } : {}),
     viewerPath,
     verified: rows.some((r) => r.verified),
     mode: options.native ? "native" : "hor+",
@@ -350,6 +422,8 @@ export async function widescreen({ platform, path, plan, outputDir }, host) {
   system.parse(platform);
   const opts = { ...actions.parse(plan), platform };
   const { action } = opts;
+  if (opts.chd && (!opts.disc || !["dreamcast", "ps1"].includes(platform)))
+    throw Error("Use chd:true with a Dreamcast or PS1 disc:true request.");
   if (opts.live || ["track", "status", "apply", "undo"].includes(action)) {
     if (path || outputDir || opts.disc)
       throw Error(
@@ -453,7 +527,9 @@ export async function widescreen({ platform, path, plan, outputDir }, host) {
         opts.options.sourceAspect !== opts.sourceAspect
       )
         throw Error("Set the trial sourceAspect at the plan level.");
-      if (opts.targets && !opts.sourceHash)
+      if (opts.groups && (opts.targets || opts.limit))
+        throw Error("Use groups without targets or limit.");
+      if ((opts.groups || opts.targets) && !opts.sourceHash)
         throw Error("Use sourceHash from the scan before selecting targets.");
       const afterHash =
         action === "run" ? digest(await read(opts.afterPath)) : undefined;
@@ -470,12 +546,14 @@ export async function widescreen({ platform, path, plan, outputDir }, host) {
           variants = [{ path: opts.afterPath, variantHash: afterHash }];
         else {
           if (opts.limit > 4) throw Error("Trial limit is four candidates.");
-          const groups = opts.targets
-            ? [opts.targets]
-            : inspect(bytes, {
-                ...opts,
-                limit: opts.limit ?? 3,
-              }).candidates.map((t) => [t]);
+          const groups =
+            opts.groups ??
+            (opts.targets
+              ? [opts.targets]
+              : inspect(bytes, {
+                  ...opts,
+                  limit: opts.limit ?? 3,
+                }).candidates.map((t) => [t]));
           if (!groups.length)
             throw Error(
               "No narrow projection candidates. Use scan and review the camera manually.",

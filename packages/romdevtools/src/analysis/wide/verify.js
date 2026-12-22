@@ -173,6 +173,15 @@ export function verifyWide(beforePNG, afterPNG, options = {}) {
   const a = decode(beforePNG),
     b = decode(afterPNG);
   const reasons = [];
+  if (
+    !native &&
+    a.width === b.width &&
+    a.height === b.height &&
+    a.data.equals(b.data)
+  )
+    reasons.push(
+      "Unchanged image. Check another camera or a later gameplay frame.",
+    );
   if (native) {
     if ([a, b].some((p) => p.width * 272 !== p.height * 480))
       reasons.push("PSP native requires the full 480:272 raster");
@@ -285,7 +294,20 @@ export function verifyWide(beforePNG, afterPNG, options = {}) {
     };
     inside(b, target);
     const check = compare(grid(a, r, 24, 24), grid(b, target, 24, 24));
-    if (!check.match) reasons.push("HUD mismatch " + i);
+    if (!check.match) {
+      reasons.push("HUD mismatch " + i);
+      if (!native && a.width === b.width && a.height === b.height) {
+        const original = compare(grid(a, r, 24, 24), grid(b, r, 24, 24));
+        if (original.match && original.error < check.error * 0.5) {
+          check.sameRaster = true;
+          reasons.push(
+            "HUD " +
+              i +
+              " stayed at original raster size and may stretch in 16:9.",
+          );
+        }
+      }
+    }
     return check;
   });
   const edgeChecks = edges.map((r, i) => {
