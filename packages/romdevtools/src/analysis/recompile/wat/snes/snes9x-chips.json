@@ -73,7 +73,7 @@
   "generator": "scripts/recompile-gen/snes9x-chips.mjs",
   "hleData": {
    "transform": "scripts/recompile-gen/snes9x-chips/hle-data.mjs",
-   "sha256": "9316ed1c4c28130eff5071e2c35e9270b54b3b03b2bc902045dc7b45a12f135c",
+   "sha256": "fbace9e52e80ff42d17a14628db0b9cbc27fc4c2fb8555b4dbf4ad7b322b9854",
    "note": "the DSP-1, DSP-3 and ST010 data ROM tables are emptied before compiling; a cart fills them from the user's data ROM"
   },
   "note": "snes9x's coprocessor sources compiled to wasm32 and printed as WAT; @{n} is an address n bytes into the unit's memory"

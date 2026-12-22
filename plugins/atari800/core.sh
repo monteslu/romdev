@@ -9,9 +9,9 @@ trap 'rm -rf "$work"' EXIT
 if [[ -f "$root/atari800-source.tar.gz" ]];then
   gzip -dc "$root/atari800-source.tar.gz" > "$work/source.tar"
 else
-  git -C "$root" archive 05debffb99f6c6dd51ba5206c08614bcda280762 > "$work/source.tar"
+  git -C "$root" archive 4bbc6e4f9e78b10efded89515669251945366406 > "$work/source.tar"
 fi
-echo "8160d986e70749e80ad6b77477af8fc631b4a9b0aba4268ddc1aed524482748b  $work/source.tar" |sha256sum -c
+echo "46a70de79b1de705f0826ef6d64df2bf8064a8d0f294be02d22c949b6e3b9513  $work/source.tar" |sha256sum -c
 gzip -n -c "$work/source.tar" > "$out/atari800-source.tar.gz"
 tar xf "$work/source.tar" -C "$work"
 cp "$work/atari800/COPYING" "$out/ATARI800-COPYING"

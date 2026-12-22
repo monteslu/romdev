@@ -43,8 +43,8 @@ require_git_toplevel
 # (scripts/patches/snes9x-romdev-hle-data.patch, against the first two).
 FWCHIP_PATCH="$PROJECT_DIR/scripts/patches/snes9x-ares-chips.patch"
 HLEDATA_PATCH="$PROJECT_DIR/scripts/patches/snes9x-romdev-hle-data.patch"
-git checkout -- libretro/libretro.cpp getset.h cpuexec.cpp ppu.h gfx.cpp memmap.cpp memmap.h cpu.cpp seta.h seta018.cpp libretro/Makefile.common \
-  dsp1.cpp dsp3.cpp seta010.cpp apu/bapu/smp/iplrom.cpp 2>/dev/null || true
+git checkout -- libretro/libretro.cpp getset.h cpuexec.cpp ppu.h gfx.cpp memmap.cpp memmap.h cpu.cpp seta.h seta.c libretro/Makefile.common \
+  dsp.c apu/bapu/smp/iplrom.cpp
 for P in "$PATCH_FILE" "$FWCHIP_PATCH" "$HLEDATA_PATCH"; do
   if ! git apply --recount --check "$P" 2>/dev/null; then
     # Accept "already applied" only when THIS patch reverse-applies cleanly; an older
@@ -109,6 +109,8 @@ PREFIX_MAP="-ffile-prefix-map=$BUILD_DIR=/build -ffile-prefix-map=$PROJECT_DIR=/
 # Build the libretro static archive (.a) using snes9x's own emscripten
 # Makefile platform.
 cd "$SNES9X_DIR/libretro"
+# Static libretro frontends usually supply VFS and deflate. Include them here.
+sed -i 's/^ifeq ($(STATIC_LINKING),1)$/ifeq ($(ROMDEV_EXTERNAL_LIBRETRO_COMMON),1)/' Makefile.common
 emmake make platform=emscripten clean >/dev/null 2>&1 || true
 # Drop a stale renamed .a so find -quit can't pick it over the fresh build.
 find . -maxdepth 1 -name "*_libretro*.a" -delete 2>/dev/null || true

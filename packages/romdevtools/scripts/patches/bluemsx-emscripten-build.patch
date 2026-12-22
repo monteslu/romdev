@@ -13,11 +13,13 @@
 # git apply ignores everything above the first 'diff --git' line.
 #
 diff --git a/Makefile.libretro b/Makefile.libretro
-index 6f412c7..5d65891 100644
+index 57fd2f4..07d411d 100644
 --- a/Makefile.libretro
 +++ b/Makefile.libretro
-@@ -1,5 +1,5 @@
+@@ -1,7 +1,7 @@
  TARGET_NAME := bluemsx
+ # Optimisation level for a release build; a platform block may raise it.
+ OPTIMIZE    := -O2
 -CFLAGS := -std=gnu89
 +CFLAGS := -std=gnu89 -fno-common -Wno-error -Wno-incompatible-function-pointer-types -Wno-int-conversion -Wno-implicit-function-declaration
  CXXFLAGS := -std=gnu++98

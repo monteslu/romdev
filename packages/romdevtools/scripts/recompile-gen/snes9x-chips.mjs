@@ -33,7 +33,7 @@
 // provenance names it).
 //
 // usage: snes9x-chips.mjs [<snes9x src dir>] [<out.json>] [--check]
-//   default src: ${ROMDEV_BUILD_DIR:-<pkg>/build}/snes9x/src (build-snes9x.sh's clone)
+//   default src: ${ROMDEV_BUILD_DIR:-<pkg>/build}/snes9x-codegen/src (scripts/fetch-snes9x-codegen.sh)
 import { readFileSync, writeFileSync, mkdirSync, rmSync, copyFileSync, existsSync, readdirSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { execFileSync } from "node:child_process";
@@ -47,7 +47,7 @@ const pkg = path.resolve(here, "..", "..");
 const args = process.argv.slice(2).filter((a) => !a.startsWith("--"));
 const check = process.argv.includes("--check");
 const buildDir = process.env.ROMDEV_BUILD_DIR || path.join(pkg, "build");
-const srcDir = args[0] || path.join(buildDir, "snes9x", "src");
+const srcDir = args[0] || path.join(buildDir, "snes9x-codegen", "src");
 const out = args[1] || path.join(pkg, "src", "analysis", "recompile", "wat", "snes", "snes9x-chips.json");
 const stubDir = path.join(here, "snes9x-chips");
 
@@ -57,7 +57,7 @@ const WASMLD = process.env.ROMDEV_WASM_LD || path.join(emsdk, "upstream", "bin",
 for (const t of [CLANG, WASMLD]) if (!existsSync(t)) throw new Error(`snes9x-chips: ${t} not found (set EMSDK, or ROMDEV_WASM_CLANG / ROMDEV_WASM_LD)`);
 
 const versions = JSON.parse(readFileSync(path.join(pkg, "scripts", "versions.json"), "utf8"));
-const pin = versions.cores?.snes9x ?? versions.snes9x;
+const pin = versions.snes9x_codegen;
 const sha = (t) => createHash("sha256").update(t).digest("hex");
 
 const CFLAGS = ["--target=wasm32", "-O2", "-std=c++11", "-ffreestanding", "-fno-exceptions", "-fno-rtti",

@@ -1,8 +1,8 @@
 diff --git a/src/drivers/libretro/libretro.c b/src/drivers/libretro/libretro.c
-index 96dece6..369e921 100644
+index e9f5247..eb9a8fe 100644
 --- a/src/drivers/libretro/libretro.c
 +++ b/src/drivers/libretro/libretro.c
-@@ -262,6 +262,17 @@ static unsigned libretro_msg_interface_version = 0;
+@@ -284,6 +284,17 @@ static unsigned libretro_msg_interface_version = 0;
  const size_t PPU_BIT = 1ULL << 31ULL;
  
  extern uint8_t NTARAM[0x800], PALRAM[0x20], SPRAM[0x100], PPU[4];
@@ -20,7 +20,7 @@ index 96dece6..369e921 100644
  
  /* overclock the console by adding dummy scanlines to PPU loop
   * disables DMC DMA and WaveHi filling for these dummies
-@@ -3946,6 +3957,218 @@ unsigned retro_get_region(void)
+@@ -4485,6 +4496,218 @@ unsigned retro_get_region(void)
     return FSettings.PAL ? RETRO_REGION_PAL : RETRO_REGION_NTSC;
  }
  
@@ -239,7 +239,7 @@ index 96dece6..369e921 100644
  void *retro_get_memory_data(unsigned type)
  {
     uint8_t* data;
-@@ -3965,6 +4188,189 @@ void *retro_get_memory_data(unsigned type)
+@@ -4504,6 +4727,189 @@ void *retro_get_memory_data(unsigned type)
        case RETRO_MEMORY_SYSTEM_RAM:
           data = RAM;
           break;
@@ -429,7 +429,7 @@ index 96dece6..369e921 100644
        default:
           data = NULL;
           break;
-@@ -3992,6 +4398,71 @@ size_t retro_get_memory_size(unsigned type)
+@@ -4531,6 +4937,71 @@ size_t retro_get_memory_size(unsigned type)
        case RETRO_MEMORY_SYSTEM_RAM:
           size = 0x800;
           break;
@@ -502,7 +502,7 @@ index 96dece6..369e921 100644
           size = 0;
           break;
 diff --git a/src/palette.c b/src/palette.c
-index 65d6047..7413653 100644
+index dc8da85..d76bfe9 100644
 --- a/src/palette.c
 +++ b/src/palette.c
 @@ -55,6 +55,24 @@ static pal *default_palette[8] =
@@ -553,10 +553,10 @@ index 946fae3..88ac0eb 100644
  
  void FCEU_ResetPalette(void);
 diff --git a/src/ppu.c b/src/ppu.c
-index 2a5ba88..4c8503a 100644
+index d9a9fd7..1aa3e3d 100644
 --- a/src/ppu.c
 +++ b/src/ppu.c
-@@ -303,9 +303,152 @@ static DECLFW(B2006) {
+@@ -328,9 +328,152 @@ static DECLFW(B2006) {
  	vtoggle ^= 1;
  }
  
@@ -709,7 +709,7 @@ index 2a5ba88..4c8503a 100644
  	if (tmp < 0x2000) {
  		if (PPUCHRRAM & (1 << (tmp >> 10)))
  			VPage[tmp >> 10][tmp] = V;
-@@ -459,6 +602,42 @@ static void FASTAPASS(1) RefreshLine(int lastpixel) {
+@@ -483,6 +626,42 @@ static void FASTAPASS(1) RefreshLine(int lastpixel) {
  		tem = Pal[0] | (Pal[0] << 8) | (Pal[0] << 16) | (Pal[0] << 24);
  		tem |= 0x40404040;
  		FCEU_dwmemset(Pline, tem, numtiles * 8);
@@ -752,7 +752,7 @@ index 2a5ba88..4c8503a 100644
  		P += numtiles * 8;
  		Pline = P;
  
-@@ -586,6 +765,49 @@ static void FASTAPASS(1) RefreshLine(int lastpixel) {
+@@ -610,6 +789,49 @@ static void FASTAPASS(1) RefreshLine(int lastpixel) {
  		}
  		if (tcount > 0)
  			FCEU_dwmemset(Plinef + tstart * 8, tem, tcount * 8);
@@ -802,7 +802,7 @@ index 2a5ba88..4c8503a 100644
  	}
  
  	if (lastpixel >= TOFIXNUM && tofix) {
-@@ -637,6 +859,11 @@ static void DoLine(void)
+@@ -661,6 +883,11 @@ static void DoLine(void)
  	uint8_t *target = NULL;
  	uint8_t *dtarget = NULL;
  
@@ -814,7 +814,7 @@ index 2a5ba88..4c8503a 100644
  	if (scanline >= 240 && (unsigned)scanline != totalscanlines)
  	{
  		X6502_Run(256 + 69);
-@@ -660,9 +887,30 @@ static void DoLine(void)
+@@ -691,6 +918,19 @@ static void DoLine(void)
  		FCEU_dwmemset(target, tem, 256);
  	}
  
@@ -830,24 +830,13 @@ index 2a5ba88..4c8503a 100644
 +	 * in sprlinebuf); CopySprites fills it only for lines it really composites. */
 +	if (scanline >= 0 && scanline < 240)
 +		memset(&romdev_sprdrawn[scanline * 256], 0x80, 256);
- 	if (SpriteON)
- 		CopySprites(target);
- 
-+	/* romdev: the greyscale/emphasis post-passes below use PPU[1] AS OF NOW --
-+	 * end of line -- and they rewrite the ENTIRE line. pputile.h records
-+	 * masklines during the tile emit, so a game that sets bit 0 partway down a
-+	 * line (Micro Machines line 139) leaves masklines saying "greyscale off"
-+	 * while the core greyscales every pixel. Overwrite with the value the
-+	 * post-passes actually apply; the per-pixel emit-time mask is still
-+	 * available in maskpix for anything that needs it. */
 +	if (scanline >= 0 && scanline < 240) romdev_masklines[scanline] = PPU[1];
-+
- 	if (ScreenON || SpriteON) {	/* Yes, very el-cheapo. */
- 		if (PPU[1] & 0x01) {
- 			for (x = 63; x >= 0; x--)
-@@ -684,6 +932,21 @@ static void DoLine(void)
- 	for (x = 63; x >= 0; x--)
- 		*(uint32_t*)&dtarget[x << 2] = colour_emphasis;
+ #ifdef HAVE_HDPACK
+ 	/* HD packs: the line's XBuf still holds pure background pixels
+ 	 * here (bit 6 = colour-0 transparency), which is exactly what the
+@@ -731,6 +971,21 @@ static void DoLine(void)
+ 	/* The line's colour emphasis, one byte per pixel. */
+ 	memset(dtarget, PPU[1] >> 5, 256);
  
 +	/* romdev: capture the two FINAL planes for this line, here -- after
 +	 * greyscale has masked `target` in place and after the emphasis plane is
@@ -867,7 +856,7 @@ index 2a5ba88..4c8503a 100644
      sphitx = 0x100;
  
  	if (ScreenON || SpriteON)
-@@ -865,6 +1128,22 @@ static void FetchSpriteData(void) {
+@@ -997,6 +1252,22 @@ static void FetchSpriteData(void) {
  			PPU_hook(vofs);
  		}
  	}
@@ -890,7 +879,7 @@ index 2a5ba88..4c8503a 100644
  	numsprites = ns;
  	SpriteBlurp = sb;
  }
-@@ -994,6 +1273,23 @@ static void CopySprites(uint8_t *target) {
+@@ -1133,6 +1404,23 @@ static void CopySprites(uint8_t *target) {
  
  	if (rendis & 1) return;	/* User asked to not display sprites. */
  
@@ -911,23 +900,26 @@ index 2a5ba88..4c8503a 100644
 +	}
 +
 +
-    do
- 	{
- 		uint32_t t = *(uint32_t*)(sprlinebuf + n);
+ 	/* Only the 4-byte groups sprites drew into. */
+ 	if (n < (spr_xmin & ~3))
+ 		n = spr_xmin & ~3;
 diff --git a/src/pputile.h b/src/pputile.h
-index aed172b..9551487 100644
+index 9e1d05d..2aeced3 100644
 --- a/src/pputile.h
 +++ b/src/pputile.h
-@@ -14,11 +14,65 @@ uint32_t vadr;
+@@ -13,6 +13,7 @@ uint32_t vadr;
+ 
  if (X1 >= 2) {
- 	uint8_t *S = PALRAM;
  	uint32_t pixdata;
 +	uint32_t romdev_pd;
  
- 	pixdata = ppulut1[(pshift[0] >> (8 - XOffset)) & 0xFF] | ppulut2[(pshift[1] >> (8 - XOffset)) & 0xFF];
+ #ifdef HAVE_HDPACK
+ 	/* HD packs: remember the fine-x scroll active for this emitted
+@@ -26,7 +27,60 @@ if (X1 >= 2) {
  
  	pixdata |= ppulut3[XOffset | (atlatch << 3)];
  
+-	{
 +	/* romdev: the RESOLVED background palette index for these 8 pixels, taken
 +	 * exactly where the PPU emits them. Captures pattern bits, attribute bits,
 +	 * prefetch pipelining and any mid-scanline CHR latch in one value -- all of
@@ -981,10 +973,11 @@ index aed172b..9551487 100644
 +			}
 +	}
 +
- 	P[0] = S[pixdata & 0xF];
- 	pixdata >>= 4;
- 	P[1] = S[pixdata & 0xF];
-@@ -86,6 +140,18 @@ pshift[1] <<= 8;
++		{
+ 		/* All eight pens are fetched before any store: P may alias
+ 		 * PALRAM (both uint8_t), so interleaving would serialise each
+ 		 * load behind the previous store. */
+@@ -99,6 +153,18 @@ pshift[1] <<= 8;
  	PPU_hook(vadr);
  #endif
  
@@ -1004,10 +997,10 @@ index aed172b..9551487 100644
  	if (RefreshAddr & 1) {
  		pshift[0] |= C[8];
 diff --git a/src/sound.c b/src/sound.c
-index e1c6438..e925205 100644
+index 9cd64b6..9261c68 100644
 --- a/src/sound.c
 +++ b/src/sound.c
-@@ -74,9 +74,9 @@ static int32_t tristep = 0;
+@@ -77,9 +77,9 @@ static int32_t tristep = 0;
  
  static int32_t wlcount[4] = { 0, 0, 0, 0 };	/* Wave length counters.	*/
  
@@ -1020,7 +1013,7 @@ index e1c6438..e925205 100644
  
  uint8_t EnabledChannels = 0;					/* Byte written to $4015 */
  
-@@ -160,8 +160,8 @@ static int32_t DMCacc = 1;
+@@ -163,8 +163,8 @@ static int32_t DMCacc = 1;
  static int32_t DMCPeriod = 0;
  static uint8_t DMCBitCount = 0;
  
@@ -1032,13 +1025,13 @@ index e1c6438..e925205 100644
  static uint32_t DMCAddress = 0;
  static int32_t DMCSize = 0;
 diff --git a/src/x6502.c b/src/x6502.c
-index 61b83e0..654f3f4 100644
+index bf3dd62..e8a6153 100644
 --- a/src/x6502.c
 +++ b/src/x6502.c
-@@ -28,6 +28,80 @@
+@@ -28,6 +28,81 @@
  
  X6502 X;
- uint8_t encryptOpcodes =0;
+ 
 +/* romdev (0.80.0): the watchpoint/readwatch/range/coverage/pcbreak/watchdog state +
 + * machinery now live in the shared romdev_debug.c. x6502.c keeps only the 6502-specific
 + * bits: the instruction-PC latch, the at-hit register snapshot (6502 layout), the NES
@@ -1113,11 +1106,12 @@ index 61b83e0..654f3f4 100644
 +	}
 +	return 0xFFFFFFFFu;
 +}
- 
++
  uint32_t timestamp;
- uint32_t sound_timestamp;
-@@ -54,19 +128,33 @@ void FP_FASTAPASS(1) (*MapIRQHook)(int a);
- 	if (!overclocked) sound_timestamp +=  __x; \
+ /* X.count == x6502_count_base - timestamp * 48 and
+  * X.tcount == timestamp - x6502_hook_ts hold at all times, and
+@@ -81,19 +156,33 @@ static uint8_t DecryptOpcode(uint8_t b1) {
+ 	}
  }
  
 +/* romdev (0.80.0): the wp/rd/range bookkeeping now lives in the shared romdev_debug.c.
@@ -1151,7 +1145,7 @@ index 61b83e0..654f3f4 100644
  	RAM[A] = V;
  }
  
-@@ -355,6 +443,8 @@ void X6502_Reset(void) {
+@@ -382,6 +471,8 @@ void X6502_Reset(void) {
  void X6502_Init(void) {
  	int x;
  
@@ -1160,7 +1154,7 @@ index 61b83e0..654f3f4 100644
  	memset((void*)&X, 0, sizeof(X));
  	for (x = 0; x < 256; x++)
  		if (!x)
-@@ -391,6 +481,17 @@ void X6502_Run(int32_t cycles)
+@@ -450,6 +541,17 @@ void X6502_Run(int32_t cycles)
  	#undef _PC
  	#define _PC pbackus
  
@@ -1171,14 +1165,14 @@ index 61b83e0..654f3f4 100644
 +	 * sidestepped it, the freeze now removes it). The host clears the hit
 +	 * (pcbreak_get clearHit / pcbreak_set) to resume. */
 +	if (romdev_is_frozen()) {
-+		_count = 0;
++		x6502_count_base = (int32_t)(timestamp * 48);
 +		return;
 +	}
 +
  	if (PAL)
  		cycles *= 15;	/* 15*4=60 */
  	else
-@@ -402,7 +503,7 @@ void X6502_Run(int32_t cycles)
+@@ -462,7 +564,7 @@ void X6502_Run(int32_t cycles)
  		int32_t temp;
  		uint8_t b1;
  
@@ -1187,7 +1181,7 @@ index 61b83e0..654f3f4 100644
  			if (_IRQlow & FCEU_IQRESET) {
  				_PC = RdMem(0xFFFC);
  				_PC |= RdMem(0xFFFD) << 8;
-@@ -445,6 +546,29 @@ void X6502_Run(int32_t cycles)
+@@ -506,6 +608,29 @@ void X6502_Run(int32_t cycles)
  		}
  
  		_PI = _P;
@@ -1209,7 +1203,7 @@ index 61b83e0..654f3f4 100644
 +			romdev_pcbrk_regs[0] = (uint32_t)X.A; romdev_pcbrk_regs[1] = (uint32_t)X.X;
 +			romdev_pcbrk_regs[2] = (uint32_t)X.Y; romdev_pcbrk_regs[3] = (uint32_t)X.P;
 +			romdev_pcbrk_regs[4] = (uint32_t)X.S;
-+			_count = 0;
++			x6502_count_base = (int32_t)(timestamp * 48);
 +			break;
 +		}
 +

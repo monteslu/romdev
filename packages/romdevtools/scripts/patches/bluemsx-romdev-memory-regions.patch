@@ -1,19 +1,8 @@
-diff --git a/Makefile.libretro b/Makefile.libretro
-index 6f412c7..5d65891 100644
---- a/Makefile.libretro
-+++ b/Makefile.libretro
-@@ -1,5 +1,5 @@
- TARGET_NAME := bluemsx
--CFLAGS := -std=gnu89
-+CFLAGS := -std=gnu89 -fno-common -Wno-error -Wno-incompatible-function-pointer-types -Wno-int-conversion -Wno-implicit-function-declaration
- CXXFLAGS := -std=gnu++98
- GIT_VERSION := " $(shell git rev-parse --short HEAD || echo unknown)"
- ifneq ($(GIT_VERSION)," unknown")
 diff --git a/Src/SoundChips/AY8910.c b/Src/SoundChips/AY8910.c
-index 3e74ec9..b564d1d 100644
+index 250e28a..e15461f 100644
 --- a/Src/SoundChips/AY8910.c
 +++ b/Src/SoundChips/AY8910.c
-@@ -217,12 +217,21 @@ static int dbgWriteRegister(AY8910* ay8910, char* name, int regIndex, UInt32 val
+@@ -218,12 +218,21 @@ static int dbgWriteRegister(AY8910* ay8910, char* name, int regIndex, UInt32 val
      return 1;
  }
  
@@ -32,10 +21,10 @@ index 3e74ec9..b564d1d 100644
  
 +    if (!romdev_the_ay8910) romdev_the_ay8910 = ay8910;
 +
-     DoubleT v = 0x26a9;
-     for (i = 15; i >= 0; i--) {
-         voltTable[i] = (Int16)v;
-@@ -300,6 +309,7 @@ void ay8910Reset(AY8910* ay8910)
+     for (i = 0; i < 16; i++) {
+         voltTable[i] = detAy8910VoltTable[i];
+     }
+@@ -294,6 +303,7 @@ void ay8910Reset(AY8910* ay8910)
  
  void ay8910Destroy(AY8910* ay8910)
  {
@@ -213,7 +202,7 @@ index c45fc63..c6a3b7d 100644
          vdpCmd->status |= VDPSTATUS_TR;
  
 diff --git a/Src/VideoChips/VDP.c b/Src/VideoChips/VDP.c
-index 8e5400d..120d425 100644
+index 8e5400d..c2d8fc6 100644
 --- a/Src/VideoChips/VDP.c
 +++ b/Src/VideoChips/VDP.c
 @@ -397,6 +397,361 @@ struct VDP {
@@ -705,7 +694,7 @@ index 8e5400d..120d425 100644
          vdp->lineOffset = curLineOffset;
      }
 diff --git a/Src/VideoChips/VDP.h b/Src/VideoChips/VDP.h
-index cc6cbf5..3e94c51 100644
+index cc6cbf5..0587a12 100644
 --- a/Src/VideoChips/VDP.h
 +++ b/Src/VideoChips/VDP.h
 @@ -68,6 +68,31 @@ typedef struct {
@@ -741,7 +730,7 @@ index cc6cbf5..3e94c51 100644
  extern void RefreshScreen(int);
  
 diff --git a/Src/Z80/R800.c b/Src/Z80/R800.c
-index e3dd190..ceea6b9 100644
+index e3dd190..77ef1dc 100644
 --- a/Src/Z80/R800.c
 +++ b/Src/Z80/R800.c
 @@ -42,6 +42,58 @@ static UInt8  ZSPXYTable[256];
@@ -914,10 +903,10 @@ index e3dd190..ceea6b9 100644
      }
  
 diff --git a/libretro.c b/libretro.c
-index f583a99..feea65b 100644
+index 2a4f40c..4cb840a 100644
 --- a/libretro.c
 +++ b/libretro.c
-@@ -1705,6 +1705,11 @@ void retro_run(void)
+@@ -1785,6 +1785,11 @@ void retro_run(void)
     }
     RETRO_PERFORMANCE_STOP(core_retro_run);
  
@@ -929,7 +918,7 @@ index f583a99..feea65b 100644
     /* OSK overlay rendered directly onto image_buffer before video_cb */
     if (vkbd_active && !is_coleco && (!is_sega || is_sega_kb)) {
        vkbd_x_scale = double_width ? 2 : 1;
-@@ -1838,16 +1843,199 @@ unsigned retro_get_region(void)
+@@ -1950,16 +1955,199 @@ unsigned retro_get_region(void)
           return RETRO_REGION_NTSC;
     }
  }

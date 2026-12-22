@@ -1,0 +1,76 @@
+diff --git a/Makefile.common b/Makefile.common
+index b1728eb..dc6e514 100644
+--- a/Makefile.common
++++ b/Makefile.common
+@@ -134,6 +134,8 @@ SOURCES_C += \
+ 	$(CORE_DIR)/src/device/r4300/interrupt.c \
+ 	$(CORE_DIR)/src/device/rcp/mi/mi_controller.c \
+ 	$(CORE_DIR)/src/device/r4300/pure_interp.c \
++	$(CORE_DIR)/src/device/r4300/romdev_debug.c \
++	$(CORE_DIR)/src/device/r4300/romdev_n64_debug.c \
+ 	$(CORE_DIR)/src/device/r4300/r4300_core.c \
+ 	$(CORE_DIR)/src/device/r4300/tlb.c \
+ 	$(CORE_DIR)/src/device/dd/dd_controller.c \
+diff --git a/mupen64plus-core/src/device/r4300/cached_interp.c b/mupen64plus-core/src/device/r4300/cached_interp.c
+index 1ed9088..0d87daa 100644
+--- a/mupen64plus-core/src/device/r4300/cached_interp.c
++++ b/mupen64plus-core/src/device/r4300/cached_interp.c
+@@ -1036,6 +1036,9 @@ void run_cached_interpreter(struct r4300_core* r4300)
+ {
+     while (!*r4300_stop(r4300))
+     {
++        extern int romdev_n64_step(uint32_t);
++        extern void romdev_n64_yield(void);
++        if (romdev_n64_step(*r4300_pc(r4300))) { romdev_n64_yield(); break; }
+ #ifdef COMPARE_CORE
+         if ((*r4300_pc_struct(r4300))->ops == cached_interp_FIN_BLOCK && ((*r4300_pc_struct(r4300))->addr < 0x80000000 || (*r4300_pc_struct(r4300))->addr >= 0xc0000000))
+             virtual_to_physical_address(r4300, (*r4300_pc_struct(r4300))->addr, 2);
+diff --git a/mupen64plus-core/src/device/r4300/pure_interp.c b/mupen64plus-core/src/device/r4300/pure_interp.c
+index 31e0d4b..757c7fa 100644
+--- a/mupen64plus-core/src/device/r4300/pure_interp.c
++++ b/mupen64plus-core/src/device/r4300/pure_interp.c
+@@ -762,6 +762,9 @@ void run_pure_interpreter(struct r4300_core* r4300)
+ 
+    while (!*r4300_stop(r4300))
+    {
++       extern int romdev_n64_step(uint32_t);
++       extern void romdev_n64_yield(void);
++       if (romdev_n64_step(*r4300_pc(r4300))) { romdev_n64_yield(); break; }
+      /* Yield this frame. Leave frame_break set so main_run() takes its
+       * per-frame return path (not the teardown); EmuThreadStep clears it at
+       * the start of the next slice, matching the dynarec/cached cores. */
+diff --git a/mupen64plus-core/src/device/rdram/rdram.c b/mupen64plus-core/src/device/rdram/rdram.c
+index a6ec84c..01ed157 100644
+--- a/mupen64plus-core/src/device/rdram/rdram.c
++++ b/mupen64plus-core/src/device/rdram/rdram.c
+@@ -376,6 +376,8 @@ static void rdram_repeat_bytes(struct rdram* rdram, uint32_t pattern_base,
+ 
+ void write_rdram_dram(void* opaque, uint32_t address, uint32_t value, uint32_t mask)
+ {
++    extern void romdev_n64_write(uint32_t, uint32_t);
++    romdev_n64_write(address, value);
+     struct rdram* rdram = (struct rdram*)opaque;
+     uint32_t addr = rdram_dram_address(address);
+ 
+diff --git a/libretro/libretro.c b/libretro/libretro.c
+--- a/libretro/libretro.c
++++ b/libretro/libretro.c
+@@ -703,7 +703,17 @@
+                        | ((ipl3[i] & UINT32_C(0xff000000)) >> 24);
+          }
+ #endif
+-         if (!cic_ipl3_known(ipl3))
++         /* Romdev's preview loader uses HLE display lists. Executing
++          * the placeholder microcode as RSP instructions never yields.
++          * Keep upstream detection for all other boot loaders. */
++         const uint32_t preview[] = {
++            0x3c08a460, 0x24090400, 0xad090000, 0x3c091000, 0x35291000, 0xad090004,
++            0x3c09000f, 0x3529ffff, 0xad09000c, 0x8d0a0010, 0x314a0003, 0x1540fffd,
++            0x00000000, 0x3c0b8000, 0x356b0400, 0x01600008, 0x00000000
++         };
++         if (!memcmp(ipl3, preview, sizeof(preview)))
++            rsp_plugin = RSP_HLE;
++         else if (!cic_ipl3_known(ipl3))
+             rsp_plugin = RSP_CXD4;
+       }
+    }

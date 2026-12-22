@@ -86,13 +86,9 @@ PS1 boots from a **2048-byte PS-EXE header** (magic `PS-X EXE`, with `pc0` / `t_
 / `t_size` at fixed offsets). romdev's `build`/`cart` wrap a valid PS-EXE around your
 code (`wrapPsExe`) - no CD image and no Sony BIOS needed.
 
-How the EXE starts: the core runs the embedded **OpenBIOS**, and where the BIOS would
-launch its shell the core calls a loader stub that copies the EXE into RAM and jumps
-to `pc0`. That hook is a romdev patch to the core
-(`scripts/patches/beetle-psx-exe-openbios-shell-hook.patch`): upstream only knows the
-Sony BIOS offset. **A core built without it never starts the EXE**: you get the
-OpenBIOS shell, a slowly spinning teal cube on dark teal at 640x478, whatever you
-built. See TROUBLESHOOTING.
+The embedded **OpenBIOS** starts the EXE. Beetle locates the BIOS shell call,
+redirects it to a loader that copies the EXE into RAM and jumps to `pc0`.
+If the OpenBIOS cube keeps spinning instead, see TROUBLESHOOTING.
 
 ## Input
 

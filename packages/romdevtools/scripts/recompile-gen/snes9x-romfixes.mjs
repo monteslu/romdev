@@ -14,7 +14,7 @@
 // a hack silently.
 //
 // usage: snes9x-romfixes.mjs [<snes9x src dir>] [<out.json>] [--check]
-//   default src: ${ROMDEV_BUILD_DIR:-<pkg>/build}/snes9x/src (build-snes9x.sh's clone)
+//   default src: ${ROMDEV_BUILD_DIR:-<pkg>/build}/snes9x-codegen/src (scripts/fetch-snes9x-codegen.sh)
 import { readFileSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import path from "node:path";
@@ -24,10 +24,10 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const pkg = path.resolve(here, "..", "..");
 const args = process.argv.slice(2).filter((a) => !a.startsWith("--"));
 const check = process.argv.includes("--check");
-const srcDir = args[0] || path.join(process.env.ROMDEV_BUILD_DIR || path.join(pkg, "build"), "snes9x", "src");
+const srcDir = args[0] || path.join(process.env.ROMDEV_BUILD_DIR || path.join(pkg, "build"), "snes9x-codegen", "src");
 const out = args[1] || path.join(pkg, "src", "analysis", "recompile", "wat", "snes", "snes9x-romfixes.json");
 const versions = JSON.parse(readFileSync(path.join(pkg, "scripts", "versions.json"), "utf8"));
-const pin = versions.cores?.snes9x ?? versions.snes9x;
+const pin = versions.snes9x_codegen;
 
 const file = path.join(srcDir, "memmap.cpp");
 const raw = readFileSync(file);

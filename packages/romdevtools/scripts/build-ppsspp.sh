@@ -19,7 +19,7 @@ PROJECT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
 BUILD_DIR="${ROMDEV_BUILD_DIR:-$PROJECT_DIR/build}/ppsspp"
 SRC="$BUILD_DIR"
 OUT="${ROMDEV_PSP_OUT:-$PROJECT_DIR/src/cores/wasm}"
-REV=26c20c16135f63907f4ce7b4784520f334aca53f
+REV=267700baf996270cbc17dc8df31d6f817f6a25b2
 REPO="https://github.com/hrydgard/ppsspp.git"
 mkdir -p "$OUT"
 OUT="$(cd "$OUT" && pwd)"
@@ -30,7 +30,7 @@ if [[ -f "$SRC/SOURCE-REVISIONS" ]]; then
   grep -Fxq "$REV ." "$SRC/SOURCE-REVISIONS" || { echo "Wrong PPSSPP source archive" >&2; exit 1; }
   cd "$SRC"
   # The archive omits Git metadata, so embed the same revision explicitly.
-  sed -i 's/^GIT_VERSION := .*/GIT_VERSION := 26c20c1/' libretro/Makefile.common
+  sed -i 's/^GIT_VERSION := .*/GIT_VERSION := 267700b/' libretro/Makefile.common
 else
   if [ ! -d "$SRC/.git" ]; then
     git init -q "$SRC"
@@ -44,12 +44,18 @@ else
   # Submodules the libretro emscripten build actually compiles from (NOT ffmpeg/pspautotests/
   # SDL/MoltenVK/freetype/nanosvg/etc. - those aren't in the emscripten source set).
   for sub in libretro/libretro-common ext/armips ext/glslang ext/SPIRV-Cross ext/rapidjson \
-             ext/zstd ext/cpu_features ext/snappy ext/discord-rpc ext/miniupnp ext/lua \
+             ext/zstd ext/cpu_features ext/discord-rpc ext/miniupnp ext/lua \
              ext/libchdr ext/rcheevos ext/OpenXR-SDK ext/aemu_postoffice; do
     if [ ! "$(ls -A "$SRC/$sub" 2>/dev/null)" ]; then
       git submodule update --init --recursive "$sub"
     fi
   done
+fi
+
+# GCC emits TEQ after integer division to trap a zero denominator. Handle
+# the conditional trap in both dispatchers, including previously built ELFs.
+if ! grep -q Int_Teq Core/MIPS/Interpreter.cpp; then
+  patch --batch -p1 < "$SCRIPT_DIR/psp/teq.patch"
 fi
 
 # Copy the reviewed PPSSPP overlay, including the pthread proxy. Preserve
@@ -68,18 +74,21 @@ perl -0pi -e 's/#if PPSSPP_PLATFORM\(UWP\)\n\tVirtualFree\(base,/#if defined(__E
 
 # Synchronous readbacks can be queued inside a frame. Pump the queue
 # before the wait, since the WASM proxy owns both ends on one thread.
+# Use PPSSPP’s synchronous depth path. The proxy has no spare worker for a depth thread.
+grep -q "static constexpr bool threaded_ = true;" GPU/Common/DepthRaster.h && sed -i "s/static constexpr bool threaded_ = true;/static constexpr bool threaded_ = false;/" GPU/Common/DepthRaster.h
+
 F=Common/GPU/OpenGL/GLRenderManager.cpp
-grep -q 'romdev: inline flush' "$F" || perl -0pi -e 's/(void GLRenderManager::FlushSync\(\).*?)(\n\t\{\n\t\tstd::unique_lock<std::mutex> lock\(syncMutex_\);)/$1\n\tThreadFrame(false);  \/\/ romdev: inline flush\n$2/s' "$F"
+grep -q 'romdev: inline flush' "$F" || perl -0pi -e 's/(void GLRenderManager::FlushSync\(\).*?)(\n\t\{\n\t\tstd::unique_lock<std::mutex> lock\(syncMutex_\);)/$1\n\tThreadFrame();  \/\/ romdev: inline flush\n$2/s' "$F"
+
+# Only this thread can enqueue work. After a synchronous readback, there
+# may be no swap pending. Never wait for ourselves to produce the next task.
+grep -q 'romdev: synchronous queue' "$F" || sed -i '/pushCondVar_\.wait(lock, .*renderThreadQueue_\.empty()/i\            if (renderThreadQueue_.empty()) return false; // romdev: synchronous queue' "$F"
+grep -q 'romdev: synchronous queue' "$F"
 
 # WebGL2 links uniform precision across stages. The shared PPSSPP
 # preset matrix and tint vec2 default to highp in vertex shaders and
 # lowp in fragment shaders, which fails on Mesa with FP16 enabled.
 sed -i 's/precision lowp float;/precision highp float;/g' Common/GPU/ShaderWriter.cpp
-
-# (4) ext/libchdr LZMA CpuArch.h: emscripten's __i386__ makes it pick MY_CPU_X86 → CpuArch.c
-#     compiles x86 `cpuid` inline asm (whole file is gated on MY_CPU_X86_OR_AMD64). Exclude.
-F=ext/libchdr/deps/lzma-24.05/include/CpuArch.h
-perl -0pi -e 's{#if  defined\(_M_IX86\) \\\n  \|\| defined\(__i386__\)\n  #define MY_CPU_X86}{#if (defined(_M_IX86) \\\n  || defined(__i386__)) \&\& !defined(__EMSCRIPTEN__) \&\& !defined(__wasm__)\n  #define MY_CPU_X86}' "$F"
 
 # (5) ext/libchdr dr_flac.h: same x86 cpuid asm under DRFLAC_X86.
 F=ext/libchdr/include/dr_libs/dr_flac.h
@@ -95,10 +104,15 @@ fi
 F=libretro/Makefile.common
 grep -Fq 'ifneq ($(platform), emscripten)' "$F" || perl -0pi -e 's{^COREFLAGS \+= -DHAVE_STRONG_GETAUXVAL}{ifneq (\$(platform), emscripten)\nCOREFLAGS += -DHAVE_STRONG_GETAUXVAL\nendif}m' "$F"
 
-# (7) ext/aemu_postoffice sock_impl_linux.c: SO_NOSIGPIPE (BSD socket opt) not on emscripten.
-F=ext/aemu_postoffice/client/sock_impl_linux.c
-perl -0pi -e 's{\t#ifndef __linux__}{\t#if !defined(__linux__) \&\& !defined(__EMSCRIPTEN__)}g' "$F"
+# The socket option is only available on BSD-derived hosts.
+sed -i 's/#ifndef __linux__/#if !defined(__linux__) \&\& defined(SO_NOSIGPIPE)/' \
+  ext/aemu_postoffice/client/sock_impl_linux.c ext/aemu_postoffice/server_cpp/native_socket_linux.cpp
+# WebAssembly does not support host MXCSR rounding-mode writes.
+sed -i "s/^#if PPSSPP_ARCH(SSE2)$/#if PPSSPP_ARCH(SSE2) \&\& !defined(__EMSCRIPTEN__)/" Core/MIPS/MIPS.cpp
 
+# xxHash otherwise pulls in both NEON and SSE emulation headers.
+grep -q "^#undef __wasm_simd128__" ext/xxhash.c || sed -i "1i#undef __wasm_simd128__" ext/xxhash.c
+sed -i "s/^\([[:space:]]*\)pthread_setname_np(tid, name.c_str());/\1(void)tid; (void)name;/" ext/aemu_postoffice/server_cpp/common.cpp
 # ── compile (produces 800+ .o + the .bc archive) ──
 cd "$SRC/libretro"
 if [[ "${ROMDEV_PSP_INCREMENTAL:-0}" != 1 ]]; then
@@ -126,7 +140,6 @@ emcc "${OBJ_FILES[@]}" -O3 -g2 -s WASM=1 -s MODULARIZE=1 -s EXPORT_ES6=1 \
   -s MIN_WEBGL_VERSION=2 -s MAX_WEBGL_VERSION=2 -s FULL_ES3=1 \
   -s GL_ENABLE_GET_PROC_ADDRESS=1 -lGL \
   -pthread -s PTHREAD_POOL_SIZE=8 \
-  -s ERROR_ON_UNDEFINED_SYMBOLS=0 \
   -o "$OUT/ppsspp_libretro.js"
 
 # Module.GL must be reachable for the host's LibretroGL native-gles bridge.

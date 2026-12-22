@@ -1,0 +1,57 @@
+diff --git a/Core/MIPS/Interpreter.cpp b/Core/MIPS/Interpreter.cpp
+index b70a8e4..a6d8724 100644
+--- a/Core/MIPS/Interpreter.cpp
++++ b/Core/MIPS/Interpreter.cpp
+@@ -255,6 +255,12 @@ namespace MIPSInt {
+ 		PC += 4;
+ 	}
+ 
++	void Int_Teq(MIPSState *mips, MIPSOpcode op) {
++		if (mips->r[(op.encoding >> 21) & 31] == mips->r[(op.encoding >> 16) & 31])
++			Core_BreakException(PC);
++		PC += 4;
++	}
++
+ 	void Int_Break(MIPSState *mips, MIPSOpcode op) {
+ 		Core_BreakException(PC);
+ 		PC += 4;
+diff --git a/Core/MIPS/Interpreter.h b/Core/MIPS/Interpreter.h
+index f1dc133..560da06 100644
+--- a/Core/MIPS/Interpreter.h
++++ b/Core/MIPS/Interpreter.h
+@@ -55,6 +55,7 @@ namespace MIPSInt
+ 	void Int_Interrupt(MIPSState *mips, MIPSOpcode op);
+ 	void Int_Cache(MIPSState *mips, MIPSOpcode op);
+ 	void Int_Sync(MIPSState *mips, MIPSOpcode op);
++	void Int_Teq(MIPSState *mips, MIPSOpcode op);
+ 	void Int_Break(MIPSState *mips, MIPSOpcode op);
+ 	void Int_StoreSync(MIPSState *mips, MIPSOpcode op);
+ }
+diff --git a/Core/MIPS/InterpreterDispatch.cpp b/Core/MIPS/InterpreterDispatch.cpp
+index eba43fb..dd9e1b2 100644
+--- a/Core/MIPS/InterpreterDispatch.cpp
++++ b/Core/MIPS/InterpreterDispatch.cpp
+@@ -64,6 +64,10 @@ int ExecInstruction(MIPSState *mips, MIPSOpcode op) {
+         case 12:
+             MIPSInt::Int_Syscall(mips, op);
+             return 1;
++        // teq
++        case 52:
++            MIPSInt::Int_Teq(mips, op);
++            return 1;
+         // break
+         case 13:
+             MIPSInt::Int_Break(mips, op);
+diff --git a/Core/MIPS/MIPSTables.cpp b/Core/MIPS/MIPSTables.cpp
+index f3f0779..26871cc 100644
+--- a/Core/MIPS/MIPSTables.cpp
++++ b/Core/MIPS/MIPSTables.cpp
+@@ -245,7 +245,7 @@ static const MIPSInstruction tableSpecial[64] = // 000000 ..... ..... ..... ....
+ 	INSTR("tgeu", JITFUNC(Comp_Generic), Dis_RType3, 0, 0),
+ 	INSTR("tlt",  JITFUNC(Comp_Generic), Dis_RType3, 0, 0),
+ 	INSTR("tltu", JITFUNC(Comp_Generic), Dis_RType3, 0, 0),
+-	INSTR("teq",  JITFUNC(Comp_Generic), Dis_RType3, 0, 0),
++	INSTR("teq",  JITFUNC(Comp_Generic), Dis_RType3, Int_Teq, IN_RS | IN_RT),
+ 	INVALID,
+ 	INSTR("tne",  JITFUNC(Comp_Generic), Dis_RType3, 0, 0),
+ 	INVALID,

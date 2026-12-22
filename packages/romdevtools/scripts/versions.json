@@ -40,12 +40,18 @@
       "license": "zlib"
     }
   },
+  "snes9x_codegen": {
+    "kind": "git",
+    "url": "https://github.com/libretro/snes9x.git",
+    "commit": "185488cd83aaf274752a742c94d45561cbecb7af",
+    "note": "The recompiler generators parse the original C++ chip and Super FX sources. The runtime has since moved them to C."
+  },
   "cores": {
     "fceumm": {
       "kind": "git",
       "url": "https://github.com/libretro/libretro-fceumm.git",
       "ref": "master",
-      "commit": "3a84a6fd0ba20dd4877c06b1d58741172148395f",
+      "commit": "fb919fb6fa881aaa6279b765d480220579e5c606",
       "license": "GPL-2.0",
       "patch": "scripts/patches/fceumm-romdev-memory-regions.patch",
       "platforms": [
@@ -56,7 +62,7 @@
       "kind": "git",
       "url": "https://github.com/libretro/gambatte-libretro.git",
       "ref": "master",
-      "commit": "3262c2aa4adae8dba4f6d51cdd931c15cb11569f",
+      "commit": "c0d68b5558324305da54bd5d1a31af66c4b0bf5a",
       "license": "GPL-2.0",
       "patch": "scripts/patches/gambatte-romdev-memory-regions.patch",
       "platforms": [
@@ -68,7 +74,7 @@
       "kind": "git",
       "url": "https://github.com/libretro/genesis-plus-gx.git",
       "ref": "master",
-      "commit": "162c3439a697ffdfa00a5d3f44af103bf671f5dc",
+      "commit": "51348f65738b0c75f4b8b4488fbc67645e3769af",
       "license": "non-commercial (Genesis Plus GX license)",
       "patch": "scripts/patches/genesis-plus-gx-romdev-memory-regions.patch",
       "platforms": [
@@ -81,7 +87,7 @@
       "kind": "git",
       "url": "https://github.com/libretro/snes9x.git",
       "ref": "master",
-      "commit": "185488cd83aaf274752a742c94d45561cbecb7af",
+      "commit": "af870e0e46e02c64818d02db221040cc06d4aafc",
       "license": "snes9x (non-commercial)",
       "patch": "scripts/patches/snes9x-romdev-memory-regions.patch",
       "platforms": [
@@ -115,7 +121,7 @@
       "kind": "git",
       "url": "https://github.com/libretro/stella2014-libretro.git",
       "ref": "master",
-      "commit": "eed47e154d1bbda3305e9ef2d486b6710c8973f4",
+      "commit": "7d1361e407e63f29e52892655069e5fb4096e691",
       "license": "GPL-2.0",
       "patch": "scripts/patches/stella2014-romdev-memory-regions.patch",
       "platforms": [
@@ -126,7 +132,7 @@
       "kind": "git",
       "url": "https://github.com/libretro/prosystem-libretro.git",
       "ref": "master",
-      "commit": "3f465db9c82fc6764cd90c53fc66eb630e0b3710",
+      "commit": "8a88014287c7a01cd568067e5a557d0a2b2a051f",
       "license": "GPL-2.0",
       "patch": "scripts/patches/prosystem-romdev-memory-regions.patch",
       "platforms": [
@@ -137,7 +143,7 @@
       "kind": "git",
       "url": "https://github.com/libretro/vice-libretro.git",
       "ref": "master",
-      "commit": "b0d88812a0af0dcba40041d78709480ad1d90833",
+      "commit": "cd72607de795d70fee50b77b8ada053c7847ef55",
       "license": "GPL-2.0",
       "patch": "scripts/patches/vice-romdev-memory-regions.patch",
       "platforms": [
@@ -159,7 +165,7 @@
       "kind": "git",
       "url": "https://github.com/libretro/mgba.git",
       "ref": "master",
-      "commit": "6dce57eef127dc4cc292644f38196e0e7c58590c",
+      "commit": "0756cfb071bf1031b60777cfa02efa360a015c32",
       "license": "MPL-2.0",
       "patch": "scripts/patches/mgba-romdev-watchpoint.patch",
       "platforms": [
@@ -170,7 +176,7 @@
       "kind": "git",
       "url": "https://github.com/drhelius/Geargrafx.git",
       "ref": "main",
-      "commit": "d295ee45fa5f5d19c13328f1a2bcd956238452ca",
+      "commit": "9e871983493275a77c56829a33d432d940e18f39",
       "license": "GPL-3.0-or-later",
       "patch": "scripts/patches/geargrafx-romdev-memory-regions.patch",
       "platforms": [
@@ -181,7 +187,7 @@
       "kind": "git",
       "url": "https://github.com/libretro/blueMSX-libretro.git",
       "ref": "master",
-      "commit": "b76f27959a32e18aa04c619273152178fd0cf03b",
+      "commit": "75de53a3c851e1e951f09add6b59314cdf06b46b",
       "license": "BSD-3-Clause",
       "patch": "scripts/patches/bluemsx-romdev-memory-regions.patch",
       "platforms": [
@@ -192,9 +198,9 @@
       "kind": "git",
       "url": "https://github.com/libretro/parallel-n64.git",
       "ref": "master",
-      "commit": "1da824e13e725a7144f3245324f43d59623974f8",
+      "commit": "f3465368587a3ab06f4fd786b57f7d782a0a7856",
       "license": "GPL-2.0",
-      "patch": "scripts/patches/romdev-snippets/n64-regsnap.c (appended by build-parallel-n64.sh)",
+      "patch": "scripts/patches/parallel-n64-debug.patch and scripts/patches/romdev-snippets/n64-*.c (build-parallel-n64.sh)",
       "platforms": [
         "n64"
       ]
@@ -220,7 +226,7 @@
       "kind": "git",
       "url": "https://github.com/flyinghead/flycast.git",
       "ref": "master",
-      "commit": "1251a53aed36da52ddd3499152d12a85b53d8e8c",
+      "commit": "5aa091fde632fb332c8d8c34e280d62dc951954c",
       "license": "GPL-2.0-or-later",
       "patch": "scripts/patches/flycast-romdev-wasm-dynarec.patch",
       "note": "The commit the shipped romdev-core-flycast was built from. build-flycast.sh applies the patch, its in-script edits and the WASM SH-4 backend in patches/flycast-wasm-jit/; submodules are taken at the commits this flycast commit records.",

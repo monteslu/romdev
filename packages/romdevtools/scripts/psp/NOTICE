@@ -1,8 +1,8 @@
-romdev-platform-psp 0.2.0
+romdev-platform-psp 0.3.0
 
 PPSSPP (https://github.com/hrydgard/ppsspp) copyright 2012 onwards PPSSPP
 Project. GPL-2.0-or-later. See LICENSE.TXT for GPL and PSPSDK notices.
-The core uses PPSSPP revision 26c20c16135f63907f4ce7b4784520f334aca53f.
+The core uses PPSSPP revision 267700baf996270cbc17dc8df31d6f817f6a25b2.
 romdev modifications as of December 2026 include Emscripten portability,
 a thread proxy, interpreter and memory fixes and GLES presentation changes.
 Corresponding sources and third-party notices are in source/ppsspp.tar.gz.

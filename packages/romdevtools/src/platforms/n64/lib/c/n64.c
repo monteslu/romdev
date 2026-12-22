@@ -233,11 +233,8 @@ static color fog_col; static int fog_on, fog_mul, fog_off;
 static int cull_on, blend_on, layer;
 static int view_dirty;
 
-/* Vertical blanks waited per frame. romdev's N64 core hands the host a frame at
-   every buffer swap AND at every vertical blank, so 1 here plays at 30 frames a
-   second in romdev (the same pace as the PS1 lib). An emulator that only counts
-   vertical blanks would want 2 for the same 30. */
-#define VI_PER_FRAME 1
+/* One host frame per vertical interrupt. Two NTSC blanks give 30 fps. */
+#define VI_PER_FRAME 2
 
 #define NEAR_Z  FIXF(0.3f)
 #define FAR_Z   FIX(120)

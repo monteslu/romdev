@@ -94,9 +94,8 @@ they Z-fight.
   batch polygons by texture)
 - the display list holds 30000 commands and 12000 vertices a frame; past that polygons
   are dropped, not corrupted
-- **frame pacing**: this core hands the host a frame at every buffer swap AND every
-  vertical blank, so `n64_flip()` waits ONE blank and the game runs at 30 fps in romdev
-  (two host frames per game frame). `VI_PER_FRAME` in `n64.c` is the knob.
+- **frame pacing** uses one host frame per vertical interrupt. `n64_flip()` waits two
+  NTSC blanks for 30 fps. Adjust `VI_PER_FRAME` in `n64.c` to change the interval.
 
 ### ROMs built with other SDKs
 

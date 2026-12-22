@@ -113,6 +113,10 @@ for src in deps/7zip/*.c; do
   emcc -c -O2 -I deps/7zip -D_7ZIP_ST -o "$obj" "$src"
 done
 
+# libretro-common delegates wall-clock pacing to the Emscripten frontend.
+# Romdev steps frames explicitly. Sleeping here would block the host thread.
+echo 'void retro_sleep(unsigned ms) { (void)ms; }' | emcc -x c -c -O2 -o romdev_pacing.o -
+emar rcs "$CORE_LIB" romdev_pacing.o
 echo "Augmenting VICE archive with libretro-common + 7zip..."
 emar rcs "$CORE_LIB" \
   libretro-common/string/*.o \

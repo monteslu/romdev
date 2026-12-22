@@ -17,7 +17,7 @@ A binary package: the main `romdevtools` package loads it on demand for
 
 ## Custom romdev build
 
-Upstream core (pinned at commit `1da824e13e725a7144f3245324f43d59623974f8`)
+Upstream core (pinned at commit `f3465368587a3ab06f4fd786b57f7d782a0a7856`)
 plus these exports:
 
 - `romdev_mips_regs_get`: the live R4300 register file (`cpu({op:'read'})`).

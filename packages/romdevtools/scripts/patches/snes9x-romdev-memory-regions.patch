@@ -1,8 +1,8 @@
 diff --git a/cpuexec.cpp b/cpuexec.cpp
-index aa43b2f..dd4beea 100644
+index 0494810..d26f422 100644
 --- a/cpuexec.cpp
 +++ b/cpuexec.cpp
-@@ -19,8 +19,72 @@
+@@ -21,8 +21,72 @@
  
  static inline void S9xReschedule (void);
  
@@ -75,7 +75,7 @@ index aa43b2f..dd4beea 100644
  	#define CHECK_FOR_IRQ_CHANGE() \
  	if (Timings.IRQFlagChanging) \
  	{ \
-@@ -44,7 +108,7 @@ void S9xMainLoop (void)
+@@ -45,7 +109,7 @@ void S9xMainLoop (void)
  
  	for (;;)
  	{
@@ -84,7 +84,7 @@ index aa43b2f..dd4beea 100644
  		{
  			#ifdef DEBUGGER
  			if (Settings.TraceHCEvent)
-@@ -78,7 +142,7 @@ void S9xMainLoop (void)
+@@ -79,7 +143,7 @@ void S9xMainLoop (void)
  			CPU.IRQLine = TRUE;
  		}
  
@@ -93,7 +93,7 @@ index aa43b2f..dd4beea 100644
  		{
  			if (CPU.WaitingForInterrupt)
  			{
-@@ -135,6 +199,20 @@ void S9xMainLoop (void)
+@@ -136,6 +200,20 @@ void S9xMainLoop (void)
  			break;
  		}
  
@@ -115,10 +115,10 @@ index aa43b2f..dd4beea 100644
  		struct	SOpcodes	*Opcodes;
  
 diff --git a/getset.h b/getset.h
-index ec55ea9..82a87b6 100644
+index bd3b365..ea4f4d3 100644
 --- a/getset.h
 +++ b/getset.h
-@@ -54,7 +54,58 @@ static inline int32 memory_speed (uint32 address)
+@@ -55,7 +55,58 @@ static inline int32 memory_speed (uint32 address)
  	return (TWO_CYCLES);
  }
  
@@ -178,7 +178,7 @@ index ec55ea9..82a87b6 100644
  {
  	int		block = (Address & 0xffffff) >> MEMMAP_SHIFT;
  	uint8	*GetAddress = Memory.Map[block];
-@@ -157,6 +208,14 @@ inline uint8 S9xGetByte (uint32 Address)
+@@ -168,6 +219,14 @@ inline uint8 S9xGetByte (uint32 Address)
  	}
  }
  
@@ -193,7 +193,7 @@ index ec55ea9..82a87b6 100644
  inline uint16 S9xGetWord (uint32 Address, enum s9xwrap_t w = WRAP_NONE)
  {
  	uint16	word;
-@@ -193,6 +252,12 @@ inline uint16 S9xGetWord (uint32 Address, enum s9xwrap_t w = WRAP_NONE)
+@@ -204,6 +263,12 @@ inline uint16 S9xGetWord (uint32 Address, enum s9xwrap_t w = WRAP_NONE)
  	if (GetAddress >= (uint8 *) CMemory::MAP_LAST)
  	{
  		word = READ_WORD(GetAddress + (Address & 0xffff));
@@ -206,7 +206,7 @@ index ec55ea9..82a87b6 100644
  		addCyclesInMemoryAccess_x2;
  		return (word);
  	}
-@@ -319,6 +384,8 @@ inline uint16 S9xGetWord (uint32 Address, enum s9xwrap_t w = WRAP_NONE)
+@@ -339,6 +404,8 @@ inline uint16 S9xGetWord (uint32 Address, enum s9xwrap_t w = WRAP_NONE)
  
  inline void S9xSetByte (uint8 Byte, uint32 Address)
  {
@@ -215,7 +215,7 @@ index ec55ea9..82a87b6 100644
  	int		block = (Address & 0xffffff) >> MEMMAP_SHIFT;
  	uint8	*SetAddress = Memory.WriteMap[block];
  	int32	speed = memory_speed(Address);
-@@ -425,6 +492,12 @@ inline void S9xSetByte (uint8 Byte, uint32 Address)
+@@ -450,6 +517,12 @@ inline void S9xSetByte (uint8 Byte, uint32 Address)
  
  inline void S9xSetWord (uint16 Word, uint32 Address, enum s9xwrap_t w = WRAP_NONE, enum s9xwriteorder_t o = WRITE_01)
  {
@@ -229,10 +229,10 @@ index ec55ea9..82a87b6 100644
  	if ((Address & mask) == mask)
  	{
 diff --git a/gfx.cpp b/gfx.cpp
-index 98f9941..f44eb0f 100644
+index e725822..62f5479 100644
 --- a/gfx.cpp
 +++ b/gfx.cpp
-@@ -507,9 +507,94 @@ void S9xUpdateScreen (void)
+@@ -544,9 +544,94 @@ void S9xUpdateScreen (void)
  				GFX.S[x] = black;
  	}
  
@@ -328,10 +328,10 @@ index 98f9941..f44eb0f 100644
  {
  	int	SmallWidth, SmallHeight, LargeWidth, LargeHeight;
 diff --git a/libretro/libretro.cpp b/libretro/libretro.cpp
-index d381c61..27f16d5 100644
+index 3d092cf..28c961e 100644
 --- a/libretro/libretro.cpp
 +++ b/libretro/libretro.cpp
-@@ -6,6 +6,7 @@
+@@ -11,6 +11,7 @@ extern "C" { extern uint8 TileMode7Hires; extern uint8 TileMode7HiresBilinear; }
  #include "srtc.h"
  #include "apu/apu.h"
  #include "apu/bapu/snes/snes.hpp"
@@ -339,7 +339,7 @@ index d381c61..27f16d5 100644
  #include "gfx.h"
  #include "snapshot.h"
  #include "controls.h"
-@@ -2029,6 +2030,203 @@ unsigned retro_get_region()
+@@ -2342,6 +2343,203 @@ unsigned retro_get_region()
      return Settings.PAL ? RETRO_REGION_PAL : RETRO_REGION_NTSC;
  }
  
@@ -543,10 +543,10 @@ index d381c61..27f16d5 100644
  void* retro_get_memory_data(unsigned type)
  {
      void* data;
-@@ -2051,6 +2249,51 @@ void* retro_get_memory_data(unsigned type)
-         case RETRO_MEMORY_VIDEO_RAM:
-         data = Memory.VRAM;
-         break;
+@@ -2367,6 +2565,51 @@ void* retro_get_memory_data(unsigned type)
+         case RETRO_MEMORY_ROM:
+             data = Memory.ROM;
+             break;
 +        case ROMDEV_MEMORY_SNES_OAM:
 +            data = PPU.OAMData;
 +            break;
@@ -592,12 +592,12 @@ index d381c61..27f16d5 100644
 +        case ROMDEV_MEMORY_SNES_LP_OBJ:
 +            data = romdev_snes_lp_obj;
 +            break;
-         //case RETRO_MEMORY_ROM:
-         //	data = Memory.ROM;
-         //	break;
-@@ -2085,6 +2328,51 @@ size_t retro_get_memory_size(unsigned type)
-         case RETRO_MEMORY_VIDEO_RAM:
-             size = 64 * 1024;
+         default:
+             data = NULL;
+             break;
+@@ -2401,6 +2644,51 @@ size_t retro_get_memory_size(unsigned type)
+         case RETRO_MEMORY_ROM:
+             size = Memory.CalculatedSize;
              break;
 +        case ROMDEV_MEMORY_SNES_OAM:
 +            size = 544;        /* 512 low table + 32 high table */
@@ -644,10 +644,10 @@ index d381c61..27f16d5 100644
 +        case ROMDEV_MEMORY_SNES_LINESTATE:
 +            size = 240 * 16;
 +            break;
-         //case RETRO_MEMORY_ROM:
-         //	size = Memory.CalculatedSize;
-         //	break;
-@@ -2259,10 +2547,36 @@ bool8 S9xDeinitUpdate(int width, int height)
+         default:
+             size = 0;
+             break;
+@@ -2617,10 +2905,36 @@ bool8 S9xDeinitUpdate(int width, int height)
              width >>= 1;
          }
  
@@ -685,10 +685,10 @@ index d381c61..27f16d5 100644
      }
  
 diff --git a/ppu.h b/ppu.h
-index f5b0e0a..cbf01df 100644
+index e11feb4..c3af220 100644
 --- a/ppu.h
 +++ b/ppu.h
-@@ -352,6 +352,23 @@ static inline void REGISTER_2104 (uint8 Byte)
+@@ -374,6 +374,23 @@ static inline void REGISTER_2104 (uint8 Byte)
  	}
  #endif
  
@@ -712,7 +712,7 @@ index f5b0e0a..cbf01df 100644
  static inline void REGISTER_2118 (uint8 Byte)
  {
  	CHECK_INBLANK();
-@@ -363,9 +380,11 @@ static inline void REGISTER_2118 (uint8 Byte)
+@@ -385,9 +402,11 @@ static inline void REGISTER_2118 (uint8 Byte)
  		uint32 rem = PPU.VMA.Address & PPU.VMA.Mask1;
  		address = (((PPU.VMA.Address & ~PPU.VMA.Mask1) + (rem >> PPU.VMA.Shift) + ((rem & (PPU.VMA.FullGraphicCount - 1)) << 3)) << 1) & 0xffff;
  		Memory.VRAM[address] = Byte;
@@ -724,7 +724,7 @@ index f5b0e0a..cbf01df 100644
  
  	IPPU.TileCached[TILE_2BIT][address >> 4] = FALSE;
  	IPPU.TileCached[TILE_4BIT][address >> 5] = FALSE;
-@@ -397,6 +416,7 @@ static inline void REGISTER_2118_tile (uint8 Byte)
+@@ -419,6 +438,7 @@ static inline void REGISTER_2118_tile (uint8 Byte)
  	uint32 address = (((PPU.VMA.Address & ~PPU.VMA.Mask1) + (rem >> PPU.VMA.Shift) + ((rem & (PPU.VMA.FullGraphicCount - 1)) << 3)) << 1) & 0xffff;
  
  	Memory.VRAM[address] = Byte;
@@ -732,7 +732,7 @@ index f5b0e0a..cbf01df 100644
  
  	IPPU.TileCached[TILE_2BIT][address >> 4] = FALSE;
  	IPPU.TileCached[TILE_4BIT][address >> 5] = FALSE;
-@@ -421,6 +441,7 @@ static inline void REGISTER_2118_linear (uint8 Byte)
+@@ -443,6 +463,7 @@ static inline void REGISTER_2118_linear (uint8 Byte)
  	uint32	address;
  
  	Memory.VRAM[address = (PPU.VMA.Address << 1) & 0xffff] = Byte;
@@ -740,7 +740,7 @@ index f5b0e0a..cbf01df 100644
  
  	IPPU.TileCached[TILE_2BIT][address >> 4] = FALSE;
  	IPPU.TileCached[TILE_4BIT][address >> 5] = FALSE;
-@@ -470,9 +491,11 @@ static inline void REGISTER_2119 (uint8 Byte)
+@@ -492,9 +513,11 @@ static inline void REGISTER_2119 (uint8 Byte)
  		uint32 rem = PPU.VMA.Address & PPU.VMA.Mask1;
  		address = ((((PPU.VMA.Address & ~PPU.VMA.Mask1) + (rem >> PPU.VMA.Shift) + ((rem & (PPU.VMA.FullGraphicCount - 1)) << 3)) << 1) + 1) & 0xffff;
  		Memory.VRAM[address] = Byte;
@@ -752,7 +752,7 @@ index f5b0e0a..cbf01df 100644
  
  	IPPU.TileCached[TILE_2BIT][address >> 4] = FALSE;
  	IPPU.TileCached[TILE_4BIT][address >> 5] = FALSE;
-@@ -504,6 +527,7 @@ static inline void REGISTER_2119_tile (uint8 Byte)
+@@ -526,6 +549,7 @@ static inline void REGISTER_2119_tile (uint8 Byte)
  	uint32 address = ((((PPU.VMA.Address & ~PPU.VMA.Mask1) + (rem >> PPU.VMA.Shift) + ((rem & (PPU.VMA.FullGraphicCount - 1)) << 3)) << 1) + 1) & 0xffff;
  
  	Memory.VRAM[address] = Byte;
@@ -760,7 +760,7 @@ index f5b0e0a..cbf01df 100644
  
  	IPPU.TileCached[TILE_2BIT][address >> 4] = FALSE;
  	IPPU.TileCached[TILE_4BIT][address >> 5] = FALSE;
-@@ -528,6 +552,7 @@ static inline void REGISTER_2119_linear (uint8 Byte)
+@@ -550,6 +574,7 @@ static inline void REGISTER_2119_linear (uint8 Byte)
  	uint32	address;
  
  	Memory.VRAM[address = ((PPU.VMA.Address << 1) + 1) & 0xffff] = Byte;

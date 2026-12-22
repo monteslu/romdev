@@ -8,7 +8,7 @@
 // (src/analysis/recompile/wat/snes/hle-data.js names the files).
 //
 // usage: hle-data.mjs <snes9x src dir>     rewrite the files in place (idempotent)
-import { readFileSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -17,6 +17,13 @@ export const HLE_TABLES = {
   "dsp1.cpp": [["DSP1ROM", "uint16", 1024], ["DSP1_SinTable", "int16", 256]],
   "dsp3.cpp": [["DSP3_DataROM", "uint16", 1024]],
   "seta010.cpp": [["ST010_SinTable", "int16", 256], ["ST010_M7Scale", "int16", 176]],
+};
+
+// The C core combines the same five tables into two translation units.
+// Recompiled carts still use the separate upstream C++ chip sources.
+const C_TABLES = {
+  "dsp.c": [...HLE_TABLES["dsp1.cpp"], ...HLE_TABLES["dsp3.cpp"]],
+  "seta.c": HLE_TABLES["seta010.cpp"],
 };
 
 const NOTE = "// romdev: filled from the user's data ROM (romdev_hledata.h); the upstream table is not built";
@@ -28,7 +35,8 @@ const NOTE = "// romdev: filled from the user's data ROM (romdev_hledata.h); the
  * @param {string} text
  */
 export function stripHleData(file, text) {
-  for (const [name, type, len] of HLE_TABLES[file] ?? []) {
+  for (const [name, base, len] of HLE_TABLES[file] ?? C_TABLES[file] ?? []) {
+    const type = C_TABLES[file] ? base + "_t" : base;
     const full = new RegExp(`static\\s+const\\s+${type}\\s+${name}\\s*\\[\\s*${len}\\s*\\]\\s*=\\s*\\{[^}]*\\};`, "g");
     const done = new RegExp(`^${type} ${name}\\[${len}\\]; ${NOTE.replace(/[().;]/g, "\\$&")}$`, "gm");
     const a = [...text.matchAll(full)].length, b = [...text.matchAll(done)].length;
@@ -41,7 +49,7 @@ export function stripHleData(file, text) {
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const dir = process.argv[2];
   if (!dir) { console.error("usage: hle-data.mjs <snes9x src dir>"); process.exit(2); }
-  for (const f of Object.keys(HLE_TABLES)) {
+  for (const f of Object.keys(existsSync(path.join(dir, "dsp.c")) ? C_TABLES : HLE_TABLES)) {
     const p = path.join(dir, f);
     const text = readFileSync(p, "utf8");
     const out = stripHleData(f, text);

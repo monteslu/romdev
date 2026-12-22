@@ -7,7 +7,7 @@ import {fileURLToPath} from "node:url";
 const here = fileURLToPath(new URL(".",import.meta.url));
 const [coreDir,out]=process.argv.slice(2,4).map(arg=>resolve(arg));
 if(!out) throw Error("Supply the atari800 WASM directory and plugin output directory");
-const pkg="romdev-plugin-atari800", version="0.1.0", platform="atari800", coreName="atari800";
+const pkg="romdev-plugin-atari800", version="0.1.1", platform="atari800", coreName="atari800";
 const stage=await mkdtemp(join(tmpdir(),"romdev-atari800-"));
 try {
   await mkdir(out,{recursive:true});

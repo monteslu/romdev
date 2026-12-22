@@ -5,21 +5,24 @@
    snapshot + the adapter hooks the core's call sites invoke (write_rdram_dram, the
    pure-interpreter step). Big-endian R4300; RDRAM is mirrored, so addresses are
    masked to the physical window before the shared compare. Appended by
-   build-parallel-n64.sh into mupen64plus-core/src/r4300/. */
+   build-parallel-n64.sh into mupen64plus-core/src/device/r4300/. */
 #include <stdint.h>
+#include <stdbool.h>
 #include "romdev_debug.h"
 #include <stdlib.h>
 
-extern int64_t reg[32], hi, lo;
-struct precomp_instr; extern struct precomp_instr *PC;
-/* precomp_instr's first field is uint32_t addr - read it via a cast */
-static uint32_t cur_pc(void){ return PC ? *(uint32_t*)PC : 0; }
+#include "../device.h"
+extern struct device g_dev;
+static uint32_t cur_pc(void) {
+   return *r4300_pc_struct(&g_dev.r4300) ? *r4300_pc(&g_dev.r4300) : 0;
+}
 
 /* romdev at-hit register snapshot (R4300) - per-core. Fills the shared
    romdev_snap_regs[] in the romdev_getreg regId order the host's getRegSnapshot
    reads: [0]=v0 [1..4]=a0-a3 [5..8]=t0-t3 [9..12]=s0-s3 [13]=sp [14]=ra [15]=gp
    [16]=fp [17]=lo [18]=pc(low32). The shared lib packs out[1]=19 + out[2..20]. */
 static void romdev_n64_snap(int kind){
+   int64_t *reg = r4300_regs(&g_dev.r4300);
    int i; for(i=0;i<19;i++) romdev_snap_regs[i]=0;
    romdev_snap_regs[0]=(uint32_t)reg[2];
    romdev_snap_regs[1]=(uint32_t)reg[4]; romdev_snap_regs[2]=(uint32_t)reg[5];
@@ -30,7 +33,7 @@ static void romdev_n64_snap(int kind){
    romdev_snap_regs[11]=(uint32_t)reg[18]; romdev_snap_regs[12]=(uint32_t)reg[19];
    romdev_snap_regs[13]=(uint32_t)reg[29]; romdev_snap_regs[14]=(uint32_t)reg[31];
    romdev_snap_regs[15]=(uint32_t)reg[28]; romdev_snap_regs[16]=(uint32_t)reg[30];
-   romdev_snap_regs[17]=(uint32_t)lo; romdev_snap_regs[18]=cur_pc();
+   romdev_snap_regs[17]=(uint32_t)*r4300_mult_lo(&g_dev.r4300); romdev_snap_regs[18]=cur_pc();
    romdev_snap_kind=kind;
 }
 
@@ -50,7 +53,7 @@ void romdev_n64_write(uint32_t mem, uint32_t val){
 }
 
 /* pure_interpreter step → romdev_n64_step(PC->addr). Returns 1 to FREEZE (the caller
-   sets stop=1 + breaks). Asks the shared lib (coverage + watchdog + pc-break/step). */
+   ends the frame). Asks the shared lib (coverage + watchdog + pc-break/step). */
 int romdev_n64_step(uint32_t pc){
    if(romdev_on_dispatch(pc)){
       romdev_n64_snap(romdev_pc_hit_kind()==2 ? 2 : 1);
@@ -59,15 +62,6 @@ int romdev_n64_step(uint32_t pc){
    return 0;
 }
 
-/* A PC-break / single-step / watchdog hit yields to the frontend the same way the
-   VI frame end does (co_switch to main_thread inside retro_return), so retro_run
-   returns to the host with the CPU stopped AT the hit PC and the next retro_run
-   resumes right here. Never `stop = 1`: that ends the emulation thread for good. */
-extern int retro_return(int just_flipping);
-/* This build has NO_LIBCO: there is no second thread. retro_return(0) records that the
-   CPU loop must stop for this frame (stop_stepping = 1, flip_only = 0) and RETURNS; the
-   CPU loop then `break`s, EmuThreadStep() returns, emu_step_render() finds nothing
-   flipped and retro_run exits with the last frame duped. The CPU is stopped AT the hit
-   PC (the instruction did not execute) and the next retro_run re-enters the loop
-   there. A `while (hook) yield;` here would spin forever: nothing else runs. */
-void romdev_n64_yield(void){ retro_return(0); }
+/* End this frame without ending the emulation thread. */
+extern int retro_return(bool just_flipping);
+void romdev_n64_yield(void){ retro_return(false); }

@@ -20,7 +20,11 @@ try {
   const { build } = await pluginBuilder("psp");
   const core = await ensureCore("psp");
   const source = await readFile(path.join(path.dirname(core.systemDir), "examples/psp/display.s"), "utf8");
-  const result = await build({ source });
+  // GCC's division guard (teq $t0,$zero,7) must fall through when $t0 is
+  // nonzero. Exercise both PPSSPP dispatchers on each guest frame.
+  const guarded = source.replace("frame:\n", "frame:\n  li $t0, 1\n  .word 0x010001f4\n");
+  assert.notEqual(guarded, source);
+  const result = await build({ source: guarded });
   assert.ok(result.ok, result.log);
   await host.loadCore(core.jsPath, core.wasmPath, core);
   const m = host.mod;
@@ -52,6 +56,8 @@ try {
     }
     audible ||= host.state.audioRing.some(chunk => chunk.some(x => x !== 0));
   }
+  // 222 MHz guest, ~59.94 Hz. A debugger stop must not consume a host frame.
+  assert.ok(lastTicks > 329e6 && lastTicks < 337e6, "expected 90 vblanks, got " + lastTicks + " ticks");
   const end = performance.now();
   console.log(JSON.stringify({ mode, ticks:lastTicks, audible, totalMs:end-start, warmFps:80000/(end-warm) }));
   assert.deepEqual(colors, [[255,102,68], [48,240,96], [48,240,96], [255,102,68]]);

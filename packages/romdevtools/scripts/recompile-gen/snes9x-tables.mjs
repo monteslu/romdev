@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Extract the two snes9x tables the SNES WAT recompiler's renderer needs,
-// from the snes9x source romdev builds its reference core from, and write
+// from the pinned C++ snes9x source, and write
 // them as committed data (src/analysis/recompile/wat/snes/snes9x-tables.json).
 //
 //   mulBrightness  globals.cpp `uint8 mul_brightness[16][32]`. Brightness is
@@ -12,7 +12,7 @@
 // Recompile time never needs the snes9x source; only this script does.
 //
 // usage: snes9x-tables.mjs [<snes9x src dir>] [<out.json>]
-//   default src: ${ROMDEV_BUILD_DIR:-<pkg>/build}/snes9x/src (build-snes9x.sh's clone)
+//   default src: ${ROMDEV_BUILD_DIR:-<pkg>/build}/snes9x-codegen/src (scripts/fetch-snes9x-codegen.sh)
 import { readFileSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import path from "node:path";
@@ -21,12 +21,12 @@ import { fileURLToPath } from "node:url";
 const here = path.dirname(fileURLToPath(import.meta.url));
 const pkg = path.resolve(here, "..", "..");
 const srcDir = process.argv[2] ||
-  path.join(process.env.ROMDEV_BUILD_DIR || path.join(pkg, "build"), "snes9x", "src");
+  path.join(process.env.ROMDEV_BUILD_DIR || path.join(pkg, "build"), "snes9x-codegen", "src");
 const out = process.argv[3] ||
   path.join(pkg, "src", "analysis", "recompile", "wat", "snes", "snes9x-tables.json");
 
 const versions = JSON.parse(readFileSync(path.join(pkg, "scripts", "versions.json"), "utf8"));
-const pin = versions.cores?.snes9x ?? versions.snes9x;
+const pin = versions.snes9x_codegen;
 
 const sha = (t) => createHash("sha256").update(t).digest("hex");
 

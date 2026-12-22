@@ -64,6 +64,8 @@ cp "$RDBG_SRC/romdev_debug.c" "$DIR/romdev_debug.c"
 
 emmake make -f Makefile.libretro platform=emscripten clean >/dev/null 2>&1 || true
 find . -name "*.o" -delete 2>/dev/null || true
+# Our WASM frontend does not supply libretro-common VFS symbols.
+sed -i 's/^ifneq ($(STATIC_LINKING), 1)$/ifneq ($(ROMDEV_EXTERNAL_LIBRETRO_COMMON),1)/' Makefile.common
 emmake make -f Makefile.libretro platform=emscripten -j"$(nproc)" INCFLAGS_PLATFORM="-I$DIR"
 
 # Compile the shared romdev_debug.c so it links with the rest of the objects.

@@ -23,8 +23,8 @@ fetch() {
 }
 
 # Smaller fake-SDL adapter with libco, conventional RAM and no native threads.
-fetch https://codeload.github.com/libretro/dosbox-svn/tar.gz/46a3164fc0f1e808ae56143d81698b00fb6b4781 \
-  0ce46bf48d3d2da235e6ab06924fb6caa970dff62f8df906780e5148a74b64f2 "$WORK/dosbox"
+fetch https://codeload.github.com/libretro/dosbox-svn/tar.gz/cde336e86fb71a036a560912f6fa19aa6aa3ac41 \
+  a365b30086457c20f6fb308171de18b24ca67b90ee05d6accdc6c5270a7e7dcf "$WORK/dosbox"
 fetch https://codeload.github.com/libretro/libretro-common/tar.gz/fa8a1b572a444fcb552007019f8caf68281108aa \
   6803ff96bada0ba968cd5d9f417a217ebeca527a0e8b849145a2183ad779faff "$WORK/dosbox/libretro/deps/common"
 cd "$WORK/dosbox/libretro"

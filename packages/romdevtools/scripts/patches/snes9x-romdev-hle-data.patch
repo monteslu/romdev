@@ -1,20 +1,20 @@
 diff --git a/libretro/Makefile.common b/libretro/Makefile.common
-index 09312e9..45d41b0 100644
+index 1def3b0..058fead 100644
 --- a/libretro/Makefile.common
 +++ b/libretro/Makefile.common
-@@ -51,6 +51,7 @@ SOURCES_CXX := $(CORE_DIR)/apu/apu.cpp \
- 				 $(CORE_DIR)/seta011.cpp \
- 				 $(CORE_DIR)/seta018.cpp \
- 				 $(CORE_DIR)/romdev_fwchip.cpp \
+@@ -43,6 +43,7 @@ SOURCES_CXX := $(CORE_DIR)/apu/apu.cpp \
+ 	       $(CORE_DIR)/sa1.cpp \
+ 	       $(CORE_DIR)/sa1cpu.cpp \
+ 	       $(CORE_DIR)/snapshot.cpp \
 +				 $(CORE_DIR)/romdev_hledata.cpp \
- 				 $(CORE_DIR)/snapshot.cpp \
- 				 $(CORE_DIR)/snes9x.cpp \
- 				 $(CORE_DIR)/spc7110.cpp \
+ 				 $(CORE_DIR)/romdev_fwchip.cpp \
+ 	       $(CORE_DIR)/sha256.cpp \
+ 	       $(CORE_DIR)/bml.cpp \
 diff --git a/libretro/libretro.cpp b/libretro/libretro.cpp
-index faf1dd6..98588d8 100644
+index 87aba2b..ac4f181 100644
 --- a/libretro/libretro.cpp
 +++ b/libretro/libretro.cpp
-@@ -1239,6 +1239,14 @@ bool retro_load_game(const struct retro_game_info *game)
+@@ -1563,6 +1563,14 @@ bool retro_load_game(const struct retro_game_info *game)
          }
      }
  
@@ -30,10 +30,10 @@ index faf1dd6..98588d8 100644
          log_cb(RETRO_LOG_ERROR, "ROM loading failed...\n");
  
 diff --git a/memmap.cpp b/memmap.cpp
-index d8e4851..52dbc5e 100644
+index fdf9760..6922720 100644
 --- a/memmap.cpp
 +++ b/memmap.cpp
-@@ -2249,6 +2249,10 @@ void CMemory::InitROM (void)
+@@ -2266,6 +2266,10 @@ void CMemory::InitROM (void)
  			break;
  	}
  
@@ -42,8 +42,8 @@ index d8e4851..52dbc5e 100644
 +	romdev_hledata_select(Settings.DSP == 1 || Settings.DSP == 3 ? Settings.DSP : Settings.SETA == ST_010 ? 10 : 0);
 +
  	// MSU1
- 	Settings.MSU1 = S9xMSU1ROMExists();
- 
+ 	// The C implementation resolves companion paths itself rather than
+ 	// going through S9xGetFilename, so hand it the fully-qualified ROM
 diff --git a/memmap.h b/memmap.h
 index 712c21a..cdacacd 100644
 --- a/memmap.h

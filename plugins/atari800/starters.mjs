@@ -7,7 +7,7 @@ import {
   buildToolRegistry,
   runTool,
 } from "../../packages/romdevtools/src/http/tool-registry.js";
-import { clearHost } from "../../packages/romdevtools/src/mcp/state.js";
+import { clearHost, getHost } from "../../packages/romdevtools/src/mcp/state.js";
 
 const key = "atari800-arcade",
   tools = buildToolRegistry(key);
@@ -61,6 +61,16 @@ for (const g of ["platformer", "shmup", "sports", "puzzle", "racing"]) {
     assert.equal(mode, 1);
     if (g === "sports") assert.ok(y < 95);
     else assert.equal(score, 1);
+    // The starters drive a single POKEY. With stereo expansion off the
+    // core must duplicate that channel, including on the right output.
+    let peak = 0;
+    for (const pcm of getHost(key).state.audioRing) {
+      for (let i = 0; i < pcm.length; i += 2) {
+        assert.equal(pcm[i], pcm[i + 1], g + " mono POKEY channels");
+        peak = Math.max(peak, Math.abs(pcm[i]));
+      }
+    }
+    assert.ok(peak > 0, g + " POKEY output");
     await shot(g);
     const button = (k) => [step(5, k), step(14)];
     const loss =

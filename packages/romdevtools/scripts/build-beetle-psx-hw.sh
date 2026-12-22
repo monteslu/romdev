@@ -15,9 +15,15 @@ BUILD_DIR="${ROMDEV_BUILD_DIR:-$PROJECT_DIR/build}/beetle_psx_hw"
 SRC="$BUILD_DIR/src"
 OUT="$PROJECT_DIR/src/cores/wasm"
 REPO="https://github.com/libretro/beetle-psx-libretro.git"
+PIN="4c342198bdf5d133636371329e9f23cb209a3894"
 mkdir -p "$BUILD_DIR" "$OUT"
-
-[ -d "$SRC/.git" ] || git clone --depth 1 "$REPO" "$SRC"
+if [ ! -d "$SRC/.git" ]; then
+  git init -q "$SRC"
+  git -C "$SRC" remote add origin "$REPO"
+  git -C "$SRC" fetch --depth 1 origin "$PIN"
+  git -C "$SRC" checkout --detach FETCH_HEAD
+fi
+[[ "$(git -C "$SRC" rev-parse HEAD)" = "$PIN" ]] || { echo "Expected $PIN in $SRC" >&2; exit 1; }
 cd "$SRC"
 
 # ── romdev debug exports (cpuState + audioDebug) ──────────────────────────────
@@ -59,22 +65,18 @@ if ! grep -q "romdev_beetle_step" "$CPU_C"; then
   # pc-break + coverage + single-step: at the top of the CPU_RunReal loop body, where PC
   # is the instruction about to execute (the unique `GPR[0] = 0;` inside the run loop).
   # On a freeze, force the loop to exit cleanly (timestamp = next_event_ts; break).
-  perl -0pi -e 's/(\n   GPR\[0\] = 0;\n)/\n   { extern int romdev_beetle_step(uint32_t); if (romdev_beetle_step(PC)) { timestamp = next_event_ts; break; } }$1/ unless /if \(romdev_beetle_step\(PC\)\)/' "$CPU_C";
+  perl -0pi -e 's/(\n   GPR\[0\] = 0;\n)/\n   { extern int romdev_beetle_step(uint32_t); if (romdev_beetle_step(PC)) { timestamp = next_event_ts; break; } }$1/ unless /if \(romdev_beetle_step\(PC\)\)/' "mednafen/psx/cpu_run.h";
+  sed -i "s/^#define PSX_DISPATCH_REPLICATE 1/#define PSX_DISPATCH_REPLICATE 0/" "$CPU_C"
+  grep -q "romdev_beetle_step(PC)" mednafen/psx/cpu_run.h || exit 1
   echo "romdev: instrumented $CPU_C (write/read/step hooks + shared lib)"
 fi
 
 # ── PS-X EXE boot under OpenBIOS ─────────────────────────────────────────────
-# Upstream starts a raw PS-X EXE by overwriting the call that launches the BIOS
-# shell with a call to its loader stub, at the Sony BIOS offset (ROM 0x6990). The
-# embedded OpenBIOS makes that call at 0x6F50 and has unrelated code at 0x6990, so
-# an EXE never started: the core sat in the OpenBIOS shell (a spinning cube), RAM
-# at 0x80010000 stayed zero, and every PS1 homebrew build showed that cube. The
-# patch hooks the OpenBIOS call when it recognises it and keeps the Sony offset
-# otherwise.
-if ! grep -q "openbios_shell_call" libretro.c; then
-  git apply "$SCRIPT_DIR/patches/beetle-psx-exe-openbios-shell-hook.patch"
-  echo "romdev: applied beetle-psx-exe-openbios-shell-hook.patch"
-fi
+# Upstream detects the OpenBIOS shell call dynamically.
+grep -q "find_bios_shell_call" libretro.c || { echo "Missing OpenBIOS EXE support" >&2; exit 1; }
+
+# WebGL maps fresh ranges and rejects unsynchronized mapping.
+sed -i "s/GL_MAP_WRITE_BIT | GL_MAP_UNSYNCHRONIZED_BIT;/GL_MAP_WRITE_BIT | GL_MAP_INVALIDATE_RANGE_BIT;/" rhi/rhi_lib_gl.c
 
 # The emscripten target already enables HAVE_OPENGL/GLES/GLES3 + libchdr (CHD discs).
 emmake make platform=emscripten clean >/dev/null 2>&1 || true
@@ -89,6 +91,8 @@ EXTRAS="
   libretro-common/streams/file_stream.c
   libretro-common/streams/file_stream_transforms.c
   libretro-common/vfs/vfs_implementation.c
+  libretro-common/vfs/vfs_hybrid.c
+  libretro-common/encodings/encoding_crc32.c
   libretro-common/file/file_path.c
   libretro-common/file/file_path_io.c
   libretro-common/file/retro_dirent.c
@@ -100,11 +104,16 @@ EXTRAS="
   libretro-common/compat/compat_posix_string.c
   libretro-common/encodings/encoding_utf.c
   libretro-common/rthreads/rthreads.c
-  libretro-common/hash/rhash.c
+  libretro-common/rthreads/retro_eventcount.c
+  libretro-common/queues/retro_spsc.c
+  libretro-common/memmap/memmap.c
+  libretro-common/formats/data_transfer.c
+  libretro-common/streams/data_transfer_file.c
+  libretro-common/hash/lrc_hash.c
   libretro-common/memmap/memalign.c"
 for src in $EXTRAS; do
   obj="${src%.c}.o"
-  [ -f "$obj" ] || emcc -O3 -flto -c "$src" -o "$obj" $INCLUDES $DEFINES 2>/dev/null
+  [ -f "$obj" ] || emcc -O3 -flto -c "$src" -o "$obj" $INCLUDES $DEFINES
 done
 
 # Always refresh the SHARED debug lib (the fresh-tree block above only runs once; a

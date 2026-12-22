@@ -1,3 +1,5 @@
+#include "ppsspp_config.h"
+
 #include <cstdio>
 #include <algorithm>
 #include <thread>
@@ -6,6 +8,8 @@
 #include <mutex>
 #include <vector>
 #include <atomic>
+#include <chrono>
+#include <system_error>
 
 #include "Common/Log.h"
 #include "Common/Thread/ThreadUtil.h"
@@ -45,6 +49,7 @@ struct TaskThreadContext {
 	int index;
 	TaskType type;
 	std::atomic<bool> cancelled;
+	bool exited = false;  // Under mutex, signalled through cond.
 	char name[16];
 };
 
@@ -55,6 +60,13 @@ ThreadManager::ThreadManager() : global_(new GlobalThreadContext()) {
 }
 
 ThreadManager::~ThreadManager() {
+	// Make sure the worker threads are stopped and joined before we free global_ -
+	// otherwise, if Teardown() was never called (e.g. an early return between Init()
+	// and the caller's normal shutdown path), the still-running threads would go on
+	// touching global_'s mutexes/queues/condition variables after they're freed here.
+	if (IsInitialized()) {
+		Teardown();
+	}
 	delete global_;
 }
 
@@ -65,68 +77,85 @@ void ThreadManager::Teardown() {
 		threadCtx->cond.notify_one();
 	}
 
-	// Purge any cancellable tasks while the threads shut down.
-	if (global_->compute_queue_size > 0 || global_->io_queue_size > 0) {
-		auto drainQueue = [this](std::deque<Task *> queue[TASK_PRIORITY_COUNT], std::atomic<int> &size) {
-			for (size_t i = 0; i < TASK_PRIORITY_COUNT; ++i) {
-				for (auto it = queue[i].begin(); it != queue[i].end(); ++it) {
-					if (TeardownTask(*it, false)) {
-						queue[i].erase(it);
-						size--;
-						return false;
-					}
-				}
-			}
-			return true;
-		};
-
+	// Once cancelled is set, no worker thread will pick up any more tasks from either
+	// queue, so anything still sitting in the global queues at this point will never
+	// run. Drain them here so they're properly cancelled/released instead of leaking
+	// when global_ is destroyed.
+	{
 		std::unique_lock<std::mutex> lock(global_->mutex);
-		while (!drainQueue(global_->compute_queue, global_->compute_queue_size))
-			continue;
-		while (!drainQueue(global_->io_queue, global_->io_queue_size))
-			continue;
+		for (size_t i = 0; i < TASK_PRIORITY_COUNT; ++i) {
+			for (Task *task : global_->compute_queue[i])
+				TeardownTask(task);
+			global_->compute_queue[i].clear();
+			for (Task *task : global_->io_queue[i])
+				TeardownTask(task);
+			global_->io_queue[i].clear();
+		}
+		global_->compute_queue_size = 0;
+		global_->io_queue_size = 0;
 	}
 
+	// Now wait for the threads to exit. An idle thread wakes up from the notify above and exits right
+	// away. A thread in the middle of a task finishes that task first, since tasks can't be interrupted,
+	// and then exits. When a thread exits, it sets its exited flag under its own mutex and notifies its
+	// own cond (see the end of WorkerThreadFunc), which is what we wait for here. After that it's safe to
+	// join it and delete its context.
+	//
+	// On Android, a task stuck in a slow system call (opening a content URI through a slow provider)
+	// would hold up shutdown, which runs on the UI thread, long enough for an ANR. So there we only wait
+	// until a shared deadline, 2 seconds from now. A thread that hasn't exited by then is detached
+	// instead of joined, and its context is leaked, not deleted: when its task eventually returns, the
+	// thread sees it's cancelled, exits, and touches nothing but that context on the way out, so it
+	// doesn't matter that the rest of the thread manager has moved on (or been initialized again).
+	//
+	// Elsewhere we wait as long as it takes. Shutdown is followed by exit there, and a thread left behind
+	// could still be running when static destructors run.
+#if PPSSPP_PLATFORM(ANDROID)
+	const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(2);
+#endif
 	for (TaskThreadContext *&threadCtx : global_->threads_) {
-		threadCtx->thread.join();
-		// TODO: Is it better to just delete these?
-		for (size_t i = 0; i < TASK_PRIORITY_COUNT; ++i) {
-			for (Task *task : threadCtx->private_queue[i]) {
-				TeardownTask(task, true);
+		bool exited;
+		std::deque<Task *> leftover;
+		{
+			std::unique_lock<std::mutex> lock(threadCtx->mutex);
+#if PPSSPP_PLATFORM(ANDROID)
+			exited = threadCtx->cond.wait_until(lock, deadline, [threadCtx]() { return threadCtx->exited; });
+#else
+			threadCtx->cond.wait(lock, [threadCtx]() { return threadCtx->exited; });
+			exited = true;
+#endif
+			// Same reasoning as above - anything left in a thread's private queue will never run, since a
+			// cancelled thread takes nothing more from it. Collected here under the lock, torn down outside it.
+			for (size_t i = 0; i < TASK_PRIORITY_COUNT; ++i) {
+				leftover.insert(leftover.end(), threadCtx->private_queue[i].begin(), threadCtx->private_queue[i].end());
+				threadCtx->private_queue[i].clear();
 			}
 		}
+		for (Task *task : leftover) {
+			TeardownTask(task);
+		}
+		if (!exited) {
+			// Android only, past the deadline. threadCtx is intentionally leaked, see above.
+			WARN_LOG(Log::System, "ThreadManager::Teardown: %s is still busy, leaving it behind", threadCtx->name);
+			threadCtx->thread.detach();
+			continue;
+		}
+		threadCtx->thread.join();
 		delete threadCtx;
 	}
 	global_->threads_.clear();
-
-	if (global_->compute_queue_size > 0 || global_->io_queue_size > 0) {
-		WARN_LOG(Log::System, "ThreadManager::Teardown() with tasks still enqueued");
-	}
 }
 
-bool ThreadManager::TeardownTask(Task *task, bool enqueue) {
+void ThreadManager::TeardownTask(Task *task) {
 	if (!task)
-		return true;
+		return;
 
 	if (task->Cancellable()) {
 		task->Cancel();
-		task->Release();
-		return true;
+	} else {
+		WARN_LOG(Log::System, "ThreadManager::Teardown() dropping a non-cancellable task that will never run");
 	}
-
-	if (enqueue) {
-		size_t queueIndex = (size_t)task->Priority();
-		if (task->Type() == TaskType::CPU_COMPUTE) {
-			global_->compute_queue[queueIndex].push_back(task);
-			global_->compute_queue_size++;
-		} else if (task->Type() == TaskType::IO_BLOCKING) {
-			global_->io_queue[queueIndex].push_back(task);
-			global_->io_queue_size++;
-		} else {
-			_assert_(false);
-		}
-	}
-	return false;
+	task->Release();
 }
 
 static void WorkerThreadFunc(GlobalThreadContext *global, TaskThreadContext *thread) {
@@ -155,8 +184,8 @@ static void WorkerThreadFunc(GlobalThreadContext *global, TaskThreadContext *thr
 		if (global_queue_size() > 0) {
 			// Grab one from the global queue if there is any.
 			std::unique_lock<std::mutex> lock(global->mutex);
-			auto queue = isCompute ? global->compute_queue : global->io_queue;
-			auto &queue_size = isCompute ? global->compute_queue_size : global->io_queue_size;
+			std::deque<Task *> *queue = isCompute ? global->compute_queue : global->io_queue;
+			std::atomic<int> &queue_size = isCompute ? global->compute_queue_size : global->io_queue_size;
 
 			for (size_t p = 0; p < TASK_PRIORITY_COUNT; ++p) {
 				if (!queue[p].empty()) {
@@ -169,6 +198,7 @@ static void WorkerThreadFunc(GlobalThreadContext *global, TaskThreadContext *thr
 					break;
 				} else if (thread->queue_size != 0) {
 					// Check the thread, as we prefer a HIGH thread task to a global NORMAL task.
+					// NOTE: lock order is global->mutex before thread->mutex - never lock them in the opposite order.
 					std::unique_lock<std::mutex> lock(thread->mutex);
 					if (!thread->private_queue[p].empty()) {
 						task = thread->private_queue[p].front();
@@ -212,6 +242,13 @@ static void WorkerThreadFunc(GlobalThreadContext *global, TaskThreadContext *thr
 	if (thread->type == TaskType::IO_BLOCKING) {
 		DetachThreadFromJNI();
 	}
+
+	// Only our own context from here on: Teardown may have given up on us and moved on.
+	{
+		std::unique_lock<std::mutex> lock(thread->mutex);
+		thread->exited = true;
+	}
+	thread->cond.notify_all();
 }
 
 void ThreadManager::Init(int numRealCores, int numLogicalCoresPerCpu) {
@@ -219,17 +256,17 @@ void ThreadManager::Init(int numRealCores, int numLogicalCoresPerCpu) {
 		Teardown();
 	}
 	
-	numComputeThreads_ = numRealCores * numLogicalCoresPerCpu;
+	numComputeThreads_ = std::min(32, numRealCores * numLogicalCoresPerCpu);
 	// Double it for the IO blocking threads.
-	int numThreads = numComputeThreads_ + std::max(MIN_IO_BLOCKING_THREADS, numComputeThreads_);
-	numThreads_ = numThreads;
+	const int numIOThreads = std::min(32, std::max(MIN_IO_BLOCKING_THREADS, numComputeThreads_) * 2);
+	numThreads_ = numComputeThreads_ + numIOThreads;
 
 	INFO_LOG(Log::System, "ThreadManager::Init(compute threads: %d, all: %d)", numComputeThreads_, numThreads_);
 
 #ifdef __EMSCRIPTEN__
-	numThreads = 0; numThreads_ = 0;  // romdev: no worker pool
+	numThreads_ = 0;  // romdev: no worker pool
 #endif
-	for (int i = 0; i < numThreads; i++) {
+	for (int i = 0; i < numThreads_; i++) {
 		TaskThreadContext *thread = new TaskThreadContext();
 		thread->cancelled.store(false);
 		thread->type = i < numComputeThreads_ ? TaskType::CPU_COMPUTE : TaskType::IO_BLOCKING;
@@ -243,15 +280,23 @@ void ThreadManager::EnqueueTask(Task *task) {
 #ifdef __EMSCRIPTEN__
 	task->Run(); task->Release(); return;  // romdev: inline
 #endif
+#if !PPSSPP_PLATFORM(SWITCH)
+	// libnx can't detach threads, so there dedicated tasks go to the IO blocking threads below.
 	if (task->Type() == TaskType::DEDICATED_THREAD) {
-		std::thread th([=](Task *task) {
-			SetCurrentThreadName("DedicatedThreadTask");
-			task->Run();
-			task->Release();
-		}, task);
-		th.detach();
-		return;
+		try {
+			std::thread th([=](Task *task) {
+				SetCurrentThreadName("DedicatedThreadTask");
+				task->Run();
+				task->Release();
+			}, task);
+			th.detach();
+			return;
+		} catch (const std::system_error &e) {
+			// Out of threads or address space (seen on 32-bit). Fall back to the IO blocking threads.
+			WARN_LOG(Log::System, "Couldn't start a dedicated thread (%s), queuing the task instead", e.what());
+		}
 	}
+#endif
 
 	_assert_msg_(IsInitialized(), "ThreadManager not initialized");
 
@@ -267,6 +312,8 @@ void ThreadManager::EnqueueTask(Task *task) {
 		minThread = numComputeThreads_;
 		maxThread = numThreads_;
 	}
+
+	_assert_msg_(maxThread > minThread, "ThreadManager: no threads available for task type %d (was Init() called with 0 compute threads?)", (int)task->Type());
 
 	// Find a thread with no outstanding work.
 	_assert_(maxThread <= (int)global_->threads_.size());
@@ -325,10 +372,6 @@ void ThreadManager::EnqueueTaskOnThread(int threadNum, Task *task) {
 
 int ThreadManager::GetNumLooperThreads() const {
 	return numComputeThreads_;
-}
-
-void ThreadManager::TryCancelTask(uint64_t taskID) {
-	// Do nothing for now, just let it finish.
 }
 
 bool ThreadManager::IsInitialized() const {

@@ -52,20 +52,16 @@ cp "$RDBG_SRC/romdev_debug.c" "$DIR/romdev_debug.c"
 # The gba_audio_raw stream region (libretro.c) uses the shared RDAS helper.
 cp "$RDBG_SRC/romdev_audio_stream.h" "$DIR/src/platform/libretro/romdev_audio_stream.h"
 
-emmake make -f Makefile.libretro platform=emscripten clean >/dev/null 2>&1 || true
-find . -maxdepth 2 -name "*_libretro_emscripten.a" -delete 2>/dev/null || true
-# -fwrapv, as mGBA's own CMakeLists.txt compiles it: the ARM flag macros
-# (ARM_V_ADDITION and friends on int operands) rely on wrapping signed
-# overflow. Makefile.libretro leaves it out, and with it missing clang folded
-# Thumb ADD's overflow test away (V stayed clear on 0x7FFFFFFF + 1; jsmolka
-# gba-tests thumb.gba failed test 102 on the core and passed on a recompiled
-# cart).
-emmake make -f Makefile.libretro platform=emscripten PLATFORM_DEFINES=-fwrapv -j"$(nproc)"
+# Upstream now builds its static libretro target via CMake. ARM flag
+# calculations depend on signed wraparound (Thumb ADD overflow).
+emcmake cmake -S . -B ../cmake -DLIBMGBA_ONLY=ON -DBUILD_LIBRETRO=ON \
+  -DLIBRETRO_STATIC=ON -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_FLAGS=-fwrapv
+cmake --build ../cmake --target mgba_libretro -j "${EMCC_CORES:-2}"
 
 # Compile the shared romdev_debug.c so its exports can be archived in.
 emcc -c -O2 -I"$RDBG_SRC" "$DIR/romdev_debug.c" -o "$DIR/romdev_debug.o"
 
-CORE_LIB=$(find . -maxdepth 2 \( -name "*.a" -o -name "*_libretro_emscripten.bc" \) -print -quit)
+CORE_LIB=$(find ../cmake -name 'mgba_libretro*.bc' -print -quit)
 if [ -z "$CORE_LIB" ]; then
   echo "FATAL: mgba build did not produce a .a or .bc archive." >&2
   exit 1

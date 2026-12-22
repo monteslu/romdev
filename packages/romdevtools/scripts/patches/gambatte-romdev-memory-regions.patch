@@ -1,8 +1,8 @@
 diff --git a/libgambatte/include/gambatte.h b/libgambatte/include/gambatte.h
-index 7e5c43b..18dcb52 100644
+index 1517487..240f33c 100644
 --- a/libgambatte/include/gambatte.h
 +++ b/libgambatte/include/gambatte.h
-@@ -147,6 +147,18 @@ public:
+@@ -155,6 +155,18 @@ public:
     void *rombank1_ptr() const;
     void *zeropage_ptr() const;
     void *oamram_ptr() const;
@@ -22,10 +22,10 @@ index 7e5c43b..18dcb52 100644
  
  private:
 diff --git a/libgambatte/libretro/libretro.cpp b/libgambatte/libretro/libretro.cpp
-index 15b042c..8db8749 100644
+index b82c6e9..8c37b68 100644
 --- a/libgambatte/libretro/libretro.cpp
 +++ b/libgambatte/libretro/libretro.cpp
-@@ -2874,6 +2874,70 @@ void retro_unload_game()
+@@ -3275,6 +3275,70 @@ void retro_unload_game()
  
  unsigned retro_get_region() { return RETRO_REGION_NTSC; }
  
@@ -96,7 +96,7 @@ index 15b042c..8db8749 100644
  void *retro_get_memory_data(unsigned id)
  {
     if (rom_loaded) switch (id)
-@@ -2883,11 +2947,28 @@ void *retro_get_memory_data(unsigned id)
+@@ -3284,11 +3348,28 @@ void *retro_get_memory_data(unsigned id)
        case RETRO_MEMORY_RTC:
           return gb.rtcdata_ptr();
        case RETRO_MEMORY_SYSTEM_RAM:
@@ -127,7 +127,7 @@ index 15b042c..8db8749 100644
     }
  
     return 0;
-@@ -2902,14 +2983,29 @@ size_t retro_get_memory_size(unsigned id)
+@@ -3303,14 +3384,29 @@ size_t retro_get_memory_size(unsigned id)
        case RETRO_MEMORY_RTC:
           return gb.rtcdata_size();
        case RETRO_MEMORY_SYSTEM_RAM:
@@ -159,7 +159,7 @@ index 15b042c..8db8749 100644
     }
  
     return 0;
-@@ -2917,6 +3013,8 @@ size_t retro_get_memory_size(unsigned id)
+@@ -3379,6 +3475,8 @@ static void run_linked_frame(void)
  
  void retro_run()
  {
@@ -168,10 +168,10 @@ index 15b042c..8db8749 100644
     /* libretro_samples_count and libretro_frames_count are
      * file-scope so they can be reset in retro_load_game,
      * retro_reset, and retro_unserialize. */
-@@ -2924,6 +3022,21 @@ void retro_run()
-    input_poll_cb();
-    update_input_state();
- 
+@@ -3393,6 +3491,20 @@ void retro_run()
+       return;
+    }
+ #endif
 +   /* romdev: clear the capture planes at frame start so a line the core
 +    * never draws reads as invalid rather than keeping last frame's data.
 +    *
@@ -186,11 +186,10 @@ index 15b042c..8db8749 100644
 +    * refreshPalettes() only fires on a palette write, so a cart that sets
 +    * BGP once at boot would otherwise leave gb_palline empty forever. */
 +   gb.romdev_publishPalettes();
-+
+ 
     uint64_t expected_frames = libretro_samples_count / SOUND_SAMPLES_PER_FRAME;
     if (libretro_frames_count < expected_frames) // Detect frame dupes.
-    {
-@@ -2941,6 +3054,7 @@ void retro_run()
+@@ -3411,6 +3523,7 @@ void retro_run()
  
     while (gb.runFor(video_buf, VIDEO_PITCH, sound_buf.u32, SOUND_BUFF_SIZE, samples) == -1)
     {
@@ -198,7 +197,7 @@ index 15b042c..8db8749 100644
        if (use_cc_resampler)
           CC_renderaudio((audio_frame_t*)sound_buf.u32, samples);
        else
-@@ -2965,6 +3079,7 @@ void retro_run()
+@@ -3435,6 +3548,7 @@ void retro_run()
  
     video_cb(video_buf, VIDEO_WIDTH, VIDEO_HEIGHT, VIDEO_PITCH * sizeof(gambatte::video_pixel_t));
  
@@ -207,10 +206,10 @@ index 15b042c..8db8749 100644
        CC_renderaudio((audio_frame_t*)sound_buf.u32, samples);
     else
 diff --git a/libgambatte/src/cpu.cpp b/libgambatte/src/cpu.cpp
-index 0fb6199..5ba140a 100644
+index 0fb6199..0fe073c 100644
 --- a/libgambatte/src/cpu.cpp
 +++ b/libgambatte/src/cpu.cpp
-@@ -20,6 +20,30 @@
+@@ -20,6 +20,32 @@
  #include "gambatte-memory.h"
  #include "savestate.h"
  
@@ -243,7 +242,7 @@ index 0fb6199..5ba140a 100644
  namespace gambatte {
  
  CPU::CPU()
-@@ -49,6 +73,7 @@ CPU::CPU()
+@@ -49,6 +75,7 @@ CPU::CPU()
  , l(0x4D)
  , skip_(false)
  {
@@ -251,7 +250,7 @@ index 0fb6199..5ba140a 100644
  }
  
  long CPU::runFor(unsigned long const cycles) {
-@@ -130,6 +155,57 @@ void CPU::loadState(SaveState const &state) {
+@@ -130,6 +157,57 @@ void CPU::loadState(SaveState const &state) {
  	skip_ = state.cpu.skip;
  }
  
@@ -309,7 +308,7 @@ index 0fb6199..5ba140a 100644
  // The main reasons for the use of macros is to more conveniently be able to tweak
  // which variables are local and which are not, combined with the fact that at the
  // time they were written GCC had a tendency to not be able to keep hot variables
-@@ -139,12 +215,44 @@ void CPU::loadState(SaveState const &state) {
+@@ -139,12 +217,44 @@ void CPU::loadState(SaveState const &state) {
  #define de() ( d << 8 | e )
  #define hl() ( h << 8 | l )
  
@@ -358,7 +357,7 @@ index 0fb6199..5ba140a 100644
  
  #define PC_MOD(data) do { pc = data; cycleCounter += 4; } while (0)
  
-@@ -499,6 +607,19 @@ void CPU::process(unsigned long const cycles) {
+@@ -499,6 +609,19 @@ void CPU::process(unsigned long const cycles) {
  	mem_.setEndtime(cycleCounter_, cycles);
  	mem_.updateInput();
  
@@ -378,7 +377,7 @@ index 0fb6199..5ba140a 100644
  	unsigned char a = a_;
  	unsigned long cycleCounter = cycleCounter_;
  
-@@ -515,6 +636,38 @@ void CPU::process(unsigned long const cycles) {
+@@ -515,6 +638,39 @@ void CPU::process(unsigned long const cycles) {
  				cycleCounter += cycles + (-cycles & 3);
  			}
  		} else while (cycleCounter < mem_.nextEventTime()) {
@@ -419,10 +418,10 @@ index 0fb6199..5ba140a 100644
  
  			PC_READ(opcode);
 diff --git a/libgambatte/src/cpu.h b/libgambatte/src/cpu.h
-index 76c29de..e6cdaf0 100644
+index 720ce94..aeffbac 100644
 --- a/libgambatte/src/cpu.h
 +++ b/libgambatte/src/cpu.h
-@@ -56,6 +56,59 @@ public:
+@@ -57,6 +57,59 @@ public:
     void *rombank1_ptr() const { return mem_.rombank1_ptr(); }
     void *zeropage_ptr() const { return mem_.zeropage_ptr(); }
     void *oamram_ptr() const { return mem_.oamram_ptr(); }
@@ -483,11 +482,11 @@ index 76c29de..e6cdaf0 100644
  
  	void setVideoBuffer(video_pixel_t *videoBuf, std::ptrdiff_t pitch) {
 diff --git a/libgambatte/src/gambatte-memory.cpp b/libgambatte/src/gambatte-memory.cpp
-index c8790fc..a98edff 100644
+index 60dde8d..b6d3167 100644
 --- a/libgambatte/src/gambatte-memory.cpp
 +++ b/libgambatte/src/gambatte-memory.cpp
-@@ -24,6 +24,8 @@
- #include "bootloader.h"
+@@ -27,6 +27,8 @@
+ #endif
  #include <cstring>
  
 +extern "C" int romdev_irq_block;
@@ -495,7 +494,7 @@ index c8790fc..a98edff 100644
  namespace gambatte {
  
  Memory::Memory(Interrupter const &interrupter) :
-@@ -358,7 +360,14 @@ unsigned long Memory::event(unsigned long cc) {
+@@ -447,7 +449,14 @@ unsigned long Memory::event(unsigned long cc) {
  			intreq_.setEventTime<intevent_unhalt>(disabled_time);
  		}
  
@@ -512,10 +511,10 @@ index c8790fc..a98edff 100644
  			unsigned const n = pendingIrqs & -pendingIrqs;
  			unsigned address;
 diff --git a/libgambatte/src/gambatte-memory.h b/libgambatte/src/gambatte-memory.h
-index d82ca85..435e5f7 100644
+index 91109e6..5ff108e 100644
 --- a/libgambatte/src/gambatte-memory.h
 +++ b/libgambatte/src/gambatte-memory.h
-@@ -39,6 +39,19 @@ public:
+@@ -40,6 +40,19 @@ public:
     
  	explicit Memory(Interrupter const &interrupter);
  	bool loaded() const { return cart_.loaded(); }
@@ -535,7 +534,7 @@ index d82ca85..435e5f7 100644
  	void setStatePtrs(SaveState &state);
  	unsigned long saveState(SaveState &state, unsigned long cc);
  	void loadState(SaveState const &state);
-@@ -62,6 +75,13 @@ public:
+@@ -63,6 +76,13 @@ public:
     void *rombank1_ptr() const { return cart_.romdata(0) + 0x4000; }
     void *zeropage_ptr() const { return (void*)(ioamhram_ + 0x0180); }
     void *oamram_ptr() const { return (void*)ioamhram_; }
@@ -550,10 +549,10 @@ index d82ca85..435e5f7 100644
     void loadSavedata() { cart_.loadSavedata(); }
     void saveSavedata() { cart_.saveSavedata(); }
 diff --git a/libgambatte/src/gambatte.cpp b/libgambatte/src/gambatte.cpp
-index 5e1f952..1d7df17 100644
+index a303552..9ab1dc2 100644
 --- a/libgambatte/src/gambatte.cpp
 +++ b/libgambatte/src/gambatte.cpp
-@@ -237,6 +237,39 @@ void *GB::zeropage_ptr() const {
+@@ -276,6 +276,39 @@ void *GB::zeropage_ptr() const {
  void *GB::oamram_ptr() const {
   return p_->cpu.oamram_ptr();
  }
@@ -594,7 +593,7 @@ index 5e1f952..1d7df17 100644
  
  }
 diff --git a/libgambatte/src/video.cpp b/libgambatte/src/video.cpp
-index a997aad..2b480c2 100644
+index 32fdd04..6109381 100644
 --- a/libgambatte/src/video.cpp
 +++ b/libgambatte/src/video.cpp
 @@ -17,6 +17,8 @@
@@ -606,7 +605,7 @@ index a997aad..2b480c2 100644
  #include "savestate.h"
  #include <cstring>
  #include <algorithm>
-@@ -137,6 +139,10 @@ void LCD::loadState(const SaveState &state, const unsigned char *const oamram)
+@@ -140,6 +142,10 @@ void LCD::loadState(const SaveState &state, const unsigned char *const oamram)
  
  void LCD::refreshPalettes()
  {
@@ -617,9 +616,9 @@ index a997aad..2b480c2 100644
     if (ppu_.cgb() && !ppu_.inDmgMode())
     {
        for (unsigned i = 0; i < 8 * 8; i += 2)
-@@ -156,6 +162,22 @@ void LCD::refreshPalettes()
-       setDmgPalette(ppu_.spPalette()    , dmgColorsRgb32_ + 4, objpData_[0]);
-       setDmgPalette(ppu_.spPalette() + 4, dmgColorsRgb32_ + 8, objpData_[1]);
+@@ -166,6 +172,22 @@ void LCD::refreshPalettes()
+        * Rebuild slot 0; slots 1..7 are unused but stay zero-init. */
+       ppu_.refreshBgPaletteExpansion(0);
     }
 +
 +   /* romdev: publish the RESOLVED palette (post gbcToRgb32, post DMG remap)
@@ -640,7 +639,7 @@ index a997aad..2b480c2 100644
  }
  
  void LCD::resetCc(const unsigned long oldCc, const unsigned long newCc)
-@@ -653,6 +675,7 @@ unsigned LCD::getStat(const unsigned lycReg, const unsigned long cc)
+@@ -669,6 +691,7 @@ unsigned LCD::getStat(const unsigned lycReg, const unsigned long cc)
  
        if (lycReg == lycCmp.ly && lycCmp.timeToNextLy > 4 - is_doublespeed * 4)
           stat |= 4;
@@ -648,7 +647,7 @@ index a997aad..2b480c2 100644
     }
  
     return stat;
-@@ -687,6 +710,9 @@ inline void LCD::doMode2IrqEvent()
+@@ -703,6 +726,9 @@ inline void LCD::doMode2IrqEvent()
  
  inline void LCD::event()
  {
@@ -659,10 +658,10 @@ index a997aad..2b480c2 100644
     {
        case MEM_EVENT:
 diff --git a/libgambatte/src/video.h b/libgambatte/src/video.h
-index 7516ba1..bf231cb 100644
+index 0be2ad9..96c2320 100644
 --- a/libgambatte/src/video.h
 +++ b/libgambatte/src/video.h
-@@ -80,6 +80,11 @@ class LCD
+@@ -81,6 +81,11 @@ class LCD
              doCgbBgColorChange(index, data, cycleCounter);
              if(index < 8)
                 doCgbColorChange(dmgColorsGBC_, dmgColorsRgb32_, index, data);
@@ -674,7 +673,7 @@ index 7516ba1..bf231cb 100644
           }
        }
  
-@@ -88,6 +93,7 @@ class LCD
+@@ -89,6 +94,7 @@ class LCD
              doCgbSpColorChange(index, data, cycleCounter);
              if(index < 8 * 2/*dmg has 2 sprite banks*/)
                 doCgbColorChange(dmgColorsGBC_ + 8, dmgColorsRgb32_ + 4, index, data);
@@ -682,7 +681,7 @@ index 7516ba1..bf231cb 100644
           }
        }
  
-@@ -158,6 +164,13 @@ class LCD
+@@ -159,6 +165,13 @@ class LCD
        void setColorCorrectionBrightness(float colorCorrectionBrightness);
        void setDarkFilterLevel(unsigned darkFilterLevel);
        video_pixel_t gbcToRgb32(const unsigned bgr15);
@@ -710,7 +709,7 @@ index bf382c3..3fe4720 100644
 +	romdev_gb_lcdev(2, ppu.now(), ppu.lyCounter().ly(), predictedNextM0Time_, ppu.now());
  }
 diff --git a/libgambatte/src/video/ppu.cpp b/libgambatte/src/video/ppu.cpp
-index 5d36a9d..ed29282 100644
+index 46c3c5c..026fbfc 100644
 --- a/libgambatte/src/video/ppu.cpp
 +++ b/libgambatte/src/video/ppu.cpp
 @@ -18,10 +18,56 @@
@@ -793,10 +792,10 @@ index 5d36a9d..ed29282 100644
 +				ROMDEV_CAP_BG(p, dbufline, dst + 5, (ntileword & 0x0C00) >> 10, 0, 0, 0);
 +				ROMDEV_CAP_BG(p, dbufline, dst + 6, (ntileword & 0x3000) >> 12, 0, 0, 0);
 +				ROMDEV_CAP_BG(p, dbufline, dst + 7,  ntileword           >> 14, 0, 0, 0);
- 				dst[0] = p.bgPalette[ ntileword & 0x0003       ];
- 				dst[1] = p.bgPalette[(ntileword & 0x000C) >>  2];
- 				dst[2] = p.bgPalette[(ntileword & 0x0030) >>  4];
-@@ -363,6 +420,14 @@ static void doFullTilesUnrolledDmg(PPUPriv &p, int const xend, video_pixel_t *co
+ 				/* DMG fast path: a precomputed expansion of
+ 				 * bgPalette[0..3] (slot 0 of bgPaletteExpanded)
+ 				 * turns the 8-dependent-load gather (gcc 13 -O3
+@@ -370,6 +427,14 @@ static void doFullTilesUnrolledDmg(PPUPriv &p, int const xend, video_pixel_t *co
  			video_pixel_t *const dst = dbufline + (xpos - 8);
  			unsigned const tileword = -(p.lcdc & 1U) & p.ntileword;
  
@@ -811,7 +810,7 @@ index 5d36a9d..ed29282 100644
  			dst[0] = p.bgPalette[ tileword & 0x0003       ];
  			dst[1] = p.bgPalette[(tileword & 0x000C) >>  2];
  			dst[2] = p.bgPalette[(tileword & 0x0030) >>  4];
-@@ -397,14 +462,14 @@ static void doFullTilesUnrolledDmg(PPUPriv &p, int const xend, video_pixel_t *co
+@@ -404,14 +469,14 @@ static void doFullTilesUnrolledDmg(PPUPriv &p, int const xend, video_pixel_t *co
  
  					if (!(attrib & attr_bgpriority)) {
  						switch (n) {
@@ -834,7 +833,7 @@ index 5d36a9d..ed29282 100644
  						}
  
  						spword >>= n * 2;
-@@ -425,6 +490,10 @@ static void doFullTilesUnrolledDmg(PPUPriv &p, int const xend, video_pixel_t *co
+@@ -432,6 +497,10 @@ static void doFullTilesUnrolledDmg(PPUPriv &p, int const xend, video_pixel_t *co
                    {
  							if (spword & 3)
                       {
@@ -845,10 +844,10 @@ index 5d36a9d..ed29282 100644
  								d[n] = (tw & 3)
  								     ? p.bgPalette[    tw & 3]
  								     :   spPalette[spword & 3];
-@@ -510,6 +579,14 @@ static void doFullTilesUnrolledCgb(PPUPriv &p, int const xend, video_pixel_t *co
+@@ -516,6 +585,14 @@ static void doFullTilesUnrolledCgb(PPUPriv &p, int const xend, video_pixel_t *co
+ 			xpos += n;
  
  			do {
- 				video_pixel_t const *const bgPalette = p.bgPalette + (nattrib & 7) * 4;
 +				ROMDEV_CAP_BG(p, dbufline, dst + 0,  ntileword & 0x0003,       nattrib & 7, 0, nattrib & attr_bgpriority);
 +				ROMDEV_CAP_BG(p, dbufline, dst + 1, (ntileword & 0x000C) >> 2,  nattrib & 7, 0, nattrib & attr_bgpriority);
 +				ROMDEV_CAP_BG(p, dbufline, dst + 2, (ntileword & 0x0030) >> 4,  nattrib & 7, 0, nattrib & attr_bgpriority);
@@ -857,10 +856,10 @@ index 5d36a9d..ed29282 100644
 +				ROMDEV_CAP_BG(p, dbufline, dst + 5, (ntileword & 0x0C00) >> 10, nattrib & 7, 0, nattrib & attr_bgpriority);
 +				ROMDEV_CAP_BG(p, dbufline, dst + 6, (ntileword & 0x3000) >> 12, nattrib & 7, 0, nattrib & attr_bgpriority);
 +				ROMDEV_CAP_BG(p, dbufline, dst + 7,  ntileword           >> 14, nattrib & 7, 0, nattrib & attr_bgpriority);
- 				dst[0] = bgPalette[ ntileword & 0x0003       ];
- 				dst[1] = bgPalette[(ntileword & 0x000C) >>  2];
- 				dst[2] = bgPalette[(ntileword & 0x0030) >>  4];
-@@ -550,6 +627,14 @@ static void doFullTilesUnrolledCgb(PPUPriv &p, int const xend, video_pixel_t *co
+ 				/* CGB fast path: same precomputed expansion as the
+ 				 * DMG path above, but the per-tile palette is
+ 				 * selected by the attribute byte's low 3 bits.
+@@ -561,6 +638,14 @@ static void doFullTilesUnrolledCgb(PPUPriv &p, int const xend, video_pixel_t *co
  			unsigned const attrib   = p.nattrib;
  			video_pixel_t const *const bgPalette = p.bgPalette + (attrib & 7) * 4;
  
@@ -875,7 +874,7 @@ index 5d36a9d..ed29282 100644
  			dst[0] = bgPalette[ tileword & 0x0003       ];
  			dst[1] = bgPalette[(tileword & 0x000C) >>  2];
  			dst[2] = bgPalette[(tileword & 0x0030) >>  4];
-@@ -597,34 +682,58 @@ static void doFullTilesUnrolledCgb(PPUPriv &p, int const xend, video_pixel_t *co
+@@ -608,34 +693,58 @@ static void doFullTilesUnrolledCgb(PPUPriv &p, int const xend, video_pixel_t *co
  						switch (n) {
  						case 8: if ((spword >> 14    ) && id < idt[7]) {
  						        	idt[7] = id;
@@ -934,7 +933,7 @@ index 5d36a9d..ed29282 100644
  						        	  d[0] = spPalette[spword       & 3];
  						        }
  						}
-@@ -646,6 +755,10 @@ static void doFullTilesUnrolledCgb(PPUPriv &p, int const xend, video_pixel_t *co
+@@ -657,6 +766,10 @@ static void doFullTilesUnrolledCgb(PPUPriv &p, int const xend, video_pixel_t *co
  						do {
  							if ((spword & 3) && id < idtab[pos]) {
  								idtab[pos] = id;
@@ -945,7 +944,7 @@ index 5d36a9d..ed29282 100644
  								  dst[pos] = (tw & 3)
  								           ? bgPalette[    tw & 3]
  								           : spPalette[spword & 3];
-@@ -756,6 +869,10 @@ static void plotPixel(PPUPriv &p) {
+@@ -767,6 +880,10 @@ static void plotPixel(PPUPriv &p) {
  	unsigned const twdata = tileword & ((p.lcdc & 1) | p.cgb) * 3;
  	video_pixel_t pixel = p.bgPalette[twdata + (p.attrib & 7) * 4];
  	int i = static_cast<int>(p.nextSprite) - 1;
@@ -956,7 +955,7 @@ index 5d36a9d..ed29282 100644
  
  	if (i >= 0 && int(p.spriteList[i].spx) > xpos - 8) {
  		unsigned spdata = 0;
-@@ -777,6 +894,8 @@ static void plotPixel(PPUPriv &p) {
+@@ -788,6 +905,8 @@ static void plotPixel(PPUPriv &p) {
  
  			if (spdata && lcdcObjEn(p)
  					&& (!((attrib | p.attrib) & attr_bgpriority) || !twdata || !lcdcBgEn(p))) {
@@ -965,7 +964,7 @@ index 5d36a9d..ed29282 100644
              if(p.dmgMode)//support gb games in gbc mode
                 pixel = p.spPalette[(attrib >> 2 & 4) + spdata];
  				else
-@@ -793,13 +912,28 @@ static void plotPixel(PPUPriv &p) {
+@@ -804,13 +923,28 @@ static void plotPixel(PPUPriv &p) {
  				--i;
  			} while (i >= 0 && int(p.spriteList[i].spx) > xpos - 8);
  
@@ -996,7 +995,7 @@ index 5d36a9d..ed29282 100644
  
  	p.xpos = xpos + 1;
  	p.tileword = tileword >> 2;
-@@ -1748,6 +1882,28 @@ void PPU::update(unsigned long const cc) {
+@@ -1794,6 +1928,28 @@ void PPU::update(unsigned long const cc) {
  
  	if (p_.cycles >= 0) {
  		p_.framebuf.setFbline(p_.lyCounter.ly());

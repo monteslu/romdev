@@ -1,6 +1,6 @@
 # romdev-core-flycast
 
-The [Flycast](https://github.com/flyinghead/flycast) libretro core (Sega
+The [Flycast 2.7](https://github.com/flyinghead/flycast/releases/tag/v2.7) libretro core (Sega
 Dreamcast) compiled to WebAssembly for [romdev](https://github.com/monteslu/romdev).
 
 A custom romdev build: single-threaded, with worker-thread creation disabled,

@@ -15,6 +15,6 @@ em++ dosbox.a -o "$OUT/dosbox_libretro.js" \
 # and can exhaust V8 memory compiling even the first instruction.
 "${WASM_OPT:-$EMSDK/upstream/bin/wasm-opt}" "$OUT/dosbox_libretro.wasm" \
   --all-features --asyncify --pass-arg=asyncify-ignore-imports \
-  '--pass-arg=asyncify-removelist@romdev_co_trampoline,CPU_Core_*' --strip-debug \
+  '--pass-arg=asyncify-removelist@romdev_co_trampoline,CPU_Core_*' --coalesce-locals --strip-debug \
   -o "$OUT/dosbox_libretro.wasm"
 node "$(dirname "$0")/check-locals.mjs" "$OUT/dosbox_libretro.wasm"

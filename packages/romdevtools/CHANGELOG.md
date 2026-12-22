@@ -4,6 +4,14 @@ All notable changes to `romdevtools`. Dates are release dates.
 (Published as `romdev-mcp` through 0.11.0; renamed to `romdevtools` in 0.13.0 -
 the `romdev-mcp` bin is kept as an alias.)
 
+## 0.177.0 - 2026-12-21
+
+- Update the PSP plugin to PPSSPP 2.0.1. Both interpreters now handle the conditional trap instruction that the bundled MIPS compiler emits after division. The 3D renderer uses the portable vertex decoder in WebAssembly.
+- Move Dreamcast to Flycast 2.7. Refresh the PS1 OpenBIOS executable loader and WebGL buffer uploads.
+- Update ParaLLEl-N64 and keep 30 fps in the five NTSC starters. The core now ends a host frame at each vertical interrupt. In older projects set `VI_PER_FRAME` to 2 in `n64.c` and rebuild to keep the same pace.
+- Fix silent right-channel audio in Atari 8-bit games using mono POKEY. All five starters check both channels.
+- Refresh emulation for Atari 2600 and 7800, NES, SNES, Game Boy and Color, GBA, PC Engine, Master System, Game Gear, Genesis, C64, MSX and DOS. The SNES recompiler uses a separate source pin to reproduce its chip tables.
+
 ## 0.176.1 - 2026-12-21
 
 - Fix SNES BRR prediction for filters 1–3. Regenerate existing samples from PCM to correct distortion. The C starters now use separate instruments for music and effects, and Fox Hollow uses the same encoder.

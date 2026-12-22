@@ -3,7 +3,7 @@
 set -euo pipefail
 source_dir="${1:?PPSSPP checkout required}"
 dest="${2:?source tarball required}"
-rev=26c20c16135f63907f4ce7b4784520f334aca53f
+rev=267700baf996270cbc17dc8df31d6f817f6a25b2
 stage=$(mktemp -d)
 trap 'rm -rf "$stage"' EXIT
 snapshot() {

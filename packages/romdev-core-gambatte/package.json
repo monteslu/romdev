@@ -1,6 +1,6 @@
 {
   "name": "romdev-core-gambatte",
-  "version": "0.12.3",
+  "version": "0.12.4",
   "description": "gambatte libretro core (Game Boy / Game Boy Color) for romdev, bundled as WASM.",
   "type": "module",
   "main": "index.js",

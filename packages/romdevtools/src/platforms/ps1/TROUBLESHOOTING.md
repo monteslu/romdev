@@ -11,10 +11,9 @@ Tell-tales: the frame is 640x478 (your program would be 320x240), `cpu({op:'read
 shows a PC in `0x8003xxxx`, and `memory({op:'read', region:'system_ram',
 offset:65536})` is all zero (nothing was loaded at `0x80010000`).
 
-Cause: the core package was built without romdev's OpenBIOS shell hook (see "Booting" in
-the mental model). Fix: rebuild the core with `scripts/build-beetle-psx-hw.sh` (it applies
-`patches/beetle-psx-exe-openbios-shell-hook.patch`) and restart the server. Nothing in
-your source can fix it.
+Update romdevtools and restart the server. Current Beetle builds locate the
+OpenBIOS shell call automatically. Older builds could miss it and stay in the
+BIOS even when the EXE was valid.
 
 ## "The program hangs at boot (black 320x240 frame, PC stuck in a small loop)"
 

@@ -12,9 +12,8 @@
 // and a control that MUST fail the richness check: one flat quad on a plain
 // background, built with the same lib.
 //
-// PS1 needs a core that starts a PS-X EXE under OpenBIOS (romdev's
-// beetle-psx-exe-openbios-shell-hook.patch). A core package built before that
-// patch shows the OpenBIOS shell at 640x478 whatever is loaded; those tests then
+// Beetle locates the OpenBIOS shell call when loading a PS-X EXE.
+// Older builds that missed it show the BIOS shell at 640x478. Those tests
 // SKIP with a message saying so, they do not pass. ROMDEV_PS1_CORE_DIR points
 // the PS1 tests at another build of the core (a directory holding
 // beetle_psx_hw_libretro.{js,wasm}).

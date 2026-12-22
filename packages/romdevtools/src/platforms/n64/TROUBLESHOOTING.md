@@ -59,10 +59,9 @@ travels in the vertex alpha).
 
 ## "The game runs at half or double speed"
 
-`n64_flip()` waits `VI_PER_FRAME` vertical blanks (1, in `n64.c`). This core returns a
-host frame at each buffer swap and each blank, so 1 gives 30 game frames a second.
-If your loop skips `n64_flip()` on some frames, or an emulator counts only blanks,
-the pace changes: measure with the `n64_frame` counter.
+`n64_flip()` waits two vertical blanks for 30 fps on NTSC. Older helpers assumed
+that each buffer swap also ended a host frame. Set `VI_PER_FRAME` to 2 in
+`n64.c` and rebuild older projects. Measure gameplay with the `n64_frame` counter.
 
 ## "A libdragon / tiny3d ROM boots but shows nothing"
 

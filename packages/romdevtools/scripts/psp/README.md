@@ -1,6 +1,6 @@
 # romdev-platform-psp
 
-Run fixed-address homebrew ELF files with PPSSPP and the MIPS tools provided by romdevtools. Check status with `platform({op:"list",platform:"psp",slim:true})`. Fork a starter to install automatically, or prefetch with `platform({op:"resolve",platform:"psp"})`. A first install needs access to the pinned archive. Subsequent runs reuse the cache offline. No external compiler or separate PSP emulator is needed.
+Run fixed-address homebrew ELF files with PPSSPP 2.0.1 and the MIPS tools provided by romdevtools. Check status with `platform({op:"list",platform:"psp",slim:true})`. Fork a starter to install automatically, or prefetch with `platform({op:"resolve",platform:"psp"})`. A first install needs access to the pinned archive. Subsequent runs reuse the cache offline. No external compiler or separate PSP emulator is needed.
 
 ## Four arcade starters
 
@@ -29,7 +29,7 @@ This starter submits a PSP Graphics Engine (GE) command list via sceGeListEnQueu
 
 ## Rebuild the included PPSSPP core
 
-The npm package includes the pinned upstream source, submodule sources, notices and romdev changes. See NOTICE. The optional PPGE dialog and font atlases are omitted. The starters render their own text. To rebuild from the unpacked package on Linux with Emscripten 4.0.18, GNU Make, Perl and Bash, run the following in a clean directory containing the package files.
+The npm package includes the pinned upstream source, submodule sources, notices and romdev changes. See NOTICE. The optional PPGE dialog and font atlases are omitted. The starters render their own text. To rebuild from the unpacked package on Linux with Emscripten 4.0.18, GNU Make, patch, Perl and Bash, run the following in a clean directory containing the package files.
 
 ```sh
 mkdir build
