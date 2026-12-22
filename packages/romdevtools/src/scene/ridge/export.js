@@ -29,6 +29,9 @@ const templates = {
 export async function exportRidgeSources(outputDir, platform, layout, terrain = {}, foxHollow = false) {
   const dir = join(outputDir, ".ridge");
   await mkdir(dir);
+  if (platform === "snes") {
+    await copyFile(new URL("../../platforms/snes/brr.js", import.meta.url), join(dir, "brr.js"));
+  }
   for (const name of [
     "LICENSE.txt",
     "surface.js",

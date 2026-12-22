@@ -1,4 +1,4 @@
-import { pcmToBrr } from "../../platforms/snes/brr.js";
+import { pcmToBrr } from "./brr.js";
 
 // River Walk. The SPC700 reads a 128-step score at 120 BPM, independent of
 // map DMA. Voices 0–6 play the score. Voice 7 takes pickup cues from the CPU.
