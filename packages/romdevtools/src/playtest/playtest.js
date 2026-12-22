@@ -278,7 +278,7 @@ export function createHumanInputTracker(activeWindow = HUMAN_INPUT_ACTIVE_FRAMES
  * @param {string} [args.sessionKey] session whose Active Bezel (if any) to composite
  * @param {number} [args.scale]
  * @param {string} [args.title]
- * @param {"fb" | "tv" | "core"} [args.aspect] "fb" (default) = raw
+ * @param {"fb" | "tv" | "core" | "16:9"} [args.aspect] "fb" (default) = raw
  *   framebuffer aspect; pixels are square in the window. "tv" = the
  *   physical CRT/LCD shape the platform was designed for - 4:3 for
  *   every console that hooked to a TV, native LCD aspect for
@@ -429,7 +429,9 @@ export async function playtest(args) {
   // core's display aspect / 4:3 fallback). "fb" (raw square pixels) makes most
   // consoles look squished - NES 256×240 renders ~8% too narrow, Genesis H32
   // too tall, etc. Agents who want exact dev-time pixel geometry pass aspect:"fb".
-  const aspectMode = args.aspect ?? "tv";
+  const wideDisplay = args.aspect === "16:9";
+  const aspectMode = wideDisplay ? "core" : args.aspect ?? "tv";
+  const displayAspect = h => wideDisplay ? 16 / 9 : h.status.displayAspect;
 
   const sdl = await getSdl();
 
@@ -465,7 +467,7 @@ export async function playtest(args) {
     fbWidth, fbHeight, scale,
     aspectMode: bezelScene ? "fb" : aspectMode,
     platform: host.status.platform,
-    displayAspect: bezelScene ? fbWidth / fbHeight : host.status.displayAspect,
+    displayAspect: bezelScene ? fbWidth / fbHeight : displayAspect(host),
   });
 
   // Open the window.
@@ -1434,9 +1436,9 @@ export async function playtest(args) {
           const fbW = h.status.fbWidth || curW;
           const fbH = h.status.fbHeight || curH;
           const targetAspect = aspectMode === "tv"
-            ? tvAspectFor(h.status.platform, effectiveAspect(h.status.displayAspect, fbW, fbH))
+            ? tvAspectFor(h.status.platform, effectiveAspect(displayAspect(h), fbW, fbH))
             : aspectMode === "core"
-              ? effectiveAspect(h.status.displayAspect, fbW, fbH)
+              ? effectiveAspect(displayAspect(h), fbW, fbH)
               : fbW / fbH;
           const lb = letterbox(curW, curH, targetAspect);
           const swapped = h.presentGl?.({
@@ -1590,9 +1592,9 @@ export async function playtest(args) {
           // stretch the whole scene, smearing the package's text first.
           targetAspect = fbW / fbH;
         } else if (aspectMode === "tv") {
-          targetAspect = tvAspectFor(h.status.platform, effectiveAspect(h.status.displayAspect, fbW, fbH));
+          targetAspect = tvAspectFor(h.status.platform, effectiveAspect(displayAspect(h), fbW, fbH));
         } else if (aspectMode === "core") {
-          targetAspect = effectiveAspect(h.status.displayAspect, fbW, fbH);
+          targetAspect = effectiveAspect(displayAspect(h), fbW, fbH);
         } else {
           targetAspect = fbW / fbH;
         }

@@ -443,6 +443,7 @@ export function registerCheatTools(server, z, sessionKey) {
     "'discover' (GB/GBC, SNES, NES mapper 0: find Game Genie redirects to work RAM by replaying steps in disposable cores. " +
     "Use the loaded game at its current frame, or path and platform for an independent replay. Provide address of a lookup opcode and targets to focus, or omit for trace + RAM suggestions. " +
     "Reports repeated differences, not proof of a useful effect. No changes to loaded sessions). " +
+    "'widescreen' scans 3D projections, patches Hor+ 16:9 and checks for vertical cropping. Read platform({op:'doc',platform:'romhacking',name:'widescreen'}). " +
     "'lab' compares ROM byte edits in isolated replays and can export a tested IPS and MP4s. " +
     "'mashup' links RAM and input across games. See platform({op:'doc',platform:'romhacking',name:'lab'}). " +
     "TRUST: lookup matches by NAME/fuzzy similarity, NOT a verified CRC - a PROBABLE match. Labels are usually " +
@@ -455,9 +456,9 @@ export function registerCheatTools(server, z, sessionKey) {
     "round-trip `verified`. RAM cheat = address+value; ROM/code cheat = also `compare` (the byte currently there - " +
     "read it first).",
     {
-      op: z.enum(["lookup", "search", "apply", "remove", "clear", "make", "discover", "lab", "mashup"]).describe("lookup THIS game's DB cheats; search the DB by game name; apply a cheat live (replaces an active cheat on the SAME address); remove ONE active cheat (by slot/code); clear ALL cheats; make a new code; discover RAM redirects; lab tests edits; mashup links games."),
+      op: z.enum(["lookup", "search", "apply", "remove", "clear", "make", "discover", "lab", "mashup", "widescreen"]).describe("lookup THIS game's DB cheats; search the DB by game name; apply a cheat live (replaces an active cheat on the SAME address); remove ONE active cheat (by slot/code); clear ALL cheats; make a new code; discover RAM redirects; lab tests edits; mashup links games; widescreen adjusts 3D cameras."),
       demo: z.boolean().optional().describe("mashup: build a playable NES + GB example in a fresh outputDir instead of running a plan."),
-      plan: z.record(z.string(), z.unknown()).optional().describe("lab: {steps, redirect or candidates or sweep, watch?, control?, expect?, export?, saveVariant?, video?}. mashup: {games, steps, rules, watch?, branches?}. See romhacking/lab."),
+      plan: z.record(z.string(), z.unknown()).optional().describe("widescreen: {action:scan|patch|apply|undo|trial|run|compare|demo,...}. lab: {steps, redirect or candidates or sweep, watch?, control?, expect?, export?, saveVariant?, video?}. mashup: {games, steps, rules, watch?, branches?}. See romhacking/lab."),
       strategy: z.literal("redirect").optional().describe("discover: redirect ROM lookups to live RAM."),
       bank: z.number().int().min(0).max(511).optional().describe("discover: active GB switchable ROM bank, decimal."),
       mapping: z.enum(["lorom", "hirom"]).optional().describe("discover: override SNES mapping detection."),
@@ -471,9 +472,9 @@ export function registerCheatTools(server, z, sessionKey) {
       steps: sequence.optional().describe("discover: replay [{frames,input:{ports:[{a:true}]}}] (default 60 neutral frames)."),
       watchOffsets: z.array(z.number().int().min(0).max(131071)).max(16).optional().describe("discover: system_ram offsets to prioritize and report."),
       record: z.boolean().optional().describe("discover: export short control and patched MP4 clips for the top change with outputDir."),
-      outputDir: z.string().optional().describe("lab (required), mashup or discover: fresh directory for JSON and best control/patched PNGs."),
+      outputDir: z.string().optional().describe("widescreen, lab (required), mashup or discover: fresh directory for JSON and best control/patched PNGs."),
       // lookup
-      path: z.string().optional().describe("op=lab/discover/lookup/apply(+desc): absolute ROM path. lookup sniffs platform+name from it."),
+      path: z.string().optional().describe("op=widescreen/lab/discover/lookup/apply(+desc): absolute ROM path. lookup sniffs platform+name from it."),
       filter: z.string().optional().describe("op=lookup: case-insensitive substring filter on cheat descriptions."),
       kind: z.enum(["ram", "code", "all"]).default("all").describe("op=lookup: RAM-variable cheats, ROM/code cheats, or all (default)."),
       // search
@@ -486,7 +487,7 @@ export function registerCheatTools(server, z, sessionKey) {
       enabled: z.boolean().default(true).describe("op=apply: false disables the slot instead of enabling."),
       slot: z.number().int().min(0).optional().describe("op=remove: the active-cheat slot to disable (from apply's `slot` / active[].index). Provide slot OR code."),
       // make / search / lookup share `platform`
-      platform: z.enum([...MAKE_CHEAT_PLATFORMS]).optional().describe("op=lookup: override platform detection. op=search: OPTIONAL - omit to search ALL platforms (each match returns its own `platform`); pass one only to scope the search. op=make: REQUIRED - the target platform (all 15 classic platforms)."),
+      platform: z.enum([...MAKE_CHEAT_PLATFORMS,"ps1","n64","dreamcast","ps2","psp"]).optional().describe("op=widescreen: ps1, ps2, n64, dreamcast, psp. op=lookup: override platform detection. op=search: OPTIONAL - omit to search ALL platforms (each match returns its own `platform`); pass one only to scope the search. op=make: REQUIRED - the target platform (all 15 classic platforms)."),
       address: z.number().int().min(0).optional().describe("discover: CPU address of lookup opcode. op=make: address to cheat (RAM addr, or the ROM addr to patch)."),
       value: z.number().int().min(0).max(255).optional().describe("op=make: replacement byte (0-255). Provide value OR values."),
       values: z.array(z.number().int().min(0).max(255)).min(1).max(64).optional().describe("op=make: batch - a code per value at the same address. Returns variants[]."),
@@ -499,7 +500,19 @@ export function registerCheatTools(server, z, sessionKey) {
       device: z.enum(["game-genie", "pro-action-replay", "gameshark", "action-replay", "raw"]).optional().describe("op=make: force a specific device's encoding. Default: the platform's native device(s)."),
     },
     safeTool(async (args) => {
+      if (args.op !== "widescreen" && args.platform && !MAKE_CHEAT_PLATFORMS.includes(args.platform))
+        throw Error("This platform supports cheats op=widescreen only.");
       switch (args.op) {
+        case "widescreen": {
+          const { widescreen } = await import("../../analysis/wide/index.js");
+          const live = args.plan?.live || ["apply","undo"].includes(args.plan?.action);
+          const result = await widescreen(args, live ? getHost(sessionKey) : undefined);
+          if (!result.variants || JSON.stringify(result).length < 12000) return jsonContent(result);
+          const variants = result.variants.map(({pairs,...v}) => ({
+            ...v, checkpoints: pairs?.map(p=>({frame:p.after.frame, reasons:p.check.reasons})),
+          }));
+          return jsonContent({...result,variants,summary:"See reportPath for full frame measurements."});
+        }
         case "lab":
         case "mashup": {
           const { plan, path, platform, outputDir } = args;

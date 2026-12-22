@@ -140,7 +140,7 @@ All 38 tools are registered at session start; call any by name. Some clients lis
 | `romPatch` | `op`: write, writeMany, spliceCHR, relocate, makeStored, findFree, findPointer, diff, gbHeader |
 | `assembleSnippet` | assemble a few instructions to bytes at an origin (6502, 65816, 68k, Z80, SM83, HuC6280) |
 | `cart` | `op`: identify, extract, wrap, packDisk |
-| `cheats` | `op`: lookup, search, apply, remove, clear, make, discover, lab, mashup |
+| `cheats` | `op`: lookup, search, apply, remove, clear, make, discover, lab, mashup, widescreen |
 | `text` | `op`: learn, encode, find (custom-font text) |
 | `wasm` | `op`: conformance, info, exports, debugState, events, read, write, save, command |
 | `pack` | `target`: wasc, jsgame |
@@ -239,6 +239,7 @@ A good default order:
 1. `cart({op:'identify', path})`: platform, title, mapper, save RAM (handles zip-wrapped ROMs).
 2. `cheats({op:'lookup', path})`: the bundled cheat database is a labeled RAM and code map for thousands of known ROMs (`kind:ram` = a variable, `kind:code` = a patch site). Cheap; check early. Labels are probable name matches; verify before patching.
 3. Disassemble and trace for anything about code or data the cheats do not cover: `disasm({target:'project'})` for a byte-exact rebuildable project (edit a region `.asm`, then `build({output:'reassemble', platform, path})`; pass `background:true` for ROMs of 512 KB or more and poll with `job`); `disasm({target:'references'|'accessScan'})` for who touches an address; `breakpoint({on:'write'|'read'|'pc'})` for the exact instruction; `watch({on:'range'|'pc'|'copy'|'dma'})` to discover routines; `symbols({op:'analyze'})`, `disasm({target:'functions'|'cfg'|'xrefs'|'reachable'})` for structure; `disasm({target:'decompile'})` for Ghidra pseudocode; `breakpoint({on:'jumptable'})` for computed dispatchers no static walk can follow.
+   For 16:9 use `platform({op:'doc',platform:'romhacking',name:'widescreen'})`. Start with `cheats({op:'widescreen',platform,path,plan:{action:'scan'}})`. Test matched frames with HUD and edge probes. Preserve vertical framing. PSP defaults to its full native image. Use `playtest({op:'open',aspect:'16:9'})` only to display an already-corrected image.
    For ROM experiments and game mashups, read `platform({op:'doc',platform:'romhacking',name:'lab'})`. Use `cheats({op:'lab',platform,path,outputDir,plan})` for isolated byte sweeps, lookup redirects, controls, IPS and paired videos. Use `cheats({op:'mashup',demo:true,outputDir})` to build a playable NES and GB relay or pass a plan to link games by RAM events.
    For an input-dependent mechanic, read `platform({op:'doc',platform:'romhacking',name:'investigate'})`. Use `disasm({target:'investigate',platform,path,outputDir,study:{op:'observe',variant:[{frames:2,input:{ports:[{a:true}]}},{frames:58}]}})`. Keep the returned id, page the trace only when needed and check predictions on unseen inputs. Label hypotheses separately. Compare the rebuilt ROM against the same parent id. Use study op `match` for raw GBA, Genesis, Dreamcast or Saturn routines. For N64 or PS1, resume `decomp({op:'batch',project,campaign})` with the same campaign name.
 4. Verify live before patching: `memory({op:'write'})` the address and watch the effect.

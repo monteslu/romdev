@@ -4,6 +4,12 @@ All notable changes to `romdevtools`. Dates are release dates.
 (Published as `romdev-mcp` through 0.11.0; renamed to `romdevtools` in 0.13.0 -
 the `romdev-mcp` bin is kept as an alias.)
 
+## 0.181.0 - 2026-12-22
+
+- [16:9 widescreen](src/platforms/_guides/WIDESCREEN.md) with `cheats({op:"widescreen"})`. Scan and patch camera projection coefficients, horizontal FOV, HUD placement and horizontal culling limits. Check old values and hashes. Try edits in live RAM with guarded undo.
+- Locate plain PS1, PS2 and PSP boot programs inside ISO9660 images. Export PS2 PNACH from file-backed ELF segments or known EE memory mappings. Update supported N64 cartridge checksums.
+- Compare independent emulator runs at matched frames, inspect side geometry, HUD and vertical framing in an offline viewer and present corrected games at 16:9. Includes moving PS1, N64, Dreamcast and PS2 camera demos and a native PSP reference.
+
 ## 0.180.0 - 2026-12-22
 
 - [ROM hacking lab](src/platforms/_guides/LAB.md) runs controlled byte edits and automatic table redirects, discovers input-sensitive RAM, replays the best candidate and exports an optional tested IPS and paired videos. Use `cheats({op:"lab"})`.
