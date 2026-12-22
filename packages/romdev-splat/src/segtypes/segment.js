@@ -260,7 +260,7 @@ export class Segment {
     }
     ret.parent = parent;
 
-    if (atLeast('0.35.0') && opts.ld_bss_is_noload && ret.isBss) {
+    if (atLeast('0.35.0') && opts.ld_bss_is_noload && ret.isBss && (!atLeast('0.38.1') || !ret.type.startsWith('.'))) {
       if (parent && parent.isCode) {
         if (parent.bss_size <= 0) {
           log.error(`Top-level segment '${parent.name}' is missing a \`bss_size\` value.\n    A non-zero \`bss_size\` value must be defined on the top-level segments that contain '${ret.type}' sections (produced by the '${ret.name}' section).`);

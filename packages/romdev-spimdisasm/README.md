@@ -3,7 +3,7 @@
 A plain JavaScript (ESM) port of
 [spimdisasm](https://github.com/Decompollaborate/spimdisasm), the MIPS
 disassembler splat uses to turn N64 and PS1 binaries into assembly and data
-files. It reproduces the output of three spimdisasm releases byte for byte,
+files. It reproduces the output of four spimdisasm releases byte for byte,
 selected at run time. No Python is needed.
 
 It is part of [romdev](https://github.com/monteslu/romdev).
@@ -15,6 +15,7 @@ It is part of [romdev](https://github.com/monteslu/romdev).
 
   | spimdisasm | commit | rabbitizer used |
   |---|---|---|
+  | 1.43.0 | `999252b56aa8c40a2da51626d30cff22a5a03692` | 1.16.2 |
   | 1.42.4 (base) | `4b5d4c68eeb9f9eae14b3bb713971433ae2c3c43` | 1.16.2 |
   | 1.39.3 | `c4737d9266fe626c130823b3c21c60f1209f39fa` | 1.14.3 |
   | 1.35.0 | `cc2104b561c6b4468441862de7dec7140fad052f` | 1.13.0 |
@@ -58,4 +59,4 @@ Python, no native code.
 
 ## Versions
 
-romdev-spimdisasm 0.1.0 reproduces spimdisasm 1.42.4, 1.39.3 and 1.35.0.
+romdev-spimdisasm supports spimdisasm 1.43.0, 1.42.4 (default), 1.39.3 and 1.35.0.

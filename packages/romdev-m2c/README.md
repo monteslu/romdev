@@ -12,7 +12,7 @@ only calls it.
 ## Upstream and license
 
 - Upstream: m2c, https://github.com/matt-kempster/m2c
-- Ported from commit `1d1c4454a445326541305f83f2b0cb680a9ecb2d`
+- Ported from commit `c632946b8cfbe8fce442b522dba92dfa72f1f317`
 - License: GPL-3.0-only (a derivative of m2c). See `LICENSE` and `NOTICE`.
 - `src/*.js` translate `m2c/*.py` module by module; `m2c_macros.h` is copied
   unchanged. The CodeWarrior demangler is based on arookas' demangler.cs
@@ -70,4 +70,4 @@ Node >= 24, ESM only. No Python, no native code.
 
 ## Versions
 
-romdev-m2c 0.1.0 ports m2c at commit `1d1c4454`.
+romdev-m2c ports m2c at commit `c632946b`.

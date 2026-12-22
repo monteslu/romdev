@@ -3,17 +3,15 @@
 A plain JavaScript (ESM) port of [splat](https://github.com/ethteck/splat), the
 binary splitting tool N64 and PS1 decompilation projects use to cut a ROM or
 executable into assembly, data, asset and linker-script files from a YAML
-config. For the same inputs its output (assembly, linker scripts, dependency
-files, undefined-symbol files, binary and image assets, C stubs, symbol dumps)
-is byte-identical to Python splat's. No Python is needed.
+config. The split command runs without Python.
 
 It is part of [romdev](https://github.com/monteslu/romdev).
 
 ## Upstream and license
 
 - Upstream: splat (Ethan Roseman and contributors), https://github.com/ethteck/splat
-- Ported from splat64 0.37.1 (tag `v0.37.1`), with the behaviour of splat64
-  0.34.1 reproduced behind a version option.
+- Ported from splat64 0.37.1 (tag `v0.37.1`), with selectable split behaviour
+  for 0.34.1 and 0.37.1 through 0.40.0.
 - Also translated: [n64img](https://github.com/decompals/n64img) 0.3.3 (MIT)
   and the writer paths of [pypng](https://gitlab.com/drj11/pypng)
   0.20220715.0 (MIT). `src/wasm/zlib-stream.wasm` is zlib 1.3.1 (zlib license)
@@ -52,7 +50,7 @@ const r = await split(["config/game.yaml"], { cwd: "/path/to/project" });
 
 `split(configPaths, options)` never reads or changes `process.cwd()`: relative
 paths resolve against `options.cwd`. Options include `modes`, `splatVersion`
-(`'0.37.1'` default, `'0.34.1'` or `'auto'`), `spimdisasmVersion`, `basePath`,
+(`'0.37.1'` by default, a supported release or `'auto'`), `spimdisasmVersion`, `basePath`,
 `backend` (a `{ spimdisasm, rabbitizer }` pair to use instead of the
 dependencies) and `onOutput`. Calls are queued, so concurrent splits run one at
 a time. Also exported: `detectProjectVersions`, `SUPPORTED_SPLAT_VERSIONS`,
@@ -67,4 +65,16 @@ Node >= 24, ESM only. Depends on
 
 ## Versions
 
-romdev-splat 0.1.0 ports splat64 0.37.1 (and reproduces 0.34.1).
+The default stays at 0.37.1. For newer projects, choose the matching
+`splatVersion` or use `auto` with a pinned project.
+
+- 0.37.2 adds optional VRAM dependency ordering for linker scripts.
+- 0.38.0 adds per-symbol `use_non_matching_label`. 0.38.1 relaxes the
+  parent size check for `.bss` subsegments.
+- 0.39.0 accepts object segments (`o`) under `o_path`. 0.39.1 fixes headers
+  for data-only assembly.
+- 0.40.0 deduplicates object paths and includes object dependency files.
+  Set `ld_dependencies_include: false` to omit the include directive.
+
+Newer profiles are rejected to avoid silently applying older BSS or overlay
+rules. This package covers `split` only. It does not implement `create_config`.

@@ -4,6 +4,13 @@ All notable changes to `romdevtools`. Dates are release dates.
 (Published as `romdev-mcp` through 0.11.0; renamed to `romdevtools` in 0.13.0 -
 the `romdev-mcp` bin is kept as an alias.)
 
+## 0.179.0 - 2026-12-22
+
+- [Investigate a mechanic](src/platforms/_guides/INVESTIGATE.md) with `disasm({target:"investigate"})`. Branch inputs from one checkpoint on NES, GB, GBC, SNES, SMS, Game Gear, GBA and Genesis. Record RAM differences, writer PCs where available and both branches’ video and audio hashes. Check predictions on new inputs and report the first difference on an edited cartridge.
+- Retain paged evidence, bank-aware labels, observed writes, static references and decompiled functions across sessions. Recognize straight-line 6502 carry chains for paired addition and subtraction. Keep labels and pseudocode separate from verified observations.
+- Compare complete C routine sections against raw ARM, Thumb, 68000, SH-4 and SH-2 bytes. Reject unresolved relocations. Resume measured N64 and PlayStation batches by campaign name with checkpointed results, mismatch follow-ups and byte-weighted progress.
+- Rebuild Rizin 0.9.1 and standalone Ghidra 12.2 for WebAssembly. Fix single-threaded string analysis and N64 code mapping. Refresh m2c and decomp-permuter (37 passes), add opt-in spimdisasm 1.43.0 and splat profiles through 0.40.0, and retain historical defaults.
+
 ## 0.178.0 - 2026-12-22
 
 - Refresh game compilers for ARM, MIPS, 68000 and SuperH to GCC 14.4.0, binutils 2.47 and newlib 4.6. Rebuild the SDK libraries and refresh SGDK. Historical toolchains for matching decompilations keep their existing versions.

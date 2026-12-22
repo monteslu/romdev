@@ -3403,8 +3403,8 @@ export function translate_to_ast(fn, flow_graph, options, global_info) {
   const fn_sym = global_info.address_of_gsym(fn.name).expr;
   pyassert(fn_sym instanceof GlobalSymbol);
 
-  const fn_type = fn_sym.type;
-  fn_type.unify(Type.function());
+  const fn_type = Type.function();
+  fn_type.unify(fn_sym.type);
   const fn_sig = Type.ptr(fn_type).get_function_pointer_signature();
   pyassert(fn_sig !== null, "fn_type is known to be a function");
   stack_info.is_variadic = fn_sig.is_variadic;

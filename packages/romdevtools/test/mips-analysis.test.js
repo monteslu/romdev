@@ -1,7 +1,4 @@
-// MIPS analysis-first tier (PS1 R3000 LE / N64 R4300 BE). The shipped rizin.wasm
-// has the Capstone MIPS plugin, so disasm/functions/cfg/xrefs work; decompile does
-// NOT (rz-ghidra ships no MIPS SLEIGH yet) - it must steer to the disasm path, not
-// fail cryptically. Endianness is the key correctness axis: same `mips` arch, but
+// MIPS uses a separate SLEIGH table for each byte order.
 // PS1 is little-endian and N64 is big-endian.
 
 import { test } from "node:test";

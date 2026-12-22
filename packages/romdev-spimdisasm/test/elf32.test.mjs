@@ -268,3 +268,26 @@ test("string table iteration and readelf output", { skip: RABBITIZER_SKIP }, () 
   assert.match(text, / {4}2: 00000000 {4}14 FUNC {4}GLOBAL DEFAULT {13}\.text func_a\n/);
   assert.match(text, / {4}3: 00000010 {5}4 OBJECT {2}LOCAL {2}HIDDEN {14}UNDEF data_b\n/);
 });
+
+test("1.43 reads program headers and selects SNC without changing older profiles", {skip:RABBITIZER_SKIP}, () => {
+  try {
+    configureVersion("1.43.0");
+    assert.equal(common.Compiler.fromStr("SNC").value.allowRdataMigration, true);
+    for (const little of [true, false]) {
+      const original = buildElf({little});
+      const buf = Buffer.concat([original, Buffer.alloc(32)]);
+      const view = new DataView(buf.buffer, buf.byteOffset, buf.length);
+      view.setUint32(28, original.length, little);
+      view.setUint16(42, 32, little);
+      view.setUint16(44, 1, little);
+      view.setUint32(original.length + 8, 0x88001000, little);
+      const header = new Elf32File(buf).programHeaders;
+      assert.equal(header.length, 1);
+      assert.equal([...header][0].vaddr, 0x88001000);
+    }
+  } finally {
+    configureVersion("1.42.4");
+  }
+  assert.equal(common.Compiler.fromStr("SNC"), null);
+  assert.equal(new Elf32File(buildElf()).programHeaders, undefined);
+});

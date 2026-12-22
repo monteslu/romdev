@@ -344,10 +344,7 @@ export const CAPABILITIES = {
   // the tile/nametable/OAM inspectors are MEANINGLESS on a framebuffer (PS1) / 3D
   // (N64) renderer anyway - so an agent gets the uniform unsupported() signal
   // instead of blindly calling inspectBackground on a polygon machine.
-  // disasm/cfg/xrefs/functions WORK (rizin's Capstone MIPS plugin). decompile is
-  // FALSE: the rz-ghidra decompiler ships only the 8 SLEIGH specs for the current
-  // tier (no MIPS.sla) - adding it is a romdev-analysis-decompiler rebuild, a later
-  // step. decompileQuality records the EXPECTED quality once that spec ships.
+  // Rizin analyzes MIPS code and Ghidra decompiles both MIPS byte orders.
   ps1: {
     cpuFamily: "mips", decompileQuality: "good", tier: "mips",
     cpus: { main: "r3000", secondary: ["gte"] },

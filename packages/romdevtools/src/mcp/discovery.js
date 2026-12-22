@@ -119,6 +119,7 @@ const tasks = [
   ["playtest", "playtest window human", {op:"open"}],
   ["disasm", "disassemble disassembly", {target:"rom",platform:"nes",path:"/absolute/game.nes",length:32}],
   ["disasm", "decompile pseudocode", {target:"decompile",platform:"nes",path:"/absolute/game.nes",address:32768}],
+  ["disasm", "investigate mechanic replay evidence ram writer", {target:"investigate",platform:"nes",path:"/absolute/game.nes",outputDir:"/absolute/evidence",study:{op:"observe",variant:[{frames:4,input:{ports:[{a:true}]}},{frames:56}]}}],
   ["platform", "supported systems available consoles platforms", {op:"list",slim:true}],
 ];
 

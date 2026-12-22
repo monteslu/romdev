@@ -1,6 +1,6 @@
 {
   "name": "romdev-analysis",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "description": "Rizin RE analysis engine (CFG, xrefs, function detection) for romdev, bundled as WASM.",
   "type": "module",
   "main": "index.js",
@@ -14,6 +14,7 @@
     "README.md",
     "NOTICE",
     "LICENSE",
+    "LICENSE.LGPL-2.1",
     "LICENSE.GPL-3.0"
   ],
   "engines": {

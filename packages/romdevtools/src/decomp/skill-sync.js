@@ -138,7 +138,10 @@ them; \`layout\` maps the stack frame and resolves an address against symbols
 that already exist; \`variants\` runs a bounded batch of named source variants
 under one dependency snapshot; \`research\` indexes prior drafts and notes as
 CLAIMS that never outrank a measurement; \`replay\` re-runs the preserved
-fixture cases through this same public API.` : ""}
+fixture cases through this same public API.
+To resume a measured queue use \`decomp({op:'batch', project, campaign:'pass1', symbols})\`
+and omit symbols on subsequent calls. For input evidence and individual ARM,
+68000 or SuperH routines read \`platform({op:'doc',platform:'romhacking',name:'investigate'})\`.` : ""}
 
 Start with \`decomp({op:'status'})\`, then \`decomp({op:'plan'})\`.
 `;

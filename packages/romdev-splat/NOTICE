@@ -12,8 +12,8 @@ Components and attribution
 
 1. splat
    https://github.com/ethteck/splat
-   Ported from splat64 0.37.1 (PyPI sdist / tag v0.37.1), with the behaviour
-   of splat64 0.34.1 reproduced behind a version option.
+   Ported from splat64 0.37.1 (PyPI sdist / tag v0.37.1), with selectable split
+   behaviour for 0.34.1 and 0.37.1 through 0.40.0.
    Copyright (c) 2021 Ethan Roseman and the splat contributors.
    Licensed under the MIT License (LICENSE).
    src/**/*.js are module-by-module translations of splat/**/*.py

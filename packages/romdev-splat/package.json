@@ -1,7 +1,7 @@
 {
   "name": "romdev-splat",
-  "version": "0.1.0",
-  "description": "splat (the N64/PS1 decomp binary splitter) ported to plain JavaScript ESM, for romdev. Output is byte-identical to Python splat 0.37.1 / 0.34.1.",
+  "version": "0.1.1",
+  "description": "splat (the N64/PS1 decomp binary splitter) ported to plain JavaScript ESM, for romdev. Supports splat split 0.34.1 and 0.37.1 through 0.40.0.",
   "type": "module",
   "main": "src/index.js",
   "exports": {
@@ -35,7 +35,7 @@
   "author": "Luis Montes",
   "dependencies": {
     "romdev-rabbitizer": "0.1.0",
-    "romdev-spimdisasm": "0.1.0",
+    "romdev-spimdisasm": "0.1.1",
     "yaml": "2.9.0"
   }
 }

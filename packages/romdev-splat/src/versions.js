@@ -1,12 +1,12 @@
 // Which splat / spimdisasm / rabbitizer versions a project pins.
 //
 // splat behaviour is reproduced for the versions romdev's targets use:
-// 0.37.1 (default) and 0.34.1. spimdisasm/rabbitizer versions are passed to
+// 0.34.1 and 0.37.1 (default) through 0.40.0. spimdisasm/rabbitizer versions are passed to
 // the disassembler backend.
 import fs from 'node:fs';
 import path from 'node:path';
 
-export const SUPPORTED_SPLAT_VERSIONS = ['0.34.1', '0.37.1'];
+export const SUPPORTED_SPLAT_VERSIONS = ['0.34.1', '0.37.1', '0.37.2', '0.37.3', '0.38.0', '0.38.1', '0.39.0', '0.39.1', '0.40.0'];
 export const DEFAULT_SPLAT_VERSION = '0.37.1';
 
 function readIf(p) { try { return fs.readFileSync(p, 'utf8'); } catch { return null; } }
@@ -84,7 +84,7 @@ export function detectProjectVersions(projectDir) {
 export function parseVersion(v) {
   const s = String(v);
   if (!SUPPORTED_SPLAT_VERSIONS.includes(s)) {
-    throw new Error(`romdev-splat reproduces splat ${SUPPORTED_SPLAT_VERSIONS.join(' and ')}; ${s} is not supported`);
+    throw new Error(`romdev-splat reproduces splat ${SUPPORTED_SPLAT_VERSIONS.join(', ')}; ${s} is not supported`);
   }
   return s.split('.').map(Number);
 }

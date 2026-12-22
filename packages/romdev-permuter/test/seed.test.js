@@ -82,7 +82,9 @@ test("settings and default weights: TOML subset and compiler_type merge", () => 
   assert.equal(w.perm_inline, 0);
   assert.equal(w.perm_temp_for_expr, 100);
   assert.equal(w.perm_alias_array, 0.5);
-  assert.equal(Object.keys(w).length, 35);
+  assert.equal(Object.keys(w).length, 37);
+  assert.equal(w.perm_remove_var, 5);
+  assert.equal(w.perm_reverse_cond, 1);
   const t = parseToml("func_name = \"f\" # x\ncompiler_type = 'ido'\n[weight_overrides]\nperm_sameline = 2\nperm_inline = 0.5\n");
   assert.equal(t.func_name, "f");
   assert.deepEqual(t.weight_overrides, { perm_sameline: { int: 2 }, perm_inline: 0.5 });

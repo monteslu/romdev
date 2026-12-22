@@ -48,6 +48,8 @@ export const Elf32ObjectFileType = createEnum("Elf32ObjectFileType", [
   ["EXEC", 2],
   ["DYN", 3],
   ["CORE", 4],
+  ["SCE_PSPRELEXEC", 0xffa0],
+  ["SCE_PSPOVERLAY", 0xffa8],
   ["NUM", 5],
 ]);
 
@@ -162,6 +164,7 @@ export const Elf32SectionHeaderType = createEnum(
     ["MIPS_OPTIONS", 0x7000000d],
     ["MIPS_SYMBOL_LIB", 0x70000020],
     ["MIPS_ABIFLAGS", 0x7000002a],
+    ["SCE_SEGREL", 0x700000a0],
   ],
   {},
   {

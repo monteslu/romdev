@@ -41,3 +41,17 @@ test("parseWrap reads the first section only", () => {
   assert.equal(w.section, "wrap-file");
   assert.deepEqual(w.keys, { directory: "lz4-1.10.0", source_hash: "abc" });
 });
+
+test("Rizin plan follows its source pin and avoids a nested WebAssembly thread pool", () => {
+  const pin = JSON.parse(readFileSync(path.join(DIR, "../versions.json"), "utf8")).analysis.rizin;
+  const header = readFileSync(path.join(DIR, "configured/rz_build_version.h"), "utf8");
+  assert.equal("v" + header.match(/^#define RZ_VERSION "([^"]+)"/m)?.[1], pin.ref);
+  for (const f of ["rz_userconf.h", "librz/util/rz_userconf.h"]) {
+    const config = readFileSync(path.join(DIR, "configured", f), "utf8");
+    assert.match(config, /^#define HAVE_PTHREAD\s+0$/m);
+    assert.match(config, /^#define HAVE_FORK\s+0$/m);
+  }
+  for (const arg of [...plan.flagSets.flat(), ...plan.link]) {
+    assert.doesNotMatch(arg, /^(-pthread|-sPTHREAD_POOL_SIZE=|-DZSTD_MULTITHREAD)/);
+  }
+});

@@ -17,8 +17,8 @@ import { profileFor } from "./platform.js";
 
 export const TOOLS_HOME = process.env.ROMDEV_DECOMP_TOOLS || path.join(os.homedir(), ".romdev", "tools");
 export const PINNED = {
-  m2c: { repo: "https://github.com/matt-kempster/m2c.git", commit: "1d1c4454a445326541305f83f2b0cb680a9ecb2d" },
-  permuter: { repo: "https://github.com/simonlindholm/decomp-permuter.git", commit: "41bd0bfc32aa5ea78de4cf28be603163256c2a4c" },
+  m2c: { repo: "https://github.com/matt-kempster/m2c.git", commit: "c632946b8cfbe8fce442b522dba92dfa72f1f317" },
+  permuter: { repo: "https://github.com/simonlindholm/decomp-permuter.git", commit: "860b6d95b5350c2677c89b0c195c7bf3bb6bad0b" },
 };
 
 /** Identity of the in-process m2c port (package name/version + the upstream commit it mirrors). */

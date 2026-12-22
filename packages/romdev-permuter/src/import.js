@@ -457,9 +457,12 @@ export function fnmatch(name, pat) {
 async function get_decompme_compiler_name(compiler, settings, api_base, log) {
   const compiler_mappings = json_dict(json_dict(settings, "decompme"), "compilers");
   const compiler_path = compiler[0];
-  for (const [p, compiler_name] of Object.entries(compiler_mappings)) {
-    if (typeof compiler_name !== "string") throw new Error("AssertionError");
-    if (fnmatch(compiler_path, p)) return compiler_name;
+  const paths = compiler.filter((arg, i) => i === 0 || compiler[i-1] === "|");
+  for (const binary of paths) {
+    for (const [p, compiler_name] of Object.entries(compiler_mappings)) {
+      if (typeof compiler_name !== "string") throw new Error("AssertionError");
+      if (fnmatch(binary, p)) return compiler_name;
+    }
   }
   let available_ids = [];
   try {
@@ -470,7 +473,7 @@ async function get_decompme_compiler_name(compiler, settings, api_base, log) {
     log(`Failed to request available compilers from decomp.me:\n${e.message}`);
   }
   log("");
-  log(`Unable to map compiler path "${compiler_path}" to something decomp.me understands.`);
+  log(`Unable to map ${paths.length === 1 ? "compiler path" : "any of the compiler paths"} ${paths.map(p => JSON.stringify(p)).join(", ")} to something decomp.me understands.`);
   const trail = "permuter_settings.toml, where ... is one of: " + available_ids.join(", ");
   if (Object.keys(compiler_mappings).length) {
     log(`Please add an entry: (wildcards allowed!)\n\n"${compiler_path}" = "..."\n\nto the [decompme.compilers] section of ${trail}`);

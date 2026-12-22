@@ -7,6 +7,7 @@ import { RelocType } from "../common/Relocation.js";
 import * as Utils from "../common/Utils.js";
 import { hexU } from "../py/pyutils.js";
 import { atLeast } from "../version.js";
+import { Elf32ProgramHeaders } from "./Elf32ProgramHeaders.js";
 import {
   Elf32HeaderIdentifier,
   Elf32ObjectFileType,
@@ -97,6 +98,7 @@ export class Elf32File {
     this.reginfo = null;
 
     this.sectionHeaders = new Elf32SectionHeaders(array_of_bytes, this.header.shoff, this.header.shnum);
+    if (atLeast("1.43.0")) this.programHeaders = new Elf32ProgramHeaders(array_of_bytes, this.header.phoff, this.header.phnum);
 
     const shstrtabSectionEntry = this.sectionHeaders.sections.at(this.header.shstrndx);
     if (shstrtabSectionEntry === undefined) throw Object.assign(new Error("list index out of range"), { name: "IndexError" });

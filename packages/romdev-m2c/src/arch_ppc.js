@@ -187,6 +187,11 @@ class CmpltPattern2 extends IrPattern {
   parts = ["xor $a, $y, $x", "srawi $b, $a, 1", "and $c, $a, $y", "subf $d, $c, $b", "srwi $o, $d, 31"];
 }
 
+class CmpltPattern3 extends IrPattern {
+  replacement = "cmplt.fictive $o, $x, $y";
+  parts = ["xor $a, $x, $y", "srawi $b, $a, 1", "and $c, $a, $y", "subf $d, $c, $b", "srwi $o, $d, 31"];
+}
+
 class CmpleuPattern1 extends IrPattern {
   replacement = "cmpleu.fictive $o, $x, $y";
   parts = ["subf $a, $x, $y", "orc $b, $y, $x", "srwi $c, $a, 1", "subf $d, $c, $b", "srwi $o, $d, 31"];
@@ -205,6 +210,11 @@ class CmpltuPattern1 extends IrPattern {
 class CmpltuPattern2 extends IrPattern {
   replacement = "cmpltu.fictive $o, $x, $y";
   parts = ["xor $a, $y, $x", "cntlzw $b, $a", "slw $c, $y, $b", "srwi $o, $c, 31"];
+}
+
+class CmpltuPattern3 extends IrPattern {
+  replacement = "cmpltu.fictive $o, $x, $y";
+  parts = ["xor $a, $x, $y", "cntlzw $b, $a", "slw $c, $y, $b", "srwi $o, $c, 31"];
 }
 
 /** Split decrement-$ctr-and-branch instructions into a pair of instructions. */
@@ -571,6 +581,14 @@ const instrs_branches = {
 const instrs_no_dest = {
   sync: () => void_fn_op("M2C_SYNC", []),
   isync: () => void_fn_op("M2C_SYNC", []),
+  "dcbf": (a) => void_fn_op("M2C_DCACHE_CLEAN_INVALIDATE", [handle_add_real(a.reg(0), a.reg(1), a)]),
+  "dcbi": (a) => void_fn_op("M2C_DCACHE_INVALIDATE", [handle_add_real(a.reg(0), a.reg(1), a)]),
+  "dcbst": (a) => void_fn_op("M2C_DCACHE_CLEAN", [handle_add_real(a.reg(0), a.reg(1), a)]),
+  "dcbt": (a) => void_fn_op("M2C_PREFETCH", [handle_add_real(a.reg(0), a.reg(1), a)]),
+  "dcbtst": (a) => void_fn_op("M2C_PREFETCH_STORE", [handle_add_real(a.reg(0), a.reg(1), a)]),
+  "dcbz": (a) => void_fn_op("M2C_DCACHE_BLOCK_SETZERO", [handle_add_real(a.reg(0), a.reg(1), a)]),
+  "dcbz_l": (a) => void_fn_op("M2C_DCACHE_BLOCK_SETZERO_LOCKED", [handle_add_real(a.reg(0), a.reg(1), a)]),
+  "icbi": (a) => void_fn_op("M2C_ICACHE_INVALIDATE", [handle_add_real(a.reg(0), a.reg(1), a)]),
   "structcopy.fictive": (a) => void_fn_op("M2C_STRUCT_COPY", [a.reg(0), a.reg(1), a.full_imm(2)]),
 };
 
@@ -738,10 +756,12 @@ export class PpcArch extends Arch {
       new CmplePattern(),
       new CmpltPattern1(),
       new CmpltPattern2(),
+      new CmpltPattern3(),
       new CmpleuPattern1(),
       new CmpleuPattern2(),
       new CmpltuPattern1(),
       new CmpltuPattern2(),
+      new CmpltuPattern3(),
     ];
     this.asm_patterns = [
       new FcmpoCrorPattern(),
@@ -760,6 +780,8 @@ export class PpcArch extends Arch {
   }
 
   normalize_instruction(instr, asm_state) {
+    const branchAlias = { bun: "bso", bnu: "bns", bnl: "bge", bng: "ble" }[instr.mnemonic.slice(0, 3)];
+    if (branchAlias) instr = new AsmInstruction(branchAlias + instr.mnemonic.slice(3), instr.args);
     // Remove +/- suffix, which indicates branch-(un)likely and can be ignored
     if (instr.mnemonic.startsWith("b") && (instr.mnemonic.endsWith("+") || instr.mnemonic.endsWith("-"))) {
       return this.normalize_instruction(new AsmInstruction(instr.mnemonic.slice(0, -1), instr.args), asm_state);
@@ -824,9 +846,9 @@ export class PpcArch extends Arch {
         const val = lit(band(args[1].value, 0xffff) * 0x10000);
         return new AsmInstruction("li", [args[0], val]);
       }
-      if (instr.mnemonic === "lis" && args[1] instanceof Macro && args[1].macro_name === "ha" && args[1].argument instanceof AsmLiteral) {
+      if (instr.mnemonic === "lis" && args[1] instanceof Macro && ["h", "ha"].includes(args[1].macro_name) && args[1].argument instanceof AsmLiteral) {
         let value = args[1].argument.value;
-        if (band(value, 0x8000)) value += 0x10000;
+        if (args[1].macro_name === "ha" && band(value, 0x8000)) value += 0x10000;
         const val = lit(band(value, 0xffff0000));
         return new AsmInstruction("li", [args[0], val]);
       }

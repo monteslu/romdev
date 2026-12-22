@@ -149,6 +149,7 @@ export function registerDecompTools(server, z, sessionKey) {
       expectedSha1: z.string().optional().describe("op:'import' - expected base-ROM sha1 (default: the yaml's)."),
       buildCommand: z.array(z.string()).optional().describe("op:'import' - the project's own full-build command, recorded for reference only: romdev builds from the Makefile's rules itself, as WASM."),
       symbol: z.string().optional().describe("Function symbol name (func_801DEB08). Alternative to `va`."),
+      campaign: z.string().regex(/^[A-Za-z0-9][A-Za-z0-9_-]{0,63}$/).optional().describe("op:'batch' - persist a named queue of 1–512 distinct targets. Resume by name without symbols. Budgets apply per call between functions. Returns cumulative function-local match bytes and next steps. Never integrates source."),
       symbols: z.array(z.union([z.string(), z.object({ symbol: z.string(), segment: z.string().optional(), va: z.union([z.string(), z.number()]).optional(), targetId: z.string().optional() }).passthrough()])).optional().describe("op:'batch' - the functions to run (a batch from op:'plan'). op:'dispatch' - explicit symbols to triage; omit to take the top of the plan queue. op:'replay' - restrict the run to these case ids or symbols. Each entry is either a bare symbol name OR a target record {symbol, segment} - required when a VA is mapped by several overlays, since a bare name cannot say which overlay it belongs to. op:'plan' returns records in this shape, so a plan batch can be passed straight back."),
       va: z.union([z.number().int(), z.string()]).optional().describe("Virtual address (number, or hex string '0x801DEB08')."),
       segment: z.string().optional().describe("Segment name to disambiguate an overlay VA (the resolver lists candidates when ambiguous)."),
@@ -875,9 +876,9 @@ export function registerDecompTools(server, z, sessionKey) {
             ignoreCooldown: args.ignoreCooldown, cooldownBatches: args.cooldownBatches, cooldownMinutes: args.cooldownMinutes, proposedLever: args.proposedLever })) });
         }
         case "batch": {
-          if (!args.symbols?.length) throw Object.assign(new Error("decomp({op:'batch'}): pass `symbols` (a batch from op:'plan')."), { code: "BAD_ARGS" });
+          if (!args.campaign && !args.symbols?.length) throw Object.assign(new Error("decomp({op:'batch'}): pass `symbols` (a batch from op:'plan')."), { code: "BAD_ARGS" });
           const { runBatch } = await import("../../decomp/plan.js");
-          return jsonContent({ project: project.id, ...(await runBatch(project, args.symbols, { maxFunctions: args.maxFunctions, timeBudgetS: args.timeBudgetS })) });
+          return jsonContent({ project: project.id, ...(await runBatch(project, args.symbols, { campaign: args.campaign, maxFunctions: args.maxFunctions, timeBudgetS: args.timeBudgetS })) });
         }
         case "resolve": {
           const fn = await resolveFn();

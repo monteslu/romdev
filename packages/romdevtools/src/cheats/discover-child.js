@@ -110,7 +110,7 @@ async function run({
 
 process.once("message", async (job) => {
   try {
-    const result = await run(job);
+    const result = job.study ? await (await import("./mechanic.js")).observe(job) : await run(job);
     process.send({ result }, () => process.exit(0));
   } catch (e) {
     process.send({ error: String(e.message).slice(0, 500) }, () => process.exit(1));

@@ -467,35 +467,54 @@ export function normalizeTarget(entry) {
   throw Object.assign(new Error(`batch entry must be a symbol name or a {symbol, segment} record, got ${JSON.stringify(entry)?.slice(0, 80)}`), { code: "BAD_ARGS" });
 }
 
-export async function runBatch(project, symbols, { maxFunctions = 12, timeBudgetS = 600 } = {}) {
+async function measureTarget(project, t) {
   const { generateCandidate } = await import("./m2c.js");
   const { compileAndCompare } = await import("./compile.js");
+  const sym = t.symbol;
+  const t0 = Date.now();
+  let fn;
+  try {
+    fn = await project.resolveFunction({ symbol: sym, segment: t.segment, va: t.va });
+    const g = await generateCandidate(project, fn);
+    const r = await compileAndCompare(project, fn, { candidateText: g.code, candidatePath: g.candidatePath, label: "batch" });
+    return { symbol: sym, targetId: targetId(fn), segment: fn.segment ?? null, va: fn.vaHex ?? null, tu: fn.source?.tu ?? null,
+      romOffset: fn.romOffset ?? null, romEnd: fn.romOffset != null && fn.sizeBytes ? fn.romOffset + fn.sizeBytes : null,
+      sizeBytes: fn.sizeBytes, candidatePath: g.candidatePath, compileSucceeded: r.compileSucceeded, exactFunctionMatch: r.exactFunctionMatch, functionLocal: r.verdict?.functionLocal ?? r.verification?.functionLocal ?? null, verdictReasons: r.verdict?.reasons ?? [], romLinked: r.romLinked?.status ?? null, distance: r.distance?.value ?? null, kinds: r.differenceKinds ?? [], hint: r.hint, placeholderPrototype: g.contextPrototype?.placeholderPointerTypes ?? null, missingDeclarations: g.missingDeclarations.map((m) => m.name), ms: Date.now() - t0, cacheHit: r.cacheHit };
+  } catch (e) {
+    // An ambiguous overlay is the caller missing a `segment`, not a defect.
+    // Say so, and name the segments, so the retry is one edit away.
+    const hint = e.code === "AMBIGUOUS_OVERLAY"
+      ? ` Pass a target record instead of a bare name: {"symbol":"${sym}","segment":"<one of the above>"}.`
+      : "";
+    return { symbol: sym, segment: fn?.segment ?? t.segment ?? null, sizeBytes: fn?.sizeBytes ?? null, va: fn?.vaHex ?? t.va ?? null, error: `${e.code ?? "ERROR"}: ${e.message.slice(0, 200)}${hint}`, ms: Date.now() - t0 };
+  }
+}
+
+export async function runBatch(project, symbols, { maxFunctions = 12, timeBudgetS = 600, campaign } = {}) {
   const started = Date.now();
   const results = [];
-  for (const entry of symbols.slice(0, maxFunctions)) {
-    const t = normalizeTarget(entry);
-    const sym = t.symbol;
-    if ((Date.now() - started) / 1000 > timeBudgetS) { results.push({ symbol: sym, segment: t.segment ?? null, skipped: "time budget exhausted" }); continue; }
-    const t0 = Date.now();
-    try {
-      const fn = await project.resolveFunction({ symbol: sym, segment: t.segment, va: t.va });
-      const g = await generateCandidate(project, fn);
-      const r = await compileAndCompare(project, fn, { candidateText: g.code, candidatePath: g.candidatePath, label: "batch" });
-      results.push({ symbol: sym, targetId: targetId(fn), segment: fn.segment ?? null, va: fn.vaHex ?? null, tu: fn.source?.tu ?? null,
-        romOffset: fn.romOffset ?? null, romEnd: fn.romOffset != null && fn.sizeBytes ? fn.romOffset + fn.sizeBytes : null,
-        sizeBytes: fn.sizeBytes, candidatePath: g.candidatePath, compileSucceeded: r.compileSucceeded, exactFunctionMatch: r.exactFunctionMatch, functionLocal: r.verdict?.functionLocal ?? r.verification?.functionLocal ?? null, verdictReasons: r.verdict?.reasons ?? [], romLinked: r.romLinked?.status ?? null, distance: r.distance?.value ?? null, kinds: r.differenceKinds ?? [], hint: r.hint, placeholderPrototype: g.contextPrototype?.placeholderPointerTypes ?? null, missingDeclarations: g.missingDeclarations.map((m) => m.name), ms: Date.now() - t0, cacheHit: r.cacheHit });
-    } catch (e) {
-      // An ambiguous overlay is the caller missing a `segment`, not a defect.
-      // Say so, and name the segments, so the retry is one edit away.
-      const hint = e.code === "AMBIGUOUS_OVERLAY"
-        ? ` Pass a target record instead of a bare name: {"symbol":"${sym}","segment":"<one of the above>"}.`
-        : "";
-      results.push({ symbol: sym, segment: t.segment ?? null, error: `${e.code ?? "ERROR"}: ${e.message.slice(0, 200)}${hint}`, ms: Date.now() - t0 });
+  let progress;
+  if (campaign !== undefined) {
+    const { runCampaign } = await import("./batch-campaign.js");
+    progress = await runCampaign(project, symbols, { campaign, maxFunctions, timeBudgetS, started },
+      normalizeTarget, async (t) => {
+        const row = await measureTarget(project, t);
+        results.push(row);
+        return row;
+      });
+  } else {
+    for (const entry of symbols.slice(0, maxFunctions)) {
+      const t = normalizeTarget(entry);
+      if ((Date.now() - started) / 1000 > timeBudgetS) {
+        results.push({ symbol: t.symbol, segment: t.segment ?? null, skipped: "time budget exhausted" });
+        continue;
+      }
+      results.push(await measureTarget(project, t));
     }
   }
   const exact = results.filter((r) => r.exactFunctionMatch && r.functionLocal === "exact").length;
   return { functions: results.length, exactMatches: exact, compiled: results.filter((r) => r.compileSucceeded).length, elapsedMs: Date.now() - started, results,
-    sharedBlockers: summarizeBlockers(results) };
+    sharedBlockers: summarizeBlockers(results), ...(progress && { campaign: progress }) };
 }
 
 function summarizeBlockers(results) {

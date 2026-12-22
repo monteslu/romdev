@@ -17,14 +17,10 @@
 # The plan belongs to the pinned rizin commit: a rizin bump means a new plan
 # (see scripts/rizin-wasm/extract-plan.mjs). The meson.build hunk in the rizin
 # patch is inert under this build and kept only so the patch stays upstream-
-# shaped. The plan reproduces the meson build byte-for-byte: rizin.wasm
-# sha256 d3f3b2a1... (binary-manifest.json) came out identical.
+# shaped.
 #
-# Known-good output (rizin v0.8.2, emcc 4.0.18): rizin.wasm ~30MB. Verified:
-# iNES autodetect, full analysis (aaa → 210 fns on a real NES ROM), axtj, agf
-# json, arch plugins 6502/z80/gb/arm/m68k/snes(65816)/spc700. NOTE: plugin-LISTING
-# commands (`La`, `e asm.arch=??`) trap on a fn-pointer signature mismatch -
-# do not use them from the JS wrapper; everything on the analysis path works.
+# Rizin v0.9.1 uses a single-threaded queue and a WASM-compatible config
+# destructor. Run test/rizin-*.test.js after staging to exercise the plugins.
 #
 # Output: staged at src/analysis/wasm/rizin.{js,wasm}, shipped via
 # packages/romdev-analysis/wasm/. After a rebuild that changes bytes, refresh
@@ -39,7 +35,9 @@ require_cmd curl
 require_cmd tar
 require_cmd patch
 
-DIR="$BUILD_DIR/rizin"
+# Git reset leaves ignored wrap checkouts from earlier versions in place.
+# Key this cache by source revision so new wraps cannot reuse stale sources.
+DIR="$BUILD_DIR/rizin-$(pin_get analysis.rizin commit)"
 WASM_BUILD="$DIR/build-wasm"
 RIZIN_PATCH="$PROJECT_DIR/$(pin_get analysis.rizin patch)"
 LIBZIP_PATCH="$PROJECT_DIR/$(pin_get analysis.rizin libzipPatch)"
@@ -67,7 +65,7 @@ node "$DRIVER" subprojects "$DIR"
 
 # --- libzip subproject patch (post-download; tarball tree, so patch(1)) -------
 LIBZIP_DIR=$(find subprojects -maxdepth 1 -name 'libzip-*' -type d | head -1)
-[ -z "$LIBZIP_DIR" ] && { echo "FATAL: libzip subproject missing after download." >&2; exit 1; }
+[ ! -d "$LIBZIP_DIR" ] && { echo "FATAL: libzip subproject missing after download." >&2; exit 1; }
 if patch -p1 -R --dry-run -s -f -d "$LIBZIP_DIR" < "$LIBZIP_PATCH" >/dev/null 2>&1; then
   echo "libzip emscripten patch already present; skipping apply."
 else

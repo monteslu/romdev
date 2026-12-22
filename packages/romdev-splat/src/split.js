@@ -217,8 +217,30 @@ function doSplit(allSegments, romBytes, stats, cache) {
   }
 }
 
+// Each segment can depend on one VRAM end symbol. Queue independent
+// segments in input order, then their dependents in discovery order.
+export function sortSegmentsByVramClassDependency(allSegments) {
+  const ends = new Map(allSegments.map(seg => [getSegmentVramEndSymbolName(seg), seg]));
+  const followers = new Map();
+  const queue = [];
+  for (const seg of allSegments) {
+    const dep = ends.get(seg.vram_symbol);
+    if (!dep || dep === seg) queue.push(seg);
+    else {
+      if (!followers.has(dep)) followers.set(dep, []);
+      followers.get(dep).push(seg);
+    }
+  }
+  for (const seg of queue) {
+    for (const child of followers.get(seg) || []) queue.push(child);
+  }
+  if (queue.length !== allSegments.length) log.error('Encountered cyclic dependency when reordering segments by vram class.');
+  return queue;
+}
+
 function writeLinkerScript(allSegments) {
   const o = options.opts;
+  if (o.ld_sort_segments_by_vram_class_dependency) allSegments = sortSegmentsByVramClassDependency(allSegments);
   const deps = calcSegmentDependences(allSegments);
   const toSearch = new Set(deps.keys());
   const maxVramEndInsertionPoints = new Map();

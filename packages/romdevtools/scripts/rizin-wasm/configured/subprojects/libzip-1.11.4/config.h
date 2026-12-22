@@ -5,6 +5,7 @@
 #endif
 /* BEGIN DEFINES */
 // clang-format off
+#define ENABLE_FDOPEN 1
 /* #undef HAVE___PROGNAME */
 #define HAVE__CLOSE 1
 #define HAVE__DUP 1
@@ -63,6 +64,6 @@
 /* #undef HAVE_SHARED */
 /* END DEFINES */
 #define PACKAGE "libzip"
-#define VERSION "1.11.3"
+#define VERSION "1.11.4"
 // clang-format on
 # endif /* HAD_CONFIG_H */

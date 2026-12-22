@@ -364,15 +364,19 @@ export class LinkerWriter {
 
   save_dependencies_file(outputPath, targetElfPath) {
     const target = atLeast('0.35.0') ? cleanUpPath(targetElfPath) : targetElfPath;
+    const objects = this.dependencies_entries.map(entry => entry.object_path).filter(obj => obj !== null);
+    const paths = atLeast('0.40.0') ? [...new Set(objects)] : objects;
     let output = `${target}:`;
-    for (const entry of this.dependencies_entries) {
-      if (entry.object_path === null) continue;
-      output += ` \\\n    ${entry.object_path}`;
+    for (const object of paths) {
+      output += ` \\\n    ${object}`;
     }
     output += '\n';
-    for (const entry of this.dependencies_entries) {
-      if (entry.object_path === null) continue;
-      output += `${entry.object_path}:\n`;
+    for (const object of paths) {
+      output += `${object}:\n`;
+    }
+    if (opts.ld_dependencies_include) {
+      const deps = paths.filter(obj => suffix(obj) === '.o').map(obj => withSuffix(obj, '.d'));
+      if (deps.length) output += `-include ${deps.join(' ')}\n`;
     }
     writeFileIfDifferent(outputPath, output);
   }

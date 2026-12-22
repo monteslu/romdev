@@ -10,7 +10,7 @@ demand for `disasm({target:'functions'|'cfg'|'xrefs'})`. You normally install
 
 ## Upstream and license
 
-Bundles: **rizin** v0.8.2 (https://github.com/rizinorg/rizin).
+Bundles: **rizin** v0.9.1 (https://github.com/rizinorg/rizin).
 
 **License:** LGPL-3.0-only
 

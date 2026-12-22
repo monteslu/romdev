@@ -31,7 +31,7 @@ let queue = Promise.resolve();
  * @param {boolean} [o.makeFullDisasmForCode]
  * @param {string} [o.cwd] directory the invocation runs from (default process.cwd(), read only).
  * @param {string} [o.basePath] overrides the resolved `base_path` option.
- * @param {string} [o.splatVersion] '0.37.1' (default) or '0.34.1'; 'auto' reads the project's pins.
+ * @param {string} [o.splatVersion] see SUPPORTED_SPLAT_VERSIONS (default '0.37.1'); 'auto' reads the project's pins.
  * @param {string} [o.spimdisasmVersion] backend version; 'auto' reads the project's pins.
  * @param {string} [o.projectDir] where 'auto' looks for pins (default cwd).
  * @param {object} [o.backend] {spimdisasm, rabbitizer} to use instead of romdev-spimdisasm.

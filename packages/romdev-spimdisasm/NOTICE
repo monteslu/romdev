@@ -14,6 +14,7 @@ Components and attribution
    src/common/, src/mips/ and src/elf32/ are module-by-module translations of
    the spimdisasm Python package. The port reproduces these releases,
    selected at runtime with configureVersion():
+     1.43.0  999252b56aa8c40a2da51626d30cff22a5a03692
      1.42.4  4b5d4c68eeb9f9eae14b3bb713971433ae2c3c43 (base)
      1.39.3  c4737d9266fe626c130823b3c21c60f1209f39fa
      1.35.0  cc2104b561c6b4468441862de7dec7140fad052f
@@ -35,7 +36,7 @@ Components and attribution
    Not contained in this package: romdev-spimdisasm depends on the separate
    romdev-rabbitizer package (MIT, Decompollaborate), and activates the
    rabbitizer release paired with the selected spimdisasm release
-   (1.42.4 with 1.16.2, 1.39.3 with 1.14.3, 1.35.0 with 1.13.0).
+   (1.43.0 and 1.42.4 with 1.16.2, 1.39.3 with 1.14.3, 1.35.0 with 1.13.0).
 
 4. romdev port (src/, scripts/, test/)
    Copyright (c) Luis Montes. Licensed under the MIT License.

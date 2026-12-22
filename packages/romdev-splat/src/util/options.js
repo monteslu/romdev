@@ -184,6 +184,11 @@ function parseYaml(yaml, configPaths, modes, verbose, disasmAll, makeFullDisasmF
     ld_partial_linking: p.parseOpt('ld_partial_linking', 'bool', false),
     ld_partial_scripts_path: p.parseOptionalPath(basePath, 'ld_partial_scripts_path'),
     ld_partial_build_segments_path: p.parseOptionalPath(basePath, 'ld_partial_build_segments_path'),
+    ...(atLeast('0.37.2') ? {
+      ld_sort_segments_by_vram_class_dependency: p.parseOpt('ld_sort_segments_by_vram_class_dependency', 'bool', false),
+    } : {}),
+    ...(atLeast('0.39.0') ? { o_path: p.parsePath(basePath, 'o_path', 'build') } : {}),
+    ...(atLeast('0.40.0') ? { ld_dependencies_include: p.parseOpt('ld_dependencies_include', 'bool', true) } : {}),
     ld_dependencies: p.parseOpt('ld_dependencies', 'bool', false),
     ld_legacy_generation: p.parseOpt('ld_legacy_generation', 'bool', false),
     segment_end_before_align: p.parseOpt('segment_end_before_align', 'bool', false),

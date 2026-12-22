@@ -1,7 +1,7 @@
 {
   "name": "romdev-spimdisasm",
-  "version": "0.1.0",
-  "description": "spimdisasm (MIPS disassembler used by splat) ported to plain JavaScript ESM, for romdev. Reproduces spimdisasm 1.42.4, 1.39.3 and 1.35.0 output byte for byte, selectable at runtime.",
+  "version": "0.1.1",
+  "description": "spimdisasm (MIPS disassembler used by splat) ported to plain JavaScript ESM, for romdev. Supports spimdisasm 1.43.0, 1.42.4, 1.39.3 and 1.35.0, selectable at runtime.",
   "type": "module",
   "main": "src/index.js",
   "exports": {
@@ -36,6 +36,11 @@
   "upstream": {
     "url": "https://github.com/Decompollaborate/spimdisasm",
     "license": "MIT",
-    "versions": ["1.42.4", "1.39.3", "1.35.0"]
+    "versions": [
+      "1.43.0",
+      "1.42.4",
+      "1.39.3",
+      "1.35.0"
+    ]
   }
 }

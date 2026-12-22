@@ -458,10 +458,10 @@ export class CommonSegCodeSubsegment extends Segment {
     mkdirp(parent(outPath));
     this.print_file_boundaries();
     const f = new TextFile(outPath, '\n');
-    if (this.spim_section !== null) {
+    if (atLeast('0.39.1') || this.spim_section !== null) {
       for (const line of this.get_asm_file_header()) f.write(line + '\n');
-      f.write(this.spim_section.disassemble());
     }
+    if (this.spim_section !== null) f.write(this.spim_section.disassemble());
     const wanted = (sibling) => sibling && sibling.isCodeSubsegment && sibling.spim_section !== null
       && (!sibling.should_self_split() || (modern && opts.make_full_disasm_for_code));
     for (const sect of this.section_order) {
@@ -1306,6 +1306,20 @@ export class LinkerEntryLib extends LinkerEntry {
     this.object_path = objectPath;
   }
   emit_entry(w) { this.emit_path(w); }
+}
+
+export class CommonSegO extends CommonSegment {
+  constructor(...a) {
+    super(...a);
+    if (!atLeast('0.39.0')) log.error('The o segment requires splat 0.39.0 or later');
+    const vram = parseSegmentVram(this.yaml);
+    if (vram !== null) this.vram_start = vram;
+    this.section = isDict(this.yaml) ? get(this.yaml, 'section', '.text') : this.args[0] ?? '.text';
+    this.extract = false;
+  }
+
+  get_linker_section() { return this.section; }
+  out_path() { return P(opts.o_path, this.name); }
 }
 
 export class CommonSegLib extends CommonSegment {

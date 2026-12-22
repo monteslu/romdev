@@ -2,7 +2,7 @@ romdev-analysis-decompiler
 ==========================
 
 This package bundles the Ghidra decompiler (compiled to WebAssembly) plus
-SLEIGH processor specifications for 14 retro CPUs. It redistributes built
+SLEIGH processor specifications for 11 processor variants. It redistributes built
 artifacts (.wasm and compiled .sla processor tables) only; the source for each
 is fetched on demand at the pinned commit recorded in romdev's
 scripts/versions.json and is never vendored into this repository.
@@ -10,14 +10,13 @@ scripts/versions.json and is never vendored into this repository.
 Components and attribution
 --------------------------
 
-1. Ghidra decompiler (C++) and the stock SLEIGH specs for
-   6502, 65C02, Z80, ARM (v4t), and 68000.
+1. Ghidra 12.2 decompiler (C++) and the stock SLEIGH specs for
+   6502, 65C02, Z80, ARM (v4t), 68000, MIPS32 (both endians), and SH-4.
    Copyright The Ghidra Project / National Security Agency.
    Licensed under the Apache License, Version 2.0.
    https://github.com/NationalSecurityAgency/ghidra
-   Compiled here via rz-ghidra (https://github.com/rizinorg/rz-ghidra,
-   LGPL-3.0) - only Ghidra's decompiler C++ and the SLEIGH compiler are used;
-   no rz-ghidra plugin code is linked into the shipped decompiler binary.
+   Built directly from Ghidra_12.2_build, including the native SLEIGH
+   compiler used to generate the packaged language tables.
 
 2. SM83 (Game Boy / Game Boy Color) SLEIGH spec - "GhidraBoy".
    Copyright Joonas Javanainen (Gekkio).
@@ -46,3 +45,33 @@ Components and attribution
 
 A copy of the Apache License, Version 2.0, ships as the `LICENSE` file in this
 package, and is also available at http://www.apache.org/licenses/LICENSE-2.0
+
+
+5. zlib 1.3.1 (Emscripten port used to read compressed language tables).
+   https://zlib.net/
+
+Copyright (C) 1995-2024 Jean-loup Gailly and Mark Adler
+
+  This software is provided 'as-is', without any express or implied
+  warranty.  In no event will the authors be held liable for any damages
+  arising from the use of this software.
+
+  Permission is granted to anyone to use this software for any purpose,
+  including commercial applications, and to alter it and redistribute it
+  freely, subject to the following restrictions:
+
+  1. The origin of this software must not be misrepresented; you must not
+     claim that you wrote the original software. If you use this software
+     in a product, an acknowledgment in the product documentation would be
+     appreciated but is not required.
+  2. Altered source versions must be plainly marked as such, and must not be
+     misrepresented as being the original software.
+  3. This notice may not be removed or altered from any source distribution.
+
+  Jean-loup Gailly        Mark Adler
+  jloup@gzip.org          madler@alumni.caltech.edu
+
+
+  The data format used by the zlib library is described by RFCs (Request for
+  Comments) 1950 to 1952 in the files http://tools.ietf.org/html/rfc1950
+  (zlib format), rfc1951 (deflate format) and rfc1952 (gzip format).

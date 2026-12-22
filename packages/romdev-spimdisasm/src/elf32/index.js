@@ -31,3 +31,4 @@ export { Elf32File } from "./Elf32File.js";
 
 // To avoid breaking backwards compatibility
 export { RelocType as Elf32Relocs } from "../common/Relocation.js";
+export { Elf32ProgramHeaders, Elf32ProgramHeaderEntry } from "./Elf32ProgramHeaders.js";

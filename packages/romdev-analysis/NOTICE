@@ -16,6 +16,10 @@ Component and license
   version 3 (LGPL-3.0)**. The full license text ships as `LICENSE` (LGPL-3.0)
   and `LICENSE.GPL-3.0` (the GPL-3.0 it incorporates by reference).
 
+- Rizin 0.9.1 includes libmspack v1.11 (https://github.com/kyz/libmspack),
+  copyright Stuart Caie and contributors. See LICENSE.LGPL-2.1 for its
+  GNU Lesser General Public License, version 2.1.
+
 - The thin JavaScript loader in this package (`index.js`) is romdev's own code,
   MIT-licensed (see the repository root LICENSE).
 

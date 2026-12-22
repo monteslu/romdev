@@ -1742,6 +1742,47 @@ function perm_alias_array(fn, ast, indices, region, random) {
   visit_replace(fn.body, callback);
 }
 
+function perm_reverse_cond(fn, ast, indices, region, random) {
+  const choices = [];
+  visit_replace(fn.body, (node) => {
+    if ((node instanceof ca.If && node.iffalse) || node instanceof ca.TernaryOp) choices.push(node);
+    return null;
+  });
+  ensure(choices);
+  const node = random.choice(choices);
+  ensure(node.cond);
+  if (node.cond instanceof ca.UnaryOp && node.cond.op === "!") {
+    ensure(!(node.cond.expr instanceof ca.Typename));
+    node.cond = node.cond.expr;
+  } else {
+    node.cond = new ca.UnaryOp("!", node.cond);
+  }
+  [node.iftrue, node.iffalse] = [node.iffalse, node.iftrue];
+}
+
+function perm_remove_var(fn, ast, indices, region, random) {
+  const mentioned = new Set(get_mentioned_names(fn, region));
+  const typemap = build_typemap(ast, fn);
+  const groups = [];
+  function add(decl, index) {
+    if (!(decl instanceof ca.Decl) || !decl.name || (index >= 0 && !mentioned.has(decl.name))) return;
+    const type = get_decl_type(decl);
+    let group = groups.find(([t]) => same_type(t, type, typemap, true));
+    if (!group) groups.push(group = [type, []]);
+    group[1].push([index, decl.name]);
+  }
+  const stmts = ast_util.get_block_stmts(fn.body, false);
+  stmts.forEach(add);
+  for (const param of fn.decl.type.args?.params ?? []) add(param, -1);
+  const choices = groups.filter(([, names]) => names.length >= 2);
+  ensure(choices);
+  const [, names] = random.choice(choices);
+  const [[index, old], [, replacement]] = random.sample(names, 2);
+  ensure(index !== -1);
+  stmts.splice(index, 1);
+  visit_replace(fn.body, node => node instanceof ca.ID && node.name === old ? new ca.ID(replacement) : null);
+}
+
 export const RANDOMIZATION_PASSES = [
   perm_temp_for_expr,
   perm_expand_expr,
@@ -1778,6 +1819,8 @@ export const RANDOMIZATION_PASSES = [
   perm_inline,
   perm_var_cond_block,
   perm_alias_array,
+  perm_remove_var,
+  perm_reverse_cond,
 ];
 
 /** One-line docs per pass (upstream's docstrings, for --help=randomization-passes). */
@@ -1816,6 +1859,8 @@ export const PASS_DOCS = {
   perm_pad_var_decl: "Inserts an unused variable to adjust stack offsets. Probably only useful with --stack-diffs enabled.",
   perm_inline: "Creates an inline function for a random expression, possibly occurring in multiple places.",
   perm_var_cond_block: "Wrap a random range of statements within `if (variable) { ... }` or `if (struct.member)` and duplicate them in the else block. This can force the compiler to emit a useless move. Control flow can have remote effects, so this mostly ignores the region restriction.",
+  perm_remove_var: "Replace a local variable with another of similar type.",
+  perm_reverse_cond: "Negate a condition and exchange the two branches.",
   perm_alias_array: "Replace two same-type variables by an array.",
 };
 

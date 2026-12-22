@@ -10,7 +10,7 @@
 //
 //   plan.json     compile / archive / link steps, paths relative to the build dir
 //   configured/   the configure-time headers the compiles include (plugin
-//                 lists, rz_userconf.h, subproject config.h), copied verbatim
+//                 lists, rz_userconf.h, subproject config.h), with WASM probe overrides
 //
 // It builds nothing: it only runs ninja's query tools (-t commands/deps/targets)
 // and reads the files named above. Keep the output reviewable: a rizin bump
@@ -48,7 +48,10 @@ let link = null;
 const generated = [];
 
 for (const line of cmds) {
-  const argv = line.trim().split(/\s+/);
+  // Meson finds Emscripten's optional pthreads, but this worker uses no
+  // shared memory. Drop zstd's thread backend and the generated thread pool.
+  const argv = line.trim().split(/\s+/).filter((a) =>
+    a !== "-pthread" && a !== "-DZSTD_MULTITHREAD" && !a.startsWith("-sPTHREAD_POOL_SIZE="));
   if (argv[0] === "emcc" && argv.includes("-c")) {
     const flags = [];
     let out = null, src = null;
@@ -86,6 +89,10 @@ for (const line of cmds) {
   }
 }
 if (!link) throw new Error("no link step found");
+// Keep the full architecture set. Binaryen's size pass removes ~16 MiB of
+// static data and glue. Fail the link for any missing native WASM hooks.
+link = link.filter(arg => !arg.startsWith("-sERROR_ON_UNDEFINED_SYMBOLS="));
+link.push("-Oz", "-sERROR_ON_UNDEFINED_SYMBOLS=1");
 
 // Configure-time files the compiles include (not ninja outputs). Found via the
 // deps log: every build-dir-relative header a compile read.
@@ -93,7 +100,12 @@ const deps = execFileSync("ninja", ["-C", buildDir, "-t", "deps"], { encoding: "
 const ninjaOutputs = new Set(execFileSync("ninja", ["-C", buildDir, "-t", "targets", "all"], { encoding: "utf8", maxBuffer: 1 << 28 })
   .split("\n").map((l) => l.replace(/: .*/, "")));
 const genTargets = new Set(generated.map((g) => g.to));
-const configured = [...new Set(deps.split("\n").filter((l) => /^ {4}[^/.]/.test(l)).map((l) => l.trim()))]
+const configured = [...new Set([...deps.split("\n").filter((l) => /^ {4}[^/.]/.test(l)).map((l) => l.trim()),
+  // Meson configures these even before all of Ninja's dependency files exist.
+  ...compile.map(c => c.src).filter(src => src.endsWith("/pcre2_chartables.c")),
+  ...execFileSync("find", ["librz", "subprojects", "-name", "*.h"], { cwd: buildDir, encoding: "utf8" }).trim().split("\n"),
+  "rz_build_version.h", "rz_userconf.h",
+])]
   .filter((f) => !ninjaOutputs.has(f) && !genTargets.has(f) && !f.includes("cross_native"))
   .sort();
 
@@ -108,12 +120,18 @@ const vendored = configured.filter((f) => !copies.some((c) => c.to === f));
 const CONF = path.join(HERE, "configured");
 for (const f of vendored) {
   mkdirSync(path.dirname(path.join(CONF, f)), { recursive: true });
-  copyFileSync(path.join(buildDir, f), path.join(CONF, f));
+  if (f.endsWith("rz_userconf.h")) {
+    // Header probes see Emscripten stubs that are unavailable at runtime.
+    const header = readFileSync(path.join(buildDir, f), "utf8")
+      .replace(/^#define (HAVE_(?:PTHREAD|FORKPTY|FORK|OPENPTY|LOGIN_TTY)) +1$/gm, "#define $1 0")
+      .replace("#define RZ_IS_PORTABLE 0", "#define RZ_IS_PORTABLE 1");
+    writeFileSync(path.join(CONF, f), header);
+  } else copyFileSync(path.join(buildDir, f), path.join(CONF, f));
 }
 
 const emccVersion = execFileSync("emcc", ["--version"], { encoding: "utf8" }).split("\n")[0];
 writeFileSync(path.join(HERE, "plan.json"), JSON.stringify({
-  note: "rizin -> WASM build plan driven by build.mjs (no meson). Paths are relative to the build dir, which sits inside the rizin checkout. Regenerate with extract-plan.mjs only for a rizin pin bump. configured/ holds configure-time headers generated from the rizin (LGPL-3.0), libzip (BSD-3-Clause) and pcre2 (BSD-3-Clause) templates, under those projects' licenses.",
+  note: "rizin -> WASM build plan driven by build.mjs (no meson). Paths are relative to the build dir, which sits inside the rizin checkout. Regenerate with extract-plan.mjs only for a rizin pin bump. configured/ holds configure-time headers generated from the rizin (LGPL-3.0), libmspack (LGPL-2.1), libzip (BSD-3-Clause) and pcre2 (BSD-3-Clause) templates, under those projects' licenses.",
   target: TARGET,
   emcc: emccVersion,
   configured: vendored,

@@ -626,7 +626,7 @@ export class SymbolBase extends ElementBase {
     const compiler = GlobalConfig.COMPILER.value;
 
     if (symAlignmentShift !== null) {
-      return this._getAlignDirectiveStr(symAlignmentShift, i);
+      if (i === 0 || !atLeast("1.43.0")) return this._getAlignDirectiveStr(symAlignmentShift, i);
     } else if (this.isDouble(i)) {
       if (i === 0 || !atLeast("1.39.0")) {
         const shiftValue = compiler.prevAlign_double;

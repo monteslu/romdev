@@ -54,10 +54,11 @@ function compilerKwargs() {
       ? { prevAlign_double: defaultDouble, prevAlign_jumptable: 4, bigAddendWorkaroundForMigratedFunctions: false }
       : { prevAlign_double: defaultDouble, prevAlign_jumptable: 4 },
     EEGCC: { prevAlign_double: defaultDouble, prevAlign_jumptable: 3, prevAlign_string: 3, prevAlign_function: 3 },
+    SNC: { prevAlign_double: 3, prevAlign_jumptable: 3, allowRdataMigration: true, bigAddendWorkaroundForMigratedFunctions: false },
   };
 }
 
-const COMPILER_NAMES = ["GCC", "IDO", "KMC", "SN64", "EGCS", "PSYQ", "MWCCPS2", "EEGCC"];
+const COMPILER_NAMES = ["GCC", "IDO", "KMC", "SN64", "EGCS", "PSYQ", "MWCCPS2", "EEGCC", "SNC"];
 
 const initialKw = compilerKwargs();
 
@@ -76,6 +77,8 @@ export const Compiler = createEnum(
 export const compilerOptions = new Map(COMPILER_NAMES.map((n) => [n, Compiler[n]]));
 
 function resetCompilerProperties() {
+  if (atLeast("1.43.0")) compilerOptions.set("SNC", Compiler.SNC);
+  else compilerOptions.delete("SNC");
   const kw = compilerKwargs();
   for (const n of COMPILER_NAMES) {
     const fresh = CompilerProperties.of(n, kw[n]);
@@ -83,4 +86,5 @@ function resetCompilerProperties() {
   }
 }
 
+resetCompilerProperties();
 onVersionChange(resetCompilerProperties);

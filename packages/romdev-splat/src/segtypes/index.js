@@ -22,6 +22,7 @@ Object.assign(registry.common, {
   group: C.CommonSegGroup,
   hasm: C.CommonSegHasm,
   header: C.CommonSegHeader,
+  o: C.CommonSegO,
   lib: C.CommonSegLib,
   linker_offset: C.CommonSegLinker_offset,
   pad: C.CommonSegPad,

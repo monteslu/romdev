@@ -2,7 +2,7 @@ romdev-permuter
 
 A plain JavaScript port of decomp-permuter
 (https://github.com/simonlindholm/decomp-permuter), pinned at commit
-41bd0bfc32aa5ea78de4cf28be603163256c2a4c. decomp-permuter is
+860b6d95b5350c2677c89b0c195c7bf3bb6bad0b. decomp-permuter is
 Copyright (c) 2019 Simon Lindholm and contributors, MIT licensed; the license
 text is in LICENSE. default_weights.toml is copied unchanged from upstream.
 

@@ -20,7 +20,7 @@ function tupleLt(a, b) {
 }
 
 class SpimdisasmDisassembler {
-  get SPIMDISASM_MIN() { return atLeast('0.35.0') ? [1, 39, 0] : [1, 33, 0]; }
+  get SPIMDISASM_MIN() { return atLeast('0.38.0') ? [1, 40, 0] : atLeast('0.35.0') ? [1, 39, 0] : [1, 33, 0]; }
 
   configure() {
     const S = spim();

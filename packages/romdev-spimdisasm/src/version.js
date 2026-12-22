@@ -6,12 +6,13 @@
 // code paths (gated with `atLeast`). Each spimdisasm release is paired with the
 // rabbitizer release it was published against.
 
-export const SUPPORTED_VERSIONS = Object.freeze(["1.35.0", "1.39.3", "1.42.4"]);
+export const SUPPORTED_VERSIONS = Object.freeze(["1.35.0", "1.39.3", "1.42.4", "1.43.0"]);
 
 export const RABBITIZER_VERSION_FOR = Object.freeze({
   "1.35.0": "1.13.0",
   "1.39.3": "1.14.3",
   "1.42.4": "1.16.2",
+  "1.43.0": "1.16.2",
 });
 
 export const DEFAULT_VERSION = "1.42.4";

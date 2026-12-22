@@ -12,7 +12,7 @@ Components and attribution
 
 1. m2c (formerly mips_to_c)
    https://github.com/matt-kempster/m2c
-   Ported from commit 1d1c4454a445326541305f83f2b0cb680a9ecb2d.
+   Ported from commit c632946b8cfbe8fce442b522dba92dfa72f1f317.
    Copyright the m2c contributors (Matt Kempster, Simon Lindholm, and others).
    Licensed under the GNU General Public License v3.0 (LICENSE).
    src/*.js are module-by-module translations of m2c/*.py; m2c_macros.h is

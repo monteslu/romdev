@@ -4,13 +4,13 @@
 //     [--skip-version-check] [--stdout-only] [--disassemble-all]
 //     [--make-full-disasm-for-code] [--splat-version V|auto]
 //     [--spimdisasm-version V|auto] [--cwd DIR] [--base-path DIR]
-import { split } from './index.js';
+import { split, SUPPORTED_SPLAT_VERSIONS } from './index.js';
 
 const argv = process.argv.slice(2);
 if (argv[0] === 'split') argv.shift();
 if (argv[0] === '-V' || argv[0] === '--version') {
   const { default: pkg } = await import('../package.json', { with: { type: 'json' } });
-  console.log(`romdev-splat ${pkg.version} (splat 0.37.1 / 0.34.1)`);
+  console.log(`romdev-splat ${pkg.version} (splat ${SUPPORTED_SPLAT_VERSIONS.join(' / ')})`);
   process.exit(0);
 }
 

@@ -32,7 +32,7 @@ Trust hierarchy (try in order before filing an issue):
    | What | Upstream |
    |---|---|
    | Rizin | https://github.com/rizinorg/rizin |
-   | rz-ghidra (decompiler) | https://github.com/rizinorg/rz-ghidra |
+   | Ghidra decompiler | https://github.com/NationalSecurityAgency/ghidra |
 
 ## N64 hardware docs
 

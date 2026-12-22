@@ -255,3 +255,40 @@ test('splat 0.34.1 behaviour: newer options are unknown, textbin/databin asm has
     assert.match(String(r.error), /Unrecognized YAML option\(s\): ld_gp_expression/);
   } finally { fs.rmSync(dir2, { recursive: true, force: true }); }
 });
+
+test('0.39 and 0.40 object segments and dependency files remain versioned', async () => {
+  for (const [splatVersion, extra, include] of [
+    ['0.39.0', '', false],
+    ['0.40.0', '', true],
+    ['0.40.0', '  ld_dependencies_include: False\n', false],
+  ]) {
+    const dir = makeProject('  o_path: build/lib\n  ld_sort_segments_by_vram_class_dependency: true\n' + extra);
+    try {
+      const config = path.join(dir, 'splat.yaml');
+      fs.writeFileSync(config, fs.readFileSync(config, 'utf8').replace('[0x40, bin, boot]', '[0x40, o, startup, .text]'));
+      const sym = path.join(dir, 'symbols.txt');
+      fs.writeFileSync(sym, fs.readFileSync(sym, 'utf8').replace('defined:True', 'defined:True use_non_matching_label:False'));
+      const result = await split(['splat.yaml'], { cwd: dir, spimdisasmVersion: '1.43.0', modes: MODES, splatVersion });
+      assert.equal(result.exitCode, 0, result.stderr);
+      const ld = fs.readFileSync(path.join(dir, 'out/testrom.ld'), 'utf8');
+      assert.match(ld, /build\/lib\/startup\.o\(\.text\*\)/);
+      const deps = fs.readFileSync(path.join(dir, 'out/testrom.d'), 'utf8');
+      assert.equal(deps.includes('-include '), include);
+      if (include) assert.match(deps, /-include build\/asm\/header\.d build\/lib\/startup\.d /);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  }
+});
+
+test('VRAM ordering preserves the order of independent segments and rejects cycles', async () => {
+  const { sortSegmentsByVramClassDependency: order } = await import('../src/split.js');
+  const segment = (name, dep) => ({ get_cname: () => name, vram_symbol: dep });
+  const a = segment('a', 'b_VRAM_END');
+  const b = segment('b', 'c_VRAM_END');
+  const c = segment('c', null);
+  const d = segment('d', 'external');
+  assert.deepEqual(order([a, b, c, d]), [c, d, b, a]);
+  c.vram_symbol = 'a_VRAM_END';
+  assert.throws(() => order([a, b, c, d]), /cyclic dependency/);
+});

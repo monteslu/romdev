@@ -612,8 +612,8 @@
     "rizin": {
       "kind": "git",
       "url": "https://github.com/rizinorg/rizin.git",
-      "ref": "v0.8.2",
-      "commit": "5a611eee2999d312317ff90d600e37dde0f58992",
+      "ref": "v0.9.1",
+      "commit": "c3a90e9226d977f58f4e9c75f78fa6b07afe13c7",
       "license": "LGPL-3.0-only",
       "patch": "scripts/patches/rizin-romdev-emscripten.patch",
       "libzipPatch": "scripts/patches/rizin-libzip-emscripten.patch",
@@ -634,13 +634,12 @@
         "msx"
       ]
     },
-    "rz-ghidra": {
+    "ghidra": {
       "kind": "git",
-      "url": "https://github.com/rizinorg/rz-ghidra.git",
-      "ref": "v0.8.0",
-      "commit": "c40f61621b4561da8da538ce3b12cd8892a59a93",
-      "license": "LGPL-3.0-only",
-      "_comment": "Phase 3: Ghidra C++ decompiler via rz-ghidra. Not built yet."
+      "url": "https://github.com/NationalSecurityAgency/ghidra.git",
+      "ref": "Ghidra_12.2_build",
+      "commit": "8ca9077040cc43cd790babcfccf19475622a3e9a",
+      "license": "Apache-2.0"
     },
     "sleigh_specs": {
       "_comment": "External Ghidra SLEIGH specs for the 3 CPUs stock Ghidra lacks (SM83/65816/HuC6280). Compiled to .sla by build-decompiler.sh; only the compiled .sla ships, never the .slaspec source.",

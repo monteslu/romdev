@@ -22,7 +22,7 @@ export let __version__ = versionString();
 export let __version_info__ = versionInfo();
 
 /**
- * Select which upstream spimdisasm release to reproduce ("1.42.4", "1.39.3",
+ * Select which upstream spimdisasm release to reproduce ("1.43.0", "1.42.4", "1.39.3",
  * "1.35.0"). Resets GlobalConfig and the compiler properties to that release's
  * defaults, so call it before configuring anything else. Also asks the loaded
  * rabbitizer module to switch to the paired rabbitizer release when it

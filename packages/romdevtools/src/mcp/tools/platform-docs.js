@@ -53,7 +53,7 @@ const EXTRA_DOCS = {
 // docs. e.g. platform({op:'doc', platform:'romhacking', name:'playbook'}) or
 // platform({op:'doc', platform:'guide', name:'recompile'}).
 const GUIDES = {
-  romhacking: { playbook: "_guides/ROMHACKING_PLAYBOOK.md" },
+  romhacking: { investigate: "_guides/INVESTIGATE.md", playbook: "_guides/ROMHACKING_PLAYBOOK.md" },
   guide: {
     recompile: "_guides/RECOMPILE.md",
     debugging: "_guides/DEBUGGING.md",
@@ -62,6 +62,7 @@ const GUIDES = {
     wasmcart: "_guides/WASMCART.md",
     bezels: "_guides/ACTIVE_BEZELS.md",
     sessions: "_guides/SESSIONS.md",
+    investigate: "_guides/INVESTIGATE.md",
     playbook: "_guides/ROMHACKING_PLAYBOOK.md",
   },
 };

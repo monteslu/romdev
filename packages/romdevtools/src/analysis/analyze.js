@@ -176,19 +176,14 @@ export function sniffPlatform(p) {
 const BITS = { arm: 32, m68k: 32, snes: 16, mips: 32, sh: 32 };
 
 /**
- * The rizin analysis-SEED command for a context. For the 8/16-bit platforms
- * rizin's `aaa` recognizes the bin format / vectors and seeds itself. For a RAW
- * MIPS image (N64/PS1) there's no recognized entry, so `aaa` finds nothing -
- * instead define a function at the code start and recursively analyze its call
- * graph (`af` + `aac`), which surfaces the real function tree (verified: 251
- * functions on a real libdragon N64 ROM where `aaa` found 0).
+ * Rizin seeds 8/16-bit bin formats from their vectors. On MIPS and SH-4,
+ * define a function at the executable entry and follow the call graph.
+ * Raw PS1 and Dreamcast images lack a recognized entry, and the N64 loader
+ * also exposes the IPL3 boot entry before the payload.
  * @param {{arch:string, codeStart:number}} ctx
  * @returns {string} the seed command (no trailing semicolon)
  */
 function analysisSeed({ arch, codeStart }) {
-  // MIPS (N64/PS1) and SH-4 (Dreamcast) are raw code images with no rizin-recognized
-  // entry, so `aaa` finds nothing - seed a function at the code start + recursively
-  // analyze its call graph (`af` + `aac`). The 8/16-bit bin formats self-seed via aaa.
   if (arch === "mips" || arch === "sh") {
     const at = "0x" + (codeStart || 0).toString(16);
     return `af @ ${at}; aac @ ${at}`;
@@ -196,19 +191,16 @@ function analysisSeed({ arch, codeStart }) {
   return "aaa";
 }
 
-/** MIPS analysis runs FLAT (rizin ignores -B on a raw malloc:// buffer), so rizin
- *  reports FILE-OFFSET addresses. For PS1 loadContext left-pads the .text so flat
- *  offset == the VA's low 20 bits (see there); we add the VA's HIGH bits back as
- *  `rebase` so callers get real VAs that round-trip through the decompile
- *  VA→fileOffset math. N64 (.z64) keeps its absolute VAs baked into the code and is
- *  analyzed flat from codeStart, so no rebase. */
+/** Flat PS1 and Dreamcast images are padded in loadContext to preserve
+ * the low address bits. Restore the high bits for decompiler round-trips.
+ * Rizin's N64 loader already provides the payload's full virtual addresses. */
 function mipsAnalysisBase({ platform, loadBase, codeStart }) {
-  // PS1 (left-padded to the VA's low 20 bits) and Dreamcast (same, loadBase
-  // 0x8c010000) need the VA's HIGH bits added back so addresses round-trip. N64 runs
-  // flat with VAs already baked in (no rebase).
   const padded = (platform === "ps1" || platform === "dreamcast") && loadBase;
   const rebase = padded ? (loadBase & 0xfff00000) >>> 0 : 0;
-  return { baddr: undefined, seedAt: codeStart, rebase };
+  // Rizin 0.9.1 maps a recognized .z64 payload at the entry VA in its header.
+  // A raw image with no entry still uses the file offset.
+  const seedAt = platform === "n64" && loadBase ? loadBase : codeStart;
+  return { baddr: undefined, seedAt, rebase };
 }
 
 /**
@@ -283,13 +275,11 @@ async function loadContext(romPath, platformOverride) {
     const norm = normalizeN64ByteOrder(romBytes);
     romBytes = norm.bytes;
     if (norm.reordered) warningsEarly.push(`N64 ROM was ${norm.reordered} byte order - normalized to z64 (big-endian) for analysis.`);
-    if (romBytes.length >= 0x0c) {
+    if (romBytes.length >= 0x40 && romBytes[0] === 0x80 && romBytes[1] === 0x37 && romBytes[2] === 0x12 && romBytes[3] === 0x40) {
       // entry point: big-endian 32-bit at offset 0x08.
-      loadBase = (romBytes[0x08] << 24) | (romBytes[0x09] << 16) | (romBytes[0x0a] << 8) | romBytes[0x0b];
+      loadBase = ((romBytes[0x08] << 24) | (romBytes[0x09] << 16) | (romBytes[0x0a] << 8) | romBytes[0x0b]) >>> 0;
     }
     // The IPL3 bootcode occupies the first 0x1000 bytes; game code starts after it.
-    // rizin's `aaa` doesn't recognize a raw N64 ROM's entry, so analysis is seeded
-    // here (see ANALYSIS_SEED).
     codeStart = 0x1000;
   }
   // PS1 PS-EXE: a 2048-byte header; the load (t_addr) is a little-endian word at
@@ -426,7 +416,11 @@ export async function analyzeFunctions(romPath, platformOverride, opts = {}) {
   }));
   // Real code first: highest nbbs/cc, then smaller size - so the actual routines
   // surface above the data-fold noise without the agent having to learn the rule.
+  // The N64 loader also finds IPL3 routines in SP memory. Keep those
+  // visible, but rank cartridge code first for decompiler round-trips.
+  const isIpl3 = (f) => platform === "n64" && f.address >= 0x04000000 && f.address < 0x04001000;
   functions.sort((a, b) =>
+    Number(isIpl3(a)) - Number(isIpl3(b)) ||
     (a.looksLikeData ? 1 : 0) - (b.looksLikeData ? 1 : 0) ||
     (b.nbbs ?? 0) - (a.nbbs ?? 0) ||
     (b.cc ?? 0) - (a.cc ?? 0) ||

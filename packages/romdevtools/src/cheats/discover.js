@@ -15,7 +15,7 @@ const hash = (b) => createHash("sha256").update(b).digest("hex");
 const neutral = (frames) => [{ frames, input: { ports: [{}] } }];
 let busy = false;
 
-async function readBounded(path, max) {
+export async function readBounded(path, max) {
   const file = await open(path, "r");
   try {
     const stat = await file.stat(),
@@ -32,7 +32,7 @@ async function readBounded(path, max) {
 
 // No caller paths, writable files, Node options or credentials go to the emulator.
 // Keep the deadline outside the module so even an infinite loop is interruptible.
-function trial(job, timeout) {
+export function trial(job, timeout) {
   return new Promise((resolve, reject) => {
     const child = fork(childPath, [], {
       execArgv: [

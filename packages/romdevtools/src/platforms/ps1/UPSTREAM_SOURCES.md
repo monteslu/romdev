@@ -34,7 +34,7 @@ Trust hierarchy (try in order before filing an issue):
    | What | Upstream |
    |---|---|
    | Rizin | https://github.com/rizinorg/rizin |
-   | rz-ghidra | https://github.com/rizinorg/rz-ghidra |
+   | Ghidra decompiler | https://github.com/NationalSecurityAgency/ghidra |
 
 ## PS1 hardware docs
 

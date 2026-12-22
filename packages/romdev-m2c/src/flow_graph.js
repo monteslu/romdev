@@ -830,7 +830,7 @@ function warn_on_safeguard_use(fn, nodes, arch) {
   if (node) {
     const label = node.block.approx_label_name;
     const return_instrs = arch.missing_return();
-    print(`Warning: missing "${return_instrs[0]}" in last block of ${fn.name} (${label}).\n`);
+    print(`/* Warning: missing "${return_instrs[0]}" in last block of ${fn.name} (${label}). */\n`);
   }
 }
 

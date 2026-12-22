@@ -1,6 +1,6 @@
 // romdev-permuter - a plain-JS port of decomp-permuter
 // (https://github.com/simonlindholm/decomp-permuter, pinned
-// 41bd0bfc32aa5ea78de4cf28be603163256c2a4c): PERM macros, the randomization
+// 860b6d95b5350c2677c89b0c195c7bf3bb6bad0b): PERM macros, the randomization
 // passes, the objdump-diff scorer and the compile.sh contract, running
 // candidate evaluation in node worker threads.
 export { run, makeOptions, cycle_seeds, PermuterUsageError, DEFAULT_RAND_KEEP_PROB } from "./main.js";
@@ -19,7 +19,7 @@ export { PyRandom } from "./pyrandom.js";
 export { get_default_randomization_weights, merge_randomization_weights, get_settings, parseToml, trim_source, DEFAULT_WEIGHTS_FILE } from "./helpers.js";
 
 /** The upstream this package ports. */
-export const UPSTREAM = Object.freeze({ repo: "https://github.com/simonlindholm/decomp-permuter.git", commit: "41bd0bfc32aa5ea78de4cf28be603163256c2a4c" });
+export const UPSTREAM = Object.freeze({ repo: "https://github.com/simonlindholm/decomp-permuter.git", commit: "860b6d95b5350c2677c89b0c195c7bf3bb6bad0b" });
 export { preprocess, PreprocessorRequired } from "./preprocess.js";
 export * as ast_util from "./ast_util.js";
 export * as ast_types from "./ast_types.js";

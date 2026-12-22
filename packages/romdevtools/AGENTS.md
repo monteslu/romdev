@@ -125,7 +125,7 @@ All 38 tools are registered at session start; call any by name. Some clients lis
 | `state` | `op`: save, load, list, export, dump, diff, exportSram, importSram, exportDisk, importDisk, putDiskFile, autoSnapshot, recoverSnapshot |
 | `memory` | `op`: read, write, readCart, regions, snapshot, diff, diffRuns, classify, search, searchUnknown, searchNext, provenance |
 | `symbols` | `op`: resolve, lookup, map, list, addr, analyze |
-| `disasm` | `target`: bytes, rom, range, project, references, cfg, xrefs, functions, reachable, decompile, source, resolveJumptable, pointerTable, recompile, script, accessScan, sourceLookup |
+| `disasm` | `target`: bytes, rom, range, project, references, cfg, xrefs, functions, reachable, decompile, investigate, source, resolveJumptable, pointerTable, recompile, script, accessScan, sourceLookup |
 | `breakpoint` | `on`: write, read, pc, jumptable |
 | `watch` | `on`: mem, range, pc, dma, copy |
 | `cpu` | `op`: read, setReg, call, decompress |
@@ -239,6 +239,7 @@ A good default order:
 1. `cart({op:'identify', path})`: platform, title, mapper, save RAM (handles zip-wrapped ROMs).
 2. `cheats({op:'lookup', path})`: the bundled cheat database is a labeled RAM and code map for thousands of known ROMs (`kind:ram` = a variable, `kind:code` = a patch site). Cheap; check early. Labels are probable name matches; verify before patching.
 3. Disassemble and trace for anything about code or data the cheats do not cover: `disasm({target:'project'})` for a byte-exact rebuildable project (edit a region `.asm`, then `build({output:'reassemble', platform, path})`; pass `background:true` for ROMs of 512 KB or more and poll with `job`); `disasm({target:'references'|'accessScan'})` for who touches an address; `breakpoint({on:'write'|'read'|'pc'})` for the exact instruction; `watch({on:'range'|'pc'|'copy'|'dma'})` to discover routines; `symbols({op:'analyze'})`, `disasm({target:'functions'|'cfg'|'xrefs'|'reachable'})` for structure; `disasm({target:'decompile'})` for Ghidra pseudocode; `breakpoint({on:'jumptable'})` for computed dispatchers no static walk can follow.
+   For an input-dependent mechanic, read `platform({op:'doc',platform:'romhacking',name:'investigate'})`. Use `disasm({target:'investigate',platform,path,outputDir,study:{op:'observe',variant:[{frames:2,input:{ports:[{a:true}]}},{frames:58}]}})`. Keep the returned id, page the trace only when needed and check predictions on unseen inputs. Label hypotheses separately. Compare the rebuilt ROM against the same parent id. Use study op `match` for raw GBA, Genesis, Dreamcast or Saturn routines. For N64 or PS1, resume `decomp({op:'batch',project,campaign})` with the same campaign name.
 4. Verify live before patching: `memory({op:'write'})` the address and watch the effect.
    For new Game Genie effects, use `cheats({op:"discover",steps,trials:8})` on a clean game immediately before the event. Supported on GB/GBC (supply switchable ROM bank), SNES LoROM/HiROM and NES mapper 0. Check witnesses and replay the event before claiming a mechanic. See the [playbook](src/platforms/_guides/ROMHACKING_PLAYBOOK.md#discover-game-genie-redirects).
 5. Patch: `romPatch({op:'write'|'writeMany'})` with `expect:` bytes (refuses a wrong revision), or prototype with `cheats({op:'apply'})`.

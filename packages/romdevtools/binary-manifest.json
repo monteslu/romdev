@@ -2,8 +2,8 @@
   "note": "sha256 of every shipped prebuilt binary. Regenerate ONLY when a build script legitimately rebuilds one: node scripts/binary-manifest.mjs --write",
   "generated": "2026-12-22",
   "binaries": {
-    "romdev-analysis-decompiler/wasm/decompile.wasm": "2dd4ef4da24713f95052ab80658082356ca8806060890b074dcd218364b6c76f",
-    "romdev-analysis/wasm/rizin.wasm": "d3f3b2a1ab5e5a34899a37fb53d58ea3eb41b58920758eea98c225facd1a0610",
+    "romdev-analysis-decompiler/wasm/decompile.wasm": "77a261774c9a0ef2aee8d29c132326da6643e9d0ed1aaccbc20e8b175bea8f1b",
+    "romdev-analysis/wasm/rizin.wasm": "2147586fd960ce091429d389c71bdfb0eb37e54955f69ee204028fbb3e8f5a39",
     "romdev-audio-resampler/resampler.wasm": "5ed6708b1716e2f7b9c65b50bde97c15d00d0b306534c0afa41d4f9c64d2e327",
     "romdev-core-beetle-psx-hw/wasm/beetle_psx_hw_libretro.wasm": "ab8da45c55c37d6eed944e59fbf3de47c8a4c4bb5a7f3ceaf54115fbed770651",
     "romdev-core-bluemsx/wasm/bluemsx_libretro.wasm": "e39832854ec64b984452b20523fa331dfcc5aa417e279e9ab0f2fe819bbb3d50",

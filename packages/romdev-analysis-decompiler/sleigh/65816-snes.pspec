@@ -25,7 +25,7 @@
     <symbol name="VEC_IRQ_EMULATION"   address="00FFFE"/>
 
     <!-- Adding more registers from undisbeliever's Register Cheat Sheet
-    
+
     ATTENTION: The JOY2H register is $421B, not $422B!
 
     Sources:
@@ -136,7 +136,7 @@
     <symbol name="JOY3H" address="00421d" />
     <symbol name="JOY4L" address="00421e" />
     <symbol name="JOY4H" address="00421f" />
-    
+
     <!-- DMA channel 0 -->
     <symbol name="DMAP0" address="004300" />
     <symbol name="BBAD0" address="004301" />

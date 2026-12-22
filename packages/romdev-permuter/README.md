@@ -13,7 +13,7 @@ It is part of [romdev](https://github.com/monteslu/romdev).
 ## Upstream and license
 
 - Upstream: decomp-permuter, https://github.com/simonlindholm/decomp-permuter
-- Ported from commit `41bd0bfc32aa5ea78de4cf28be603163256c2a4c`
+- Ported from commit `860b6d95b5350c2677c89b0c195c7bf3bb6bad0b`
 - License: MIT (matches upstream). See `LICENSE` and `NOTICE`.
 - `default_weights.toml` and the permuter@home systray icons are copied
   unchanged from upstream.
@@ -78,4 +78,4 @@ Node >= 24, ESM only. No Python, no native code. Depends on
 
 ## Versions
 
-romdev-permuter 0.1.0 ports decomp-permuter at commit `41bd0bfc`.
+romdev-permuter ports decomp-permuter at commit `860b6d95`.

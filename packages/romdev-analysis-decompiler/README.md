@@ -1,6 +1,6 @@
 # romdev-analysis-decompiler
 
-Ghidra's decompiler, which turns machine code into C-like pseudocode, compiled
+Ghidra 12.2's decompiler, which turns machine code into C-like pseudocode, compiled
 to WebAssembly, with SLEIGH processor specifications for the CPUs romdev's
 platforms use.
 
@@ -17,6 +17,10 @@ directly.
 - `sleigh/*.sla` with `.ldefs`/`.pspec`/`.cspec`: compiled processor tables
   for 6502, 65C02, Z80, SM83, ARM (v4T), 68000, 65816, HuC6280, MIPS32 (both
   endians) and SH-4.
+
+The bundled engine uses zlib to read compressed SLEIGH tables. Rebuild
+the engine and the tables together when updating Ghidra. The native SLEIGH
+compiler runs only at package build time.
 
 ## CPU to platform coverage
 

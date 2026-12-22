@@ -183,6 +183,7 @@ function handleSymAddrs(path, lines, allSegments) {
             case 'defined': sym.defined = tfVal; break;
             case 'extract': sym.extract = tfVal; break;
             case 'ignore': ignoreSym = tfVal; break;
+            case 'use_non_matching_label': if (atLeast('0.38.0')) sym.use_non_matching_label = tfVal; break;
             case 'force_migration': sym.force_migration = tfVal; break;
             case 'force_not_migration': sym.force_not_migration = tfVal; break;
             case 'allow_addend': sym.allow_addend = tfVal; break;
@@ -358,6 +359,7 @@ function applyCommonAttrs(contextSym, sym, withAddendAttrs) {
   if (sym.given_size !== null) contextSym.size = sym.size;
   if (sym.force_migration) contextSym.forceMigration = true;
   if (sym.force_not_migration) contextSym.forceNotMigration = true;
+  if (sym.use_non_matching_label !== null) contextSym.useNonMatchingLabel = sym.use_non_matching_label;
   contextSym.functionOwnerForMigration = sym.function_owner;
   if (withAddendAttrs) {
     if (sym.allow_addend) contextSym.allowedToReferenceAddends = true;
@@ -461,6 +463,7 @@ export class Symbol {
     this.referenced = false;
     this.extract = true;
     this.user_declared = false;
+    this.use_non_matching_label = null;
     this.force_migration = false;
     this.force_not_migration = false;
     this.function_owner = null;
