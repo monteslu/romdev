@@ -4,6 +4,11 @@ All notable changes to `romdevtools`. Dates are release dates.
 (Published as `romdev-mcp` through 0.11.0; renamed to `romdevtools` in 0.13.0 -
 the `romdev-mcp` bin is kept as an alias.)
 
+## 0.180.0 - 2026-12-22
+
+- [ROM hacking lab](src/platforms/_guides/LAB.md) runs controlled byte edits and automatic table redirects, discovers input-sensitive RAM, replays the best candidate and exports an optional tested IPS and paired videos. Use `cheats({op:"lab"})`.
+- Link up to four games with RAM triggers, shared values, controller handoffs and replay branches using `cheats({op:"mashup"})`. Build and play an original NES and Game Boy relay with `romdevtools mashup demo relay` and `romdevtools mashup play relay/plan.json`.
+
 ## 0.179.0 - 2026-12-22
 
 - [Investigate a mechanic](src/platforms/_guides/INVESTIGATE.md) with `disasm({target:"investigate"})`. Branch inputs from one checkpoint on NES, GB, GBC, SNES, SMS, Game Gear, GBA and Genesis. Record RAM differences, writer PCs where available and both branches’ video and audio hashes. Check predictions on new inputs and report the first difference on an edited cartridge.

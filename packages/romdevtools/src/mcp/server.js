@@ -161,6 +161,7 @@ function cliArg(name) {
 }
 
 async function main() {
+  if (process.argv[2] === "mashup") return (await import("../cli/mashup.js")).mashupMain(process.argv.slice(3));
   if (process.argv[2] === "replay") return (await import("../cli/cart-replay.js")).replayMain(process.argv.slice(3));
   installCartLogFilter();
 

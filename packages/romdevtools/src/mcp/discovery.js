@@ -45,7 +45,7 @@ export const toolSummary = {
   videoDebug: "Inspect video hardware and registers",
   wasm: "Inspect cart ABI, debug state, events and exports",
   files: "Read, write and list files",
-  cheats: "Look up, apply, make or discover cheat codes",
+  cheats: "Cheat codes, ROM hacking lab and cross-game mashups",
   romPatch: "Patch ROM bytes, pointers, headers and graphics",
   assembleSnippet: "Assemble short code snippets to bytes",
   cart: "Identify, extract and wrap cartridge or disk formats",
@@ -96,6 +96,8 @@ const tasks = [
   ["input", "assertions assert field event until trace", {op:"sequence",steps:[{frames:60}],trace:{fields:["cw.tick"],until:{field:"cw.tick",atLeast:30}}}],
   ["platform", "cartwheel simulation replay checkpoint rollback branching scrub divergence minimize reload", {op:"doc",platform:"guide",name:"wasmcart"}],
   ["input", "automate scripted inputs sequence playtesting automated playtest test gameplay controls stuck visual review contact sheet", {op:"sequence",steps:[{frames:30,input:{ports:[{right:true}]}}],review:{expect:["changed"],inline:true}}],
+  ["cheats", "lab romhacking rom hacking edits sweep compare patch experiments ips", {op:"lab",platform:"nes",path:"/absolute/game.nes",outputDir:"/absolute/new-lab",plan:{steps:[{frames:30,input:{ports:[{a:true}]}}],redirect:{limit:4}}}],
+  ["cheats", "mashup mashups shared health inventory link games cross console switch", {op:"mashup",demo:true,outputDir:"/absolute/new-relay"}],
   ["cheats", "cheat cheats game genie redirect lookup table pointer discovery experiment", {op:"discover",platform:"snes",path:"/absolute/game.sfc",strategy:"redirect",trials:8}],
   ["encodeArt", "bx3d water jetski racer sprint reef rush jumps ramps tile inspector", {stage:"scene3d",sceneMode:"sprint",intent:"homebrew",platform:"nes",outputDir:"/absolute/sprint"}],
   ["encodeArt", "flight river shooter scrolling terrain sky estuary camera path", {stage:"scene3d",sceneMode:"flight",intent:"homebrew",platform:"nes",outputDir:"/absolute/flight"}],
@@ -156,7 +158,12 @@ function taskExample(tool,args,system,score) {
       (args.sceneMode==="turntable" && ["genesis","pce"].includes(system));
     if(!supported)return {score:0};
   }
-  if (tool==="cheats" && system && !["nes","gb","gbc","snes"].includes(system)) return {score:0};
+  if (tool==="cheats" && system) {
+    const supported = ["nes","gb","gbc","snes"];
+    if (args.op!=="discover") supported.push("sms","gg","genesis");
+    if (args.op!=="discover") supported.push("gba");
+    if (!supported.includes(system)) return {score:0};
+  }
   if (args.verify && system && !["gbc","genesis","nes","dos"].includes(system)) return {score:0};
   const example = {...args};
   if (system && "platform" in example && args.platform !== "guide") {
@@ -165,6 +172,10 @@ function taskExample(tool,args,system,score) {
       snes:"sfc", genesis:args.outputPath ? "bin" : "md", c64:"prg", n64:"z64", ps1:"exe", dreamcast:"elf", pico8:"p8",
       gametank:"gtr", atari2600:"a26", atari7800:"a78", msx:"rom", lynx:"lnx", sync32:"s32", wasmcart:"wasc",
     }[system] ?? pluginFor(system)?.extension.slice(1) ?? system);
+  }
+  if (tool==="cheats" && args.op==="lab" && ["sms","gg","genesis","gba"].includes(system)) {
+    return {score,tool,example:{op:"lab",platform:system,path:example.path,outputDir:args.outputDir,
+      plan:{steps:args.plan.steps,sweep:{offset:65,before:3,values:[4,5]}}}};
   }
   // Avoid presenting a different machine's driver as a recipe for this one.
   if (tool === "encodeAudio" && args.instrument) {

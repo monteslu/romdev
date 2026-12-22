@@ -1,5 +1,8 @@
 # ROM-hacking playbook (cross-platform)
 
+For controlled ROM edits, automatic lookup redirects, tested IPS patches and linked games, read [ROM hacking lab and mashups](LAB.md) or call `platform({op:"doc",platform:"romhacking",name:"lab"})`.
+
+
 A decision tree for reverse-engineering and patching an existing ROM. The traps
 below are the common time sinks. Read this once before a romhack; it tells you
 which tool to reach for at each fork so you don't thrash.

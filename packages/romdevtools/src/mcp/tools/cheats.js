@@ -402,6 +402,26 @@ export async function cheatsMakeCore({ platform, address, value, values, compare
       };
 }
 
+// Keep large experiments out of the agent context. Full replay data stays
+// in report.json. Small experiments keep their exact per-frame answers.
+function mashupResponse(report) {
+  const compact = ({ samples, events, omittedEvents, ...rest }) => ({
+    ...rest,
+    samples: samples.length > 8 ? [...samples.slice(0, 4), ...samples.slice(-4)] : samples,
+    omittedSamples: Math.max(0, samples.length - 8),
+    events: events.slice(0, 16),
+    omittedEvents: omittedEvents + Math.max(0, events.length - 16),
+  });
+  const { branches, ...main } = report;
+  if (JSON.stringify(report).length <= 12000) return report;
+  return {
+    ...compact(main), branches: branches.map(compact),
+    summary: report.reportPath
+      ? "Read reportPath for the recorded timelines."
+      : "Repeat with a fresh outputDir to save the recorded timelines.",
+  };
+}
+
 export function registerCheatTools(server, z, sessionKey) {
   const buttons = z.object(Object.fromEntries(
     "up down left right a b x y start select l r".split(" ").map(k => [k, z.boolean().optional()])
@@ -423,6 +443,8 @@ export function registerCheatTools(server, z, sessionKey) {
     "'discover' (GB/GBC, SNES, NES mapper 0: find Game Genie redirects to work RAM by replaying steps in disposable cores. " +
     "Use the loaded game at its current frame, or path and platform for an independent replay. Provide address of a lookup opcode and targets to focus, or omit for trace + RAM suggestions. " +
     "Reports repeated differences, not proof of a useful effect. No changes to loaded sessions). " +
+    "'lab' compares ROM byte edits in isolated replays and can export a tested IPS and MP4s. " +
+    "'mashup' links RAM and input across games. See platform({op:'doc',platform:'romhacking',name:'lab'}). " +
     "TRUST: lookup matches by NAME/fuzzy similarity, NOT a verified CRC - a PROBABLE match. Labels are usually " +
     "right, but a different region/revision can use different addresses - VERIFY before patching: apply + observe, " +
     "or check the address in live memory with memory/watch. " +
@@ -433,7 +455,9 @@ export function registerCheatTools(server, z, sessionKey) {
     "round-trip `verified`. RAM cheat = address+value; ROM/code cheat = also `compare` (the byte currently there - " +
     "read it first).",
     {
-      op: z.enum(["lookup", "search", "apply", "remove", "clear", "make", "discover"]).describe("lookup THIS game's DB cheats; search the DB by game name; apply a cheat live (replaces an active cheat on the SAME address); remove ONE active cheat (by slot/code); clear ALL cheats; make a new code; discover RAM redirects."),
+      op: z.enum(["lookup", "search", "apply", "remove", "clear", "make", "discover", "lab", "mashup"]).describe("lookup THIS game's DB cheats; search the DB by game name; apply a cheat live (replaces an active cheat on the SAME address); remove ONE active cheat (by slot/code); clear ALL cheats; make a new code; discover RAM redirects; lab tests edits; mashup links games."),
+      demo: z.boolean().optional().describe("mashup: build a playable NES + GB example in a fresh outputDir instead of running a plan."),
+      plan: z.record(z.string(), z.unknown()).optional().describe("lab: {steps, redirect or candidates or sweep, watch?, control?, expect?, export?, saveVariant?, video?}. mashup: {games, steps, rules, watch?, branches?}. See romhacking/lab."),
       strategy: z.literal("redirect").optional().describe("discover: redirect ROM lookups to live RAM."),
       bank: z.number().int().min(0).max(511).optional().describe("discover: active GB switchable ROM bank, decimal."),
       mapping: z.enum(["lorom", "hirom"]).optional().describe("discover: override SNES mapping detection."),
@@ -447,9 +471,9 @@ export function registerCheatTools(server, z, sessionKey) {
       steps: sequence.optional().describe("discover: replay [{frames,input:{ports:[{a:true}]}}] (default 60 neutral frames)."),
       watchOffsets: z.array(z.number().int().min(0).max(131071)).max(16).optional().describe("discover: system_ram offsets to prioritize and report."),
       record: z.boolean().optional().describe("discover: export short control and patched MP4 clips for the top change with outputDir."),
-      outputDir: z.string().optional().describe("discover: fresh directory for JSON and best control/patched PNGs."),
+      outputDir: z.string().optional().describe("lab (required), mashup or discover: fresh directory for JSON and best control/patched PNGs."),
       // lookup
-      path: z.string().optional().describe("op=discover/lookup/apply(+desc): absolute ROM path. lookup sniffs platform+name from it."),
+      path: z.string().optional().describe("op=lab/discover/lookup/apply(+desc): absolute ROM path. lookup sniffs platform+name from it."),
       filter: z.string().optional().describe("op=lookup: case-insensitive substring filter on cheat descriptions."),
       kind: z.enum(["ram", "code", "all"]).default("all").describe("op=lookup: RAM-variable cheats, ROM/code cheats, or all (default)."),
       // search
@@ -476,6 +500,25 @@ export function registerCheatTools(server, z, sessionKey) {
     },
     safeTool(async (args) => {
       switch (args.op) {
+        case "lab":
+        case "mashup": {
+          const { plan, path, platform, outputDir } = args;
+          if (args.demo) {
+            if (args.op !== "mashup" || plan || platform || path || !outputDir)
+              throw Error("Use cheats({op:'mashup',demo:true,outputDir}) with a fresh directory.");
+            const { mashupDemo } = await import("../../analysis/mashup-demo.js");
+            return jsonContent(await mashupDemo(outputDir));
+          }
+          if (!plan) throw Error("Provide plan. See platform({op:'doc',platform:'romhacking',name:'lab'}).");
+          if (args.op === "mashup") {
+            if (path || platform) throw Error("Set path and platform on each plan.games entry.");
+            const { mashup } = await import("../../analysis/mashup.js");
+            return jsonContent(mashupResponse(await mashup({ plan, outputDir })));
+          }
+          if (!path || !platform || !outputDir) throw Error("lab requires path, platform and a fresh outputDir.");
+          const { lab } = await import("../../analysis/lab.js");
+          return jsonContent(await lab({ path, platform, plan, outputDir }));
+        }
         case "discover": {
           const { discover } = await import("../../cheats/discover.js");
           return jsonContent(await discover(args, args.path ? undefined : getHost(sessionKey)));

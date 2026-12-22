@@ -289,3 +289,12 @@ test("agents can find verification and visual regression without learning new to
   const review=await call("catalog",{op:"search",query:"visual regression baseline"});
   assert.equal(review.matches[0].example.review.baseline,"record");
 });
+
+test("agents can find the lab and the interactive relay in the existing cheats tool", async () => {
+  const lab = await call("catalog", {op:"search", query:"ROM hacking lab"});
+  assert.equal(lab.matches[0].example.op, "lab");
+  const relay = await call("catalog", {op:"search", query:"shared health mashup"});
+  assert.equal(relay.matches[0].example.op, "mashup");
+  const doc = await call("platform", {op:"doc", platform:"romhacking", name:"lab"});
+  assert.match(JSON.stringify(doc), /mashup play/);
+});

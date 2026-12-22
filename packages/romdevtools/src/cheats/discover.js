@@ -33,19 +33,24 @@ export async function readBounded(path, max) {
 // No caller paths, writable files, Node options or credentials go to the emulator.
 // Keep the deadline outside the module so even an infinite loop is interruptible.
 export function trial(job, timeout) {
+  return runIsolated(childPath, [job.core], job, timeout);
+}
+
+// Internal callers resolve the worker and all cores from the package registry.
+// None of these paths may be supplied by a tool caller.
+export function runIsolated(worker, cores, job, timeout) {
   return new Promise((resolve, reject) => {
-    const child = fork(childPath, [], {
+    const child = fork(worker, [], {
       execArgv: [
         "--permission",
         ...[
           ...createRequire(import.meta.url)
             .resolve.paths("romdev-core-host")
             .map((p) => join(p, "romdev-core-host")),
-          dirname(childPath),
+          dirname(worker),
           dirname(hostPath),
           dirname(pngPath),
-          dirname(job.core.jsPath),
-          job.core.wasmPath,
+          ...cores.flatMap((core) => [dirname(core.jsPath), core.wasmPath]),
         ].map((p) => "--allow-fs-read=" + p),
         "--max-old-space-size=128",
         "--wasm-max-mem-pages=4096",
@@ -148,7 +153,7 @@ async function targets(args, map, baseline) {
 
 // Feed already captured data into romdev's standard renderer. The encoder
 // sees no guest state and never runs guest instructions.
-async function record({ status, clip }, path) {
+export async function recordTrialClip({ status, clip }, path) {
   if (clip.length < 2) throw Error("Recording needs at least two replay frames");
   const { runVideo } = await import("../host/video/record-video.js");
   const { ROMDEV_PIXEL_FORMAT_RGBA8888: format } = await import("romdev-core-host/retroConstants.js");
@@ -365,7 +370,7 @@ async function search(args, live) {
           if (clipStart) {
             try {
               report.recordings ??= { startFrame: clipStart };
-              report.recordings[name] = await record(shot, resolve(outputDir, name + ".mp4"));
+              report.recordings[name] = await recordTrialClip(shot, resolve(outputDir, name + ".mp4"));
             } catch (e) {
               report.videoError = e.message;
             }
