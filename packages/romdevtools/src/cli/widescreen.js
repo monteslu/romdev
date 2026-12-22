@@ -4,11 +4,16 @@ import { widescreen } from "../analysis/wide/index.js";
 
 const usage = `romdevtools widescreen demo <ps1|n64|dreamcast|ps2|psp> <new-dir> [--replay] [--motion]
 romdevtools widescreen <request.json>
+romdevtools widescreen lrps2 <request.json> (trusted Linux CLI, configured native LRPS2 + BIOS)
 Use the cheats op=widescreen JSON fields platform, path, outputDir and plan.
 Paths resolve relative to the request. Live RAM operations require a loaded MCP/HTTP session.
 See platform({op:'doc',platform:'romhacking',name:'widescreen'}).`;
 
 export async function widescreenMain(args) {
+  if (args[0] === "lrps2") {
+    const { lrps2Main } = await import("../analysis/wide/lrps2.js");
+    return lrps2Main(args.slice(1));
+  }
   if (!args.length || ["--help", "-h"].includes(args[0]))
     return console.log(usage);
   let request;

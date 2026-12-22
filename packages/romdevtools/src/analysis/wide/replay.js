@@ -7,7 +7,28 @@ import { z } from "zod";
 import { readBounded } from "../../cheats/discover.js";
 import { verifyWide } from "./verify.js";
 
-const frame = z.number().int().min(1).max(3600);
+export const probeSchema = z
+  .array(
+    z
+      .object({
+        frame: z.number().int().positive(),
+        hud: z.array(z.record(z.string(), z.unknown())).max(16).optional(),
+        edges: z.array(z.record(z.string(), z.unknown())).max(16).optional(),
+      })
+      .strict(),
+  )
+  .max(6)
+  .optional();
+export function checkpointProbes(plan, frames) {
+  const probes = new Map();
+  for (const { frame, ...probe } of plan.probes ?? []) {
+    if (!frames.includes(frame) || probes.has(frame))
+      throw Error("Use one probe set per requested checkpoint.");
+    probes.set(frame, probe);
+  }
+  return probes;
+}
+const frame = z.number().int().min(1).max(9000);
 const buttons = z
   .object(
     Object.fromEntries(
@@ -43,7 +64,7 @@ const schedule = z
       .strict(),
   )
   .min(1)
-  .max(128);
+  .max(512);
 export function timeline(plan) {
   const steps = schedule.parse(plan.steps ?? [{ frames: plan.frames ?? 120 }]);
   const total = steps.reduce((n, s) => n + s.frames, 0);
@@ -52,11 +73,14 @@ export function timeline(plan) {
     .min(1)
     .max(6)
     .parse(plan.checkpoints ?? [total]);
+  const budget = plan.longReplay === true ? 9000 : 3600;
   if (
-    total > 3600 ||
+    total > budget ||
     frames.some((f, i) => f > total || (i > 0 && f <= frames[i - 1]))
   )
-    throw Error("Use at most 3600 frames and increasing in-range checkpoints.");
+    throw Error(
+      "Use at most " + budget + " frames and increasing in-range checkpoints.",
+    );
   return { steps, frames };
 }
 
@@ -79,7 +103,11 @@ export function replay(job) {
       reason = String(error);
       child.kill("SIGKILL");
     };
-    const timer = setTimeout(() => stop("Replay exceeded 120 seconds"), 120000);
+    const seconds = job.platform === "dreamcast" ? 300 : 120;
+    const timer = setTimeout(
+      () => stop("Replay exceeded " + seconds + " seconds"),
+      seconds * 1000,
+    );
     child.stderr.on("data", (b) => {
       stderr = (stderr + b).slice(-600);
     });

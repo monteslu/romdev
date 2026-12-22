@@ -11,8 +11,16 @@ import {
   trackProjection,
 } from "./projection.js";
 import { mappedAddress } from "./mapping.js";
-import { digest } from "./capture.js";
-import { compareFrames, replay, timeline } from "./replay.js";
+import { dcLiveSchema } from "./dc-live.js";
+import { ps2ReplaySupport } from "./ps2.js";
+import { digest, imageHash } from "./capture.js";
+import {
+  compareFrames,
+  replay,
+  timeline,
+  probeSchema,
+  checkpointProbes,
+} from "./replay.js";
 import { comparisonPage } from "./viewer.js";
 import { demoProbes } from "./probes.js";
 
@@ -38,24 +46,15 @@ const search = {
   limit: z.number().int().min(1).max(64).optional(),
 };
 const schedule = {
+  longReplay: z.boolean().optional(),
   repeatBaseline: z.boolean().optional(),
-  probes: z
-    .array(
-      z
-        .object({
-          frame: z.number().int().positive(),
-          hud: z.array(data).max(16).optional(),
-          edges: z.array(data).max(16).optional(),
-        })
-        .strict(),
-    )
-    .max(6)
-    .optional(),
-  steps: z.array(data).max(128).optional(),
+  probes: probeSchema,
+  steps: z.array(data).max(512).optional(),
   frames: z.number().int().positive().optional(),
   checkpoints: z.array(z.number()).max(6).optional(),
 };
 const patchOptions = {
+  hudHook: data.optional(),
   eeBase: z.number().int().nonnegative().optional(),
   eeElf: z.boolean().optional(),
 };
@@ -103,6 +102,8 @@ const actions = z.discriminatedUnion("action", [
   z
     .object({
       action: z.literal("trial"),
+      exportIps: z.boolean().optional(),
+      livePatch: dcLiveSchema.optional(),
       ...platformOptions,
       ...patchOptions,
       ...schedule,
@@ -137,6 +138,13 @@ let busy = false;
 
 async function source(path, opts) {
   if (!opts.disc) {
+    if (
+      opts.platform === "ps2" &&
+      extname(file.parse(path)).toLowerCase() === ".iso"
+    )
+      throw Error(
+        "Use disc:true for PS2 ISO scan or patch. For gameplay use the trusted widescreen lrps2 CLI with a configured backend.",
+      );
     const bytes = await read(path);
     if (opts.platform === "psp") checkPspInput(bytes);
     return { bytes, path };
@@ -168,6 +176,8 @@ async function source(path, opts) {
 
 function inspect(bytes, opts, live = false) {
   const r = scanProjection(bytes, opts);
+  if (opts.platform === "ps2" && !live)
+    r.replaySupport = ps2ReplaySupport(bytes);
   if (opts.platform === "ps1") r.gte = gteLeads(bytes, opts, live);
   if (opts.platform === "psp") r.note = pspScanNote(r);
   r.candidates = r.candidates.map(({ guards, edits, ...t }) => {
@@ -272,6 +282,10 @@ function liveAction(host, opts) {
 
 async function buildVariant(bytes, opts, dir, label, originalPath) {
   const { bytes: variant, manifest, pnach } = patchProjection(bytes, opts);
+  if (opts.hudHook) {
+    const { applyHud } = await import("./n64-hud.js");
+    await applyHud(bytes, variant, manifest, opts.hudHook);
+  }
   if (opts.platform === "n64") {
     const { repairChecksum } = await import("./checksum.js");
     manifest.checksum = repairChecksum(bytes, variant, manifest);
@@ -331,12 +345,7 @@ async function measure(
   const job = { platform, dir, ...timeline(plan) };
   if (!options || typeof options !== "object")
     throw Error("Expected verification options");
-  const probes = new Map();
-  for (const { frame, ...probe } of plan.probes ?? []) {
-    if (!job.frames.includes(frame) || probes.has(frame))
-      throw Error("Use one probe set per requested checkpoint.");
-    probes.set(frame, probe);
-  }
+  const probes = checkpointProbes(plan, job.frames);
   const before = await replay({
     ...job,
     path,
@@ -363,6 +372,7 @@ async function measure(
         path: v.path,
         label,
         expected: v.variantHash,
+        livePatch: v.livePatch,
       });
       const pairs = [];
       for (const [j, shot] of after.entries()) {
@@ -422,6 +432,22 @@ export async function widescreen({ platform, path, plan, outputDir }, host) {
   system.parse(platform);
   const opts = { ...actions.parse(plan), platform };
   const { action } = opts;
+  if (opts.livePatch?.hud && !opts.sourceHash)
+    throw Error("Dreamcast HUD trials require the exact CHD sourceHash.");
+  if (
+    opts.exportIps &&
+    (opts.livePatch || !opts.options?.strict || !opts.repeatBaseline)
+  )
+    throw Error(
+      "IPS export needs a file trial, strict probes and repeatBaseline.",
+    );
+  if (
+    opts.hudHook &&
+    (platform !== "n64" || !opts.sourceHash || !(opts.targets || opts.groups))
+  )
+    throw Error(
+      "A HUD hook requires a selected N64 patch and exact sourceHash.",
+    );
   if (opts.chd && (!opts.disc || !["dreamcast", "ps1"].includes(platform)))
     throw Error("Use chd:true with a Dreamcast or PS1 disc:true request.");
   if (opts.live || ["track", "status", "apply", "undo"].includes(action)) {
@@ -515,6 +541,42 @@ export async function widescreen({ platform, path, plan, outputDir }, host) {
             )
           : {}),
       };
+    } else if (opts.livePatch) {
+      if (
+        platform !== "dreamcast" ||
+        extname(file.parse(path)).toLowerCase() !== ".chd" ||
+        opts.groups ||
+        opts.targets ||
+        opts.hudHook ||
+        opts.limit ||
+        opts.start !== undefined ||
+        opts.length ||
+        opts.endian ||
+        opts.eeElf ||
+        opts.eeBase !== undefined ||
+        [opts.sourceAspect, opts.options?.sourceAspect].some(
+          (v) => v !== undefined && v !== 4 / 3,
+        )
+      )
+        throw Error("Use livePatch alone with a 4:3 Dreamcast CHD trial.");
+      if (timeline(opts).frames[0] < opts.livePatch.startFrame)
+        throw Error("Capture after livePatch starts.");
+      const sourceHash = await imageHash(path, 2 ** 31);
+      if (opts.sourceHash && opts.sourceHash !== sourceHash)
+        throw Error("Source hash mismatch.");
+      await mkdir(dir);
+      result = {
+        sourceHash,
+        ...(await measure(
+          platform,
+          dir,
+          path,
+          opts,
+          [{ path, livePatch: opts.livePatch, variantHash: sourceHash }],
+          checks(platform, opts.options, 4 / 3),
+          sourceHash,
+        )),
+      };
     } else {
       const input = await source(path, opts);
       const { bytes } = input;
@@ -531,8 +593,15 @@ export async function widescreen({ platform, path, plan, outputDir }, host) {
         throw Error("Use groups without targets or limit.");
       if ((opts.groups || opts.targets) && !opts.sourceHash)
         throw Error("Use sourceHash from the scan before selecting targets.");
-      const afterHash =
-        action === "run" ? digest(await read(opts.afterPath)) : undefined;
+      const afterBytes = action === "run" ? await read(opts.afterPath) : null;
+      if (platform === "ps2" && action !== "patch") {
+        for (const image of [bytes, afterBytes].filter(Boolean)) {
+          const support = ps2ReplaySupport(image);
+          if (support.eligible === false)
+            throw Error(support.reason + " " + support.nextStep);
+        }
+      }
+      const afterHash = afterBytes ? digest(afterBytes) : undefined;
       await mkdir(dir);
       if (action === "patch") {
         result = {
@@ -588,6 +657,30 @@ export async function widescreen({ platform, path, plan, outputDir }, host) {
             sourceHash,
           )),
         };
+      }
+    }
+    if (opts.exportIps) {
+      const { ips } = await import("../lab.js");
+      const original = await read(path);
+      if (digest(original) !== result.sourceHash)
+        throw Error("Source changed before IPS export.");
+      for (const [i, v] of result.variants.entries()) {
+        if (!v.verified) continue;
+        const output = await read(v.path);
+        if (digest(output) !== v.variantHash)
+          throw Error("Verified variant changed before IPS export.");
+        const { edits } = JSON.parse(
+          await readBounded(v.manifestPath, 8 * 1024 * 1024),
+        );
+        if (edits.some((e) => e.offset > 0xffffff)) {
+          v.ipsNote =
+            "An edit exceeds the 24-bit IPS address space. Use the manifest.";
+          continue;
+        }
+        const patch = ips(original, output, edits);
+        v.ipsPath = resolve(dir, "candidate-" + (i + 1) + ".ips");
+        await writeFile(v.ipsPath, patch, { flag: "wx" });
+        v.ipsHash = digest(patch);
       }
     }
     const report = {

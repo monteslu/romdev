@@ -205,6 +205,51 @@ export function verifyWide(beforePNG, afterPNG, options = {}) {
       reasons.push("Color references are required at both edges");
   }
   const width = b.width - pad * 2;
+  const masks = [];
+  const hudChecks = hud.map((r, i) => {
+    inside(a, r);
+    const sx = width / a.width,
+      sy = b.height / a.height;
+    const target = {
+      x: r.toX ?? pad + r.x * sx,
+      y: r.toY ?? r.y * sy,
+      width: r.width * sx,
+      height: r.height * sy,
+    };
+    inside(b, target);
+    const check = compare(grid(a, r, 24, 24), grid(b, target, 24, 24));
+    if (!check.match) {
+      reasons.push("HUD mismatch " + i);
+      if (!native) {
+        const factor = b.width / a.width;
+        const scaled = {
+          x: r.x * factor,
+          y: r.y * sy,
+          width: r.width * factor,
+          height: r.height * sy,
+        };
+        const original = compare(grid(a, r, 24, 24), grid(b, scaled, 24, 24));
+        if (original.match && original.error < check.error * 0.5) {
+          check.sameRaster = a.width === b.width && a.height === b.height;
+          check.stretched = true;
+          reasons.push(
+            "HUD " +
+              i +
+              " fills its old fraction of the screen and may stretch in 16:9.",
+          );
+        }
+      }
+    }
+    if (check.match && (r.toX !== undefined || r.toY !== undefined)) {
+      const ox = (target.x - pad) / sx,
+        oy = target.y / sy;
+      if (Math.abs(ox - r.x) > 1 || Math.abs(oy - r.y) > 1) {
+        masks.push(r, { x: ox, y: oy, width: r.width, height: r.height });
+        check.relocated = true;
+      }
+    }
+    return check;
+  });
   const landmarks = {};
   let detail = 0,
     error = 0;
@@ -231,12 +276,49 @@ export function verifyWide(beforePNG, afterPNG, options = {}) {
             10,
             10,
           );
-        const r = compare(sample(a, 0, a.width), sample(b, pad, width));
-        detail += r.detail;
-        error += r.error;
+        const first = sample(a, 0, a.width),
+          second = sample(b, pad, width);
+        // A relocated panel covers different world pixels in the two views.
+        // Exclude only intersecting cells for independently matched panels.
+        // The full-width crop test below remains completely unmasked.
+        let cells = 100;
+        if (masks.length) {
+          const dx = a.width / 60,
+            dy = (a.height * (y1 - y0)) / (rows * 10);
+          cells = 0;
+          for (let i = 0; i < 100; i++) {
+            const left = (10 * x + (i % 10)) * dx,
+              top = y0 * a.height + (10 * y + Math.floor(i / 10)) * dy;
+            if (
+              masks.some(
+                (m) =>
+                  left < m.x + m.width &&
+                  left + dx > m.x &&
+                  top < m.y + m.height &&
+                  top + dy > m.y,
+              )
+            )
+              continue;
+            for (let c = 0; c < 3; c++) {
+              first[3 * cells + c] = first[3 * i + c];
+              second[3 * cells + c] = second[3 * i + c];
+            }
+            cells++;
+          }
+          band.maskedCells = (band.maskedCells ?? 0) + 100 - cells;
+          if (cells < 50) continue;
+        }
+        const r = compare(
+          first.subarray(0, 3 * cells),
+          second.subarray(0, 3 * cells),
+        );
+        detail += (r.detail * cells) / 100;
+        error += (r.error * cells) / 100;
         if (r.detail >= 3) band.tested++;
         if (r.match) band.matched++;
       }
+    if (band.maskedCells > 200 * rows)
+      reasons.push("Too much relocated HUD coverage at " + name);
     if (band.matched < 2 || band.matched < band.tested * 0.66)
       reasons.push("Insufficient matching landmarks at " + name);
   }
@@ -282,34 +364,6 @@ export function verifyWide(beforePNG, afterPNG, options = {}) {
       if (!sides[name].match)
         reasons.push("Missing distinct detail on " + name);
     }
-  const hudChecks = hud.map((r, i) => {
-    inside(a, r);
-    const sx = width / a.width,
-      sy = b.height / a.height;
-    const target = {
-      x: r.toX ?? pad + r.x * sx,
-      y: r.toY ?? r.y * sy,
-      width: r.width * sx,
-      height: r.height * sy,
-    };
-    inside(b, target);
-    const check = compare(grid(a, r, 24, 24), grid(b, target, 24, 24));
-    if (!check.match) {
-      reasons.push("HUD mismatch " + i);
-      if (!native && a.width === b.width && a.height === b.height) {
-        const original = compare(grid(a, r, 24, 24), grid(b, r, 24, 24));
-        if (original.match && original.error < check.error * 0.5) {
-          check.sameRaster = true;
-          reasons.push(
-            "HUD " +
-              i +
-              " stayed at original raster size and may stretch in 16:9.",
-          );
-        }
-      }
-    }
-    return check;
-  });
   const edgeChecks = edges.map((r, i) => {
     inside(b, r);
     if (r.x < b.width - pad && r.x + r.width > pad)

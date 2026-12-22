@@ -6,6 +6,9 @@ the `romdev-mcp` bin is kept as an alias.)
 
 ## 0.181.0 - 2026-12-22
 
+- Correct 320-pixel N64 HUD display lists, test Dreamcast camera and overlay changes in disposable CHD replays, and flag stretched overlays across different raster sizes. Export verified file edits to IPS.
+- Check PS2 loader compatibility before replay. A separate trusted Linux CLI supports gameplay checks with an operator-supplied native LRPS2 software core and BIOS.
+
 - Find MIPS instruction pairs and PS1 projection sites. Read Dreamcast data tracks and optionally PS1 or Dreamcast CHDs through an existing chdman. Report N64 cartridge identity and PSP input format.
 - Compare up to four camera patch groups, repeat baseline replays, steer with analog inputs and check moving HUD and edge probes at specific frames.
 

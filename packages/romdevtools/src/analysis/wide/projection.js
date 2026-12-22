@@ -24,7 +24,16 @@ const patch = base.extend({
     .array(
       z.object({
         offset: slot,
-        format: z.enum(["f32", "q12", "q16", "n64", "i32", "i16", "mipsPair"]),
+        format: z.enum([
+          "f32",
+          "q12",
+          "q16",
+          "n64",
+          "i32",
+          "i16",
+          "mipsPair",
+          "mipsUpper",
+        ]),
         kind: z.enum([
           "aspect",
           "inverseAspect",
@@ -106,6 +115,19 @@ function context(bytes, options) {
   const tmp = Buffer.alloc(4);
   function read(offset, format, i = 0) {
     if (format === "mipsPair") return mipsValue(word, offset);
+    if (format === "mipsUpper") {
+      const instruction = word(offset);
+      if (
+        instruction >>> 21 !== 0x1e0 ||
+        !(instruction & 0x1f0000) ||
+        (offset + 8 <= raw.length && mipsLoad(word, offset))
+      )
+        throw Error(
+          "Expected a standalone MIPS LUI float, outside a paired load",
+        );
+      tmp.writeUInt32BE((instruction << 16) >>> 0);
+      return tmp.readFloatBE();
+    }
     if (format === "n64") {
       const p = part(offset + i * 2);
       return ((half(p) << 16) | half(p + 32)) / 65536;
@@ -127,7 +149,8 @@ function encode(value, format) {
     return b;
   }
   const b = Buffer.alloc(4);
-  if (format === "f32" || format === "mipsPair") b.writeFloatBE(value);
+  if (format === "f32" || format === "mipsPair" || format === "mipsUpper")
+    b.writeFloatBE(value);
   else b.writeInt32BE(Math.round(value * scale(format)));
   return b;
 }
@@ -169,7 +192,7 @@ function candidate(ctx, { offset, kind, format, value, center }) {
           ? 2
           : 4;
   if (
-    format === "mipsPair" &&
+    (format === "mipsPair" || format === "mipsUpper") &&
     (info.platform === "dreamcast" ||
       ![
         "aspect",
@@ -177,6 +200,9 @@ function candidate(ctx, { offset, kind, format, value, center }) {
         "hfovDegrees",
         "hfovRadians",
         "xScale",
+        "hudX",
+        "hudWidth",
+        "cullXLimit",
       ].includes(kind))
   )
     throw Error("Invalid MIPS immediate target");
@@ -224,7 +250,7 @@ function candidate(ctx, { offset, kind, format, value, center }) {
   }
   let b = encode(desired, format);
   const next =
-    format === "f32" || format === "mipsPair"
+    format === "f32" || format === "mipsPair" || format === "mipsUpper"
       ? b.readFloatBE()
       : format === "i16"
         ? b.readInt16BE()
@@ -240,6 +266,15 @@ function candidate(ctx, { offset, kind, format, value, center }) {
     for (let i = 0; i < 4; i++)
       updates.set(part(offset + (i < 2 ? 0 : 32)) + (i % 2), b[i]);
   } else {
+    if (format === "mipsUpper") {
+      if (b.readUInt16BE(2) !== 0)
+        throw Error(
+          "Standalone LUI cannot represent the requested float exactly",
+        );
+      b.writeUInt32BE(
+        ((ctx.word(offset) & 0xffff0000) | b.readUInt16BE(0)) >>> 0,
+      );
+    }
     if (format === "mipsPair")
       b = mipsEncoding(ctx.word, offset, b.readUInt32BE());
     if (info.endian === "v64" || (le && format === "i16")) b.swap16();

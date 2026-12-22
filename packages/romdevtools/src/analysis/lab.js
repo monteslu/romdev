@@ -195,7 +195,7 @@ function apply(original, edits) {
 
 // Literal IPS records only. Merge adjacent edits and include one preceding
 // byte when a record would otherwise begin with the reserved EOF marker.
-function ips(original, variant, edits) {
+export function ips(original, variant, edits) {
   const records = [];
   for (const { offset } of [...edits].sort((a, b) => a.offset - b.offset)) {
     if (records.at(-1)?.end === offset) records.at(-1).end++;

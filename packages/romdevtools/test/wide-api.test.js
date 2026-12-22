@@ -236,3 +236,9 @@ test("controller replays accept partial stick input and explicitly release both 
   input.ports[0].axes.lx = 2;
   assert.throws(() => timeline({ steps: [{ frames: 1, input }] }));
 });
+test("an explicit longer input replay can cross a slow intro", () => {
+  const steps = Array.from({ length: 400 }, () => ({ frames: 20 }));
+  assert.throws(() => timeline({ steps }));
+  assert.deepEqual(timeline({ steps, longReplay: true }).frames, [8000]);
+  assert.throws(() => timeline({ longReplay: true, frames: 9001 }));
+});

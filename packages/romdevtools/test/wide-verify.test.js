@@ -134,3 +134,49 @@ test("identical anamorphic output reports unchanged pixels and a stretched HUD",
   assert.ok(r.reasons.some((s) => s.includes("Unchanged")));
   assert.equal(r.hud[0].sameRaster, true);
 });
+test("HUD stretched to screen is detected even with different capture dimensions", () => {
+  const stretched = image(320, 180, (x, y) =>
+    scene(Math.floor(x * 0.75) + 40, y),
+  );
+  const r = verifyWide(before, stretched, {
+    hud: [{ x: 35, y: 80, width: 32, height: 24 }],
+  });
+  assert.ok(r.hud[0].stretched);
+  assert.equal(r.hud[0].sameRaster, false);
+  assert.equal(r.verified, false);
+});
+
+test("only matched relocated panels occlude scenery and they cannot excuse a crop", () => {
+  const panel = (x, _y) => (x < 15 ? [240, 250, 255] : [0, 0, 15]);
+  const hud = [{ x: 10, y: 140, width: 30, height: 32, toX: 5 }];
+  const a = image(240, 180, (x, y) =>
+    x >= 10 && x < 40 && y >= 140 && y < 172
+      ? panel(x - 10, y)
+      : scene(x + 40, y),
+  );
+  const candidate = (trim, hide) =>
+    image(320, 180, (x, y) =>
+      !hide && x >= 5 && x < 35 && y >= 140 && y < 172
+        ? panel(x - 5, y)
+        : scene(x, Math.floor(trim + (y * (180 - 2 * trim)) / 180)),
+    );
+  const ok = verifyWide(a, candidate(0, false), { hud });
+  assert.ok(ok.verified, JSON.stringify(ok.reasons));
+  assert.ok(ok.hud[0].relocated);
+  assert.ok(ok.landmarks.bottom.maskedCells > 0);
+  const fail = verifyWide(a, candidate(0, true), { hud });
+  assert.equal(fail.verified, false);
+  assert.equal(fail.landmarks.bottom.maskedCells, undefined);
+  const cropped = verifyWide(a, candidate(12, false), { hud });
+  assert.ok(cropped.hud[0].match);
+  assert.equal(cropped.verified, false);
+});
+test("very large matching panels cannot hide a whole band of the frame", () => {
+  const a = image(240, 180, scene);
+  const r = verifyWide(a, wide, {
+    hud: [{ x: 0, y: 0, width: 200, height: 70, toX: 0 }],
+  });
+  assert.ok(r.hud[0].match);
+  assert.ok(r.reasons.some((reason) => reason.includes("coverage")));
+  assert.equal(r.verified, false);
+});

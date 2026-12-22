@@ -91,3 +91,22 @@ test("split constants require a full same-register MIPS pair", () => {
     );
   }
 });
+test("explicit MIPS HUD widths preserve register and reject unsafe LUI truncation", () => {
+  const rom = Buffer.alloc(8);
+  function patch(word, value) {
+    rom.writeUInt32LE(word, 0);
+    const opts = scanProjection(rom, { platform: "ps2" });
+    return patchProjection(rom, {
+      ...opts,
+      eeBase: 0x100000,
+      targets: [{ format: "mipsUpper", value, kind: "hudWidth", offset: 0 }],
+    });
+  }
+  const result = patch(0x3c0842b0, 88);
+  assert.equal(result.bytes.readUInt32LE(), 0x3c084284);
+  assert.match(result.pnach, /3C084284/i);
+  assert.throws(() => patch(0x3c084301, 129), /represent/);
+  assert.throws(() => patch(0x240842b0, 88), /standalone/);
+  rom.writeUInt32LE(0x35080123, 4);
+  assert.throws(() => patch(0x3c0842b0, 88), /standalone/);
+});
