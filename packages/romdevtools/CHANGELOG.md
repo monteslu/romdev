@@ -4,7 +4,7 @@ All notable changes to `romdevtools`. Dates are release dates.
 (Published as `romdev-mcp` through 0.11.0; renamed to `romdevtools` in 0.13.0 -
 the `romdev-mcp` bin is kept as an alias.)
 
-## Unreleased
+## 0.176.1 - 2026-12-21
 
 - Fix SNES BRR prediction for filters 1–3. Regenerate existing samples from PCM to correct distortion. The C starters now use separate instruments for music and effects, and Fox Hollow uses the same encoder.
 - Ember Circuit gets a 32-pixel car and a scrolling sunset skyline. Moon Harvest plays its score and Crag Caper has a new mountain backdrop.

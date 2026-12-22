@@ -9,7 +9,7 @@ if (process.argv.length !== 3) throw Error("Usage: node plugins/ps2/pack.mjs PLA
 const work = path.resolve(process.argv[2]);
 const here = fileURLToPath(new URL(".", import.meta.url));
 const stage = await mkdtemp(path.join(work, "stage-"));
-const pkg = { name: "romdev-plugin-ps2", version: "0.4.0", type: "module",
+const pkg = { name: "romdev-plugin-ps2", version: "0.4.1", type: "module",
   description: "Experimental PlayStation 2 homebrew for romdev with Play! and seven C games",
   license: "SEE LICENSE IN LICENSE",
   repository: { type: "git", url: "git+https://github.com/monteslu/romdev.git", directory: "plugins/ps2" },
