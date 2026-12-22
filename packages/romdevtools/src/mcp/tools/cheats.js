@@ -443,7 +443,7 @@ export function registerCheatTools(server, z, sessionKey) {
     "'discover' (GB/GBC, SNES, NES mapper 0: find Game Genie redirects to work RAM by replaying steps in disposable cores. " +
     "Use the loaded game at its current frame, or path and platform for an independent replay. Provide address of a lookup opcode and targets to focus, or omit for trace + RAM suggestions. " +
     "Reports repeated differences, not proof of a useful effect. No changes to loaded sessions). " +
-    "'widescreen' scans 3D projections, patches Hor+ 16:9 and checks for vertical cropping. Read platform({op:'doc',platform:'romhacking',name:'widescreen'}). " +
+    "'widescreen' tracks zoom-sensitive camera fields, checks live edit persistence, patches Hor+ 16:9 and checks for vertical cropping. Read platform({op:'doc',platform:'romhacking',name:'widescreen'}). " +
     "'lab' compares ROM byte edits in isolated replays and can export a tested IPS and MP4s. " +
     "'mashup' links RAM and input across games. See platform({op:'doc',platform:'romhacking',name:'lab'}). " +
     "TRUST: lookup matches by NAME/fuzzy similarity, NOT a verified CRC - a PROBABLE match. Labels are usually " +
@@ -458,7 +458,7 @@ export function registerCheatTools(server, z, sessionKey) {
     {
       op: z.enum(["lookup", "search", "apply", "remove", "clear", "make", "discover", "lab", "mashup", "widescreen"]).describe("lookup THIS game's DB cheats; search the DB by game name; apply a cheat live (replaces an active cheat on the SAME address); remove ONE active cheat (by slot/code); clear ALL cheats; make a new code; discover RAM redirects; lab tests edits; mashup links games; widescreen adjusts 3D cameras."),
       demo: z.boolean().optional().describe("mashup: build a playable NES + GB example in a fresh outputDir instead of running a plan."),
-      plan: z.record(z.string(), z.unknown()).optional().describe("widescreen: {action:scan|patch|apply|undo|trial|run|compare|demo,...}. lab: {steps, redirect or candidates or sweep, watch?, control?, expect?, export?, saveVariant?, video?}. mashup: {games, steps, rules, watch?, branches?}. See romhacking/lab."),
+      plan: z.record(z.string(), z.unknown()).optional().describe("widescreen: {action:scan|track|patch|apply|status|undo|trial|run|compare|demo,...}. lab: {steps, redirect or candidates or sweep, watch?, control?, expect?, export?, saveVariant?, video?}. mashup: {games, steps, rules, watch?, branches?}. See romhacking/lab."),
       strategy: z.literal("redirect").optional().describe("discover: redirect ROM lookups to live RAM."),
       bank: z.number().int().min(0).max(511).optional().describe("discover: active GB switchable ROM bank, decimal."),
       mapping: z.enum(["lorom", "hirom"]).optional().describe("discover: override SNES mapping detection."),
@@ -505,7 +505,7 @@ export function registerCheatTools(server, z, sessionKey) {
       switch (args.op) {
         case "widescreen": {
           const { widescreen } = await import("../../analysis/wide/index.js");
-          const live = args.plan?.live || ["apply","undo"].includes(args.plan?.action);
+          const live = args.plan?.live || ["apply","undo","track","status"].includes(args.plan?.action);
           const result = await widescreen(args, live ? getHost(sessionKey) : undefined);
           if (!result.variants || JSON.stringify(result).length < 12000) return jsonContent(result);
           const variants = result.variants.map(({pairs,...v}) => ({

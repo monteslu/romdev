@@ -372,3 +372,52 @@ export function patchProjection(bytes, options) {
   }
   return { bytes: variant, manifest, pnach };
 }
+
+// Re-read the same locations after a controlled zoom. A second generic scan
+// would lose FOV fields as soon as they moved off a round angle.
+export function trackProjection(bytes, options) {
+  const ctx = context(bytes, base.parse(options));
+  const targets = patch.shape.targets.max(64).parse(options.targets);
+  const candidates = [],
+    rejected = [];
+  for (const t of targets) {
+    try {
+      if (
+        t.offset + (t.kind === "matrix" ? 64 : t.format === "i16" ? 2 : 4) >
+        bytes.length
+      )
+        throw Error("Out of range");
+      const value = ctx.read(t.offset, t.format);
+      const { offset, kind, format, next } = candidate(ctx, { ...t, value });
+      const direction = Math.sign(value - t.value);
+      const response = kind.startsWith("hfov")
+        ? -direction
+        : ["matrix", "xScale"].includes(kind)
+          ? direction
+          : 0;
+      const zoom = response > 0 ? "in" : response < 0 ? "out" : null;
+      candidates.push({
+        offset,
+        kind,
+        format,
+        value,
+        next,
+        ...(t.center === undefined ? {} : { center: t.center }),
+        previous: t.value,
+        changed: direction !== 0,
+        zoom,
+      });
+    } catch (e) {
+      rejected.push({ offset: t.offset, reason: e.message });
+    }
+  }
+  const rank = (t) => (t.zoom === options.zoom ? 0 : t.zoom ? 2 : 1);
+  candidates.sort((a, b) => rank(a) - rank(b));
+  return {
+    ...ctx.info,
+    candidates,
+    rejected,
+    verified: false,
+    note: "Repeat with the reverse zoom. Constant aspect ratios can remain valid. Recheck individual candidates with apply and status.",
+  };
+}

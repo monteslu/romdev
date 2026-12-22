@@ -2,7 +2,12 @@ import { mkdir, writeFile } from "node:fs/promises";
 import { extname, resolve } from "node:path";
 import { z } from "zod";
 import { readBounded } from "../../cheats/discover.js";
-import { patchProjection, scanProjection } from "./projection.js";
+import { nextSteps } from "./advice.js";
+import {
+  patchProjection,
+  scanProjection,
+  trackProjection,
+} from "./projection.js";
 import { mappedAddress } from "./mapping.js";
 import { digest } from "./capture.js";
 import { compareFrames, replay, timeline } from "./replay.js";
@@ -59,6 +64,15 @@ const actions = z.discriminatedUnion("action", [
   z
     .object({ action: z.literal("apply"), ...platformOptions, ...selection })
     .strict(),
+  z
+    .object({
+      action: z.literal("track"),
+      ...platformOptions,
+      targets: z.array(data).min(1).max(64),
+      zoom: z.enum(["in", "out"]),
+    })
+    .strict(),
+  z.object({ action: z.literal("status") }).strict(),
   z.object({ action: z.literal("undo") }).strict(),
   z
     .object({
@@ -150,6 +164,27 @@ function liveAction(host, opts) {
     throw Error("Expected accessible system_ram up to 128 MiB.");
   const bytes = host.readMemory(region, 0, size);
   if (opts.platform === "n64") opts.endian ??= "le";
+  if (opts.action === "track") return trackProjection(bytes, opts);
+  if (opts.action === "status") {
+    if (!last) return { state: "inactive", verified: false };
+    const edits = new Map(last.edits.map((e) => [e.offset, e.after]));
+    const different = last.guards.filter(
+      (g) => bytes[g.offset] !== (edits.get(g.offset) ?? g.before),
+    );
+    const restored = last.guards.every((g) => bytes[g.offset] === g.before);
+    if (restored) writable.delete(host);
+    return {
+      state: restored ? "restored" : different.length ? "changed" : "held",
+      verified: false,
+      differences: different.length,
+      firstOffsets: different.slice(0, 8).map((g) => g.offset),
+      note: restored
+        ? "Original bytes returned. Undo cleared. Look for the upstream camera input or a per-frame writer."
+        : different.length
+          ? "Guards changed. Reload before further edits."
+          : "Bytes still match. Check framing, HUD and side geometry before undo.",
+    };
+  }
   if (opts.action === "scan") return inspect(bytes, opts, true);
   if (!undo && last) throw Error("Undo the previous widescreen edit first.");
   const manifest = undo ? last : patchProjection(bytes, opts).manifest;
@@ -285,6 +320,7 @@ async function measure(
       rows.push({
         ...v,
         pairs,
+        ...nextSteps(pairs, options.strict),
         matched,
         verified: !!options.strict && matched,
       });
@@ -314,7 +350,7 @@ export async function widescreen({ platform, path, plan, outputDir }, host) {
   system.parse(platform);
   const opts = { ...actions.parse(plan), platform };
   const { action } = opts;
-  if (opts.live || action === "apply" || action === "undo") {
+  if (opts.live || ["track", "status", "apply", "undo"].includes(action)) {
     if (path || outputDir || opts.disc)
       throw Error(
         "Live operations use the current session. Omit path and outputDir.",

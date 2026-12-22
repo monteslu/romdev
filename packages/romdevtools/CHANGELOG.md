@@ -6,7 +6,7 @@ the `romdev-mcp` bin is kept as an alias.)
 
 ## 0.181.0 - 2026-12-22
 
-- [16:9 widescreen](src/platforms/_guides/WIDESCREEN.md) with `cheats({op:"widescreen"})`. Scan and patch camera projection coefficients, horizontal FOV, HUD placement and horizontal culling limits. Check old values and hashes. Try edits in live RAM with guarded undo.
+- [16:9 widescreen](src/platforms/_guides/WIDESCREEN.md) with `cheats({op:"widescreen"})`. Scan and patch camera projection coefficients, horizontal FOV, HUD placement and horizontal culling limits. Check old values and hashes. Track candidates across zoom changes, check whether live edits survive a frame and undo guarded writes. Replay reports point to the first failed frame and suggest follow-up checks.
 - Locate plain PS1, PS2 and PSP boot programs inside ISO9660 images. Export PS2 PNACH from file-backed ELF segments or known EE memory mappings. Update supported N64 cartridge checksums.
 - Compare independent emulator runs at matched frames, inspect side geometry, HUD and vertical framing in an offline viewer and present corrected games at 16:9. Includes moving PS1, N64, Dreamcast and PS2 camera demos and a native PSP reference.
 

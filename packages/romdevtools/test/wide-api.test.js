@@ -135,3 +135,70 @@ test("offline comparison uses the actual capture paths and keeps the 4:3 center"
   assert.doesNotMatch(html, /private/);
   assert.equal(comparisonPage(before, [{ error: "no data" }], {}), null);
 });
+
+test("live zoom tracks non-round FOV, ranks reversals and retires restored guards", async () => {
+  const bytes = Buffer.alloc(64);
+  bytes.writeFloatLE(0.75, 0);
+  bytes.writeFloatLE(90, 4);
+  bytes.writeFloatLE(60, 8);
+  const host = {
+    status: { platform: "dreamcast", loaded: true },
+    regionSize: () => bytes.length,
+    readMemory: (_, i, n) => bytes.subarray(i, i + n),
+    writeMemory: (_, i, b) => bytes.set(b, i),
+  };
+  const run = (plan) => widescreen({ platform: "dreamcast", plan }, host);
+  const initial = await run({ action: "scan", live: true });
+  bytes.writeFloatLE(83.25, 4);
+  bytes.writeFloatLE(200, 8);
+  const zoom = await run({
+    action: "track",
+    targets: initial.candidates,
+    zoom: "in",
+  });
+  assert.equal(zoom.candidates[0].offset, 4);
+  assert.equal(zoom.candidates[0].zoom, "in");
+  assert.equal(zoom.rejected[0].offset, 8);
+  bytes.writeFloatLE(90, 4);
+  const reverse = await run({
+    action: "track",
+    targets: zoom.candidates,
+    zoom: "out",
+  });
+  assert.equal(reverse.candidates[0].zoom, "out");
+  await run({
+    action: "apply",
+    sourceHash: reverse.sourceHash,
+    targets: [reverse.candidates[0]],
+  });
+  assert.equal((await run({ action: "status" })).state, "held");
+  bytes.writeFloatLE(72, 4);
+  assert.equal((await run({ action: "status" })).state, "changed");
+  assert.equal(bytes.readFloatLE(4), 72);
+  bytes.writeFloatLE(90, 4);
+  assert.equal((await run({ action: "status" })).state, "restored");
+  assert.equal((await run({ action: "status" })).state, "inactive");
+});
+test("failure guidance reports the earliest failed frame and deduplicates repeated problems", async () => {
+  const { nextSteps } = await import("../src/analysis/wide/advice.js");
+  const info = nextSteps(
+    [60, 90, 120].map((frame) => ({
+      after: { frame },
+      check: {
+        verified: frame === 60,
+        reasons:
+          frame === 60
+            ? []
+            : [
+                "HUD mismatch 1",
+                "Edge probe failed 0",
+                "A vertically cropped view fits the landmarks better",
+              ],
+      },
+    })),
+    true,
+  );
+  assert.equal(info.firstFailure, 90);
+  assert.equal(info.nextSteps.length, 3);
+  assert.match(info.nextSteps.join(" "), /hudWidth.*culling.*vertical/);
+});

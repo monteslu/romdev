@@ -44,7 +44,21 @@ Each target has offset, format, kind and original value. Kinds include aspect, i
 
 With a loaded game use `plan:{action:"scan",live:true}` without path or outputDir. Pause first. Use `plan:{action:"apply",sourceHash,targets:[candidate]}` for a one-time guarded RAM change. Step and inspect. Use `plan:{action:"undo"}` on the same host to restore if the edited bytes still match. If the game regenerates the matrix, reload and find its source instead. Live changes do not persist in the game file.
 
+## Narrow down an unknown camera
+
+Use the same loaded session for this sequence. Pass each plan through `cheats({op:"widescreen",platform,plan})`. Omit path and outputDir.
+
+1. Pause in gameplay. Run `{action:"scan",live:true,limit:64}`. Keep the returned candidates. If the list fills up, scan narrower RAM ranges using start and length.
+2. Zoom in using a game control, pause again and run `{action:"track",zoom:"in",targets:scan.candidates}`. Romdev rereads those same locations even when a horizontal FOV has moved off a round angle. It ranks rising projection scales and falling angles first. Inspect rejected fields separately.
+3. Zoom back out and run `{action:"track",zoom:"out",targets:inResult.candidates}`. Prefer fields that reverse direction and return to the starting value. Repeat once with no zoom to identify unrelated animation. A fixed aspect constant may stay unchanged throughout. Walking forward may move the camera without changing its FOV.
+4. While still paused, try **one** candidate with `{action:"apply",sourceHash:outResult.sourceHash,targets:[outResult.candidates[0]]}` after reviewing it. Keep the same sourceAspect and endian settings throughout. Step a frame and check `{action:"status"}`. Repeat after a camera switch.
+5. If the edit held, capture the result and undo it. If the game restored every guarded byte, status clears the obsolete undo record. Look for the code that rebuilds the projection each frame. If only part changed, status lists the first differing RAM offsets. Reload in a fresh session to avoid stale writes.
+
+Live offsets refer to system_ram. Establish a file mapping independently before making a permanent patch. For cameras with separate gameplay, aiming and vehicle modes, test each transition. Check menus and cutscenes separately.
+
 ## Verify framing, HUD and culling
+
+Each completed replay variant reports the first failing frame when available and suggests follow-up checks in nextSteps. Start there in compare.html. A failed probe can also mean the scene or input timing changed.
 
 For a bootable image use `action:"trial"` with the same targets and hash, or omit both to try up to three scan results independently (limit 1–4). Use `action:"run",afterPath` to replay two existing builds. Use trusted programs. Each replay uses a fresh emulator worker with a two-minute deadline. Set frames (default 120) or steps such as `[{frames:60},{frames:30,input:{ports:[{right:true}]}}]`. Use up to 3600 frames total. Supply up to six increasing checkpoints, or the final frame alone is used.
 
