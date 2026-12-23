@@ -98,3 +98,48 @@ test("LRPS2 HUD markers may change between checkpoints but must refer to capture
     /checkpoint/,
   );
 });
+
+import { compare } from "../src/analysis/mod/performance.js";
+test("physics compares values at equal ticks and detects cadence, drift and frozen gameplay", () => {
+  const trace = (period) => ({
+    hz: 60,
+    inputHash: "a".repeat(64),
+    samples: Array.from({ length: 61 }, (_, i) => ({
+      image: String(Math.floor(i / period)),
+      values: { x: i },
+    })),
+  });
+  const plan = {
+    action: "compare",
+    before: trace(2),
+    after: trace(1),
+    targets: [30, 60],
+    tolerance: { x: 0.1 },
+  };
+  assert.equal(compare(plan).passed, true);
+  assert.equal(compare({ ...plan, after: trace(2) }).passed, false);
+  plan.after.samples[20].values.x = 22;
+  assert.equal(compare(plan).fields[0].firstFailure.frame, 21);
+  for (const t of [plan.before, plan.after])
+    for (const s of t.samples) s.values.x = 0;
+  assert.equal(compare(plan).passed, false);
+  assert.throws(
+    () => compare({ ...plan, tolerance: { velocity: 1 } }),
+    /Missing/,
+  );
+  plan.after.inputHash = "b".repeat(64);
+  assert.throws(() => compare(plan), /timeline/);
+});
+test("LRPS2 trace accepts only bounded named EE fields", () => {
+  const plan = {
+    path: "/tmp/disc.iso",
+    outputDir: "/tmp/check",
+    trace: { hz: 60, fields: [{ name: "speed", type: "f32", address: 8 }] },
+  };
+  assert.deepEqual(lrps2Plan(plan).trace, plan.trace);
+  plan.trace.fields.push(plan.trace.fields[0]);
+  assert.throws(() => lrps2Plan(plan));
+  plan.trace.fields.pop();
+  plan.trace.fields[0].address = 0x2000000;
+  assert.throws(() => lrps2Plan(plan));
+});

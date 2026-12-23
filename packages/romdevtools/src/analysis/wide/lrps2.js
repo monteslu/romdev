@@ -12,6 +12,7 @@ import {
 import { tmpdir } from "node:os";
 import { join, isAbsolute } from "node:path";
 import { fileURLToPath } from "node:url";
+import { traceSpec } from "../mod/performance.js";
 import { PNG } from "pngjs";
 import { z } from "zod";
 import {
@@ -31,6 +32,7 @@ const spec = z
     state: file.optional(),
     outputDir: file,
     saveState: z.boolean().optional(),
+    trace: traceSpec.optional(),
     watch: z.array(word.max(0x1fffffc).multipleOf(4)).max(128).default([]),
     edits: z
       .array(
@@ -88,6 +90,8 @@ async function replay(r, core, bios, label) {
       edits,
       saveState: r.saveState && label === "before",
       watch: r.watch,
+      trace: r.trace,
+      inputHash: r.trace ? digest(JSON.stringify(r.steps)) : undefined,
     });
     await new Promise((ok, fail) => {
       const child = execFile(
@@ -113,6 +117,12 @@ async function replay(r, core, bios, label) {
       child.stdin.on("error", () => {});
       child.stdin.end(input);
     });
+    if (r.trace)
+      await writeFile(
+        join(r.outputDir, label + "-trace.json"),
+        await readBounded(join(cwd, "trace.json"), 8 << 20),
+        { flag: "wx", mode: 0o600 },
+      );
     const shots = [];
     for (const frame of r.frames) {
       const raw = await readFile(join(cwd, frame + ".raw"));

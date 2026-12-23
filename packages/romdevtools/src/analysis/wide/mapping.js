@@ -1,6 +1,6 @@
 // Resolve file spans only where the loader has one unambiguous mapping.
 // Exclude zero-fill, relocation-dependent images and unbacked addresses.
-function ranges(bytes, platform) {
+export function ranges(bytes, platform) {
   if (!(bytes instanceof Uint8Array)) return [];
   const b = Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const u16 = (p) => b.readUInt16LE(p),
@@ -13,7 +13,7 @@ function ranges(bytes, platform) {
     const addr = u32(0x18),
       size = u32(0x1c);
     return size && addr + size <= 2 ** 32 && size + 2048 <= b.length
-      ? [{ offset: 2048, addr, size, mem: size }]
+      ? [{ offset: 2048, addr, size, executable: true, mem: size }]
       : [];
   }
   const machine = { ps1: 8, ps2: 8, psp: 8, dreamcast: 42 }[platform];
@@ -51,7 +51,14 @@ function ranges(bytes, platform) {
       addr + mem > 2 ** 32
     )
       return [];
-    if (mem) spans.push({ offset, addr, size, mem });
+    if (mem)
+      spans.push({
+        offset,
+        addr,
+        size,
+        mem,
+        executable: Boolean(u32(p + 24) & 1),
+      });
   }
   return spans;
 }

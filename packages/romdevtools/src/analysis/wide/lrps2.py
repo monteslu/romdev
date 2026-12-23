@@ -1,6 +1,7 @@
 """Isolated software-only libretro worker for explicitly configured trusted LRPS2."""
 
 import ctypes as c
+import hashlib
 import json
 import os
 import resource
@@ -201,6 +202,8 @@ for addr, old, new in job["edits"]:
     if ptr.value != old:
         fail("Stale EE word at " + hex(addr) + ": " + hex(ptr.value))
     targets.append((ptr, old, new))
+trace = job.get("trace")
+samples = []
 frame = 0
 for step in job["steps"]:
     ports = step.get("input", {}).get("ports", [])
@@ -214,11 +217,25 @@ for step in job["steps"]:
                 ptr.value = new
         lib.retro_run()
         frame += 1
+        if trace:
+            if not image:
+                fail("Missing trace frame")
+            values = {}
+            for field in trace["fields"]:
+                address = field["address"]
+                if address % 4 or not 0 <= address < 32 << 20:
+                    fail("Invalid trace address")
+                kind = {"u32": U, "i32": I, "f32": c.c_float}[field["type"]]
+                values[field["name"]] = kind.from_address(ram + address).value
+            samples.append({"image": hashlib.sha256(image).hexdigest(), "values": values})
         if frame in job["frames"]:
             if not image:
                 fail("No software frame")
             with open(str(frame) + ".raw", "xb") as f:
                 f.write(image)
+if trace:
+    with open("trace.json", "x") as f:
+        json.dump({"hz": trace["hz"], "inputHash": job["inputHash"], "samples": samples}, f, allow_nan=False)
 if job.get("saveState"):
     lib.retro_serialize_size.restype = S
     size = lib.retro_serialize_size()

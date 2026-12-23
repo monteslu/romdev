@@ -1,5 +1,7 @@
 # ROM-hacking playbook (cross-platform)
 
+For [standalone disc mods](MOD.md), use `cheats({op:"mod"})` to scan a plain PS1, PS2 or PSP ISO, compose guarded features and compare physics traces.
+
 For [16:9 camera editing](WIDESCREEN.md), use `cheats({op:"widescreen"})`. Keep vertical field of view fixed and verify the HUD and new left and right edges on synchronized frames.
 
 For controlled ROM edits, automatic lookup redirects, tested IPS patches and linked games, read [ROM hacking lab and mashups](LAB.md) or call `platform({op:"doc",platform:"romhacking",name:"lab"})`.

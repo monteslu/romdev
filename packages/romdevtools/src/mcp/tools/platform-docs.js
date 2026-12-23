@@ -53,7 +53,7 @@ const EXTRA_DOCS = {
 // docs. e.g. platform({op:'doc', platform:'romhacking', name:'playbook'}) or
 // platform({op:'doc', platform:'guide', name:'recompile'}).
 const GUIDES = {
-  romhacking: { lrps2: "_guides/LRPS2.md", dcwide: "_guides/DC_WIDESCREEN.md", widescreen: "_guides/WIDESCREEN.md", lab: "_guides/LAB.md", investigate: "_guides/INVESTIGATE.md", playbook: "_guides/ROMHACKING_PLAYBOOK.md" },
+  romhacking: { mod: "_guides/MOD.md", lrps2: "_guides/LRPS2.md", dcwide: "_guides/DC_WIDESCREEN.md", widescreen: "_guides/WIDESCREEN.md", lab: "_guides/LAB.md", investigate: "_guides/INVESTIGATE.md", playbook: "_guides/ROMHACKING_PLAYBOOK.md" },
   guide: {
     widescreen: "_guides/WIDESCREEN.md",
     lab: "_guides/LAB.md",

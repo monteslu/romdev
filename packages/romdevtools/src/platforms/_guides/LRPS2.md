@@ -43,3 +43,7 @@ The worker checks old values before editing, then writes the selected words befo
 The comparison repeats the baseline independently, checks for replay divergence and renders the candidate at 16:9 while retaining all rows. Review compare.html and report.json. Use the [widescreen guide](WIDESCREEN.md) for strict HUD and side probes under options. A visual change alone cannot verify a correct camera.
 
 For a blinking or changing HUD, supply `probes:[{frame:96,hud:[...],edges:[...]}]` at the top level. Each probe set must correspond to one requested checkpoint. Measure an active indicator at every strict checkpoint. A pass during a blink only covers the visible indicators. Test the other frames separately.
+
+## Motion regressions and disc builds
+
+Add `"trace":{"hz":60,"fields":[{"name":"speed","address":10485760,"type":"f32"}]}` with your measured address and emulated refresh rate. Use up to 16 uniquely named aligned EE fields of type `u32`, `i32` or `f32`. A trace needs a software image every tick, so start in gameplay. The CLI writes `before-trace.json` and, with edits, `control-trace.json` and `wide-trace.json`. See [disc mods](MOD.md) to compare traces and reuse tested, file-backed edits in an ISO recipe.

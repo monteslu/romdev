@@ -45,7 +45,7 @@ export const toolSummary = {
   videoDebug: "Inspect video hardware and registers",
   wasm: "Inspect cart ABI, debug state, events and exports",
   files: "Read, write and list files",
-  cheats: "Cheat codes, ROM hacking lab, game mashups and 16:9 widescreen",
+  cheats: "Cheat codes, ROM hacking lab, ISO mods, mashups and 16:9 widescreen",
   romPatch: "Patch ROM bytes, pointers, headers and graphics",
   assembleSnippet: "Assemble short code snippets to bytes",
   cart: "Identify, extract and wrap cartridge or disk formats",
@@ -96,6 +96,7 @@ const tasks = [
   ["input", "assertions assert field event until trace", {op:"sequence",steps:[{frames:60}],trace:{fields:["cw.tick"],until:{field:"cw.tick",atLeast:30}}}],
   ["platform", "cartwheel simulation replay checkpoint rollback branching scrub divergence minimize reload", {op:"doc",platform:"guide",name:"wasmcart"}],
   ["input", "automate scripted inputs sequence playtesting automated playtest test gameplay controls stuck visual review contact sheet", {op:"sequence",steps:[{frames:30,input:{ports:[{right:true}]}}],review:{expect:["changed"],inline:true}}],
+  ["cheats", "mod iso rebuild injection mips remap controller patch composition physics regression", {op:"mod",platform:"ps2",path:"/absolute/game.iso",plan:{action:"scan"}}],
   ["cheats", "widescreen wide horizontal fov camera projection frustum cropping hor 16:9 pnach", {op:"widescreen",platform:"dreamcast",path:"/absolute/game.elf",plan:{action:"scan"}}],
   ["cheats", "lab romhacking rom hacking edits sweep compare patch experiments ips", {op:"lab",platform:"nes",path:"/absolute/game.nes",outputDir:"/absolute/new-lab",plan:{steps:[{frames:30,input:{ports:[{a:true}]}}],redirect:{limit:4}}}],
   ["cheats", "mashup mashups shared health inventory link games cross console switch", {op:"mashup",demo:true,outputDir:"/absolute/new-relay"}],
@@ -158,6 +159,9 @@ function taskExample(tool,args,system,score) {
       ["nes","snes","gbc","c64","atari7800"].includes(system) ||
       (args.sceneMode==="turntable" && ["genesis","pce"].includes(system));
     if(!supported)return {score:0};
+  }
+  if (tool==="cheats" && system && args.op==="mod") {
+    return ["ps1","ps2","psp"].includes(system) ? {score,tool,example:{...args,platform:system}} : {score:0};
   }
   if (tool==="cheats" && system && args.op==="widescreen") {
     const ext = {ps1:"exe",n64:"z64",dreamcast:"elf",psp:"elf",ps2:"elf"}[system];

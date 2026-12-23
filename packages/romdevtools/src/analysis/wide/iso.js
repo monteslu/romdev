@@ -2,7 +2,7 @@ import { checkPspInput } from "./psp.js";
 import { open } from "node:fs/promises";
 
 // One plain ISO9660 volume. Paths stay inside the image and are never
-// passed to the host filesystem. Only the selected boot file is returned.
+// passed to the host filesystem. Members are read from contiguous extents.
 const sector = 2048;
 function check(ok, message) {
   if (!ok) throw Error(message);
@@ -141,13 +141,17 @@ async function ps1Chd(path) {
   };
 }
 
-export async function readDiscExecutable(path, platform, { chd = false } = {}) {
+export async function readDiscExecutable(
+  path,
+  platform,
+  { chd = false, member, directory, handle } = {},
+) {
   check(!chd || platform === "ps1", "ISO CHD lookup supports PS1 only");
   check(
     ["ps1", "ps2", "psp"].includes(platform),
     "ISO9660 boot lookup supports ps1, ps2 and psp",
   );
-  const file = await open(path, "r");
+  const file = handle ?? (await open(path, "r"));
   try {
     const stat = await file.stat();
     check(
@@ -184,25 +188,36 @@ export async function readDiscExecutable(path, platform, { chd = false } = {}) {
     bound = volume.length;
     async function lookup(parts, max) {
       let entry = volume.root;
-      for (const name of parts) {
+      const listing = directory !== undefined;
+      for (const name of listing ? [...parts, null] : parts) {
         check(
           entry.flags & 2 && !entry.special && entry.length <= 1024 * 1024,
           "Invalid or oversized ISO9660 directory",
         );
         const dir = await read(entry.offset, entry.length);
         let found;
+        const entries = [];
         for (let p = 0; p < dir.length; ) {
           if (!dir[p]) {
             p += sector - (p % sector);
             continue;
           }
           const item = record(dir, p);
+          if (listing && name === null && !["\0", "\x01"].includes(item.name)) {
+            entries.push({
+              name: item.name,
+              directory: Boolean(item.flags & 2),
+              size: item.length,
+              contiguous: !item.special,
+            });
+          }
           if (item.name === name) {
             check(!found, "Ambiguous ISO9660 path component " + name);
             found = item;
           }
           p += item.n;
         }
+        if (name === null) return entries;
         check(found, "Missing ISO9660 path component " + name);
         entry = found;
       }
@@ -210,13 +225,24 @@ export async function readDiscExecutable(path, platform, { chd = false } = {}) {
         !(entry.flags & 2) && !entry.special && entry.length <= max,
         "Expected a bounded contiguous ISO9660 file",
       );
-      if (platform === "psp" && entry.length >= 4)
+      if (platform === "psp" && member === undefined && entry.length >= 4)
         checkPspInput(await read(entry.offset, 4));
       return {
         bytes: await read(entry.offset, entry.length),
         name: parts.join("/"),
         offset: entry.offset,
       };
+    }
+    if (member !== undefined || directory !== undefined) {
+      check(!chd, "Use a plain ISO for member lookup");
+      const key = directory ?? member;
+      const parts = key === "" ? [] : key.toUpperCase().split("/");
+      check(
+        parts.length <= 8 &&
+          parts.every((p) => p && p !== "." && p !== ".." && p.length <= 128),
+        "Invalid ISO member",
+      );
+      return await lookup(parts, 64 << 20);
     }
     const parts =
       platform === "psp"
@@ -226,6 +252,6 @@ export async function readDiscExecutable(path, platform, { chd = false } = {}) {
     validate(result.bytes, platform);
     return result;
   } finally {
-    await file.close();
+    if (!handle) await file.close();
   }
 }

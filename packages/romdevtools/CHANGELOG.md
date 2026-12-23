@@ -4,6 +4,12 @@ All notable changes to `romdevtools`. Dates are release dates.
 (Published as `romdev-mcp` through 0.11.0; renamed to `romdevtools` in 0.13.0 -
 the `romdev-mcp` bin is kept as an alias.)
 
+## 0.182.0 - 2026-12-23
+
+- Compose selectable features with `cheats({op:"mod"})` or `npx romdevtools mod request.json`. Scan plain PS1, PS2 and PSP ISOs, preview guarded edits and stream a new fixed-layout image with conflict detection, SHA-256 checks and readback.
+- Find controller reads, JAL callers, possible code placement and text inside disc members. Remap individual reads, generate MIPS call hooks and branches, and replace fixed-size prompts and configuration records.
+- Record per-tick image hashes and named memory values with the trusted LRPS2 CLI. Compare cadence and physics across matched replays and report the first drift, peak error and final position difference.
+
 ## 0.181.0 - 2026-12-22
 
 - Correct 320-pixel N64 HUD display lists, test Dreamcast camera and overlay changes in disposable CHD replays, and flag stretched overlays across different raster sizes. Export verified file edits to IPS.
