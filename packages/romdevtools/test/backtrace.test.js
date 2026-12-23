@@ -6,6 +6,7 @@
 // reached by JSR surfaces a `callStack` whose top frame is the real caller, and
 // the byte at that caller PC is a JSR to the broken routine.
 
+import { debugNes, subroutine } from "./fixtures/debug-nes.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
@@ -91,13 +92,8 @@ test("buildBacktrace: m68k decodes the 4-byte big-endian call stack", () => {
 });
 
 test("live: a PC-break callStack names the real JSR caller on fceumm", { timeout: 120000 }, async () => {
-  let romPath = null;
-  for (const c of [
-    process.env.HOME + "/code/cliemu/space_invaders_nes/space_invaders_nes.nes",
-  ]) { try { await readFile(c); romPath = c; break; } catch { /* next */ } }
-  if (!romPath) { console.log("no NES ROM fixture; skipping live backtrace"); return; }
 
-  const rom = new Uint8Array(await readFile(romPath));
+  const rom = debugNes();
   const host = new LibretroHost();
   const core = resolveCore("nes");
   await host.loadCore(core.jsPath, core.wasmPath);
@@ -105,8 +101,8 @@ test("live: a PC-break callStack names the real JSR caller on fceumm", { timeout
   host.stepFrames(120);
   if (!host.pcBreakSupported()) { host.unloadMedia(); return; }
 
-  // $99F9 is a routine reached via `jsr $99F9` in this ROM (the NMI call chain).
-  const hit = host.runUntilPC(0x99f9, 300);
+  // Stop at the subroutine called from the reset loop.
+  const hit = host.runUntilPC(subroutine, 300);
   assert.equal(hit.hit, true, "broke inside the target routine");
   const regs = host.getPCBreak(false).registersAtHit ?? host.getRegSnapshot(false)?.named;
   assert.ok(regs && regs.s != null, "captured registers (incl. the stack pointer)");
@@ -117,23 +113,21 @@ test("live: a PC-break callStack names the real JSR caller on fceumm", { timeout
   assert.ok(bt && bt.frames.length, "recovered at least one call frame");
   const top = bt.frames[0];
   assert.equal(top.confident, true, "top frame validated as a real JSR");
-  // The caller PC must hold `jsr $99F9` (opcode $20, LE target $99F9).
+  // The caller PC must hold a JSR with the little-endian target.
   const { bytes } = mapNesAddress(rom, top.callerPc, 3);
   assert.equal(bytes[0], 0x20, "caller PC is a JSR");
-  assert.equal(bytes[1] | (bytes[2] << 8), 0x99f9, "JSR targets the broken routine");
+  assert.equal(bytes[1] | (bytes[2] << 8), subroutine, "JSR targets the broken routine");
 
   host.unloadMedia();
 });
 
 test("live: callStack decodes on SM83 (GB) and m68k (Genesis)", { timeout: 180000 }, async () => {
   const cases = [
-    { platform: "gb", rom: process.env.HOME + "/code/cliemu/space_invaders_gb/space_invaders_gb.gb", ramMask: 0x1fff, isa: "sm83" },
-    { platform: "genesis", rom: process.env.HOME + "/code/cliemu/space_invaders_genesis/space_invaders_genesis.bin", ramMask: 0xffff, isa: "m68k" },
+    { platform: "gb", rom: process.env.ROMDEV_TEST_GB, ramMask: 0x1fff, isa: "sm83" },
+    { platform: "genesis", rom: process.env.ROMDEV_TEST_GENESIS, ramMask: 0xffff, isa: "m68k" },
   ];
   for (const c of cases) {
-    let exists = true;
-    try { await readFile(c.rom); } catch { exists = false; }
-    if (!exists) { console.log(`no ${c.platform} fixture; skipping`); continue; }
+    if (!c.rom) { console.log(`no ${c.platform} fixture; skipping`); continue; }
     const rom = new Uint8Array(await readFile(c.rom));
     const host = new LibretroHost();
     const core = resolveCore(c.platform);

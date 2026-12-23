@@ -5,11 +5,10 @@ import assert from "node:assert/strict";
 import { readFile, writeFile, mkdtemp } from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
-const url = process.env.ROMDEV_AUDIT_URL;
-const project = process.env.ROMDEV_AUDIT_PROJECT ?? "wr64-us-rev1";
-const symbol = "func_8004EAA4";
-const candidatePath = process.env.ROMDEV_AUDIT_CANDIDATE ?? path.join(os.homedir(), ".romdev/decomp", project,
-  "candidates/func_8004EAA4/3d47c0df671e0c1fca69-947be21c958209e6-v2.c");
+const project = process.env.ROMDEV_AUDIT_PROJECT;
+const symbol = process.env.ROMDEV_AUDIT_SYMBOL;
+const candidatePath = process.env.ROMDEV_AUDIT_CANDIDATE;
+const url = project && symbol && candidatePath && process.env.ROMDEV_AUDIT_URL;
 async function call(args) {
   const response = await fetch(`${url}/tool/decomp`, { method: "POST",
     headers: { "Content-Type": "application/json", "x-romdev-session": "throughput-live-tests", "x-romdev-agent": "throughput-implementation" },
@@ -59,10 +58,12 @@ test("HTTP actual compiler: cache identity, compact evidence, saved owners, vari
   assert.equal(after.inputIdentity.ownerMode, "saved");
 
   const text = await readFile(candidatePath, "utf8");
+  const pair = text.match(/^extern [^;\n]+;\nextern [^;\n]+;/m)?.[0];
+  assert.ok(pair, "Provide a candidate with two adjacent extern declarations");
   const batch = await call({ op: "variants", candidatePath, threads: 2,
     variants: [
       { id: "comment-only", lever: "comment-control", hypothesis: "control: a trailing comment should preserve instructions", candidateText: text + "\n/* comment only */\n" },
-      { id: "extern-order", lever: "declaration-order", hypothesis: "test only the order of these two extern declarations", find: "extern s32 D_80192494;\nextern s32 D_800D4724;", replace: "extern s32 D_800D4724;\nextern s32 D_80192494;" },
+      { id: "extern-order", lever: "declaration-order", hypothesis: "test only the order of these two extern declarations", find: pair, replace: pair.split("\n").reverse().join("\n") },
     ] });
   assert.equal(batch.snapshotStable, true);
   assert.equal(batch.threads, 2);

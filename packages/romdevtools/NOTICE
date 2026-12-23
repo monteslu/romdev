@@ -543,20 +543,17 @@ Recompiled carts (WAT and native backends)
 
 Bundled data  (cheat database, used by cheats({op:'lookup'|'apply'|'make'}))
 -----------------------------------------------------------------------------
-  The cheat database ships in the romdev_game_codes package (index/), a
-  pre-parsed, per-platform index built from the community-aggregated
-  RetroArch / libretro-database cheat collection (the same data RetroArch,
-  RetroDECK and Batocera ship). These codes are an aggregation assembled over
-  years from Game Genie / Pro Action Replay code books and community cheat
-  dumps; the collection has no single uniform license and individual codes
-  carry no stated provenance. romdev redistributes a pre-parsed form (game
-  name to decoded address/value entries) rather than the raw .cht files, and
-  uses it only as a read/inspect aid and for non-destructive cheat
-  application. It is not linked into any built game and does not affect the
-  license of games you make. Source:
-  https://github.com/libretro/libretro-database (cht/). The index is rebuilt
-  from a local .cht tree with packages/romdevtools/scripts/build-cheat-index.mjs
-  in the source repository.
+  romdev_game_codes includes an MIT loader and an adapted index of the
+  libretro-database cheat collection by Libretro and its contributors.
+  Upstream publishes its database under CC BY-SA 4.0. The adapted database
+  retains those terms. Individual submissions can lack separate provenance.
+  See LICENSE-DATA and README.md in romdev_game_codes.
+  https://github.com/libretro/libretro-database/tree/master/cht
+  https://github.com/libretro/libretro-database/blob/master/LICENSE
+
+  packages/romdevtools/scripts/build-cheat-index.mjs filters platforms,
+  normalizes names, parses code groups and converts entries to decoded JSON.
+  The database is separate from games built with romdev.
 
 SNES boot ROM and chip data - romdev's own, or the user's
 --------------------------------------------------------

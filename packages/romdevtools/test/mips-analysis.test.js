@@ -55,15 +55,10 @@ test("N64 byte-order normalization: .n64 (little-dword) decodes the same as .z64
 });
 
 // ── live: a real N64 homebrew ROM (libdragon) ──
-const N64_DIR = process.env.HOME + "/code/cliemu/homebrew_collection/n64";
 
-test("live: N64 homebrew → functions, cfg, xrefs (rizin MIPS engine)", { timeout: 120000 }, async () => {
-  let rom = null;
-  for (const f of ["FlappyBird.z64", "sblobber64.z64", "paniclab.n64"]) {
-    const p = path.join(N64_DIR, f);
-    try { await readFile(p); rom = p; break; } catch { /* next */ }
-  }
-  if (!rom) { console.log("no N64 homebrew fixture; skipping"); return; }
+test("live: N64 homebrew → functions, cfg, xrefs (rizin MIPS engine)", { timeout: 120000 }, async t => {
+  const rom = process.env.ROMDEV_TEST_N64;
+  if (!rom) return t.skip("Set ROMDEV_TEST_N64 to an N64 homebrew fixture");
 
   const fns = await analyzeFunctions(rom, "n64");
   assert.equal(fns.arch, "mips");
@@ -79,13 +74,9 @@ test("live: N64 homebrew → functions, cfg, xrefs (rizin MIPS engine)", { timeo
   assert.ok(Array.isArray(xr.refs), "xrefs returns a (possibly empty) ref array");
 });
 
-test("decompile on a MIPS platform produces real C (MIPS SLEIGH)", { timeout: 120000 }, async () => {
-  let rom = null;
-  for (const f of ["FlappyBird.z64", "sblobber64.z64", "paniclab.n64"]) {
-    const p = path.join(N64_DIR, f);
-    try { await readFile(p); rom = p; break; } catch { /* next */ }
-  }
-  if (!rom) { console.log("no N64 fixture; skipping"); return; }
+test("decompile on a MIPS platform produces real C (MIPS SLEIGH)", { timeout: 120000 }, async t => {
+  const rom = process.env.ROMDEV_TEST_N64;
+  if (!rom) return t.skip("Set ROMDEV_TEST_N64 to an N64 homebrew fixture");
   // decompile the most complex recovered function.
   const fns = await analyzeFunctions(rom, "n64");
   const top = fns.functions[0];

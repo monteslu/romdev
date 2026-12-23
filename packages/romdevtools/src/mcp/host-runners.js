@@ -269,8 +269,7 @@ export function createHostRunnerPool() {
     // The caller is gone (HTTP connection closed, MCP request cancelled) while
     // the call runs: end the process. A cart's work cannot be interrupted from
     // outside its thread, and left alone it ran on for nobody until the
-    // watchdog's 10 minutes, taking a CPU from the next job (bazzite,
-    // 2026-12-08: leftover Ember loads cascading into 600 s hangs). A playtest
+    // watchdog's 10 minutes, taking a CPU from the next job. A playtest
     // window's process is never ended this way.
     const onGone = () => { if (runners.get(key) === r && !isProtected(key)) { retire(key, "its caller went away"); } };
     if (signal?.aborted) onGone(); else signal?.addEventListener("abort", onGone, { once: true });

@@ -14,9 +14,8 @@ require_cmd emcc
 require_cmd git
 require_cmd make
 
-# GameTank core lives at ~/code/cliemu/gametank-libretro (monteslu's repo). Built
-# in-place (it's the canonical tree); pin via the git ref in versions.json once added.
-SRC="${GAMETANK_SRC:-$HOME/code/cliemu/gametank-libretro}"
+# Build in the checkout explicitly selected by the caller.
+SRC="${GAMETANK_SRC:?Set GAMETANK_SRC to the gametank-libretro checkout}"
 OUT="$PROJECT_DIR/src/cores/wasm"
 RDBG="$PROJECT_DIR/scripts/romdev-debug"
 [ -d "$SRC" ] || { echo "FATAL: gametank-libretro not found at $SRC" >&2; exit 1; }

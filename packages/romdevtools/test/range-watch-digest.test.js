@@ -4,9 +4,9 @@
 // (pc,address,value) rows to one with `occurrences`; distinctPCsOnly returns just
 // the per-PC digest and suppresses the raw event list.
 
+import { debugNes } from "./fixtures/debug-nes.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
 import { z } from "zod";
 
 import { registerWatchMemoryTools } from "../src/mcp/tools/watch-memory.js";
@@ -22,17 +22,12 @@ const parse = (r) => JSON.parse(r.content.find((c) => c.type === "text").text);
 
 test("on:'range' dedupe collapses churn; distinctPCsOnly returns only the digest", { timeout: 60000 }, async () => {
   const key = "range-digest";
-  let romPath = null;
-  for (const c of [process.env.HOME + "/code/cliemu/space_invaders_nes/space_invaders_nes.nes"]) {
-    try { await readFile(c); romPath = c; break; } catch { /* next */ }
-  }
-  if (!romPath) { console.log("no NES fixture; skipping"); return; }
 
   const watch = tool(key);
   const host = resetHost(key);
   const core = resolveCore("nes");
   await host.loadCore(core.jsPath, core.wasmPath);
-  await host.loadMedia({ platform: "nes", bytes: new Uint8Array(await readFile(romPath)), virtualName: "/rom.nes" });
+  await host.loadMedia({ platform: "nes", bytes: debugNes(), virtualName: "/rom.nes" });
   host.stepFrames(200);
   if (!host.rangeWatchSupported()) { clearHost(key); return; }
   try {

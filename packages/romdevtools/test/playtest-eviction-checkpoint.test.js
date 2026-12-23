@@ -4,6 +4,7 @@
 //   - getHost's eviction-recovery error points at that checkpoint when it exists;
 //   - the checkpoint is a real .state that loads back through the host.
 
+import { debugNes } from "./fixtures/debug-nes.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, rm, writeFile, readFile } from "node:fs/promises";
@@ -60,12 +61,7 @@ test("a written checkpoint .state loads back into a host (round trip)", { timeou
   try {
     // load a real ROM, advance, serialize to the checkpoint path (as the playtest
     // tick would), then on a FRESH host load it back and confirm the frame count.
-    let romPath = null;
-    for (const c of [process.env.HOME + "/code/cliemu/homebrew_collection/nes/robotfindskitten.nes"]) {
-      try { await readFile(c); romPath = c; break; } catch { /* next */ }
-    }
-    if (!romPath) { console.log("no NES ROM fixture; skipping round trip"); return; }
-    const rom = new Uint8Array(await readFile(romPath));
+    const rom = debugNes();
     const core = resolveCore("nes");
 
     const h1 = resetHost(key);

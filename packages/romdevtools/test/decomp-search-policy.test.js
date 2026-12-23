@@ -1,3 +1,5 @@
+const enabled = process.env.ROMDEV_DECOMP_INTEGRATION === "1" &&
+  process.env.ROMDEV_AUDIT_PROJECT && process.env.ROMDEV_AUDIT_SYMBOL && process.env.ROMDEV_AUDIT_CANDIDATE;
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtemp, readFile, writeFile, mkdir, readdir } from "node:fs/promises";
@@ -28,16 +30,15 @@ test("normalized zero/nonexact is classified as a scorer blind spot, never exact
 });
 
 test("actual search baseline rejects stale headers/environment, wrong context, and edit-restore during preparation", {
-  skip: process.env.ROMDEV_DECOMP_INTEGRATION !== "1", timeout: 30_000,
+  skip: !enabled, timeout: 30_000,
 }, async () => {
-  const project = await Project.open("wr64-us-rev1"), originalWs = project.ws;
+  const project = await Project.open(process.env.ROMDEV_AUDIT_PROJECT);
   Object.defineProperty(project, "ws", { value: await mkdtemp(path.join(os.tmpdir(), "romdev-search-freshness-")) });
-  const fn = await project.resolveFunction({ symbol: "func_8004EAA4" });
+  const fn = await project.resolveFunction({ symbol: process.env.ROMDEV_AUDIT_SYMBOL });
   const header = path.join(project.ws, "search-header.h");
   const headerText = "/* stable search fixture */\n";
   await writeFile(header, headerText);
-  const text = `#include "${header}"\n` + await readFile(path.join(originalWs,
-    "candidates/func_8004EAA4/3d47c0df671e0c1fca69-947be21c958209e6-v2.c"), "utf8");
+  const text = `#include "${header}"\n` + await readFile(process.env.ROMDEV_AUDIT_CANDIDATE, "utf8");
   const baseline = await compileAndCompare(project, fn, { candidateText: text, noCache: true });
   assert.equal(baseline.compileSucceeded, true);
   const request = { project, fn, baseCandidateText: text, preflight: searchBaseline(baseline),
@@ -78,12 +79,12 @@ test("actual search baseline rejects stale headers/environment, wrong context, a
 });
 
 test("real backend honors restricted passes and a bounded search policy; cancellation preserves artifacts", {
-  skip: process.env.ROMDEV_DECOMP_INTEGRATION !== "1", timeout: 30_000,
+  skip: !enabled, timeout: 30_000,
 }, async () => {
-  const project = await Project.open("wr64-us-rev1"), originalWs = project.ws;
+  const project = await Project.open(process.env.ROMDEV_AUDIT_PROJECT);
   Object.defineProperty(project, "ws", { value: await mkdtemp(path.join(os.tmpdir(), "romdev-search-policy-")) });
-  const fn = await project.resolveFunction({ symbol: "func_8004EAA4" });
-  const text = await readFile(path.join(originalWs, "candidates/func_8004EAA4/3d47c0df671e0c1fca69-947be21c958209e6-v2.c"), "utf8");
+  const fn = await project.resolveFunction({ symbol: process.env.ROMDEV_AUDIT_SYMBOL });
+  const text = await readFile(process.env.ROMDEV_AUDIT_CANDIDATE, "utf8");
   const baseline = await compileAndCompare(project, fn, { candidateText: text, noCache: true });
   const request = { project, fn, baseCandidateText: text, preflight: searchBaseline(baseline),
     purpose: "regression: bounded declaration-order mutation policy on a measured allocation residue",

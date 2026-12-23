@@ -10,7 +10,6 @@
 //
 // test/fixtures/workbench/help-golden.json is this output, with the
 // documented deviations (test/workbench-help.test.js) taken from romdev.
-import path from "node:path";
 import fs from "node:fs";
 import nodeos from "node:os";
 const await_os = () => nodeos;
@@ -18,8 +17,9 @@ import { Builtin, Klass, Tuple, Dict, Opaque, OPAQUE, call, getattr, iterate, re
 import { formatParserHelp } from "../../src/decomp/workbench/help-format.js";
 
 const SUPPRESS = "==SUPPRESS==";
-// The workbench package source: WORKBENCH_SRC, or the conventional checkout.
-const PKG = process.env.WORKBENCH_SRC ?? path.join(nodeos.homedir(), "code", "cliemu", "n64-decomp-reference", "n64-decomp-workbench", "src", "decomp_workbench");
+// The workbench package source: WORKBENCH_SRC.
+const PKG = process.env.WORKBENCH_SRC;
+if (!PKG) throw Error("Set WORKBENCH_SRC to the decomp_workbench source directory");
 const kwv = (k, n, d = null) => (k.has(n) ? k.get(n) : d);
 const toJs = (v) => (v instanceof Tuple ? v.items.map(toJs) : Array.isArray(v) ? v.map(toJs) : v instanceof PyFloatV ? v.v : v);
 

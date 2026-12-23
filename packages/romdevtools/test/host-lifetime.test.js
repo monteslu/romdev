@@ -15,7 +15,6 @@
 // on their OWN activity and count, independent of any transport. The second
 // half is also a hard prerequisite for MCP 2026-07-28, which removes protocol
 // sessions and with them any connection-close signal to hang eviction on.
-// See internal-romdev/PLAN_mcp_v2_stateless_and_host_lifetime.md.
 
 import { test, before } from "node:test";
 import assert from "node:assert/strict";

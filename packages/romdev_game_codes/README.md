@@ -49,10 +49,15 @@ if (hasPlatform("genesis")) {
 listPlatforms(); // ["atari2600","atari7800","gb","gba",...]
 ```
 
-## Provenance
+## Attribution and changes
 
-Cheat codes are community-aggregated data from the libretro-database / RetroArch
-cheats lineage (originally Game Genie code books and GameHacking.org). The index
-here is pre-parsed (decoded and compacted) by
-`packages/romdevtools/scripts/build-cheat-index.mjs` in the romdev repo rather
-than a redistribution of the raw `.cht` tree.
+The JavaScript loader is [MIT licensed](LICENSE). The index adapts the
+[libretro-database cheat collection](https://github.com/libretro/libretro-database/tree/master/cht)
+by Libretro and its contributors, offered under
+[CC BY-SA 4.0](https://github.com/libretro/libretro-database/blob/master/LICENSE).
+Romdev distributes the adapted collection under the [same terms](LICENSE-DATA).
+Individual submissions come from multiple sources and may lack separate provenance.
+
+Romdev filters platforms, normalizes titles, parses descriptions and code groups,
+decodes address and value fields where possible and converts the results to JSON.
+See `packages/romdevtools/scripts/build-cheat-index.mjs` in the romdev repository.

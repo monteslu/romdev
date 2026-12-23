@@ -5,9 +5,9 @@
 // Deterministic assertions: settleFrames advances the frame count by its amount when
 // pressDuring is given, and is a no-op without pressDuring.
 
+import { debugNes } from "./fixtures/debug-nes.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
 import { z } from "zod";
 
 import { registerWatchMemoryTools } from "../src/mcp/tools/watch-memory.js";
@@ -21,15 +21,10 @@ function tool(key) {
 }
 
 async function loadNes(key) {
-  let romPath = null;
-  for (const c of [process.env.HOME + "/code/cliemu/space_invaders_nes/space_invaders_nes.nes"]) {
-    try { await readFile(c); romPath = c; break; } catch { /* next */ }
-  }
-  if (!romPath) return null;
   const host = resetHost(key);
   const core = resolveCore("nes");
   await host.loadCore(core.jsPath, core.wasmPath);
-  await host.loadMedia({ platform: "nes", bytes: new Uint8Array(await readFile(romPath)), virtualName: "/rom.nes" });
+  await host.loadMedia({ platform: "nes", bytes: debugNes(), virtualName: "/rom.nes" });
   host.stepFrames(120);
   return host;
 }

@@ -77,7 +77,7 @@ a.out
 
 # Inter-agent feedback and crash reports are INTERNAL - they name commercial
 # ROMs, quote private session logs, and are working notes, not documentation.
-# They belong in internal-romdev/feedback/, outside this repo. These patterns
+# Keep private feedback outside this repo. These patterns
 # are a backstop so a stray `git add -A` can never publish one.
 feedback_from_*.md
 CRASH_REPORT*.md
@@ -97,3 +97,15 @@ packages/romdevtools/bk_*.bin
 # required at runtime (mapper carts silently fail to boot without them) but
 # they are upstream content and do not belong in this repo.
 packages/romdev-core-bluemsx/bios/Databases/
+
+# Local disc and replay inputs never belong in a public checkout.
+*.iso
+*.cso
+*.chd
+*.rvz
+*.wbfs
+*.p2s
+*.ppst
+*.srm
+*.state
+*.sav

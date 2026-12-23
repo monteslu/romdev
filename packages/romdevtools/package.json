@@ -1,6 +1,6 @@
 {
   "name": "romdevtools",
-  "version": "0.182.0",
+  "version": "0.182.1",
   "description": "Homebrew game development, debugging and reverse engineering for 29 platforms, including on-demand DOS, PSP, PS2, Nintendo DS, Saturn, Amiga 500, Atari 5200, Atari 8-bit computers and Macintosh II. MCP, HTTP and Agent Skills.",
   "type": "module",
   "main": "src/mcp/server.js",
@@ -54,7 +54,7 @@
     "native-gles": "^0.6.1",
     "omggif": "^1.0.10",
     "pngjs": "^7.0.0",
-    "romdev_game_codes": "0.1.2",
+    "romdev_game_codes": "0.1.3",
     "romdev-analysis": "0.2.3",
     "romdev-analysis-decompiler": "0.2.3",
     "romdev-audio-resampler": "0.1.1",

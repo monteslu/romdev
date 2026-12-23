@@ -4,6 +4,10 @@ All notable changes to `romdevtools`. Dates are release dates.
 (Published as `romdev-mcp` through 0.11.0; renamed to `romdevtools` in 0.13.0 -
 the `romdev-mcp` bin is kept as an alias.)
 
+## 0.182.1 - 2026-12-23
+
+- Replace development-machine paths with synthetic fixtures or explicit test inputs. Verify replacement firmware hashes during release checks and include the database attribution and license in romdev_game_codes 0.1.3.
+
 ## 0.182.0 - 2026-12-23
 
 - Compose selectable features with `cheats({op:"mod"})` or `npx romdevtools mod request.json`. Scan plain PS1, PS2 and PSP ISOs, preview guarded edits and stream a new fixed-layout image with conflict detection, SHA-256 checks and readback.
@@ -6455,7 +6459,7 @@ treatment:
   banked PCE, and flat-PCE-with-real-padding.
 
 
-### Fixed - scaffold overhaul from real RetroDECK/Bazzite playtesting (all 14 platforms)
+### Fixed - scaffold overhaul from RetroDECK playtesting (all 14 platforms)
 A full human playtest of every genre scaffold on real hardware surfaced clusters
 of repeated logic errors. The big ones:
 - **SMS/GG: every `build({output:'project'})` ROM black-screened** - the project

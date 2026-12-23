@@ -10,8 +10,7 @@
 // `loadMedia({presentWindow:true})` is the fix and must be decided at LOAD
 // time, so the only route for an already-loaded cart is a reload. Before this,
 // op:'open' could detect that and only warn, leaving every caller to re-derive
-// the save/reload/restore dance by hand. Field report:
-// internal-romdev/feedback/2026-08-20_playtest-open-cannot-fix-the-readback-path-it-detects.md
+// the save/reload/restore dance by hand.
 //
 // Verified live as well as here: a formix cart on an ordinary load opened
 // `presenting:"readback"`, and with fastPresent:true opened

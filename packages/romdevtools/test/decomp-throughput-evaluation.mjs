@@ -10,25 +10,19 @@ import { fileIdentities, hashRecord, atomicJson, measurementSnapshot } from "../
 import { metricsOf, runVariantBatch } from "../src/decomp/variants.js";
 
 if (process.env.ROMDEV_DECOMP_INTEGRATION !== "1") throw new Error("set ROMDEV_DECOMP_INTEGRATION=1 to spend this real-compiler budget");
-const original = await Project.open("wr64-us-rev1");
+const manifest = process.env.ROMDEV_BENCHMARK_CASES;
+if (!manifest) throw Error("Set ROMDEV_BENCHMARK_CASES to a private JSON manifest");
+const { project, cases } = JSON.parse(await readFile(manifest, "utf8"));
+assert.ok(project && Array.isArray(cases) && cases.length);
+const seen = new Set();
+for (const c of cases) {
+  assert.ok(typeof c.id === "string" && /^[a-zA-Z0-9_-]+$/.test(c.id) && !seen.has(c.id) && c.symbol);
+  seen.add(c.id);
+  for (const key of ["candidate", "alternative", "originalOwner"])
+    if (c[key]) c[key] = path.resolve(path.dirname(manifest), c[key]);
+}
+const original = await Project.open(project);
 const root = await mkdtemp(path.join(os.tmpdir(), "romdev-throughput-evaluation-"));
-const research = path.join(original.root, "docs/research/parallel-candidates");
-const cases = [
-  { id: "allocation", symbol: "func_8004EAA4", candidate: path.join(original.ws, "candidates/func_8004EAA4/3d47c0df671e0c1fca69-947be21c958209e6-v2.c"),
-    find: "extern s32 D_80192494;\nextern s32 D_800D4724;", replace: "extern s32 D_800D4724;\nextern s32 D_80192494;" },
-  { id: "scheduling", symbol: "func_i3_802C5800", segment: "ovl_i3", candidate: path.join(research, "i3-init5800-299/candidate.c"),
-    originalOwner: path.join(original.ws, "patches/func_i3_802C5800.2026-09-16T00-11-57-395Z.orig.c"),
-    find: "courseId=D_801CB334; difficulty=gDifficulty;", replace: "difficulty=gDifficulty; courseId=D_801CB334;" },
-  { id: "frame", symbol: "func_i15_802C5800", segment: "ovl_i15", candidate: path.join(research, "i15-init5800-305/candidate.c"),
-    find: "Mtx_t projectionFixed, viewFixed;", replace: "Mtx_t viewFixed, projectionFixed;" },
-  { id: "structural", symbol: "func_1B1FB0_802C6C1C", segment: "segment_1B1FB0", candidate: path.join(research, "func_1B1FB0_802C6C1C.one-difference.c.txt"),
-    alternative: path.join(research, "func_1B1FB0_802C6C1C.blez-correct-5diff.c.txt") },
-  { id: "stale-history", symbol: "func_i1_802C59E8", segment: "ovl_i1",
-    candidate: path.join(original.ws, "candidates/func_i1_802C59E8/4db49b3c594af5f46535-7820d41df54669e9-v2.c") },
-  // Held out from implementation/fixture design before this evaluation. Other
-  // agents have historical drafts; this is NOT an untouched-by-anyone target.
-  { id: "held-out", symbol: "func_8004DAF0", heldOut: true },
-];
 async function historicalCandidate(symbol, best) {
   const dir = path.join(original.ws, "candidates", symbol);
   const records = [];
@@ -107,6 +101,6 @@ const totals = [1, 2].map(width => ({ width, batches: records.filter(r => r.widt
 const summary = { root, at: new Date().toISOString(), rounds, comparisons, totals,
   budgetPerArm: `${rounds} rounds × ${cases.length} targets × 3 uncached inputs, plus one cache probe per target/round`,
   integrations: 0, recoveredBytes: 0, fullRomVerification: "not-run: no integration/source writes",
-  limitations: ["fixed-workload compiler microbenchmark, not an agent or integration-rate experiment", "separate empty workspaces, same saved owners and source inputs; OS/tool-binary page cache is shared", "alternating arm order reduces but does not eliminate system-load bias", "child compiler CPU time unavailable; compileMs measures wall time", "held-out function had previous-agent drafts; held out only from this implementation's development", "historical score is an attributed claim until these fresh compiles"] };
+  limitations: ["fixed-workload compiler microbenchmark, not an agent or integration-rate experiment", "separate empty workspaces, same saved owners and source inputs; OS/tool-binary page cache is shared", "alternating arm order reduces but does not eliminate system-load bias", "child compiler CPU time unavailable; compileMs measures wall time", "historical score is an attributed claim until these fresh compiles"] };
 await atomicJson(path.join(root, "summary.json"), summary);
 console.log(JSON.stringify({ summary: path.join(root, "summary.json"), totals, allEquivalent: comparisons.every(c => c.equivalent) }));

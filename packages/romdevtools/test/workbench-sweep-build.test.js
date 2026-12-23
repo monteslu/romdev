@@ -5,7 +5,7 @@
 // synthetic instruction words. Ported from the workbench's sweep-build tests.
 import { test, describe, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, writeFileSync, rmSync, mkdirSync, readdirSync, chmodSync, existsSync, readFileSync } from "node:fs";
+import { mkdtempSync, writeFileSync, rmSync, mkdirSync, readdirSync, chmodSync, existsSync } from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import { STB_GLOBAL, STT_FUNC, buildObject, words } from "./fixtures/workbench/elf-fixtures.js";
@@ -18,18 +18,9 @@ const NEAR_WORDS = words(0x27BDFFE8, 0x00851821, 0x24420004, 0x03E00008, 0x27BD0
 const FAR_WORDS = words(0x27BDFFE8, 0x00851821, 0x24420008, 0x03E00008, 0x27BD0018);
 const object = (text) => buildObject({ text, symbols: [["wb_demo", 0, text.length, STT_FUNC, STB_GLOBAL]] });
 
-// A GNU-compatible MIPS objdump: the registered project's (with its library
-// path) when present, else one on PATH.
+// Prefer an explicitly selected GNU-compatible MIPS objdump.
 function findObjdump() {
-  try {
-    const m = JSON.parse(readFileSync(path.join(os.homedir(), ".romdev/decomp/wr64-us-rev1/manifest.json"), "utf8"));
-    const p = m.toolchain?.objdump?.path;
-    if (p && existsSync(p)) {
-      const lib = path.join(m.root, ".toolchains/mips/usr/lib/x86_64-linux-gnu");
-      if (existsSync(lib)) process.env.LD_LIBRARY_PATH = lib + (process.env.LD_LIBRARY_PATH ? `:${process.env.LD_LIBRARY_PATH}` : "");
-      return p;
-    }
-  } catch { /* no registered project */ }
+  if (process.env.ROMDEV_TEST_OBJDUMP) return process.env.ROMDEV_TEST_OBJDUMP;
   for (const dir of (process.env.PATH ?? "").split(path.delimiter)) {
     for (const name of ["mips-linux-gnu-objdump", "mips64-elf-objdump"]) if (existsSync(path.join(dir, name))) return path.join(dir, name);
   }

@@ -1,3 +1,5 @@
+const enabled = process.env.ROMDEV_DECOMP_INTEGRATION === "1" &&
+  process.env.ROMDEV_AUDIT_PROJECT && process.env.ROMDEV_AUDIT_SYMBOL && process.env.ROMDEV_AUDIT_CANDIDATE;
 // Opt-in real project compiler tests. Writes ONLY in a fresh temporary
 // workspace and a saved owner/header fixture, never in the game's checkout.
 import { test } from "node:test";
@@ -9,16 +11,15 @@ import { Project } from "../src/decomp/project.js";
 import { compileAndCompare } from "../src/decomp/compile.js";
 import { artifactWorkbenchInput, captureSchedulerTrace, verifyTraceBundle, invokeWorkbench } from "../src/decomp/workbench.js";
 import { captureGlobalcolorTrace } from "../src/decomp/globalcolor-trace.js";
-const enabled = process.env.ROMDEV_DECOMP_INTEGRATION === "1";
 
 async function fixture() {
-  const project = await Project.open("wr64-us-rev1");
+  const project = await Project.open(process.env.ROMDEV_AUDIT_PROJECT);
   const ws = await mkdtemp(path.join(os.tmpdir(), "romdev-inflight-fixture-"));
   Object.defineProperty(project, "ws", { value: ws });
-  const fn = await project.resolveFunction({ symbol: "func_8004EAA4" });
+  const fn = await project.resolveFunction({ symbol: process.env.ROMDEV_AUDIT_SYMBOL });
   const ownerPath = path.join(ws, "saved-owner.c");
   await writeFile(ownerPath, await readFile(project.abs(fn.source.tu), "utf8"));
-  const candidateText = await readFile(path.join(os.homedir(), ".romdev/decomp/wr64-us-rev1/candidates/func_8004EAA4/3d47c0df671e0c1fca69-947be21c958209e6-v2.c"), "utf8");
+  const candidateText = await readFile(process.env.ROMDEV_AUDIT_CANDIDATE, "utf8");
   const header = path.join(ws, "moving-header.h"), marker = path.join(ws, "compile-started");
   await writeFile(header, "#define FIXTURE_VALUE 1\n");
   // The compile runs as WASM in romdev's worker, so the boundary is announced

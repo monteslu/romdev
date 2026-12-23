@@ -2,7 +2,6 @@
 // the tool-level half of the fix in wasmcart-sram.test.js (which covers
 // WasmcartHost's own getSaveData/setSaveData/persistence directly).
 //
-// Filed as internal-romdev/feedback/2026-08-19_wasmcart-sram-invisible-to-state-tool-and-lost-on-reload.md.
 // Before this fix: exportSram/importSram routed every platform through the
 // libretro save_ram REGION api (regionSize/readMemory(region,...)), which
 // WasmcartHost doesn't implement - the resulting TypeError was swallowed by

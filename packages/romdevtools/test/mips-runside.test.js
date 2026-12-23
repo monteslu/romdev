@@ -296,12 +296,8 @@ test("audioDebug: N64 AI output state (chip:'ai')", { timeout: 180000 }, async (
   const core = resolveCore("n64");
   if (!core) return;
   if (!(await glStackAvailable())) { console.log("no GL stack; skipping"); return; }
-  let rom = null;
-  for (const f of ["paniclab.n64", "megatextures-1.0.z64"]) {
-    const p = path.join(process.env.HOME, "code/cliemu/homebrew_collection/n64", f);
-    try { rom = new Uint8Array(await readFile(p)); break; } catch { /* next */ }
-  }
-  if (!rom) { console.log("no N64 fixture; skipping"); return; }
+  if (!process.env.ROMDEV_TEST_N64) return;
+  const rom = new Uint8Array(await readFile(process.env.ROMDEV_TEST_N64));
   const { decodeN64Ai } = await import("romdev-core-host/n64-ai-state.js");
   const host = new LibretroHost();
   try {
@@ -324,7 +320,7 @@ test("memory: PS1 video_ram exposes the GPU VRAM (beetle, if romdev_vram_get pre
   if (!core) return;
   if (!(await glStackAvailable())) { console.log("GL stack unusable here; skipping"); return; }
   const psxc = await readFile(path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "src", "platforms", "ps1", "lib", "c", "psx.c"), "utf8");
-  const psxh = await readFile(path.join(process.env.HOME, "code/cliemu/romdev/packages/romdevtools/src/platforms/ps1/lib/c/psx.h"), "utf8");
+  const psxh = await readFile(new URL("../src/platforms/ps1/lib/c/psx.h", import.meta.url), "utf8");
   const src = `#include "psx.h"\nint main(){ psx_init(); for(;;){ psx_clear(RGB(120,80,200)); psx_rect(10,10,40,40,RGB(255,0,0)); psx_vsync(); } }`;
   const b = await buildForPlatform({ platform: "ps1", language: "c", sources: { "main.c": src, "psx.c": psxc }, includes: { "psx.h": psxh } });
   if (!b.ok) { console.log("ps1 build failed; skipping"); return; }

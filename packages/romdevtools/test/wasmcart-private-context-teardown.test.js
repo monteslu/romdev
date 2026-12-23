@@ -16,8 +16,7 @@
 // lifetime, not sizes) and it does NOT: with the makeCurrent restore removed,
 // all three still pass. Whatever the real carts do on load -- bigger contexts,
 // more GL objects, atlas uploads -- is what actually leaves the shared context
-// unusable. Verified by hand on the five shipped carts in
-// ~/code/cliemu/games-for-dad: before the fix, 4 of 5 plain loads failed with
+// unusable. Verified on five test carts: before the fix, 4 of 5 plain loads failed with
 // "Cannot read properties of null (reading '_id')" once a presentWindow load
 // had happened; after it, all ten plain/direct combinations render 100%.
 // A fixture that reproduces this without those carts is still owed.

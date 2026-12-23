@@ -3,9 +3,9 @@
 // byte), and op:'remove' must drop ONE cheat by slot/code without clearing the
 // rest (op:'clear' is the nuke-all).
 
+import { debugNes } from "./fixtures/debug-nes.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
 import { z } from "zod";
 
 import { registerCheatTools } from "../src/mcp/tools/cheats.js";
@@ -21,17 +21,12 @@ const parse = (r) => JSON.parse(r.content.find((c) => c.type === "text").text);
 
 test("apply REPLACES a same-address freeze; remove drops one; clear nukes all", { timeout: 60000 }, async () => {
   const key = "cheat-lifecycle";
-  let romPath = null;
-  for (const c of [process.env.HOME + "/code/cliemu/homebrew_collection/nes/robotfindskitten.nes"]) {
-    try { await readFile(c); romPath = c; break; } catch { /* next */ }
-  }
-  if (!romPath) { console.log("no NES ROM fixture; skipping"); return; }
 
   const cheats = tool(key);
   const host = resetHost(key);
   const core = resolveCore("nes");
   await host.loadCore(core.jsPath, core.wasmPath);
-  await host.loadMedia({ platform: "nes", bytes: new Uint8Array(await readFile(romPath)), virtualName: "/rom.nes" });
+  await host.loadMedia({ platform: "nes", bytes: debugNes(), virtualName: "/rom.nes" });
   host.stepFrames(60);
   try {
     // 1. apply a freeze on $5C
@@ -67,16 +62,11 @@ test("apply REPLACES a same-address freeze; remove drops one; clear nukes all", 
 
 test("remove requires slot or code", { timeout: 60000 }, async () => {
   const key = "cheat-lifecycle-2";
-  let romPath = null;
-  for (const c of [process.env.HOME + "/code/cliemu/homebrew_collection/nes/robotfindskitten.nes"]) {
-    try { await readFile(c); romPath = c; break; } catch { /* next */ }
-  }
-  if (!romPath) return;
   const cheats = tool(key);
   const host = resetHost(key);
   const core = resolveCore("nes");
   await host.loadCore(core.jsPath, core.wasmPath);
-  await host.loadMedia({ platform: "nes", bytes: new Uint8Array(await readFile(romPath)), virtualName: "/rom.nes" });
+  await host.loadMedia({ platform: "nes", bytes: debugNes(), virtualName: "/rom.nes" });
   try {
     const res = await cheats({ op: "remove" });
     assert.equal(res.isError, true);

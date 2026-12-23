@@ -59,7 +59,6 @@ fi
 #    bugs" were artifacts of a buggy shadow comparator, and the last real hang
 #    was a block being executed twice because the dispatch-miss
 #    handler called rdv_FailedToFindBlock() AFTER running the block, rewinding pc.
-#    See internal-romdev/FLYCAST_WASM_JIT_RESUME.md for the full story.
 #
 # Single source of truth for the rec mode - every check below reads FLYCAST_JIT.
 FLYCAST_JIT=1

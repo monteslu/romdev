@@ -1,7 +1,6 @@
 #!/usr/bin/env bash
-# Build s32core (the sync32 console emulator, monteslu's repo) as a libretro
-# WASM core for romdev. Pure C, no upstream fetch: the canonical tree lives
-# beside the other cliemu repos, override with S32CORE_SRC.
+# Build s32core (the sync32 console emulator) as a libretro
+# WASM core for romdev. Set S32CORE_SRC to a local checkout.
 # NODERAWFS: the frontend fopens the .s32 by real path and streams the
 # "<romname>/" data dir straight from disk (same pattern as flycast).
 # Output: src/cores/wasm/s32core_libretro.{js,wasm}
@@ -10,7 +9,7 @@ SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 . "$(dirname "$0")/_lib.sh"
 require_cmd emcc
 
-SRC="${S32CORE_SRC:-$HOME/code/cliemu/s32core}"
+SRC="${S32CORE_SRC:?Set S32CORE_SRC to the s32core checkout}"
 OUT="$PROJECT_DIR/src/cores/wasm"
 [ -d "$SRC" ] || { echo "FATAL: s32core not found at $SRC" >&2; exit 1; }
 

@@ -6,7 +6,6 @@
 // These tests pin the precedence so the stateless migration changes which
 // BRANCH fires, not the identity model.
 //
-// See internal-romdev/PLAN_mcp_v2_stateless_and_host_lifetime.md (workstream B).
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

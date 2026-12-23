@@ -8,13 +8,12 @@
 // on the WASM mips-linux-gnu objdump; the score must equal upstream's.
 //
 // Local data only (skips without a corpus). ROMDEV_PERMUTER_CORPUS names a jobs
-// directory (default: every ~/.romdev/decomp/<project>/jobs);
+// directory. No project directories are searched by default.
 // ROMDEV_PERMUTER_CORPUS_SCORES caps the compiles (default 24, "all" for every
 // recorded score).
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync, rmSync, mkdirSync } from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { perm_parse, perm_evaluate_one, Candidate, Scorer, trim_source, get_settings, get_default_randomization_weights } from "romdev-permuter";
@@ -22,10 +21,7 @@ import { parseShell } from "../src/decomp/recipe.js";
 import { compileCandidate } from "../src/decomp/permuter-compile.js";
 
 function jobDirs() {
-  const roots = process.env.ROMDEV_PERMUTER_CORPUS ? [process.env.ROMDEV_PERMUTER_CORPUS] : (() => {
-    const base = path.join(os.homedir(), ".romdev", "decomp");
-    return existsSync(base) ? readdirSync(base).map((p) => path.join(base, p, "jobs")).filter(existsSync) : [];
-  })();
+  const roots = process.env.ROMDEV_PERMUTER_CORPUS ? [process.env.ROMDEV_PERMUTER_CORPUS] : [];
   const out = [];
   for (const r of roots) for (const j of readdirSync(r)) {
     const pd = path.join(r, j, "permuter");

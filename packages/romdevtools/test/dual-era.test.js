@@ -12,7 +12,6 @@
 // (session-key.js) and host lifetime is owned by the server (state.js), which
 // is why those two landed before this one.
 //
-// See internal-romdev/PLAN_mcp_v2_stateless_and_host_lifetime.md (workstream C).
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

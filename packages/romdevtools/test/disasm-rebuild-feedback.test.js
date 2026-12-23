@@ -128,14 +128,18 @@ test("disassembleRom: failure surfaces error in response, does NOT write outputP
   }
 });
 
-// The headline: a real MMC1 ROM disassembles to byte-exact per-bank projects.
-test("disassembleProject: every bank of a real MMC1 ROM round-trips byte-exact", async () => {
-  const driar = path.join(os.homedir(), "code/cliemu/homebrew_collection/nes/driar.nes");
-  if (!existsSync(driar)) { return; } // skip if the test ROM isn't present
+// The headline: an eight-bank MMC1 fixture disassembles to byte-exact per-bank projects.
+test("disassembleProject: every bank of an eight-bank MMC1 fixture round-trips byte-exact", async () => {
   const h = handlers();
   const tmp = await mkdtemp(path.join(os.tmpdir(), "disproj-"));
   try {
-    const r = parse(await h.disassembleProject({ path: driar, outputDir: tmp }));
+    const rom = path.join(tmp, "fixture.nes");
+    const image = makeBankedNes(8, 1);
+    // Distinct instructions per bank avoid the padding-run heuristic.
+    for (let i = 16; i < image.length - 8; i += 4)
+      image.set([0xa9, (i - 16) >> 14, 0x85, (i >> 2) & 255], i);
+    await writeFile(rom, image);
+    const r = parse(await h.disassembleProject({ path: rom, outputDir: tmp }));
     assert.equal(r.ok, true);
     assert.equal(r.platform, "nes");
     assert.equal(r.regions.length, 8, "MMC1 ROM has 8 PRG banks → 8 regions");
@@ -155,12 +159,12 @@ test("disassembleProject: every bank of a real MMC1 ROM round-trips byte-exact",
 test("disassembleProject: byte-exact across GB and C64", async () => {
   const h = handlers();
   const cases = [
-    { plat: "gb", rom: "asteroids_gb_mcp/asteroids_gb.gb" },
-    { plat: "c64", rom: "rom-games/c64/puzzle/puzzle.prg" },
+    { plat: "gb", rom: process.env.ROMDEV_TEST_GB },
+    { plat: "c64", rom: process.env.ROMDEV_TEST_C64 },
   ];
   for (const c of cases) {
-    const romPath = path.join(os.homedir(), "code/cliemu", c.rom);
-    if (!existsSync(romPath)) continue;
+    const romPath = c.rom;
+    if (!romPath || !existsSync(romPath)) continue;
     const tmp = await mkdtemp(path.join(os.tmpdir(), "disproj-"));
     try {
       const r = parse(await h.disassembleProject({ path: romPath, outputDir: tmp }));

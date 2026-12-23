@@ -1,10 +1,9 @@
 // Opt-in: the comparison half of every retained `object diagnose` report in
-// the local wr64-us-rev1 workspace must be reproduced byte for byte from its
+// an explicitly selected workspace must be reproduced byte for byte from its
 // recorded target and candidate objects. Reads only; writes nothing.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
-import os from "node:os";
 import path from "node:path";
 import { dumpObject, selectionWarnings } from "../src/decomp/workbench/objdump.js";
 import { compareInstructions, resolveTrueInstructions } from "../src/decomp/workbench/compare.js";
@@ -12,8 +11,8 @@ import { displayPath } from "../src/decomp/workbench/model.js";
 import { dumps } from "../src/decomp/workbench/pyjson.js";
 import { projectEnv } from "../src/decomp/project.js";
 
-const WS = path.join(os.homedir(), ".romdev", "decomp", "wr64-us-rev1");
-const enabled = process.env.ROMDEV_DECOMP_INTEGRATION === "1" && fs.existsSync(path.join(WS, "workbench"));
+const WS = process.env.ROMDEV_TEST_WORKSPACE;
+const enabled = process.env.ROMDEV_DECOMP_INTEGRATION === "1" && WS && fs.existsSync(path.join(WS, "workbench"));
 
 test("retained diagnosis comparisons reproduce byte for byte", { skip: !enabled }, () => {
   const m = JSON.parse(fs.readFileSync(path.join(WS, "manifest.json"), "utf8"));

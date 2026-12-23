@@ -21,7 +21,7 @@
   ],
   "emsdk": "4.0.18",
   "wasm_toolchain": {
-    "_comment": "Python-free emcc (scripts/wasm-emcc/): LLVM, binaryen and emscripten's own JS, all run from node. Fetched by scripts/wasm-emcc/fetch-wasm-toolchain.mjs into build/wasm-toolchain. See internal-romdev/PLAN_no_python_wasm_toolchain.md.",
+    "_comment": "Python-free emcc (scripts/wasm-emcc/): LLVM, binaryen and emscripten's own JS, all run from node. Fetched by scripts/wasm-emcc/fetch-wasm-toolchain.mjs into build/wasm-toolchain.",
     "npm": {
       "@yowasp/clang": "22.0.0-git20542-10",
       "binaryen": "124.0.0-nightly.20251021",

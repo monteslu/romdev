@@ -8,7 +8,7 @@
 #
 # Output: src/cores/wasm/fake08_libretro.{js,wasm} + the romdev-core-fake08 package.
 #
-# THE ONE GOTCHA (see internal-romdev/FAKE08_FEASIBILITY.md): z8lua uses
+# THE ONE GOTCHA: z8lua uses
 # setjmp/longjmp for Lua error handling. Without Emscripten longjmp support the core
 # aborts inside loadMedia throwing a raw WASM pointer number. Fix = build every object
 # with EMCC_CFLAGS="-sSUPPORT_LONGJMP=emscripten -fexceptions" (via the env var so it

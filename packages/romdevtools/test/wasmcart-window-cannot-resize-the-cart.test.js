@@ -24,7 +24,7 @@
 //     fixture   cart   64x64  ctx 492x1397 -> old clamp gives   64x64  (no change)
 //     eightball cart 1920x1080 ctx 492x1397 -> old clamp gives 492x1080 (CORRUPTS)
 // A fixture that renders ABOVE the window size would make these real. Until
-// then the 1080p cart in ~/code/cliemu/games-for-dad/eightball is the only
+// then a 1080p test cart is the only
 // thing that actually exercises this.
 
 import { test } from "node:test";

@@ -3,7 +3,6 @@
 // setSaveData instead of the libretro-only save_ram region API (which
 // wasmcart doesn't implement).
 //
-// Filed as internal-romdev/feedback/2026-08-19_wasmcart-sram-invisible-to-state-tool-and-lost-on-reload.md:
 // three bugs - exportSram/importSram reported "no battery save RAM" on a cart
 // with live SRAM (regionSize doesn't exist on WasmcartHost, and the catch
 // swallowed that into a false "size 0"); state({op:'save'}) threw a raw

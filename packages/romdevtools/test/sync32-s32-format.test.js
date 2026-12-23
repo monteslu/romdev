@@ -7,7 +7,7 @@
 // thing that is either exactly right or silently loads garbage on hardware,
 // which is why it is pinned to real output rather than to itself.
 //
-// Fixtures live in the sibling sync32-sdk checkout. When it is absent (a CI
+// Fixtures live in the checkout selected by SYNC32_SDK. When it is absent (a CI
 // box, a fresh clone) the test SKIPS rather than fails: it is a parity check
 // against an external tree, not a contract romdev can satisfy alone.
 
@@ -15,12 +15,11 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, existsSync } from "node:fs";
 import path from "node:path";
-import os from "node:os";
 import { packS32, elfSymbolAddress, crc32 } from "../src/toolchains/sync32/s32-format.js";
 
-const SDK = process.env.SYNC32_SDK ?? path.join(os.homedir(), "code", "cliemu", "sync32-sdk");
-const PLANES = path.join(SDK, "examples", "planes");
-const have = existsSync(path.join(PLANES, "planes.elf")) && existsSync(path.join(PLANES, "planes.s32e"));
+const SDK = process.env.SYNC32_SDK;
+const PLANES = SDK && path.join(SDK, "examples", "planes");
+const have = !!SDK && existsSync(path.join(PLANES, "planes.elf")) && existsSync(path.join(PLANES, "planes.s32e"));
 
 test("crc32 matches zlib.crc32 on known vectors", () => {
   assert.equal(crc32(new TextEncoder().encode("")), 0);

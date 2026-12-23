@@ -1,6 +1,6 @@
 {
   "name": "romdev_game_codes",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Bundled game-code/cheat database for romdev - a pre-parsed per-platform labeled RAM/code map (libretro-database lineage), lazy-loaded one platform at a time.",
   "type": "module",
   "main": "index.js",
@@ -9,6 +9,8 @@
     "./index/*": "./index/*"
   },
   "files": [
+    "LICENSE",
+    "LICENSE-DATA",
     "index.js",
     "index",
     "README.md"
@@ -16,7 +18,7 @@
   "engines": {
     "node": ">=24"
   },
-  "license": "MIT",
+  "license": "(MIT AND CC-BY-SA-4.0)",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/monteslu/romdev.git",
