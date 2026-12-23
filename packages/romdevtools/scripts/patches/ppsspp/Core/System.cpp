@@ -1003,6 +1003,13 @@ bool PSP_InitStart(const CoreParameter &coreParam) {
 	};
 #ifdef __EMSCRIPTEN__
 	romdev_loader();
+	// Consume the synchronous failure now. A later retro_run would see a
+	// successful load even though CPU_Shutdown already freed the dispatcher.
+	if (g_loaderFailed) {
+		std::string error;
+		PSP_InitUpdate(&error);
+		return false;
+	}
 #else
 	g_loadingThread = std::thread(romdev_loader);
 #endif

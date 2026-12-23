@@ -4,6 +4,10 @@ All notable changes to `romdevtools`. Dates are release dates.
 (Published as `romdev-mcp` through 0.11.0; renamed to `romdevtools` in 0.13.0 -
 the `romdev-mcp` bin is kept as an alias.)
 
+## 0.182.2 - Unreleased
+
+- Load PSP discs through the virtual filesystem without duplicating the image in the WASM heap. Report boot failures before stepping and reserve the full 93 MiB of guest RAM supported by PPSSPP plugins. Include missing headers in the PSP source archive.
+
 ## 0.182.1 - 2026-12-23
 
 - Replace development-machine paths with synthetic fixtures or explicit test inputs. Verify replacement firmware hashes during release checks and include the database attribution and license in romdev_game_codes 0.1.3.

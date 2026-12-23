@@ -7,13 +7,13 @@ import { tmpdir } from "node:os";
 import { LibretroHost } from "romdev-core-host/LibretroHost.js";
 
 const mode = process.argv[2];
-assert.ok(["plain", "ir"].includes(mode), "Pass plain or ir");
+assert.ok(["plain", "ir", "invalid"].includes(mode), "Pass plain, ir or invalid");
 const host = new LibretroHost();
 const cache = await mkdtemp(path.join(tmpdir(), "romdev-psp-test-"));
 process.env.ROMDEV_PLUGIN_DIR = cache;
 process.env.ROMDEV_PLUGIN_OFFLINE = "1";
 process.env.ROM_DEV_WASM_POOL_SIZE = "1";
-try {
+async function probe() {
   const { ensureCore, resolveCore } = await import("../../src/cores/registry.js");
   const { pluginBuilder } = await import("../../src/plugins/install.js");
   assert.equal(resolveCore("psp"), null);
@@ -28,6 +28,19 @@ try {
   assert.ok(result.ok, result.log);
   await host.loadCore(core.jsPath, core.wasmPath, core);
   const m = host.mod;
+  if (mode === "invalid") {
+    await assert.rejects(host.loadMedia({ platform:"psp", bytes:new Uint8Array(1024),
+      virtualName:"empty.iso", systemDir:core.systemDir }), /REFUSED.*romdev:/s);
+    console.log("Invalid media rejected at load");
+    return;
+  }
+  const load = m._romdev_proxied_load_game_start;
+  m._romdev_proxied_load_game_start = ptr => {
+    assert.equal(m.getValue(ptr + 4, "i32"), 0, "unexpected disc copy in wasm");
+    assert.equal(m.getValue(ptr + 8, "i32"), 0);
+    assert.equal(m.FS.stat("/rom.elf").size, result.binary.length);
+    load(ptr);
+  };
   await host.loadMedia({ platform:"psp", bytes:result.binary, virtualName:"display.elf", systemDir:core.systemDir,
     coreOptions:{ ...core.coreOptions, ppsspp_cpu_core: mode === "ir" ? "IR Interpreter" : "Interpreter" } });
   assert.equal(m._romdev_using_ir(), Number(mode === "ir"));
@@ -62,6 +75,9 @@ try {
   console.log(JSON.stringify({ mode, ticks:lastTicks, audible, totalMs:end-start, warmFps:80000/(end-warm) }));
   assert.deepEqual(colors, [[255,102,68], [48,240,96], [48,240,96], [255,102,68]]);
   assert.ok(audible, "missing PCM");
+}
+try {
+  await probe();
 } finally {
   host.dispose();
   await rm(cache, { recursive:true, force:true });

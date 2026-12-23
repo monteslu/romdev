@@ -68,8 +68,8 @@ done < <(find "$PATCHES" -type f -print0)
 
 # NO_MMAP uses a single heap allocation, with guest RAM starting 128 MiB
 # into it. The upstream 160 MiB ends at the original PSP's 32 MiB RAM.
-# The Slim model enables 64 MiB for homebrew, overwriting the allocator.
-perl -0pi -e 's/std::malloc\(0x0A000000\)/std::calloc(1, 0x0C000000)/' Common/MemArenaPosix.cpp
+# Plugins can request all three 31 MiB views, beyond the Slim model’s 64 MiB.
+perl -0pi -e 's/std::(?:malloc\(0x0A000000|calloc\(1, 0x0C000000)\)/std::calloc(1, 0x0DD00000)/' Common/MemArenaPosix.cpp
 perl -0pi -e 's/#if PPSSPP_PLATFORM\(UWP\)\n\tVirtualFree\(base,/#if defined(__EMSCRIPTEN__)\n\tstd::free(base);\n#elif PPSSPP_PLATFORM(UWP)\n\tVirtualFree(base,/' Core/MemMap.cpp
 
 # Synchronous readbacks can be queued inside a frame. Pump the queue

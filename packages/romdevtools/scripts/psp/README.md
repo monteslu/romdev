@@ -2,6 +2,8 @@
 
 Run fixed-address homebrew ELF files with PPSSPP 2.0.1 and the MIPS tools provided by romdevtools. Check status with `platform({op:"list",platform:"psp",slim:true})`. Fork a starter to install automatically, or prefetch with `platform({op:"resolve",platform:"psp"})`. A first install needs access to the pinned archive. Subsequent runs reuse the cache offline. No external compiler or separate PSP emulator is needed.
 
+For disc images, pass a path to a local ISO. The host copies the file into memory, so allow room for the entire image and the core. PSP plugin requests up to 93 MiB of guest RAM are supported. A rejected image reports a boot error before gameplay.
+
 ## Four arcade starters
 
 All four use a shared `arcade.h` for font rendering, clipped drawing, vblank, music, effects and input. Edit the game rules in `main.c`. Start restarts a round. Cross (romdev B) retries after winning or losing. Circle maps to romdev A.

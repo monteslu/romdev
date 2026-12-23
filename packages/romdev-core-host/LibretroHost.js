@@ -691,7 +691,21 @@ export class LibretroHost {
     const vfsPath = "/rom" + ext;
     // Mirror the bytes into the (in-RAM) MEMFS for normal cores. NODERAWFS skips this -
     // it streams from the real path (mediaPath) instead.
-    if (mod.FS && !this._proxied && !streamFromDisk) {
+    // A proxied full-path core opens files through the main thread's MEMFS.
+    // Keeping a second disc-sized allocation in wasm can exhaust wasm32 before boot.
+    let pathOnly = false;
+    if (this._proxied && !streamFromDisk && mod.FS && mod._retro_get_system_info) {
+      const sys = mod._malloc(16);
+      try {
+        mod._retro_get_system_info(sys);
+        pathOnly = !!mod.HEAPU8[sys + 12]; // retro_system_info.need_fullpath
+      } finally {
+        mod._free(sys);
+      }
+    }
+    if (pathOnly) {
+      mod.FS.writeFile(vfsPath, data);
+    } else if (mod.FS && !this._proxied && !streamFromDisk) {
       try {
         mod.FS.writeFile(vfsPath, data);
       } catch (e) {
@@ -702,9 +716,10 @@ export class LibretroHost {
     // ROM data → WASM heap (the core may keep this pointer). When streaming off disk
     // there's no buffer - dataPtr stays 0 and dataLen 0; the core reads from the path.
     let dataPtr = 0;
-    const dataLen = streamFromDisk ? 0 : data.length;
-    if (!streamFromDisk) {
+    const dataLen = streamFromDisk || pathOnly ? 0 : data.length;
+    if (!streamFromDisk && !pathOnly) {
       dataPtr = mod._malloc(data.length);
+      if (!dataPtr && data.length) throw new Error("Insufficient WASM memory for media");
       mod.HEAPU8.set(data, dataPtr);
     }
 
@@ -716,7 +731,7 @@ export class LibretroHost {
     mod.HEAPU8.set(pathBytes, pathPtr);
 
     // Use the same virtual filesystem as the system assets.
-    if (this._proxied) {
+    if (this._proxied && !streamFromDisk && !pathOnly) {
       mod._romdev_app_fs_write(pathPtr, dataPtr, dataLen);
     }
 
@@ -757,7 +772,11 @@ export class LibretroHost {
     mod._free(infoPtr);
 
     if (!ok) {
-      if (this._proxied) this.dispose();
+      if (this._proxied) {
+        const error = mod._romdev_boot_error?.();
+        if (error) this._coreErrors.push("romdev: " + mod.UTF8ToString(error));
+        this.dispose();
+      }
       // This is the failure path for EVERY bad/wrong-platform/corrupt/
       // unsupported-mapper image - the most common loadMedia failure. The core
       // returns a bare false, so name the likely causes + the exact checks
@@ -1105,8 +1124,11 @@ export class LibretroHost {
       }
     }
     this._withClock(() => {
-      if (this._proxied) this.mod._romdev_proxied_run();
-      else this.mod._retro_run();
+      if (this._proxied) {
+        this.mod._romdev_proxied_run();
+        const error = this.mod._romdev_boot_error?.();
+        if (error) throw new Error("Core boot failed: " + this.mod.UTF8ToString(error));
+      } else this.mod._retro_run();
     });
   }
 

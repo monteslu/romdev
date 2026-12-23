@@ -11,7 +11,7 @@ const out = path.resolve(process.argv[3]);
 const here = import.meta.dirname;
 const checkout = path.resolve(process.env.ROMDEV_BUILD_DIR ?? path.join(here,"../../build"),"ppsspp");
 const name = "romdev-platform-psp";
-const version = "0.3.1";
+const version = "0.3.2";
 const archive = path.join(out, name + "-" + version + ".tgz");
 // The unpacked preview keeps its core under wasm/. This also lets an
 // operator update the examples without rebuilding PPSSPP.
@@ -42,13 +42,13 @@ try {
   await copy(path.join(here, "../build-ppsspp.sh"), "source/build-ppsspp.sh");
   await copy(path.join(here, "teq.patch"), "source/psp/teq.patch");
   await copy(path.join(here, "../patches/ppsspp"), "source/patches/ppsspp");
-  // A refresh of the examples can reuse a verified source/core pair from 0.3.0.
+  // A refresh of the examples can reuse a verified source/core pair from 0.3.2.
   const sources = "source/ppsspp.tar.gz";
   if (await isFile(path.join(core,sources))) {
     for (const [file,digest] of [
-      [sources,"6f0901b7e3ad1a4dd65d7ab6bfc3c8a2fc2f611fb630153872e65f93ff82d403"],
-      ["wasm/ppsspp_libretro.wasm","8aae729caf57cfbcc6d3fd7a55d49ad8261c9bfec7a9b6c5bb9834da49e288f8"],
-      ["wasm/ppsspp_libretro.js","8d77f3705299adc719df3603c6d751fb6ce59c75fa6aedfdbfb8d6bc32830bc9"],
+      [sources,"d6d451d27cd4ae1aa26209e13ab6d4b654d8a6a00714d32ce2868be4ef12a0b1"],
+      ["wasm/ppsspp_libretro.wasm","2655edcd55990231b9e84eb2bbaaba64083b07b8887123aa52a2e90f5472571c"],
+      ["wasm/ppsspp_libretro.js","eaced44354bf29e1d2bdd32d39b6e8c68df2e1f3c664d3117dc7af1c7ff07197"],
     ]) {
       if (createHash("sha256").update(await readFile(path.join(core,file))).digest("hex") !== digest)
         throw Error("Unrecognized source/core pair. Pack a fresh core from the pinned checkout.");

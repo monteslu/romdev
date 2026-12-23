@@ -229,3 +229,37 @@ test("a stalled app thread times out and releases the whole pool", async () => {
   assert.equal(host.mod, null);
   assert.equal(stopped, 1);
 });
+
+test("proxied media preserves streamed paths and honors need_fullpath", async () => {
+  const { LibretroHost } = await import("romdev-core-host/LibretroHost.js");
+  const bytes = new Uint8Array(256).fill(42);
+  for (const mode of ["stream", "path", "buffer"]) {
+    const host = new LibretroHost();
+    host._proxied = true;
+    host._noderawfs = mode === "stream";
+    const heap = new Uint8Array(1024);
+    const view = new DataView(heap.buffer);
+    let next = 16;
+    const writes = [];
+    host.mod = {
+      HEAPU8: heap,
+      _malloc(n) { const p = next; next += n; return p; },
+      _free() {},
+      _retro_get_system_info(p) { heap[p + 12] = Number(mode !== "buffer"); },
+      setValue(p, v) { view.setInt32(p, v, true); },
+      FS: { writeFile(name, data) { writes.push([name, data]); } },
+      _romdev_app_fs_write(p, data, len) { writes.push(["proxy", heap.slice(data, data + len)]); },
+      _romdev_proxied_load_game_start(p) {
+        assert.equal(view.getInt32(p + 8, true), mode === "buffer" ? bytes.length : 0);
+        assert.equal(view.getInt32(p + 4, true) !== 0, mode === "buffer");
+      },
+      _romdev_proxied_load_state: () => 2,
+      _romdev_boot_error: () => 1,
+      UTF8ToString: () => "fixture rejected",
+    };
+    const input = mode === "stream" ? { path:"/fixture.iso" } : { bytes, virtualName:"fixture.iso" };
+    await assert.rejects(host.loadMedia({ platform:"psp", ...input }), /romdev: fixture rejected/);
+    assert.deepEqual(writes, mode === "stream" ? [] : [[mode === "path" ? "/rom.iso" : "proxy", bytes]]);
+    if (mode !== "buffer") assert.ok(next < bytes.length);
+  }
+});

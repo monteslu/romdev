@@ -21,7 +21,7 @@ snapshot() {
   printf '%s %s\n' "$commit" "$target" >> "$stage/ppsspp/SOURCE-REVISIONS"
 }
 snapshot "$source_dir" "$rev" . Common Core GPU UI libretro ext ppsspp_config.h \
-  LICENSE.TXT README.md .gitmodules assets/compat.ini
+  headless/Compare.h android/jni/app-android.h LICENSE.TXT README.md .gitmodules assets/compat.ini
 for sub in libretro/libretro-common ext/armips ext/glslang ext/SPIRV-Cross ext/rapidjson \
   ext/zstd ext/cpu_features ext/discord-rpc ext/miniupnp ext/lua ext/libchdr ext/rcheevos \
   ext/OpenXR-SDK ext/aemu_postoffice; do

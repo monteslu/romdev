@@ -1678,6 +1678,7 @@ bool retro_load_game(const struct retro_game_info *game) {
       coreParam.bUseVertexDecoderJit = false;
 #endif
 
+   g_bootErrorString.clear();
    g_pendingBoot = true;
 
    struct retro_core_option_display option_display;
@@ -1704,7 +1705,7 @@ bool retro_load_game(const struct retro_game_info *game) {
    // The WASM loader is synchronous. Reject a failed boot here, before
    // retro_run can access a CPU that was torn down during initialization.
    if (!PSP_InitStart(coreParam) || PSP_GetBootState() == BootState::Failed) {
-      g_bootErrorString = coreParam.errorString;
+      g_bootErrorString = PSP_CoreParameter().errorString;
       // Can't really fail, the errors normally happen later during InitUpdate
       ERROR_LOG(Log::Boot, "%s", g_bootErrorString.c_str());
       g_pendingBoot = false;
@@ -1844,7 +1845,12 @@ static void retro_input(void) {
 }
 
 // Called every frame by retroarch.
+extern "C" EMSCRIPTEN_KEEPALIVE const char *romdev_boot_error() {
+   return g_bootErrorString.empty() ? nullptr : g_bootErrorString.c_str();
+}
+
 void retro_run(void) {
+   if (!g_bootErrorString.empty()) return;
    // Hold the graphics context for the frame. SwapBuffers lets go of it before handing the frame over.
    ctx->BeginFrameAccess();
    struct FrameAccessEnd {
@@ -1860,6 +1866,7 @@ void retro_run(void) {
       switch (state) {
       case BootState::Failed:
          g_pendingBoot = false;
+         if (g_bootErrorString.empty()) g_bootErrorString = "GPU initialization failed";
          ERROR_LOG(Log::Boot, "%s", g_bootErrorString.c_str());
          environ_cb(RETRO_ENVIRONMENT_SHUTDOWN, nullptr);
          return;
